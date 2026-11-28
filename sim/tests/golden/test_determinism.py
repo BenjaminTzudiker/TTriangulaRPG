@@ -78,36 +78,36 @@ def test_pinned_log_hashes(
 
 
 GRID_PINNED = [
-    ("archer_wall.toml", 2, "7ebaaded7de38cdfbdd0a33fa1cfd9566463e8e1e5325ee1bfa3e8950be3800e"),
+    ("archer_wall.toml", 2, "06785f458e5eb9b7fa3363c4dd1c891b553724896c9ea0958e1ad89d879ea9ab"),
     (
         "one_v_three_corridor.toml",
         0,
-        "0a08ed7bae4ceede32d613d1b8c5a0f87af75967282814f7075a61edae27160c",
+        "6f60dc7b9e31e1ea957038c04428a00893b7e6d95c0041263fe093340aa768b3",
     ),
     (
         "reach_chokepoint.toml",
         3,
-        "41ed8480d75fdeb9b3739150606c9220e80249fea1e8d1c3b64e9e0bf66a949c",
+        "001e9bb2aab1b5e7b503ba0b80bca800b86728bb40d868924b16f3df932104c6",
     ),
     (
         "extraction_3v3.toml",  # objectives (O1)
         0,
-        "061181e7b5831865939a1429d35758c064782a02dd845223bf4743d862d2c361",
+        "c80269f0b866b12cb7c4e7ec2313a925668a715de97488525a4d1e7fc3dfa376",
     ),
     (
         "breakthrough_3v3.toml",  # objectives (O1)
         0,
-        "a465718e97eabc06cba1efba0d1e21a349471790b8c25402cd1373ed08634dcb",
+        "44d4cbca83b8c400a40affc88cc68417a425ebac3a5e6b1a5a89b046909ea36d",
     ),
     (
         "hold_hill_3v3.toml",  # objectives (O1)
         0,
-        "33e3b12d447e9c861145195cf906dbb890cb36ba4394cdf255d2e26ffc159be0",
+        "00c2f4aa2fde6364f67b7ad4a8800f4d9acb2bfdd7d15f079e8d7cd54c193511",
     ),
     (
         "hold_the_door_1v3.toml",  # objectives (O1)
         0,
-        "79336359afb4c267915fa048d0ff6df7a2bc91e150edb30f9d98d2a84aa1c20d",
+        "a955222557bcfcc228c3895e49f527a222044b7c8e0b0952d5c374e754f99c10",
     ),
 ]
 
@@ -117,7 +117,8 @@ def test_pinned_grid_log_hashes(scenario: str, trial: int, expected: str) -> Non
     """Grid battles (tactical and scripted agents, OAs, holds and dash phases), under each
     scenario's own ruleset: the baseline (now v0.12.2). The hashes moved with v0.12.2's
     changes (BattleStarted ruleset digest, Base Melee Defense 2, melee weapon flat damage
-    bonuses equal to weapon base cost, and scaled armor dash costs 1/2/3)."""
+    bonuses equal to weapon base cost, scaled armor dash costs 1/2/3, and Base HP 10 with
+    Max Stamina 4 + current HP)."""
     from pathlib import Path
 
     from stamina_engine.experiments.runner import run_trial

@@ -244,8 +244,8 @@
   - 6 + STR fixed [p.1469].
 - **Evidence:** "Max HP is now equal to 6 + strength. HP does not increase with level. Characters recover 1 HP with each night of rest." [p.1469]
 - **Later changes:**
-  - *Packet 0.12.2 (design chat 2026-11-28):* nightly HP recovery raised from `1 + odd(STR)` to **`2 + odd(STR)`** (`2, 3, 3, 4, 4, 5, 5` for Strength 0–6).
-    - *Now in:* the rules notes HP, Rest and Healing, and Sample Character.
+  - *Packet 0.12.2 (design chat 2026-11-28):* base maximum HP raised from `8` to **`10`** (`10 + 2` per even Strength: `10, 10, 12, 12, 14, 14, 16` for Strength 0–6, paired with lowering maximum stamina's base from `6` to `4` in CR-2 so full-HP and equal-injury stamina pools stay unchanged) and nightly HP recovery raised from `1 + odd(STR)` to **`2 + odd(STR)`** (`2, 3, 3, 4, 4, 5, 5` for Strength 0–6).
+    - *Now in:* the rules notes HP, Stamina, Rest and Healing, Sample Character, and Open Questions.
 
 ### CR-2 Maximum Stamina
 - **Firmness:** Intent locked, numbers placeholder. Confirmed as current but "not set in stone" (your ruling, 2026-11-01).
@@ -260,6 +260,8 @@
 - **Later changes:**
   - *Packet 0.11.1 (your ruling, 2026-11-17):* hold tokens count toward the maximum. Whenever something would take you over it (a wound, your recovery, an ability), you lose the excess and choose where it comes from: current stamina, tokens, or some of each. "That will be the universal rule", with no special order for each case, "since it's assumed that the players can play optimally if they choose."
     - *Now in:* the rules notes Stamina and Holds.
+  - *Packet 0.12.2 (design chat 2026-11-28):* base lowered from `6` to **`4`** (`4 + current HP + round(level/5)`) alongside raising base maximum HP from `8` to `10` (CR-1), keeping full-HP and equal-injury stamina pools unchanged.
+    - *Now in:* the rules notes Stamina, Sample Character, and Open Questions.
 
 ### CR-3 Stamina recovery (regen)
 - **Firmness:** Locked (timing) / Intent locked, numbers placeholder (amount). Timing restated with reasons three times [p.127, p.788, p.1275]. The formula 4 + round(level/10) is yours [p.1469]. Only its "placeholder" status was my inference, which you accepted (your ruling, 2026-11-01).

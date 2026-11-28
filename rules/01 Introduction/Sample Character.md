@@ -14,7 +14,7 @@ A level-1 **Fighter**, using the starting 5 Expertise and 1 Ability Point. Every
 | | |
 |---|---|
 | **Attributes** | STR 2 (cost 3), AGI 1 (1), FIN 1 (1), INT 0, WIL 0, CUN 0 |
-| **HP** | 10; recovers 3 per night (base 2 + odd STR) |
+| **HP** | 12; recovers 3 per night (base 2 + odd STR) |
 | **Stamina** | Maximum 16; recovers 4 per turn |
 | **Gear** | Longsword (one-handed), shield, medium armor (2). STR 2 meets medium armor's and the shield's requirements. |
 | **Melee Defense** | 4: base 2 + melee weapon 1 + shield 1 |

@@ -9,7 +9,7 @@ next: "[[Stamina]]"
 
 HP represents lasting physical injury. It's deliberately small: one solid stab is meant to take someone out of commission.
 
-**Maximum HP = 8 + 2 per even Strength value.** That's 8, 8, 10, 10, 12, 12 and 14 for Strength 0–6 (see [[Strength]]).
+**Maximum HP = 10 + 2 per even Strength value.** That's 10, 10, 12, 12, 14, 14 and 16 for Strength 0–6 (see [[Strength]]).
 
 HP doesn't increase with level. You recover **2 HP per night of rest, +1 per odd Strength value** (2, 3, 3, 4, 4, 5, 5 for Strength 0–6). Recovery works the same below 0 HP: at −3 HP with Strength 0, a night of rest takes you to −1.
 

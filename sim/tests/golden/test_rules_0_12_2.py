@@ -7,7 +7,11 @@
 - Scaled armor dash costs: +1 stamina per dash (base 2) in medium armor and +2 stamina per
   dash (base 3) in heavy armor; light/unarmored stays base 1; free movement unchanged
   (Ledger EQ-1)
-- Backward compatibility of `v0.12.1` (MD base 1, no melee flat bonus, dash extra 0/0/0/1)
+- Base maximum HP raised from 8 to 10 (10 + 2 per even STR: 10–16) paired with lowering
+  maximum stamina base from 6 to 4 (4 + current HP + round(Level/5)), keeping full-HP and
+  equal-injury stamina pools unchanged (Ledger CR-1, CR-2)
+- Backward compatibility of `v0.12.1` (MD base 1, no melee flat bonus, dash extra 0/0/0/1,
+  HP base 8, stamina base 6)
 """
 
 from stamina_engine.agents.decisions import Attack, EndTurn, Move, Pass
@@ -54,7 +58,7 @@ def test_baseline_equipment_and_sample_character_v0_12_2() -> None:
 
     p = profile("l1_sample")
     lo = p.main
-    assert (p.hp_max, p.stamina_max, p.recovery, p.strain_max) == (10, 16, 4, 0)
+    assert (p.hp_max, p.stamina_max, p.recovery, p.strain_max) == (12, 16, 4, 0)
     assert (lo.melee_defense, lo.ranged_defense, lo.armor) == (4, 2, 2)
     assert (lo.movement, lo.squares_per_purchase) == (6, 2)
     assert (lo.armor_action_extra, lo.armor_dash_extra) == (0, 1)
@@ -69,11 +73,33 @@ def test_baseline_equipment_and_sample_character_v0_12_2() -> None:
     )
     assert [f for f in range(1, 9) if RULES.crit.is_crit(f, 8, lo.weapon.crit_widen)] == [7, 8]
 
-    # v0.12.1 keeps MD 3, longsword 1d8 + 3, and medium armor dash extra 0.
+    # v0.12.1 keeps HP 10, MD 3, longsword 1d8 + 3, and medium armor dash extra 0.
     p121 = profile("l1_sample", RULES_12_1)
+    assert (p121.hp_max, p121.stamina_max) == (10, 16)
     assert (p121.main.melee_defense, p121.main.ranged_defense) == (3, 2)
     assert p121.main.armor_dash_extra == 0
     assert p121.main.weapon is not None and str(p121.main.weapon.damage) == "1d8 + 3"
+
+
+def test_base_hp_10_and_constant_stamina_v0_12_2() -> None:
+    """Base HP rises 8 -> 10 (10 + 2 per even STR: 10..16) and Max Stamina base drops 6 -> 4,
+    so full-HP and equal-injury stamina pools match v0.12.1 at every level and 1 HP still stays
+    strictly above recovery."""
+    r122, r121 = RULES.resources, RULES_12_1.resources
+    assert [r122.hp_max(s) for s in range(7)] == [10, 10, 12, 12, 14, 14, 16]
+    assert [r121.hp_max(s) for s in range(7)] == [8, 8, 10, 10, 12, 12, 14]
+
+    for level in (1, 5, 30, 99):
+        for s in range(7):
+            hp122, hp121 = r122.hp_max(s), r121.hp_max(s)
+            assert r122.max_stamina(hp122, level) == r121.max_stamina(hp121, level)
+            # Identical max stamina after any cumulative injury D < hp121.
+            for injury in range(hp121):
+                assert r122.max_stamina(hp122 - injury, level) == r121.max_stamina(
+                    hp121 - injury, level
+                )
+        # Even at 1 HP, max stamina stays strictly above stamina recovery.
+        assert r122.max_stamina(1, level) > r122.recovery(level)
 
 
 # --- Base Melee Defense 2, Base Ranged Defense Stays 1 (Ledger DF-1) -----------------

@@ -40,7 +40,7 @@ PRESET_DIGESTS = {
     "v0.11.6": "33253258d2da",  # 0.11.6 forced movement / 0-hold ending / candidates deferred
     "v0.12.0": "4d5aa8ebda7a",  # 0.12.0 shelves strain, new in-fight martial cores
     "v0.12.1": "58b4a8bfa75e",  # 0.12.1 proficiencies/dual-wield shelved, shields, armor, drawing
-    "v0.12.2": "09da2a22ddc6",  # 0.12.2 base MD 2, melee +base damage, armor dash 1/2/3
+    "v0.12.2": "1b2143ca9bb0",  # 0.12.2 base MD 2, melee +base dmg, dash 1/2/3, HP 10 / stam 4+HP
     "review-candidate": "d99bdcba96f4",
     "review-sim": "4179c8ac37bc",
 }

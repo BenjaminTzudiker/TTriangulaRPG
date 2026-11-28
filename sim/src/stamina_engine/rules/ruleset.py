@@ -544,11 +544,14 @@ def v0_12_2() -> RuleSet:
     """Packet 0.12.2: 0.12.1 with Base Melee Defense raised from 1 to 2 (Base Ranged Defense
     stays 1), paired with melee weapon flat damage bonuses equal to weapon base cost (+1
     dagger/shortsword, +2 longsword/spear, +3 greatsword/greataxe; bows unchanged; equipment
-    table v0_12_2), and scaled armor dash costs (+1 stamina per dash / base 2 in medium armor,
-    +2 stamina per dash / base 3 in heavy armor; free movement unchanged). Nightly HP recovery
-    (2 + odd STR) is outside the single-fight engine."""
+    table v0_12_2), scaled armor dash costs (+1 stamina per dash / base 2 in medium armor,
+    +2 stamina per dash / base 3 in heavy armor; free movement unchanged), and Base HP raised
+    from 8 to 10 (10 + 2 per even STR) with Max Stamina base lowered from 6 to 4 (4 + current
+    HP + round(Level/5)) so full-HP and equal-injury stamina pools stay unchanged. Nightly HP
+    recovery (2 + odd STR) is outside the single-fight engine."""
     base = v0_12_1()
     assert isinstance(base.defenses, V09Defenses)
+    assert isinstance(base.resources, V09Resources)
     return base.with_(
         name="v0.12.2",
         defenses=dataclasses.replace(
@@ -556,6 +559,11 @@ def v0_12_2() -> RuleSet:
             melee_base_extra=1,
             medium_dash_extra=1,
             heavy_dash_extra=2,
+        ),
+        resources=dataclasses.replace(
+            base.resources,
+            hp_base=10,
+            stamina_base=4,
         ),
     )
 

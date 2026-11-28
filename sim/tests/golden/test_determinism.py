@@ -78,36 +78,36 @@ def test_pinned_log_hashes(
 
 
 GRID_PINNED = [
-    ("archer_wall.toml", 2, "effd6b3bdfdfe704032699fc79d10456cedbdc374491d5ff5737db427862d88e"),
+    ("archer_wall.toml", 2, "7ebaaded7de38cdfbdd0a33fa1cfd9566463e8e1e5325ee1bfa3e8950be3800e"),
     (
         "one_v_three_corridor.toml",
         0,
-        "6b7688257c000346783539897eea5a96d324ae5664a1e12306f27aa0f013e564",
+        "0a08ed7bae4ceede32d613d1b8c5a0f87af75967282814f7075a61edae27160c",
     ),
     (
         "reach_chokepoint.toml",
         3,
-        "e0feb2246db2014f2a584e1d9af3ea5225cf2cfe64162011e358f81e3da627c8",
+        "41ed8480d75fdeb9b3739150606c9220e80249fea1e8d1c3b64e9e0bf66a949c",
     ),
     (
         "extraction_3v3.toml",  # objectives (O1)
         0,
-        "400cdd62bb72eeb386bb740f9c76082bf1640ab59927c560ef571b5925f27622",
+        "061181e7b5831865939a1429d35758c064782a02dd845223bf4743d862d2c361",
     ),
     (
         "breakthrough_3v3.toml",  # objectives (O1)
         0,
-        "2080f9ba4775f7a402953c35ff0bed0e3334eaca17545264b7cb1fb3a9145897",
+        "a465718e97eabc06cba1efba0d1e21a349471790b8c25402cd1373ed08634dcb",
     ),
     (
         "hold_hill_3v3.toml",  # objectives (O1)
         0,
-        "6aae8d1470b9b8bec37dd938b8500c92a1984eb15f0a4fd7c675e5659313f24a",
+        "33e3b12d447e9c861145195cf906dbb890cb36ba4394cdf255d2e26ffc159be0",
     ),
     (
         "hold_the_door_1v3.toml",  # objectives (O1)
         0,
-        "4bdead2a3b14d863401b9696a2fa778879162877d396e7bdb0b8bdb4b947aee1",
+        "79336359afb4c267915fa048d0ff6df7a2bc91e150edb30f9d98d2a84aa1c20d",
     ),
 ]
 
@@ -115,9 +115,9 @@ GRID_PINNED = [
 @pytest.mark.parametrize(("scenario", "trial", "expected"), GRID_PINNED)
 def test_pinned_grid_log_hashes(scenario: str, trial: int, expected: str) -> None:
     """Grid battles (tactical and scripted agents, OAs, holds and dash phases), under each
-    scenario's own ruleset: the baseline (now v0.12.1). The hashes moved with v0.12.1's
-    changes (BattleStarted ruleset digest, quick-draw and step-4 reaction draws, Strength-gated
-    armor Agility, action-tax armor shortfall, and heavy-armor +1 dash cost)."""
+    scenario's own ruleset: the baseline (now v0.12.2). The hashes moved with v0.12.2's
+    changes (BattleStarted ruleset digest, Base Melee Defense 2, melee weapon flat damage
+    bonuses equal to weapon base cost, and scaled armor dash costs 1/2/3)."""
     from pathlib import Path
 
     from stamina_engine.experiments.runner import run_trial

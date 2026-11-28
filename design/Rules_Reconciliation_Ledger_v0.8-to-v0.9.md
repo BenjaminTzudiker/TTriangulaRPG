@@ -243,6 +243,9 @@
   - Base 6 floated [p.1156].
   - 6 + STR fixed [p.1469].
 - **Evidence:** "Max HP is now equal to 6 + strength. HP does not increase with level. Characters recover 1 HP with each night of rest." [p.1469]
+- **Later changes:**
+  - *Packet 0.12.2 (design chat 2026-11-28):* nightly HP recovery raised from `1 + odd(STR)` to **`2 + odd(STR)`** (`2, 3, 3, 4, 4, 5, 5` for Strength 0–6).
+    - *Now in:* the rules notes HP, Rest and Healing, and Sample Character.
 
 ### CR-2 Maximum Stamina
 - **Firmness:** Intent locked, numbers placeholder. Confirmed as current but "not set in stone" (your ruling, 2026-11-01).
@@ -425,6 +428,8 @@
 - **Evidence:** [p.1469–1470]. Ruling B2 (your ruling, 2026-11-01).
 - **Later changes:**
   - *Packet 0.12.1 (your calls, 2026-11-25 and 2026-11-26):* weapon proficiencies (**H-11**) and dual wielding (**H-12**) shelved; the melee weapon and even-Finesse Melee Defense bonuses apply to any melee weapon, and a second melee weapon no longer adds +1 Melee Defense.
+  - *Packet 0.12.2 (design chat 2026-11-28):* **Base Melee Defense** raised from `1` to **`2`** (Base Ranged Defense stays `1`), paired with melee weapon flat damage bonuses (see EQ-2).
+    - *Now in:* the rules notes Defenses, Sample Character, and Attack Procedure.
 
 ### DF-2 Ranged Defense
 - **Firmness:** Locked (structure). Intent locked, numbers placeholder (cover values).
@@ -834,6 +839,8 @@
 - **Later changes:**
   - *Packet 0.12.1 (design chats 2026-11-26 to 2026-11-27):* replaced the every-3rd/4th Agility steps with **Strength-gated even Agility** (light: full even Agility; medium: even Agility capped at even Strength; heavy: even Agility capped at even Strength − 1, min 0), replaced the `−1` Agility / `−1` Finesse Strength-shortfall penalties with **`+1` stamina on every action per point of Strength below the requirement** (medium STR 1, heavy STR 3; removing negative attributes from the packet), and gave heavy armor **`+1` stamina per dash** (base 2 instead of 1).
     - *Now in:* the rules notes Armor, Defenses, Ranged Defense, Agility, Finesse, Strength, Dash, Actions and Escalation, and Quick Reference.
+  - *Packet 0.12.2 (design chat 2026-11-28):* scaled armor dash costs across tiers — **`+1` stamina per dash** (base 2) in medium armor and **`+2` stamina per dash** (base 3) in heavy armor (light/unarmored stays base 1; free movement unchanged).
+    - *Now in:* the rules notes Armor, Dash, Actions and Escalation, Quick Reference, and Sample Character.
 
 ### EQ-2 Weapons
 - **Firmness:** Intent locked, numbers placeholder. The list is **partially incomplete**.
@@ -863,6 +870,8 @@
 - **Later changes:**
   - *Packet 0.11.1 (your ruling, 2026-11-17):* the spear is one- or two-handed, and has its reach (1 extra square) only in two hands, "so you can't pull this trick with a spear + shield": combining reach with a shield's defense, for example to hold a sword fighter 2 squares away.
     - *Now in:* the rules note Weapons.
+  - *Packet 0.12.2 (design chat 2026-11-28):* added a flat damage bonus equal to weapon base cost to every melee weapon (`+1` light: dagger/shortsword; `+2` medium: longsword/spear; `+3` heavy: greatsword/greataxe; bows unchanged) to pair with Base Melee Defense 2 (DF-1).
+    - *Now in:* the rules notes Weapons, Sample Character, and Attack Procedure.
 
 ### EQ-3 Drawing weapons and occupied hands
 - **Firmness:** Exploratory.
@@ -1134,6 +1143,9 @@
   - Per night of rest: recover 1 HP and 4 + round(level/10) strain.
   - The strain alternative is in CR-4.
 - **Status:** DECISION (placeholder)
+- **Later changes:**
+  - *Packet 0.12.2 (design chat 2026-11-28):* nightly HP recovery raised to `2 + odd(STR)` (`2–5` HP/night; strain shelved in 0.12.0 as H-10).
+    - *Now in:* the rules notes Rest and Healing, HP, and Sample Character.
 
 ### IN-4 Healing
 - **Firmness:** Locked (for now: no HP-restoring magic).

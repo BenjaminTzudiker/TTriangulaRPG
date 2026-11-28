@@ -84,7 +84,7 @@ class LoadoutProfile:
     oa_cap: int | None  # with the main weapon (F9 option 1 ties it to the weapon); None: no cap
     extra_squares_per_purchase: int = 0  # extra on-turn movement
     armor_action_extra: int = 0  # +1 stamina per action per STR below armor req (Packet 0.12.1)
-    armor_dash_extra: int = 0  # +1 stamina per dash in heavy armor (Packet 0.12.1)
+    armor_dash_extra: int = 0  # extra stamina per dash from armor (0.12.2: med +1, heavy +2)
 
 
 @dataclass(frozen=True)
@@ -265,7 +265,9 @@ def _loadout_profile(
 def equipment_for(rules: RuleSet) -> str:
     """The packet's equipment table for a RuleSet:
     - v0_9 whenever v0.9's three-range bows are used (v0.9–v0.9.3, minus_d6 variants);
-    - v0_12_1 from packet 0.12.1 on (v0_12 plus tiered shield Strength requirements);
+    - v0_12_2 from packet 0.12.2 on (v0_12_1 plus melee flat damage bonuses equal to weapon
+      base cost: +1 light, +2 medium, +3 heavy; bows unchanged);
+    - v0_12_1 for packet 0.12.1 (v0_12 plus tiered shield Strength requirements);
     - v0_12 from packet 0.11.1 through 0.12.0 (0.10.0's bows and shield, plus spear reach
       only in two hands);
     - v0_10 under linear range bands through 0.10.1 (and exp-0.11.*).
@@ -275,6 +277,8 @@ def equipment_for(rules: RuleSet) -> str:
     if not rules.opportunity.skips_unable_avoid():
         return "v0_10"
     if rules.ranged.draw_rules_mode() == "v0_12_1":
+        if rules.defenses.melee_base_bonus() >= 2:
+            return "v0_12_2"
         return "v0_12_1"
     return "v0_12"
 

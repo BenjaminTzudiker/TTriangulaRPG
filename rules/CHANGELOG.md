@@ -27,6 +27,24 @@ A commit that only fixes typos can skip the entry by putting `[no changelog]` in
 
 ## Unreleased
 
+## 0.12.2 (2026-11-28)
+
+Base Melee Defense rises from 1 to 2 (Base Ranged Defense stays 1) with an offsetting flat damage bonus on melee weapons equal to each weapon's base cost (+1 light, +2 medium, +3 heavy; bows unchanged); armor dash costs scale across tiers (light base 1, medium base 2, heavy base 3, with normal free movement); and nightly HP recovery rises from 1 + odd Strength to 2 + odd Strength. The engine implements the melee defense, weapon damage, and armor dash changes in the `v0.12.2` preset (equipment table `v0_12_2`), which is now `BASELINE`.
+
+### Rules
+
+- [[Defenses]], [[Weapons]], [[Sample Character]], [[Attack Procedure]]: raised **Base Melee Defense** from 1 to **2** ([[Ranged Defense]] stays at base 1) and added a flat damage bonus equal to weapon base cost to every melee weapon in [[Weapons#Weapon Table|Weapon Table]] (**+1** dagger/shortsword, **+2** longsword/spear, **+3** greatsword/greataxe; bows unchanged). Updated [[Sample Character]] (Melee Defense 3 → 4, one-handed longsword 1d8 + 3 → 1d8 + 5) and [[Attack Procedure]]'s Melee Attack example. Why: reduces the steep block-cost cliff between low Melee Defense values (MD 1→2→3, eliminating the dead MD 1 grazing block and cutting L1 two-hander mirror deaths in half) while preserving attack-vs.-block parity across levels 1–99 without nerfing ranged defense against shields (P1, P2). Source: design chats, 2026-11-27 to 2026-11-28; `exp/md-shift` paired falsification studies. *Engine:* preset `v0.12.2` (`defenses.melee_base_extra = 1`), equipment table `v0_12_2`.
+- [[Armor]], [[Dash]], [[Actions and Escalation]], [[Quick Reference]], [[Sample Character]]: raised **dash base cost** to **2** (+1 stamina) in **medium armor** and **3** (+2 stamina) in **heavy armor** (light/unarmored stays base 1; free movement stays unchanged). Restated across [[Dash]], [[Actions and Escalation]], [[Quick Reference]] and [[Sample Character]]. Why: gives light armor and archers a clean stamina-economy positioning advantage in kiting, diving and retreat without weakening heavier armor in straight toe-to-toe fights or causing runaway disengagement from lower free movement (P1, P3, P4). Source: design chat, 2026-11-28; `exp/md-shift` Dash 1/2/3 study. *Engine:* preset `v0.12.2` (`defenses.medium_dash_extra = 1`, `defenses.heavy_dash_extra = 2`).
+- [[HP]], [[Rest and Healing]], [[Sample Character]]: raised nightly HP recovery from **1 HP, +1 per odd Strength value** (1–4 per night) to **2 HP, +1 per odd Strength value** (2, 3, 3, 4, 4, 5, 5 for Strength 0–6). Restated in [[Rest and Healing]] and [[Sample Character]] (2 → 3 per night). Why: halves recovery times for Strength-0 characters so they aren't sidelined for a week in faster-paced games while barely changing high-Strength full-recovery times (P2, P4). Source: design chat, 2026-11-28. *Engine:* not modelled (single-fight engine; nightly recovery belongs to the campaign layer).
+
+### Status
+
+- [[Armor]]: Exploratory (Agility defense gate, Strength requirements, heavy dash cost) → Exploratory (Agility defense gate, Strength requirements, armor dash costs). Why: dash costs now cover both medium and heavy armor. Source: design chat, 2026-11-28.
+
+### Editorial
+
+- [[Playtest Packet]]: version line 0.12.1 → 0.12.2. Why: cutting 0.12.2. Source: designer's request, 2026-11-28.
+
 ## 0.12.1 (2026-11-26)
 
 Weapon proficiencies (Ledger H-11) and dual wielding (Ledger H-12) are removed and shelved; shields gain tiered Strength requirements (+1 RD at STR 1, +1 MD at STR 2, with no attribute penalties), on-turn equip/remove actions, and compatibility with spellcasting; armor drops negative-attribute penalties in favor of Strength-gated even-Agility defense, +1 stamina per action per point of Strength short, and +1 dash cost in heavy armor; and weapon drawing is simplified around whether you have attacked, shot or cast since your turn started, with all off-turn and post-action weapon draws treated as actions. The engine implements these changes in the `v0.12.1` preset (equipment table `v0_12_1`), which is now `BASELINE`.

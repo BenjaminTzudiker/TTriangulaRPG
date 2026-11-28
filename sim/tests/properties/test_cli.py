@@ -17,9 +17,9 @@ def test_se_table() -> None:
     assert "| MD 4, armor 2 | 2 | 5 | 12 | 23 | 38 |" in one.output
     eight = invoke(["table", "8"])
     assert eight.exit_code == 0
-    assert "Greataxe 2d6 + 6 (base 3) | 4.33" in eight.output
+    assert "Greataxe 2d6 + 9 (base 3) | 5.33" in eight.output
     assert invoke(["table", "4"]).exit_code != 0
-    assert "RuleSet v0.12.1 " in eight.output and "source " in eight.output  # the baseline
+    assert "RuleSet v0.12.2 " in eight.output and "source " in eight.output  # the baseline
 
 
 def test_se_table_with_plugin() -> None:
@@ -28,7 +28,7 @@ def test_se_table_with_plugin() -> None:
     args += ["--ruleset", str(examples / "exp_quadratic_surcharge.toml")]
     out = invoke(args)
     assert out.exit_code == 0, out.output
-    assert "Longsword 1H 1d8 + 3 (base 2) | 3.75 | 3.00 | 2.05 |" in out.output
+    assert "Longsword 1H 1d8 + 5 (base 2) | 4.75 | 3.80 | 2.59 |" in out.output
     assert "RuleSet exp-quadratic-surcharge " in out.output
     assert "Plugin exp_quadratic_surcharge.py " in out.output
     missing = invoke(["table", "1", "--ruleset", "nope.toml"])
@@ -61,4 +61,4 @@ def test_runs_with_no_installed_packages() -> None:
             timeout=120,
         )
         assert done.returncode == 0, done.stderr
-        assert "RuleSet v0.12.1 " in done.stdout
+        assert "RuleSet v0.12.2 " in done.stdout

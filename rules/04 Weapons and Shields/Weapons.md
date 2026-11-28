@@ -18,12 +18,12 @@ A weapon card lists its category, base stamina cost (a shot cost, for ranged wea
 
 | Weapon | Base cost | Damage per step / shot | Hands | Notes |
 |---|---:|---|---|---|
-| Dagger | 1 | 1d4 + (AGI or FIN) | One | Quick-draw |
-| Shortsword | 1 | 1d6 + (AGI or FIN) | One | Quick-draw |
-| Longsword | 2 | 1d10 + (STR or AGI) + FIN | Two | One-handed: 1d8 + STR + FIN (STR replaces AGI) |
-| Spear | 2 | 1d8 + STR + FIN | One or two | Reach: 1 extra square, only in two hands |
-| Greatsword | 3 | 1d12 + 2×STR + FIN | Two | |
-| Greataxe | 3 | 2d6 + 3×STR | Two | |
+| Dagger | 1 | 1d4 + 1 + (AGI or FIN) | One | Quick-draw |
+| Shortsword | 1 | 1d6 + 1 + (AGI or FIN) | One | Quick-draw |
+| Longsword | 2 | 1d10 + 2 + (STR or AGI) + FIN | Two | One-handed: 1d8 + 2 + STR + FIN (STR replaces AGI) |
+| Spear | 2 | 1d8 + 2 + STR + FIN | One or two | Reach: 1 extra square, only in two hands |
+| Greatsword | 3 | 1d12 + 3 + 2×STR + FIN | Two | |
+| Greataxe | 3 | 2d6 + 3 + 3×STR | Two | |
 | Shortbow | 3 per shot | 1d4 + FIN | Two | Band width 2; Precise |
 | Longbow | 4 per shot | 1d8 + STR | Two | Band width 3; Strength 1 |
 | Warbow | 6 per shot | 1d10 + STR | Two | Band width 4; Strength 3; Piercing 1 |

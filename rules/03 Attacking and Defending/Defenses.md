@@ -19,7 +19,7 @@ Keeping an opponent's weapon off you with footwork, weapon control, shields and 
 
 | Source | Bonus |
 |---|---|
-| Base | 1 |
+| Base | 2 |
 | Wielding a melee weapon | +1 |
 | Shield (requires Strength 2; see [[Shields]]) | +1 |
 | Each even Agility value (Strength-gated in medium or heavy armor; see [[Armor]]) | +1 each |

@@ -42,6 +42,9 @@ class DefenseRule(Component):
     def dash_cost_extra(self, armor_name: str) -> int:
         return 0
 
+    def melee_base_bonus(self) -> int:
+        return 1
+
     def melee(
         self,
         agility: int,
@@ -108,6 +111,11 @@ class V09Defenses(DefenseRule):
     armor_agility_mode: str = "step"
     armor_penalty_mode: str = "attribute"
     heavy_dash_extra: int = 0
+    # Packet 0.12.2 (Ledger DF-1, EQ-1): Base Melee Defense raised from 1 to 2
+    # (Base Ranged Defense stays 1) and armor dash costs scaled across tiers
+    # (+1 in medium armor, +2 in heavy armor). Defaults keep earlier digests.
+    melee_base_extra: int = 0
+    medium_dash_extra: int = 0
 
     def requires_proficiency(self) -> bool:
         return self.require_proficiency
@@ -116,7 +124,14 @@ class V09Defenses(DefenseRule):
         return self.armor_penalty_mode == "action_tax"
 
     def dash_cost_extra(self, armor_name: str) -> int:
-        return self.heavy_dash_extra if armor_name == "heavy" else 0
+        if armor_name == "heavy":
+            return self.heavy_dash_extra
+        if armor_name == "medium":
+            return self.medium_dash_extra
+        return 0
+
+    def melee_base_bonus(self) -> int:
+        return self.base + self.melee_base_extra
 
     def _agi_bonus(
         self, agility: int, agility_step: int, armor_name: str, strength: int, *, fine: bool = False
@@ -144,7 +159,7 @@ class V09Defenses(DefenseRule):
         armor_name: str = "none",
         strength: int = 0,
     ) -> int:
-        value = self.base if agility >= 0 else 0
+        value = (self.base + self.melee_base_extra) if agility >= 0 else 0
         if two_handed:
             value += self.two_hander_bonus
         if proficient_melee:

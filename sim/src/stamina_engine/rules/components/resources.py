@@ -102,7 +102,7 @@ class V09Resources(ResourceRule):
     cores_mode: str = "strain"  # "in_fight" in packet 0.12.0
 
     def hp_max(self, strength: int) -> int:
-        """v0.9: 6 + Strength. 0.9.1: 6 + 2 per even Strength; 0.9.2: 8 + 2 per even."""
+        """v0.9: 6 + Strength. 0.9.1: 6 + 2 per even; 0.9.2: 8 + 2 per even; 0.12.2: 10 + 2."""
         if self.hp_strength == "per_even":
             return self.hp_base + self.hp_per_even * even_count(strength)
         return self.hp_base + strength

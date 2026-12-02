@@ -14,7 +14,7 @@ At any moment, each point of stamina you have is in one of three states (plus st
 - **Held stamina** is committed to an active hold on an enemy or your reach (see [[Holds]]).
 - **Returning stamina** is left over from a hold that ended without its stamina being spent. It is no longer attached to anything and can't be used, and it returns to your ready stamina at the end of your next turn (see [[Holds]]).
 
-**Maximum Stamina = 6 + current HP + round(Level / 5)**
+**Maximum Stamina = 4 + current HP + round(Level / 5)**
 
 Levels run from 0 to 99 (see [[Character Advancement]]). Characters start at level 1, where both level bonuses in this note are 0.
 

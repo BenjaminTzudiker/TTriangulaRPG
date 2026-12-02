@@ -1,0 +1,40 @@
+# Packet 0.12.2: Melee weapons gain a flat damage bonus equal to weapon base cost
+# (+1 light: dagger/shortsword, +2 medium: longsword/spear, +3 heavy: greatsword/greataxe)
+# to pair with Base Melee Defense 2. Bows and shields are unchanged from v0_12_1.
+[table]
+weapons = "v0_12_1"
+
+[weapons.dagger]
+base = 1
+reach = 1
+properties = ["quick-draw", "light"]
+grips.one = "1d4 + 1 + max(AGI, FIN)"
+
+[weapons.shortsword]
+base = 1
+reach = 1
+properties = ["quick-draw", "light"]
+grips.one = "1d6 + 1 + max(AGI, FIN)"
+
+[weapons.longsword]
+base = 2
+reach = 1
+grips.two = "1d10 + 2 + max(STR, AGI) + FIN"
+grips.one = "1d8 + 2 + STR + FIN"
+
+[weapons.spear]
+base = 2
+reach = 1
+grip_reach = { one = 1, two = 2 }
+grips.one = "1d8 + 2 + STR + FIN"
+grips.two = "1d8 + 2 + STR + FIN"
+
+[weapons.greatsword]
+base = 3
+reach = 1
+grips.two = "1d12 + 3 + 2*STR + FIN"
+
+[weapons.greataxe]
+base = 3
+reach = 1
+grips.two = "2d6 + 3 + 3*STR"

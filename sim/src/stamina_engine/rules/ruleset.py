@@ -540,7 +540,35 @@ def v0_12_1() -> RuleSet:
     )
 
 
-BASELINE = "v0.12.1"
+def v0_12_2() -> RuleSet:
+    """Packet 0.12.2: 0.12.1 with Base Melee Defense raised from 1 to 2 (Base Ranged Defense
+    stays 1), paired with melee weapon flat damage bonuses equal to weapon base cost (+1
+    dagger/shortsword, +2 longsword/spear, +3 greatsword/greataxe; bows unchanged; equipment
+    table v0_12_2), scaled armor dash costs (+1 stamina per dash / base 2 in medium armor,
+    +2 stamina per dash / base 3 in heavy armor; free movement unchanged), and Base HP raised
+    from 8 to 10 (10 + 2 per even STR) with Max Stamina base lowered from 6 to 4 (4 + current
+    HP + round(Level/5)) so full-HP and equal-injury stamina pools stay unchanged. Nightly HP
+    recovery (2 + odd STR) is outside the single-fight engine."""
+    base = v0_12_1()
+    assert isinstance(base.defenses, V09Defenses)
+    assert isinstance(base.resources, V09Resources)
+    return base.with_(
+        name="v0.12.2",
+        defenses=dataclasses.replace(
+            base.defenses,
+            melee_base_extra=1,
+            medium_dash_extra=1,
+            heavy_dash_extra=2,
+        ),
+        resources=dataclasses.replace(
+            base.resources,
+            hp_base=10,
+            stamina_base=4,
+        ),
+    )
+
+
+BASELINE = "v0.12.2"
 """The preset the engine's scenarios, suites and defaults use: the current packet. Moving the
 baseline to a new packet version is this one line (and the pinned hashes it moves)."""
 
@@ -563,6 +591,7 @@ PRESETS: dict[str, Callable[[], RuleSet]] = {
     "v0.11.6": v0_11_6,
     "v0.12.0": v0_12_0,
     "v0.12.1": v0_12_1,
+    "v0.12.2": v0_12_2,
     "review-candidate": review_candidate,
     "review-sim": review_sim,
     "exp-0.11.0": exp_0_11_0,

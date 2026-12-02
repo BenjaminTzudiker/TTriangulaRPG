@@ -14,17 +14,17 @@ A level-1 **Fighter**, using the starting 5 Expertise and 1 Ability Point. Every
 | | |
 |---|---|
 | **Attributes** | STR 2 (cost 3), AGI 1 (1), FIN 1 (1), INT 0, WIL 0, CUN 0 |
-| **HP** | 10; recovers 2 per night (odd STR) |
+| **HP** | 12; recovers 3 per night (base 2 + odd STR) |
 | **Stamina** | Maximum 16; recovers 4 per turn |
 | **Gear** | Longsword (one-handed), shield, medium armor (2). STR 2 meets medium armor's and the shield's requirements. |
-| **Melee Defense** | 3: base 1 + melee weapon 1 + shield 1 |
+| **Melee Defense** | 4: base 2 + melee weapon 1 + shield 1 |
 | **Ranged Defense** | 2: base 1 + shield 1; +1 against a shot it moves in reaction to |
-| **Movement** | 6 squares; 2 squares per dash |
+| **Movement** | 6 squares; 2 squares per dash (dash base 2 in medium armor) |
 | **Initiative** | 2d12 (CUN 0) |
 | **Dying roll** | 2d12 (WIL 0) |
 | **Helping the dying** | 2d12 (INT 0) |
 | **Critical range** | d8 crits on 7–8 |
-| **Attack** | Longsword: base 2, 1d8 + 3 per step |
+| **Attack** | Longsword: base 2, 1d8 + 5 per step |
 | **Opportunity attacks** | Cap 2 (1, +1 for FIN 1): one longsword step, more with held stamina |
 | **Core ability** | Fighter (1 AP) |
 | **Skill Points** | 25 (skills TODO) |

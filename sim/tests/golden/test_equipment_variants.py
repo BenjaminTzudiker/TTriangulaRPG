@@ -105,7 +105,7 @@ build = "l1_sample"
     assert s.equipment == "f4_shield_1"
     assert scenario_from_toml(scenario_to_toml(s)).equipment == "f4_shield_1"
     b = battle_for(s, 1)
-    assert b.state.get("a").gear.melee_defense == 3
+    assert (b.state.get("a").gear.melee_defense, b.state.get("a").gear.ranged_defense) == (4, 3)
 
 
 def test_se_table_with_equipment() -> None:

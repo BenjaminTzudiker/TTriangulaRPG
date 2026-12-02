@@ -24,7 +24,7 @@ next: "[[Defined Terms]]"
 | Melee attack step | Weapon base + escalation | Yes |
 | Ranged shot | Shot cost + escalation (includes one free aim die) | Yes |
 | Aim step | 1 + escalation | Yes |
-| Dash | 1 + escalation (2 + escalation in heavy armor) | Yes |
+| Dash | 1 + escalation (2 + escalation in medium armor, 3 + escalation in heavy armor) | Yes |
 | Help the dying | 5 + escalation | Yes |
 | Draw a normal weapon (outside your turn) | Weapon base + escalation (only if you haven't attacked, shot or cast since turn start) | Yes |
 | Draw a quick-draw weapon (after acting or off-turn) | 1 + escalation | Yes |

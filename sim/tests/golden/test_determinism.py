@@ -78,36 +78,36 @@ def test_pinned_log_hashes(
 
 
 GRID_PINNED = [
-    ("archer_wall.toml", 2, "06785f458e5eb9b7fa3363c4dd1c891b553724896c9ea0958e1ad89d879ea9ab"),
+    ("archer_wall.toml", 2, "1c67847334e3870c3af5dbe5eef43a7b768e5e1256e11ab22fc0d01e3dd16da3"),
     (
         "one_v_three_corridor.toml",
         0,
-        "6f60dc7b9e31e1ea957038c04428a00893b7e6d95c0041263fe093340aa768b3",
+        "7fa681f2cf3ec04ce7655bc7874e2b0afe11942be40d31fc77514510445eef75",
     ),
     (
         "reach_chokepoint.toml",
         3,
-        "001e9bb2aab1b5e7b503ba0b80bca800b86728bb40d868924b16f3df932104c6",
+        "b7ebf1ea51ee45f023785b07a333ced87d7cf33275005633ddbd322ceffae59b",
     ),
     (
         "extraction_3v3.toml",  # objectives (O1)
         0,
-        "c80269f0b866b12cb7c4e7ec2313a925668a715de97488525a4d1e7fc3dfa376",
+        "12f87c59706785226b330d48fc76a8a15a8ca13c0b48f1afd1a1514354aa2457",
     ),
     (
         "breakthrough_3v3.toml",  # objectives (O1)
         0,
-        "44d4cbca83b8c400a40affc88cc68417a425ebac3a5e6b1a5a89b046909ea36d",
+        "fc2a62d6b7becc457aa01befed84a87136bd30f86a0cddd6eac7f4ad462ca177",
     ),
     (
         "hold_hill_3v3.toml",  # objectives (O1)
         0,
-        "00c2f4aa2fde6364f67b7ad4a8800f4d9acb2bfdd7d15f079e8d7cd54c193511",
+        "981e46360d2e0fbdcddfc7d3a2bd775a826c09f034297e42ea91f1d099458d41",
     ),
     (
         "hold_the_door_1v3.toml",  # objectives (O1)
         0,
-        "a955222557bcfcc228c3895e49f527a222044b7c8e0b0952d5c374e754f99c10",
+        "b605223c2a022264ca5fe83d43d9f1eddd2878071b125343ce1e0c05e6223e26",
     ),
 ]
 
@@ -115,10 +115,8 @@ GRID_PINNED = [
 @pytest.mark.parametrize(("scenario", "trial", "expected"), GRID_PINNED)
 def test_pinned_grid_log_hashes(scenario: str, trial: int, expected: str) -> None:
     """Grid battles (tactical and scripted agents, OAs, holds and dash phases), under each
-    scenario's own ruleset: the baseline (now v0.12.2). The hashes moved with v0.12.2's
-    changes (BattleStarted ruleset digest, Base Melee Defense 2, melee weapon flat damage
-    bonuses equal to weapon base cost, scaled armor dash costs 1/2/3, and Base HP 10 with
-    Max Stamina 4 + current HP)."""
+    scenario's own ruleset: the baseline (now v0.12.3). The hashes moved with v0.12.3's
+    changes (BattleStarted ruleset digest and open downed squares `grid.bodies = "open"`)."""
     from pathlib import Path
 
     from stamina_engine.experiments.runner import run_trial

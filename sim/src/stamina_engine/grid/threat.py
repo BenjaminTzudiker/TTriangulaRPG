@@ -61,7 +61,7 @@ def threatening(
 def can_pass(rule: GridRule, mover_team: str, other: Body) -> bool:
     """May a creature of mover_team move through other's square?"""
     if not other.active:
-        return rule.body_mode() == "passable"
+        return rule.body_mode() in ("passable", "open")
     mode = rule.occupancy_mode()
     if other.team == mover_team:
         return mode in ("allies_only", "anyone")
@@ -76,7 +76,8 @@ def blocked_squares(
     for b in bodies:
         if b.id == mover:
             continue
-        no_stop.add(b.pos)
+        if b.active or rule.bodies_block_stop():
+            no_stop.add(b.pos)
         if not can_pass(rule, mover_team, b):
             no_entry.add(b.pos)
     return frozenset(no_entry), frozenset(no_stop)

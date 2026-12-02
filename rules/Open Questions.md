@@ -11,13 +11,13 @@ next: "[[Not in This Version]]"
 - Area attacks, such as a fireball or dragon breath. One idea: measure cover from the blast's origin, and let a dive out of the area count as three-quarters cover.
 - An "out of the fight but alive" state above 0 HP.
 - Opportunity attacks at corners: should a diagonal step past a square an enemy threatens provoke, the way a wall's corner blocks the step (see [[Free Movement]])? Left out of 0.11.2, because threat would then reach farther than the weapon, and some steps into reach would provoke. Worth another look if creatures in play slip around guards too easily.
-- Whether stamina is public. Can players see an enemy's exact stamina, a rough band (such as above half, half to a quarter, under a quarter), or nothing? Choosing how much to commit and telegraphing a lethal threat both depend on it. If every attack and block is visible, a careful player can count an enemy's exact stamina anyway, so a band or a hidden number only holds if something else is hidden too.
+- Whether stamina stays public. For now the rules assume full stamina visibility (see [[Stamina]]), rather than a rough band (such as above half, half to a quarter, under a quarter) or hidden stamina. Choosing how much to commit and telegraphing a lethal threat both depend on it. If every attack and block is visible, a careful player can count an enemy's exact stamina anyway, so a band or a hidden number only holds if something else is hidden too.
 - How stamina is tracked at the table and on a virtual tabletop, especially with multiple states per creature (ready, held and returning stamina; see [[Stamina]] and [[Holds]]).
 - Whether and when a creature's Strength is revealed, which matters for abilities that compare Strength such as [[Candidate Abilities#Shove|Shove]].
 - Diving into partial cover: [[Cover]] says a dive that ends fully behind cover counts as three-quarters cover, but not what a dive that ends in half cover gives.
 - Maximum stamina below 0 HP: 4 + current HP falls to 0 or below once HP is negative. Does the HP term stop at 0?
 - Cover in detail: [[Cover]] defers to 5e. Unwritten here: that creatures give half cover (the engine records this as ruled), what "fully behind" means for a low wall, total cover, and line of sight.
-- Moving through other creatures' squares: allies, enemies and downed creatures. Nothing says whether you can, or what it costs.
+- Moving through other creatures' squares: living allies and enemies (nothing says whether you can, or what it costs), and whether downed creatures should stay non-blocking. For now, downed creatures don't block squares (see [[Free Movement]]), which matters a lot in chokepoints and bridges—blocking bodies turn a fallen defender into an impassable barrier that shields defenders behind it and sharply inflates displacement abilities such as [[Candidate Abilities#Drive Through|Drive Through]], while open downed squares let attackers advance straight over a fallen body. Open alternatives and edge cases: making downed creatures' squares difficult terrain instead, and how to handle the weirdness if a downed creature recovers while another creature is standing in its square.
 - Doing something other than an action on your turn, such as picking up an item or opening a door: nothing says whether it costs stamina or counts toward escalation.
 - What a creature threatens when it holds only a bow, or no weapon: [[Opportunity Attacks]] counts squares in reach, and neither has a stated reach.
 - Surprise: what a creature that hasn't noticed its attacker can do, in a game where acting first is worth this much.
@@ -28,7 +28,7 @@ next: "[[Not in This Version]]"
 - The TODO details marked through this packet.
 
 **Attributes**
-- More combat benefits for Will (beyond the dying roll) and Cunning (beyond initiative). Intelligence's in-play role, beyond helping the dying, is expected to come from abilities and spells.
+- More combat benefits for Will (beyond the dying roll) and Cunning (beyond initiative), and a replacement odd-value bonus for Intelligence (the earlier multiclass core-ability discount is shelved in [[Not in This Version]]). Intelligence's in-play role, beyond helping the dying, is expected to come from abilities and spells.
 - Starting attributes against the attribute scale. With 5 Expertise and attributes starting at 0, a new character can raise at most one attribute to 2 (for example 2/1/1, or 1/1/1/1/1). The scale calls 2 "an average person" and 1 "below average", so every starting adventurer is below an average person in at least five attributes. Start attributes at 1, raise the budget, or re-anchor the scale?
 - Strength's nightly HP recovery: its value depends on how many fights fall between rests, and the Strength 0 character heals slowest.
 

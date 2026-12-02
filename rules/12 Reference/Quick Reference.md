@@ -64,7 +64,6 @@ The running totals for perfect blocks, attribute costs and skill ranks.
   - Strength: +1 HP recovered per night.
   - Agility: free movement squares, squares per dash.
   - Finesse: critical range, squares of band width on ranged weapons, opportunity attack cap.
-  - Intelligence: core abilities not counted toward the next core's cost.
 - **Even-value bonuses:**
   - Strength: +2 maximum HP each (and unlocks Agility's defense bonus in medium and heavy armor; see [[Armor]]).
   - Agility: Melee and Ranged Defense. In medium armor, capped at your even Strength bonuses; in heavy armor, capped at one less than your even Strength bonuses (minimum 0; see [[Armor]]).

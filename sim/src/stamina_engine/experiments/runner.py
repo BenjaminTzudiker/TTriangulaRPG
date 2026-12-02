@@ -17,6 +17,7 @@ from stamina_engine.core.rng import DiceProvider, SharedStream, Streams, derive_
 from stamina_engine.engine.battle import Battle, BattleResult, Entrant
 from stamina_engine.experiments.metrics import Row, attack_rows, decision_rows, fight_row
 from stamina_engine.experiments.scenario import Scenario
+from stamina_engine.model.build import Build
 from stamina_engine.model.derive import CombatProfile, derive
 from stamina_engine.model.equipment import EquipmentTable, load_table
 from stamina_engine.provenance import Provenance, collect
@@ -42,12 +43,12 @@ def battle_for(
 ) -> Battle:
     """agents replaces the scenario's agents by combatant id (a person, in `se play`)."""
     dice: DiceProvider = SharedStream(seed) if scenario.dice == "lockstep" else Streams(seed)
-    profiles: dict[str, CombatProfile] = {}
+    profiles: dict[Build, CombatProfile] = {}
     entrants = []
     table = _table(scenario.table_name)
     for c in scenario.combatants:
-        if c.build.name not in profiles:
-            profiles[c.build.name] = derive(c.build, scenario.rules, table)
+        if c.build not in profiles:
+            profiles[c.build] = derive(c.build, scenario.rules, table)
         agent: Agent = make_agent(
             dict(c.agent) if not isinstance(c.agent, str) else c.agent,
             scenario.rules,
@@ -55,7 +56,7 @@ def battle_for(
         )
         if agents and c.id in agents:
             agent = agents[c.id]
-        entrants.append(Entrant(c.id, c.team, profiles[c.build.name], agent, c.loadout, c.pos))
+        entrants.append(Entrant(c.id, c.team, profiles[c.build], agent, c.loadout, c.pos))
     return Battle(
         scenario.rules,
         entrants,

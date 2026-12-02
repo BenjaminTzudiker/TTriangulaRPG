@@ -477,14 +477,33 @@ class HumanAgent:
 
     def avoid(self, request: AvoidOA) -> Avoid:
         extras = request.extras or (0,) * len(request.enemies)
-        first_extra = [extras[0]] if request.extras else None
-        one = self.pricing.avoid_opportunity(
-            1,
-            caps=request.caps[:1],
-            trackers=request.trackers,
-            on_turn=request.on_turn,
-            extras=first_extra,
-        )
+        costs: list[str] = []
+        for enemy, cap, extra in zip(request.enemies, request.caps, extras, strict=True):
+            base = self.pricing.avoid_opportunity(
+                1,
+                caps=[cap],
+                trackers=request.trackers,
+                on_turn=request.on_turn,
+            ).total
+            total = self.pricing.avoid_opportunity(
+                1,
+                caps=[cap],
+                trackers=request.trackers,
+                on_turn=request.on_turn,
+                extras=[extra] if request.extras else None,
+            ).total
+            costs.append(f"{enemy}: {base}+{extra}={total}" if extra else f"{enemy}: {total}")
+        if len(request.enemies) > 1:
+            all_total = self.pricing.avoid_opportunity(
+                len(request.enemies),
+                caps=request.caps,
+                trackers=request.trackers,
+                on_turn=request.on_turn,
+                extras=request.extras,
+            ).total
+            cost_summary = f"{', '.join(costs)}; all: {all_total}"
+        else:
+            cost_summary = ", ".join(costs)
         hold_note = (
             f" (held stamina: {dict(zip(request.enemies, extras, strict=True))})"
             if any(extras)
@@ -493,7 +512,7 @@ class HumanAgent:
         text = (
             f"Leaving {request.leaving} {self._context(request.context)}: "
             f"{', '.join(request.enemies)} threaten it (OA caps {list(request.caps)}){hold_note}. "
-            f"Pay any off? (the first costs {one.total}; you have {request.stamina})"
+            f"Pay any off? ({cost_summary}; you have {request.stamina})"
         )
 
         def parse(line: str) -> Avoid:

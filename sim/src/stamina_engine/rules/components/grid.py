@@ -28,9 +28,10 @@ class GridRule(Component):
         # A diagonal step past wall or pillar corners: blocked only when both orthogonal
         # neighbours are walls or pillars (no_squeeze), never (free), or when either is (no_cut).
         "corners": frozenset({"no_squeeze", "free", "no_cut"}),
-        # Squares of incapacitated or dead creatures: anyone may pass through, or no one may.
-        # Nobody may end a move in one either way.
-        "bodies": frozenset({"passable", "blocking"}),
+        # Squares of incapacitated or dead creatures: anyone may pass through (passable), no one
+        # may enter (blocking), or downed creatures don't block squares at all (open: pass, stop,
+        # and forced movement are all allowed; packet 0.12.3).
+        "bodies": frozenset({"passable", "blocking", "open"}),
     }
 
     def metric_name(self) -> str:
@@ -47,6 +48,10 @@ class GridRule(Component):
 
     def body_mode(self) -> str:
         raise NotImplementedError
+
+    def bodies_block_stop(self) -> bool:
+        """Whether downed (incapacitated/dead) creatures prevent stopping or forced movement."""
+        return self.body_mode() != "open"
 
     def creature_cover_mode(self) -> str:
         raise NotImplementedError

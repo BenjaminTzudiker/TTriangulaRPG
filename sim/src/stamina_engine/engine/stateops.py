@@ -448,24 +448,30 @@ class StateOps:
         self._bump()
 
     def end_move(self, c: CombatantState, stopped: bool = False) -> None:
-        """A move may pass through an ally's square but never end in an occupied one. A move
+        """A move may pass through an ally's square but never end in a square occupied by a
+        blocking creature (under grid.bodies='open', downed creatures don't block squares). A move
         stopped early (the mover downed, or the fight over) ends where it is, even if that is
         an ally's square: a downed body can lie under an ally's feet."""
         self.state.moving = None
-        if not stopped and c.pos is not None and len(self.state.at(c.pos)) > 1:
-            others = [o.id for o in self.state.at(c.pos) if o is not c]
-            raise RulesError(f"{c.id} can't end its move on {others[0]}'s square {c.pos}")
+        if not stopped and c.pos is not None:
+            blockers = [
+                o.id
+                for o in self.state.at(c.pos)
+                if o is not c and (o.active or self.rules.grid.bodies_block_stop())
+            ]
+            if blockers:
+                raise RulesError(f"{c.id} can't end its move on {blockers[0]}'s square {c.pos}")
         self._bump()
 
     def force_move(self, target: CombatantState, dest: Cell, by: str) -> None:
-        """Forced Movement (packet 0.11.6): move target 1 adjacent empty square, respecting
+        """Forced Movement (packet 0.11.6): move target 1 adjacent unblocked square, respecting
         wall corners and not closer to the mover. Doesn't use Movement, provoke OAs, or
         trigger/end holds."""
         if self.field is None or target.pos is None:
             raise EngineError("the all-adjacent arena has no squares")
         if not step_allowed(self.field, target.pos, dest, self.rules.grid.corner_mode()):
             raise RulesError(f"{target.id} can't be forced from {target.pos} to {dest}")
-        if self.state.at(dest):
+        if any(o.active or self.rules.grid.bodies_block_stop() for o in self.state.at(dest)):
             raise RulesError(f"{target.id} can't be forced into occupied square {dest}")
         mover = self.state.get(by)
         if mover.pos is not None:
@@ -532,6 +538,6 @@ class StateOps:
                 if not self.field.walkable(c.pos):
                     raise EngineError(f"{c.id} stands on {self.field.terrain(c.pos).name}")
                 shared = c.pos in seen and self.state.moving not in (c.id, seen[c.pos])
-                if shared and all(o.active for o in self.state.at(c.pos)):
+                if shared and sum(1 for o in self.state.at(c.pos) if o.active) > 1:
                     raise EngineError(f"{c.id} and {seen[c.pos]} share {c.pos}")
                 seen[c.pos] = c.id

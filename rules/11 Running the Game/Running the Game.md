@@ -16,6 +16,8 @@ next: "[[Quick Reference]]"
 
 **Telegraph dangerous threats whenever practical.** Players can only make good tactical decisions with enough information. How best to do this is still an open problem.
 
+**Table information:** for now, assume full stamina visibility (see [[Stamina]]), and once a creature uses an ability, reveal it to the table (see [[Class Trees]]).
+
 **As GM, you should:**
 - present meaningful tactical situations;
 - use the rules as tools rather than obstacles.

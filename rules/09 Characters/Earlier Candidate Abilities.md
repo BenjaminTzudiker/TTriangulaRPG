@@ -31,3 +31,7 @@ Candidates from the November 2026 ability rounds that were tried or considered a
 Shelved alongside the second melee weapon's +1 Melee Defense (see [[Not in This Version]]):
 - **Dual Wielding** (was Rogue Tier 1): while wielding a light melee weapon (base cost 1) in each hand, keep a separate escalation counter for each hand (melee steps use and raise that hand's counter; other actions use the higher counter and raise both; each attack uses one hand); attacking with both hands between the end of your last turn and the end of this one forfeits the second weapon's +1 Melee Defense until the start of your next turn.
 - **Paired Blades** (was Rogue Tier 3, prereq Dual Wielding): attacking with both hands no longer forfeits the second weapon's +1 Melee Defense.
+
+## Shelved 0.12.3 Candidates
+
+- **Covering Hold** (was Fighter Tier 1): while using a shield, a hold you set on an enemy also triggered when it made a melee attack on an ally next to you if the enemy was within your reach, letting you make the hold's opportunity attack after that attack resolved and ending the hold. Replaced by [[Candidate Abilities#Interpose|Interpose]] (see [[Not in This Version]]).

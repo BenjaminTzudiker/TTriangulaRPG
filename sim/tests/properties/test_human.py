@@ -127,3 +127,53 @@ def test_scripted_io_runs_out() -> None:
     assert io.ask("turn> ") == "a"
     with pytest.raises(EOFError):
         io.ask("turn> ")
+
+
+def test_avoid_prompt_lists_each_enemy_cost_including_held_stamina() -> None:
+    from stamina_engine.agents.decisions import Avoid, AvoidOA, CombatantView, Observation
+    from stamina_engine.model.build import load_build
+    from stamina_engine.model.derive import derive
+    from stamina_engine.rules.pricing import FRESH
+    from stamina_engine.rules.ruleset import preset
+
+    rules = preset("v0.12.3")
+    profile = derive(load_build("l1_sample"), rules)
+    me = CombatantView(
+        id="M",
+        team="red",
+        status="active",
+        hp=profile.hp_max,
+        stamina=10,
+        max_stamina=profile.stamina_max,
+        stamina_exact=True,
+        pos=(3, 3),
+        gear=profile.main,
+        profile=profile,
+        trackers=FRESH,
+    )
+    obs = Observation(me=me, others=(), round=1, order=("M",))
+    shown: list[str] = []
+
+    class CaptureIO(ScriptedIO):
+        def show(self, text: str) -> None:
+            shown.append(text)
+
+    human = HumanAgent(rules, CaptureIO(["B"]))
+    ans = human.avoid(
+        AvoidOA(
+            who="M",
+            observation=obs,
+            context=("M's turn",),
+            leaving=(3, 3),
+            enemies=("A", "B"),
+            caps=(2, 2),
+            stamina=10,
+            trackers=FRESH,
+            on_turn=True,
+            affordable=4,
+            extras=(0, 3),
+        )
+    )
+    assert ans == Avoid(("B",))
+    prompt = "\n".join(shown)
+    assert "A: 1, B: 1+3=4; all: 5; you have 10" in prompt

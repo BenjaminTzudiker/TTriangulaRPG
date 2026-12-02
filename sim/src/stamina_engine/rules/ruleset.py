@@ -568,7 +568,22 @@ def v0_12_2() -> RuleSet:
     )
 
 
-BASELINE = "v0.12.2"
+def v0_12_3() -> RuleSet:
+    """Packet 0.12.3: 0.12.2 with downed (incapacitated/dead) creatures not blocking squares
+    (grid.bodies = 'open': active creatures may move through, stop in, or be forced into a
+    downed creature's square) and odd Intelligence's core-ability multiclass discount shelved
+    (resources.core_discount = 'none'). Stamina stays public."""
+    base = v0_12_2()
+    assert isinstance(base.grid, V09Grid)
+    assert isinstance(base.resources, V09Resources)
+    return base.with_(
+        name="v0.12.3",
+        grid=dataclasses.replace(base.grid, bodies="open"),
+        resources=dataclasses.replace(base.resources, core_discount="none"),
+    )
+
+
+BASELINE = "v0.12.3"
 """The preset the engine's scenarios, suites and defaults use: the current packet. Moving the
 baseline to a new packet version is this one line (and the pinned hashes it moves)."""
 
@@ -592,6 +607,7 @@ PRESETS: dict[str, Callable[[], RuleSet]] = {
     "v0.12.0": v0_12_0,
     "v0.12.1": v0_12_1,
     "v0.12.2": v0_12_2,
+    "v0.12.3": v0_12_3,
     "review-candidate": review_candidate,
     "review-sim": review_sim,
     "exp-0.11.0": exp_0_11_0,

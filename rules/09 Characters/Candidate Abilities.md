@@ -13,9 +13,10 @@ Abilities being tried out before they're settled. Where each one sits is part of
 | Ability | Fighter | Rogue | Barbarian | Monk |
 |---|---|---|---|---|
 | [[#Great Weapon Training]] | Tier 1 | | | |
-| [[#Covering Hold]] | Tier 1 | | | |
+| [[#Interpose]] | Tier 1 | | | |
 | [[#Sweep]] | Tier 2 | | Tier 1 | |
 | [[#Hard to Shake]] | Tier 2 | | | |
+| [[#Intercept]] | Tier 2 | | | |
 | [[#Steady Aim]] | Tier 2 | Tier 1 | | |
 | [[#Hold the Line]] | Tier 3 | | | |
 | [[#Unshaken]] | Tier 3 | | | |
@@ -42,14 +43,13 @@ Your heavy melee weapons, those with a base cost of 3, reach 1 square further.
 
 Reach sets which squares you threaten, so this also widens your opportunity attacks and holds (see [[Opportunity Attacks]] and [[Holds]]).
 
-## Covering Hold
+## Interpose
 
 **Where:** Fighter Tier 1.
 
-While you're using a shield, a hold you set on an enemy also triggers when that enemy makes a melee attack on an ally next to you, if the enemy is within your reach. After that attack resolves, you may make the hold's opportunity attack against the enemy. The hold then ends (any unspent held stamina becomes returning stamina; see [[Holds]]).
-- "Next to you" means in one of the 8 squares around you when the attack is declared.
-- The opportunity attack works as usual: it can spend your cap plus the stamina you hold on that enemy, held stamina first (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]).
-- A shot at your ally from within your reach is already covered: shooting in melee provokes from you anyway (see [[Opportunity Attacks#Triggers|Triggers]]).
+While you're using a shield, when an ally next to you (one of the 8 squares around you) is targeted by a melee or ranged attack, after the attack is rolled (and, for a ranged attack, after your ally resolves any dash reaction) and before your ally declares blocks, you may take an **action** (base cost **1**, plus your escalation and any armor Strength-shortfall penalty; see [[Actions and Escalation]]) to give that ally your shield's defense bonus against that attack without removing your own shield bonus.
+- Your shield's bonus follows the normal shield requirements: **+1 Melee Defense** if you have Strength 2 or more, or **+1 Ranged Defense** if you have Strength 1 or more (see [[Shields]]).
+- Only one Interpose can apply to a given attack, and a creature can still benefit from only one shield at a time (so Interpose doesn't stack with a shield the ally already uses).
 
 ## Sweep
 
@@ -80,8 +80,17 @@ With a heavy melee weapon (base cost 3), you can make the **first step** of a no
 
 Your hold on a creature doesn't end when it leaves a square in your reach. Every square it leaves in your reach costs it 1 + the stamina you still hold on it to avoid your opportunity attack, and an opportunity attack you make there can still spend that held stamina.
 - A hold still ends when you lose HP (see [[Holds#When a Hold Ends|When a Hold Ends]]).
-- This only changes leaving. A hold that ends for another reason, such as [[#Covering Hold]], still ends.
+- This only changes leaving. A hold that ends for another reason still ends.
 - If the creature leaves your reach, the hold stays on it until your held stamina returns. If it returns and leaves a square in your reach again, it pays again.
+
+## Intercept
+
+**Where:** Fighter Tier 2. **Prerequisite:** [[#Interpose]].
+
+When an ally isn't next to you and is targeted by a melee or ranged attack, after the attack is rolled (and, for a ranged attack, after your ally resolves any dash reaction; see [[Ranged Attacks#Procedure|Procedure]]) and before your ally declares blocks, you may **dash** one or more times if doing so puts you in a square next to that ally and lets you use [[#Interpose]] on them.
+- **Part of the dash:** you pay for each dash as an action as usual (see [[Dash]]), and applying your shield's defense bonus with [[#Interpose]] happens as part of the final dash—it doesn't cost an extra action or extra stamina on top of the dash. All of Interpose's other rules still apply (one Interpose per attack, normal shield Strength requirements, doesn't stack with a shield the ally already uses, and doesn't remove your own shield bonus).
+- **Normal dash movement:** dashing follows all normal movement and opportunity-attack rules (see [[Opportunity Attacks]]). If leaving an enemy's reach provokes an opportunity attack, resolve it before continuing; if you're downed or stopped before reaching a square next to your ally, Interpose doesn't apply.
+- **No opportunity attacks this turn:** after you move with Intercept, you can't make opportunity attacks for the rest of the current turn (or the current dash phase, if the attack happened during one).
 
 ## Steady Aim
 
@@ -106,9 +115,6 @@ At the end of your turn, instead of holding individual creatures, you may hold y
 - Any held stamina spent on an opportunity attack is gone; whatever remains keeps applying to every enemy in your reach.
 - As with [[#Hard to Shake]], the hold doesn't end when an enemy leaves a square in your reach. It ends when you lose HP (any unspent held stamina becomes returning stamina).
 
-> [!question] Hold the Line and Covering Hold
-> Whether a hold on your reach also triggers [[#Covering Hold]] is undecided. If it does, Covering Hold would end the whole hold.
-
 ## Unshaken
 
 **Where:** Fighter Tier 3.
@@ -121,10 +127,9 @@ When an attack costs you HP no greater than your Will, it doesn't end your activ
 
 **Where:** Rogue Tier 1 and Monk Tier 2.
 
-When you stop all the damage of an enemy's melee attack with perfect blocks alone, your next melee attack step against that enemy, before the end of your next turn, isn't an action: it costs the weapon's base cost, and it doesn't add to your escalation.
-- "Perfect blocks alone" means no grazing blocks and no damage left for armor.
-- Only that one step is free of escalation. Later steps of the same attack cost the usual amount, which is 1 less than it would have been because the riposte step didn't count.
-- Opportunity attacks aren't actions anyway, so Riposte only changes attacks on your turn.
+When you stop all the damage of an enemy's melee attack—other than an opportunity attack—with perfect blocks alone, and the attacker is within your melee reach, you may immediately make an opportunity attack against it (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]).
+- "Perfect blocks alone" means at least one perfect block, no grazing blocks, and no damage left for armor.
+- The opportunity attack follows the normal opportunity attack rules: it isn't an action, and its cap is 1 + 1 per odd Finesse value, plus any stamina you hold on that enemy (see [[Holds]]).
 
 ## Tumble
 

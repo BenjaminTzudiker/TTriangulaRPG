@@ -15,7 +15,7 @@ from stamina_engine.experiments.scenario import load_scenario, scenario_from_tom
 from stamina_engine.experiments.stats import paired_difference, wilson
 from stamina_engine.experiments.sweep import compare, load_sweep, run_sweep
 from stamina_engine.provenance import PACKAGE_DIR
-from stamina_engine.rules.ruleset import review_candidate, v0_9, v0_12_2
+from stamina_engine.rules.ruleset import review_candidate, v0_9, v0_12_3
 
 SCENARIOS = PACKAGE_DIR / "data" / "scenarios"
 DUEL = SCENARIOS / "l1_duel.toml"
@@ -26,7 +26,7 @@ def test_scenario_loading() -> None:
     s = load_scenario(SWARM)
     assert [c.id for c in s.combatants] == ["D", "A0", "A1", "A2"]
     assert {c.team for c in s.combatants} == {"defender", "attackers"}
-    assert s.round_cap == 20 and s.rules == v0_12_2()
+    assert s.round_cap == 20 and s.rules == v0_12_3()
     swapped = s.with_agents({"A": "alpha"})
     assert [c.agent for c in swapped.combatants][1:] == ["alpha"] * 3
 
@@ -144,7 +144,7 @@ def test_sweep_cells_share_seeds(tmp_path: Path) -> None:
     paths = write_results(results, tmp_path)
     fights = pq.read_table(tmp_path / "fights.parquet")
     assert fights.num_rows == 32
-    assert set(fights.column("ruleset").to_pylist()) == {"v0.12.2", "surcharge+2"}
+    assert set(fights.column("ruleset").to_pylist()) == {"v0.12.3", "surcharge+2"}
     runs = pq.read_table(tmp_path / "runs.parquet").to_pylist()
     assert all(r["source_sha256"] and r["ruleset_toml"] for r in runs)
     assert len(paths) == 4
@@ -153,7 +153,7 @@ def test_sweep_cells_share_seeds(tmp_path: Path) -> None:
 def test_cli_commands() -> None:
     out = invoke(["run", str(DUEL), "--trials", "20"])
     assert out.exit_code == 0, out.output
-    assert "A wins:" in out.output and "RuleSet v0.12.2" in out.output
+    assert "A wins:" in out.output and "RuleSet v0.12.3" in out.output
     cmp = invoke(["compare", str(DUEL), "--a", "v0.9", "--b", "review-candidate", "--trials", "20"])
     assert cmp.exit_code == 0, cmp.output
     assert "B - A" in cmp.output and "RuleSet review-candidate" in cmp.output
@@ -167,6 +167,30 @@ def test_cli_out_writes_parquet(tmp_path: Path) -> None:
     out = invoke(["run", str(DUEL), "--trials", "5", "--out", str(tmp_path)])
     assert out.exit_code == 0, out.output
     assert (tmp_path / "decisions.parquet").exists()
+
+
+def test_battle_for_does_not_collide_distinct_builds_sharing_name() -> None:
+    from dataclasses import replace
+
+    from stamina_engine.experiments.runner import battle_for
+    from stamina_engine.model.build import Attributes
+
+    s = load_scenario(DUEL)
+    c0, c1 = s.combatants
+    modified = replace(
+        c1,
+        build=replace(
+            c0.build,
+            attributes=Attributes(STR=0, AGI=2, FIN=1),  # same name as c0, different legal stats
+        ),
+    )
+    b = battle_for(replace(s, combatants=(c0, modified)), seed=0)
+    p0, p1 = b.state.get(c0.id).profile, b.state.get(c1.id).profile
+    assert p0.hp_max != p1.hp_max
+    assert (
+        p0.main.melee_defense != p1.main.melee_defense
+        or p0.main.ranged_defense != p1.main.ranged_defense
+    )
 
 
 def test_cli_out_without_pyarrow_says_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

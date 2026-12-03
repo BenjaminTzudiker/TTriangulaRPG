@@ -64,6 +64,62 @@ def _opportunist_options(
     return melee, ranged, budget
 
 
+def _offer_off_turn(b: Battle, c: CombatantState, *, bundled: bool = False) -> bool:
+    """Offer `c` one off-turn decision; return True if `c` took an action (not Pass/withdrew)."""
+    options = move_options(b, c, on_turn=False)
+    draws = draw_options(b, c, on_turn=False) if b.field is not None else ()
+    usable = abilities.options(b, c, "off_turn")
+    opp_targets, opp_shots, budget = _opportunist_options(b, c)
+    if (
+        options is None
+        and not draws
+        and not usable
+        and not opp_targets
+        and not opp_shots
+    ):
+        return False
+    answer = b.broker.off_turn_move(
+        OffTurnMove(
+            c.id,
+            b.observe(c.id),
+            b.context.path(),
+            options,
+            draws,
+            usable,
+            opp_targets,
+            opp_shots,
+            budget,
+            bundled=bundled,
+        )
+    )
+    if isinstance(answer, Move):
+        move(b, c, answer.path, on_turn=False)
+        return True
+    if isinstance(answer, Draw):
+        draw(b, c, answer.loadout, on_turn=False)
+        return True
+    if isinstance(answer, UseAbility):
+        abilities.use(b, c, answer.name, "off_turn")
+        return True
+    if isinstance(answer, Attack):
+        def _mark_opp(actor: CombatantState = c) -> None:
+            b.ops.mark_opportunist(actor)
+            b.ops.ability_used(actor, "opportunist", "off_turn", 0)
+
+        return melee_attack(
+            b, c, b.state.get(answer.target), max_spend=budget, on_commit=_mark_opp
+        )
+    if isinstance(answer, Shoot):
+        def _mark_opp_shot(actor: CombatantState = c) -> None:
+            b.ops.mark_opportunist(actor)
+            b.ops.ability_used(actor, "opportunist", "off_turn", 0)
+
+        return shoot(
+            b, c, b.state.get(answer.target), max_spend=budget, on_commit=_mark_opp_shot
+        )
+    return False
+
+
 def off_turn_window(b: Battle, ended: CombatantState | None) -> None:
     """ended is None for the window before the first turn of the fight (0.11.0)."""
     if b.outcome is not None or not b.rules.off_turn.windows_open():
@@ -78,62 +134,21 @@ def off_turn_window(b: Battle, ended: CombatantState | None) -> None:
                 c = b.state.get(cid)
                 if not c.active:
                     continue
-                options = move_options(b, c, on_turn=False)
-                draws = draw_options(b, c, on_turn=False) if b.field is not None else ()
-                usable = abilities.options(b, c, "off_turn")
-                opp_targets, opp_shots, budget = _opportunist_options(b, c)
-                if (
-                    options is None
-                    and not draws
-                    and not usable
-                    and not opp_targets
-                    and not opp_shots
-                ):
-                    continue
-                answer = b.broker.off_turn_move(
-                    OffTurnMove(
-                        c.id,
-                        b.observe(c.id),
-                        b.context.path(),
-                        options,
-                        draws,
-                        usable,
-                        opp_targets,
-                        opp_shots,
-                        budget,
-                    )
-                )
-                if isinstance(answer, Move):
-                    move(b, c, answer.path, on_turn=False)
-                    moved = True
-                elif isinstance(answer, Draw):
-                    draw(b, c, answer.loadout, on_turn=False)
-                    moved = True
-                elif isinstance(answer, UseAbility):
-                    abilities.use(b, c, answer.name, "off_turn")
-                    moved = True
-                elif isinstance(answer, Attack):
-                    def _mark_opp(actor: CombatantState = c) -> None:
-                        b.ops.mark_opportunist(actor)
-                        b.ops.ability_used(actor, "opportunist", "off_turn", 0)
-
-                    if melee_attack(
-                        b, c, b.state.get(answer.target), max_spend=budget, on_commit=_mark_opp
-                    ):
-                        moved = True
-                elif isinstance(answer, Shoot):
-                    def _mark_opp_shot(actor: CombatantState = c) -> None:
-                        b.ops.mark_opportunist(actor)
-                        b.ops.ability_used(actor, "opportunist", "off_turn", 0)
-
-                    if shoot(
-                        b, c, b.state.get(answer.target), max_spend=budget, on_commit=_mark_opp_shot
-                    ):
-                        moved = True
+                acted = _offer_off_turn(b, c, bundled=False)
                 if b.outcome is not None:
                     return
-                if moved and b.rules.off_turn.restarts():
-                    break  # 0.11.0: after a dash, the highest in initiative is asked first again
+                if acted:
+                    moved = True
+                    if b.rules.off_turn.bundles_actions():
+                        for _ in range(MAX_PASSES):
+                            if b.outcome is not None or not c.active:
+                                break
+                            if not _offer_off_turn(b, c, bundled=True):
+                                break
+                        if b.outcome is not None:
+                            return
+                    if b.rules.off_turn.restarts():
+                        break  # 0.11.0+: after an activation finishes, highest init goes first
             if not moved or not b.rules.off_turn.repeats():
                 return
         raise EngineError(f"the window ({label}) didn't settle in {MAX_PASSES} passes")

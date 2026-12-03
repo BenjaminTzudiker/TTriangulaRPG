@@ -223,6 +223,7 @@ class OffTurnMove:
     targets: tuple[str, ...] = ()  # Opportunist (0.12.0 Rogue core): melee targets in reach
     shots: tuple[str, ...] = ()  # Opportunist (0.12.0 Rogue core): ranged targets
     opportunist_budget: int | None = None  # 1 + Cunning total spend cap
+    bundled: bool = False  # True when continuing an uninterrupted dash-phase activation
 
     @property
     def option_count(self) -> int:

@@ -583,6 +583,19 @@ def v0_12_3() -> RuleSet:
     )
 
 
+def exp_dash_phase() -> RuleSet:
+    """Unreleased dash-phase clarifications: v0.12.3 with bundled uninterrupted dash-phase
+    activations (`off_turn.bundle_actions = True`: winning a dash phase lets you combine
+    dashes, weapon draws, Second Wind, and Opportunist without other creatures' dash-phase
+    activations interrupting)."""
+    base = v0_12_3()
+    assert isinstance(base.off_turn, Escalation)
+    return base.with_(
+        name="exp-dash-phase",
+        off_turn=dataclasses.replace(base.off_turn, bundle_actions=True),
+    )
+
+
 BASELINE = "v0.12.3"
 """The preset the engine's scenarios, suites and defaults use: the current packet. Moving the
 baseline to a new packet version is this one line (and the pinned hashes it moves)."""
@@ -608,6 +621,7 @@ PRESETS: dict[str, Callable[[], RuleSet]] = {
     "v0.12.1": v0_12_1,
     "v0.12.2": v0_12_2,
     "v0.12.3": v0_12_3,
+    "exp-dash-phase": exp_dash_phase,
     "review-candidate": review_candidate,
     "review-sim": review_sim,
     "exp-0.11.0": exp_0_11_0,

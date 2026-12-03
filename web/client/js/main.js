@@ -1,0 +1,767 @@
+// Main application orchestrator: routing, lobby, SSE live state, board, HUD, hotkeys, audio.
+
+import { api, getPlayerIdentity, savePlayerName } from "./api.js";
+import { sfx } from "./audio.js";
+import { TacticalBoard } from "./board.js";
+import { bindHotkeys } from "./hotkeys.js";
+import { renderCombatLog, renderCommandDeck, renderRoster, renderTopBar } from "./hud.js";
+
+const DEFAULT_MATCH_SPEC = {
+  name: "custom-chokepoint-clash",
+  ruleset: "v0.12.3",
+  map: "chokepoint",
+  seed: 42,
+  combatants: [
+    { id: "spear", team: "party", build: "l1_spear_2h", spawn: "S" },
+    { id: "sword", team: "foes", build: "l1_sample", spawn: "W" },
+  ],
+};
+
+const identity = getPlayerIdentity();
+let catalog = null;
+let currentRoomId = null;
+let unsubscribeSSE = null;
+let snapshot = null;
+let promptStartedAt = performance.now();
+let lastPromptKey = null;
+let lastAudioEventCount = 0;
+let toastTimer = null;
+
+const ui = {
+  mode: localStorage.getItem("tt_ui_mode") || "tactical", // tactical | tabletop
+  showThreats: false,
+  altHeld: false,
+  hoveredRosterUnit: null,
+  draftPath: [],
+  draftHolds: {},
+  draftAvoid: [],
+  draftBlock: null,
+  showManualBlocks: false,
+  helpOpen: false,
+  compactLog: true,
+};
+
+const els = {
+  homeView: document.getElementById("home-view"),
+  arenaView: document.getElementById("arena-view"),
+  playerNameInput: document.getElementById("player-name-input"),
+  createModeTabs: document.getElementById("create-mode-tabs"),
+  scenarioModeFields: document.getElementById("scenario-mode-fields"),
+  specModeFields: document.getElementById("spec-mode-fields"),
+  scenarioSelect: document.getElementById("scenario-select"),
+  scenarioMeta: document.getElementById("scenario-meta"),
+  rulesetSelect: document.getElementById("ruleset-select"),
+  seedInput: document.getElementById("seed-input"),
+  specJson: document.getElementById("spec-json"),
+  roomTitleInput: document.getElementById("room-title-input"),
+  aiDelaySelect: document.getElementById("ai-delay-select"),
+  createRoomForm: document.getElementById("create-room-form"),
+  createError: document.getElementById("create-error"),
+  refreshRoomsBtn: document.getElementById("refresh-rooms-btn"),
+  roomsList: document.getElementById("rooms-list"),
+
+  backHomeBtn: document.getElementById("back-home-btn"),
+  roomTitle: document.getElementById("room-title"),
+  roomBadges: document.getElementById("room-badges"),
+  initiativeStrip: document.getElementById("initiative-strip"),
+  contextBreadcrumb: document.getElementById("context-breadcrumb"),
+  modeToggleBtn: document.getElementById("mode-toggle-btn"),
+  threatsToggleBtn: document.getElementById("threats-toggle-btn"),
+  undoBtn: document.getElementById("undo-btn"),
+  inviteBtn: document.getElementById("invite-btn"),
+  exportBtn: document.getElementById("export-btn"),
+  muteBtn: document.getElementById("mute-btn"),
+  helpBtn: document.getElementById("help-btn"),
+
+  objectivesPanel: document.getElementById("objectives-panel"),
+  playersCount: document.getElementById("players-count"),
+  rosterList: document.getElementById("roster-list"),
+  canvas: document.getElementById("battle-canvas"),
+  canvasTooltip: document.getElementById("canvas-tooltip"),
+  toastBanner: document.getElementById("toast-banner"),
+  lobbyOverlay: document.getElementById("lobby-overlay"),
+  arenaAiDelay: document.getElementById("arena-ai-delay"),
+  startBattleBtn: document.getElementById("start-battle-btn"),
+  gameoverOverlay: document.getElementById("gameover-overlay"),
+  gameoverText: document.getElementById("gameover-text"),
+  overUndoBtn: document.getElementById("over-undo-btn"),
+  overExportSessionBtn: document.getElementById("over-export-session-btn"),
+  overExportJsonBtn: document.getElementById("over-export-json-btn"),
+  rematchBtn: document.getElementById("rematch-btn"),
+  commandDeck: document.getElementById("command-deck"),
+  logCompactToggle: document.getElementById("log-compact-toggle"),
+  combatLog: document.getElementById("combat-log"),
+
+  helpModal: document.getElementById("help-modal"),
+  closeHelpBtn: document.getElementById("close-help-btn"),
+};
+
+function showToast(msg, kind = "error") {
+  els.toastBanner.textContent = msg;
+  els.toastBanner.classList.remove("hidden", "info");
+  if (kind === "info") els.toastBanner.classList.add("info");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => els.toastBanner.classList.add("hidden"), 2800);
+}
+
+function decisionSeconds() {
+  return Math.max(0, Number(((performance.now() - promptStartedAt) / 1000).toFixed(3)));
+}
+
+function resetDraftsForPrompt(snap) {
+  const p = snap?.pending;
+  const req = p?.can_act ? p.request : null;
+  const key = req ? `${snap.room.answers_count}:${req.who}:${req.kind}` : null;
+  if (key === lastPromptKey) return;
+  lastPromptKey = key;
+  promptStartedAt = performance.now();
+  ui.draftPath = [];
+  ui.draftHolds = {};
+  ui.draftAvoid = [];
+  ui.showManualBlocks = false;
+  ui.draftBlock =
+    req?.kind === "blocks" ? { perfect: req.fields.free_perfect || 0, grazing: 0 } : null;
+  if (req) {
+    sfx.priorityPing();
+  }
+}
+
+function playEventAudio(snap) {
+  const events = snap?.events || [];
+  if (events.length <= lastAudioEventCount) {
+    lastAudioEventCount = events.length;
+    return;
+  }
+  const fresh = events.slice(lastAudioEventCount);
+  lastAudioEventCount = events.length;
+  for (const e of fresh) {
+    if (e.event === "BattleEnded") {
+      sfx.victory();
+      return;
+    }
+    if (e.event === "Injured" && e.damage > 0) {
+      sfx.hitInjury();
+      return;
+    }
+    if (e.event === "OpportunityProvoked") {
+      sfx.oaAlert();
+      return;
+    }
+    if (e.event === "BlocksDeclared" && (e.perfect > 0 || e.grazing > 0)) {
+      sfx.blockParry();
+      return;
+    }
+    if (e.event === "AttackRolled") {
+      sfx.diceRoll();
+      return;
+    }
+    if (e.event === "Moved") {
+      sfx.stepClick();
+      return;
+    }
+  }
+}
+
+// --- Tactical Board & Actions --------------------------------------------------------
+
+const actions = {
+  async submit(answerObj) {
+    if (!currentRoomId || !snapshot?.pending?.can_act) return;
+    const req = snapshot.pending.request;
+    try {
+      const next = await api.submitAnswer(currentRoomId, {
+        player_id: identity.id,
+        who: req.who,
+        kind: req.kind,
+        answer: answerObj,
+        seconds: decisionSeconds(),
+      });
+      applySnapshot(next);
+    } catch (err) {
+      showToast(err.message);
+    }
+  },
+
+  async submitBatch(items) {
+    if (!currentRoomId || !snapshot?.pending?.can_act) return;
+    try {
+      const next = await api.submitAnswer(currentRoomId, {
+        player_id: identity.id,
+        batch: items,
+        seconds: decisionSeconds(),
+      });
+      applySnapshot(next);
+    } catch (err) {
+      showToast(err.message);
+    }
+  },
+
+  async undo() {
+    if (!currentRoomId || !snapshot?.room?.can_undo) return;
+    try {
+      const next = await api.undo(currentRoomId, identity.id, "human");
+      applySnapshot(next);
+      showToast("Rewound to previous human decision", "info");
+    } catch (err) {
+      showToast(err.message);
+    }
+  },
+
+  async stepAi() {
+    if (!currentRoomId) return;
+    try {
+      applySnapshot(await api.stepAi(currentRoomId, identity.id));
+    } catch (err) {
+      showToast(err.message);
+    }
+  },
+
+  async takeSeat(cid) {
+    if (!currentRoomId) return;
+    try {
+      applySnapshot(
+        await api.updateSeat(currentRoomId, {
+          combatant_id: cid,
+          controller: "human",
+          claim: true,
+          player_id: identity.id,
+        })
+      );
+      showToast(`You now control ${cid}`, "info");
+    } catch (err) {
+      showToast(err.message);
+    }
+  },
+
+  async enableAutoPassAndPass(cid) {
+    if (!currentRoomId) return;
+    try {
+      applySnapshot(
+        await api.updateSeat(currentRoomId, {
+          combatant_id: cid,
+          auto_pass_off_turn: true,
+          player_id: identity.id,
+        })
+      );
+      showToast(`Auto-passing off-turn dash phases for ${cid}`, "info");
+    } catch (err) {
+      showToast(err.message);
+    }
+  },
+
+  async startBattle() {
+    if (!currentRoomId) return;
+    try {
+      applySnapshot(await api.startRoom(currentRoomId, identity.id));
+    } catch (err) {
+      showToast(err.message);
+    }
+  },
+
+  confirmDraftPath() {
+    if (!ui.draftPath.length) return;
+    this.submit({ action: "move", path: ui.draftPath });
+  },
+
+  clearDraftPath() {
+    ui.draftPath = [];
+    redraw();
+  },
+
+  adjustHold(tid, delta) {
+    const req = snapshot?.pending?.can_act ? snapshot.pending.request : null;
+    if (!req || req.kind !== "holds") return;
+    if (!(req.fields.targets || []).includes(tid)) return;
+    const maxStam = req.fields.stamina || 0;
+    const cur = ui.draftHolds[tid] || 0;
+    const used = Object.values(ui.draftHolds).reduce((a, b) => a + b, 0);
+    if (delta > 0 && used >= maxStam) return;
+    const next = Math.max(0, cur + delta);
+    if (next === 0) delete ui.draftHolds[tid];
+    else ui.draftHolds[tid] = next;
+    sfx.stepClick();
+    redraw();
+  },
+
+  toggleAvoid(eid) {
+    const idx = ui.draftAvoid.indexOf(eid);
+    if (idx >= 0) ui.draftAvoid.splice(idx, 1);
+    else ui.draftAvoid.push(eid);
+    redraw();
+  },
+
+  toggleManualBlocks() {
+    ui.showManualBlocks = !ui.showManualBlocks;
+    redraw();
+  },
+
+  adjustManualBlock(dp, dg) {
+    const req = snapshot?.pending?.can_act ? snapshot.pending.request : null;
+    if (!req || req.kind !== "blocks") return;
+    const minP = req.fields.free_perfect || 0;
+    const cur = ui.draftBlock || { perfect: minP, grazing: 0 };
+    ui.draftBlock = {
+      perfect: Math.max(minP, cur.perfect + dp),
+      grazing: Math.max(0, cur.grazing + dg),
+    };
+    redraw();
+  },
+
+  quickAttack() {
+    const req = snapshot?.pending?.can_act ? snapshot.pending.request : null;
+    const targets = req?.fields?.targets || [];
+    if (targets.length === 1) {
+      this.submit({ action: "attack", target: targets[0] });
+    } else if (targets.length > 1) {
+      showToast(`Multiple melee targets (${targets.join(", ")}) — click one on the board or deck`, "info");
+    }
+  },
+
+  quickShoot() {
+    const req = snapshot?.pending?.can_act ? snapshot.pending.request : null;
+    const shots = req?.fields?.shots || [];
+    if (shots.length === 1) {
+      this.submit({ action: "shoot", target: shots[0] });
+    } else if (shots.length > 1) {
+      showToast(`Multiple shot targets (${shots.join(", ")}) — click one on the board or deck`, "info");
+    }
+  },
+
+  pan(dx, dy) {
+    board.panBy(dx, dy);
+  },
+
+  resetView() {
+    board.fitToView();
+  },
+
+  toggleThreats() {
+    ui.showThreats = !ui.showThreats;
+    redraw();
+  },
+
+  setAltHeld(v) {
+    if (ui.altHeld !== v) {
+      ui.altHeld = v;
+      redraw();
+    }
+  },
+
+  toggleHelp(force = null) {
+    ui.helpOpen = force !== null ? force : !ui.helpOpen;
+    els.helpModal.classList.toggle("hidden", !ui.helpOpen);
+  },
+};
+
+const board = new TacticalBoard(els.canvas, els.canvasTooltip, {
+  onClickAttackTarget: (tid) => actions.submit({ action: "attack", target: tid }),
+  onClickShootTarget: (tid) => actions.submit({ action: "shoot", target: tid }),
+  onClickHelpTarget: (tid) => actions.submit({ action: "help", target: tid }),
+  onClickHoldTarget: (tid) => actions.adjustHold(tid, 1),
+  onDropHoldChip: (tid) => actions.adjustHold(tid, 1),
+  onRightClickUnit: (tid) => {
+    const req = snapshot?.pending?.can_act ? snapshot.pending.request : null;
+    if (req?.kind === "holds") actions.adjustHold(tid, -1);
+  },
+  onRightClickEmpty: () => {
+    if (ui.draftPath.length) {
+      ui.draftPath.pop();
+      redraw();
+    }
+  },
+  onClickTile: (cell, shiftKey) => {
+    const req = snapshot?.pending?.can_act ? snapshot.pending.request : null;
+    const moves = req?.fields?.moves;
+    if (!moves) return;
+    const key = `${cell[0]},${cell[1]}`;
+    if (shiftKey) {
+      const prev = ui.draftPath.length ? ui.draftPath[ui.draftPath.length - 1] : moves.start;
+      const d = Math.max(Math.abs(prev[0] - cell[0]), Math.abs(prev[1] - cell[1]));
+      if (d === 1 && ui.draftPath.length < moves.max_squares) {
+        ui.draftPath.push(cell);
+        sfx.stepClick();
+        redraw();
+      } else {
+        showToast("Shift+Click an adjacent square to extend your custom path", "info");
+      }
+      return;
+    }
+    if (ui.draftPath.length) {
+      const last = ui.draftPath[ui.draftPath.length - 1];
+      if (last[0] === cell[0] && last[1] === cell[1]) {
+        actions.confirmDraftPath();
+        return;
+      }
+    }
+    if (moves.destinations && key in moves.destinations) {
+      const cheapest = req.hints?.cheapest_paths?.[key];
+      if (cheapest) actions.submit({ action: "move", path: cheapest });
+      else actions.submit({ action: "move", dest: cell });
+    }
+  },
+});
+
+// --- Render Orchestration ------------------------------------------------------------
+
+function applySnapshot(next) {
+  snapshot = next;
+  resetDraftsForPrompt(next);
+  playEventAudio(next);
+  redraw();
+}
+
+function redraw() {
+  if (!snapshot) return;
+  board.setState(snapshot, ui);
+  renderTopBar(snapshot, ui, els);
+  renderRoster(snapshot, ui, catalog, identity.id, els, {
+    onHoverRoster: (id) => {
+      ui.hoveredRosterUnit = id;
+      board.setState(snapshot, ui);
+    },
+    onSeatChange: async (cid, val) => {
+      const payload = { combatant_id: cid, player_id: identity.id };
+      if (val === "human_me") {
+        payload.controller = "human";
+        payload.claim = true;
+      } else if (val === "human_open") {
+        payload.controller = "human";
+        payload.release = true;
+      } else if (val.startsWith("ai:")) {
+        payload.controller = "ai";
+        const presetId = val.slice(3);
+        const found = (catalog?.ai_presets || []).find((p) => p.id === presetId);
+        if (found) payload.ai_agent = found.spec;
+      }
+      try {
+        applySnapshot(await api.updateSeat(currentRoomId, payload));
+      } catch (err) {
+        showToast(err.message);
+      }
+    },
+    onAutoPassToggle: async (cid, checked) => {
+      try {
+        applySnapshot(
+          await api.updateSeat(currentRoomId, {
+            combatant_id: cid,
+            auto_pass_off_turn: checked,
+            player_id: identity.id,
+          })
+        );
+      } catch (err) {
+        showToast(err.message);
+      }
+    },
+  });
+  renderCommandDeck(snapshot, ui, els, actions);
+  renderCombatLog(snapshot, ui.compactLog, els.combatLog);
+
+  // Overlays
+  const phase = snapshot.room.phase;
+  els.lobbyOverlay.classList.toggle("hidden", phase !== "lobby");
+  els.gameoverOverlay.classList.toggle("hidden", phase !== "over");
+  els.arenaAiDelay.value = String(snapshot.room.ai_delay_ms);
+  if (phase === "over" && snapshot.result) {
+    els.gameoverText.innerHTML = `<strong>Match Complete</strong> — Winner: <strong>${snapshot.result.winner || "Draw"}</strong> (${snapshot.result.reason}, ${snapshot.result.rounds} rounds)`;
+  }
+}
+
+// --- Routing & Room Lifecycle --------------------------------------------------------
+
+async function openRoom(roomId, pushUrl = true) {
+  if (unsubscribeSSE) {
+    unsubscribeSSE();
+    unsubscribeSSE = null;
+  }
+  currentRoomId = roomId;
+  lastPromptKey = null;
+  lastAudioEventCount = 0;
+
+  if (pushUrl) {
+    history.pushState({ roomId }, "", `/room/${encodeURIComponent(roomId)}`);
+  }
+
+  els.homeView.classList.add("hidden");
+  els.arenaView.classList.remove("hidden");
+
+  try {
+    const snap = await api.joinRoom(roomId, identity.id, identity.name);
+    applySnapshot(snap);
+    unsubscribeSSE = api.subscribe(
+      roomId,
+      identity.id,
+      (liveSnap) => applySnapshot(liveSnap),
+      (status) => {
+        if (status === "reconnecting") showToast("Reconnecting to room stream...", "info");
+      }
+    );
+  } catch (err) {
+    showToast(`Could not open room: ${err.message}`);
+    goHome(true);
+  }
+}
+
+async function goHome(pushUrl = true) {
+  if (unsubscribeSSE) {
+    unsubscribeSSE();
+    unsubscribeSSE = null;
+  }
+  currentRoomId = null;
+  snapshot = null;
+  if (pushUrl) {
+    history.pushState({}, "", "/");
+  }
+  els.arenaView.classList.add("hidden");
+  els.homeView.classList.remove("hidden");
+  await refreshRooms();
+}
+
+async function refreshRooms() {
+  try {
+    const { rooms } = await api.listRooms();
+    if (!rooms.length) {
+      els.roomsList.innerHTML = `<div class="empty-state">No rooms yet. Create one on the left to start playing!</div>`;
+      return;
+    }
+    els.roomsList.innerHTML = rooms
+      .map(
+        (r) => `<div class="room-row">
+          <div>
+            <div class="room-row-title">${r.title} <span class="badge">${r.phase}</span></div>
+            <div class="room-row-sub">#${r.room_id} · ${r.scenario} · ${r.ruleset} · R${r.round} · ${r.players}p</div>
+          </div>
+          <button class="btn btn-sm btn-primary" data-join-room="${r.room_id}">Join</button>
+        </div>`
+      )
+      .join("");
+    els.roomsList.querySelectorAll("[data-join-room]").forEach((b) =>
+      b.addEventListener("click", () => openRoom(b.dataset.joinRoom))
+    );
+  } catch (err) {
+    els.roomsList.innerHTML = `<div class="empty-state">Error loading rooms: ${err.message}</div>`;
+  }
+}
+
+function populateCatalog(cat) {
+  catalog = cat;
+  els.scenarioSelect.innerHTML = cat.scenarios
+    .map((s) => {
+      const sz = s.map_size ? `${s.map_size[0]}×${s.map_size[1]}` : "all-adj";
+      const obj = s.objectives.length ? ` · ${s.objectives[0].kind}` : "";
+      return `<option value="${s.id}">${s.id} (${sz}${obj})</option>`;
+    })
+    .join("");
+  els.rulesetSelect.innerHTML = cat.rulesets
+    .map(
+      (r) =>
+        `<option value="${r.name}" ${r.baseline ? "selected" : ""}>${r.name}${r.baseline ? " (baseline)" : ""} · ${r.digest.slice(0, 7)}</option>`
+    )
+    .join("");
+  els.specJson.value = JSON.stringify(DEFAULT_MATCH_SPEC, null, 2);
+  renderScenarioMeta();
+}
+
+function renderScenarioMeta() {
+  const sc = catalog?.scenarios.find((s) => s.id === els.scenarioSelect.value);
+  if (!sc) return;
+  const teamsTxt = Object.entries(sc.teams)
+    .map(([t, n]) => `${t}: ${n}`)
+    .join(" vs ");
+  const chips = [
+    sc.map ? `Map: ${sc.map} (${sc.map_size[0]}×${sc.map_size[1]})` : "All-adjacent arena",
+    `Teams: ${teamsTxt}`,
+    `Default seed: ${sc.seed}`,
+    ...(sc.objectives.length ? [`Objective: ${sc.objectives[0].kind} (${sc.objectives[0].team})`] : []),
+  ];
+  els.scenarioMeta.innerHTML = chips.map((c) => `<span class="meta-chip">${c}</span>`).join("");
+}
+
+// --- Event Wiring --------------------------------------------------------------------
+
+els.playerNameInput.value = identity.name;
+els.playerNameInput.addEventListener("change", () => {
+  identity.name = savePlayerName(els.playerNameInput.value);
+  els.playerNameInput.value = identity.name;
+});
+
+let createMode = "scenario";
+els.createModeTabs.querySelectorAll(".seg-tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    createMode = tab.dataset.mode;
+    els.createModeTabs.querySelectorAll(".seg-tab").forEach((t) => t.classList.toggle("active", t === tab));
+    els.scenarioModeFields.classList.toggle("hidden", createMode !== "scenario");
+    els.specModeFields.classList.toggle("hidden", createMode !== "spec");
+  });
+});
+
+els.scenarioSelect.addEventListener("change", renderScenarioMeta);
+els.refreshRoomsBtn.addEventListener("click", refreshRooms);
+
+els.createRoomForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  els.createError.textContent = "";
+  identity.name = savePlayerName(els.playerNameInput.value);
+  try {
+    let payload;
+    if (createMode === "scenario") {
+      payload = {
+        scenario: els.scenarioSelect.value,
+        ruleset: els.rulesetSelect.value,
+        title: els.roomTitleInput.value.trim() || els.scenarioSelect.value,
+        ai_delay_ms: Number(els.aiDelaySelect.value),
+        player_id: identity.id,
+        player_name: identity.name,
+      };
+      if (els.seedInput.value.trim() !== "") {
+        payload.seed = Number(els.seedInput.value);
+      }
+    } else {
+      payload = JSON.parse(els.specJson.value);
+      payload.title = els.roomTitleInput.value.trim() || payload.name || "Custom Match";
+      payload.ai_delay_ms = Number(els.aiDelaySelect.value);
+      payload.player_id = identity.id;
+      payload.player_name = identity.name;
+    }
+    const snap = await api.createRoom(payload);
+    await openRoom(snap.room.room_id);
+  } catch (err) {
+    els.createError.textContent = err.message;
+  }
+});
+
+els.backHomeBtn.addEventListener("click", () => goHome(true));
+els.startBattleBtn.addEventListener("click", () => actions.startBattle());
+els.undoBtn.addEventListener("click", () => actions.undo());
+els.overUndoBtn.addEventListener("click", () => actions.undo());
+
+els.modeToggleBtn.addEventListener("click", () => {
+  ui.mode = ui.mode === "tactical" ? "tabletop" : "tactical";
+  localStorage.setItem("tt_ui_mode", ui.mode);
+  redraw();
+  showToast(
+    ui.mode === "tabletop"
+      ? "Tabletop Mode: manual blocks, hidden threats, draggable hold chips"
+      : "Tactical Mode: full previews, threat overlays, and block frontier",
+    "info"
+  );
+});
+
+els.threatsToggleBtn.addEventListener("click", () => actions.toggleThreats());
+
+els.inviteBtn.addEventListener("click", async () => {
+  const url = window.location.href;
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast("Invite link copied to clipboard!", "info");
+  } catch {
+    showToast(`Share URL: ${url}`, "info");
+  }
+});
+
+function downloadUrl(url) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.click();
+}
+
+els.exportBtn.addEventListener("click", () => {
+  if (currentRoomId) downloadUrl(`/api/rooms/${encodeURIComponent(currentRoomId)}/result?format=session`);
+});
+els.overExportSessionBtn.addEventListener("click", () => {
+  if (currentRoomId) downloadUrl(`/api/rooms/${encodeURIComponent(currentRoomId)}/result?format=session`);
+});
+els.overExportJsonBtn.addEventListener("click", () => {
+  if (currentRoomId) downloadUrl(`/api/rooms/${encodeURIComponent(currentRoomId)}/result`);
+});
+
+els.rematchBtn.addEventListener("click", async () => {
+  if (!snapshot) return;
+  try {
+    const sc = catalog?.scenarios.find((s) => s.name === snapshot.room.scenario);
+    const payload = sc
+      ? {
+          scenario: sc.id,
+          ruleset: snapshot.room.ruleset,
+          seed: Math.floor(Math.random() * 1_000_000) + 1,
+          title: snapshot.room.title,
+          ai_delay_ms: snapshot.room.ai_delay_ms,
+          player_id: identity.id,
+          player_name: identity.name,
+        }
+      : {
+          scenario: catalog?.scenarios[0]?.id || "party_3v3",
+          seed: Math.floor(Math.random() * 1_000_000) + 1,
+          player_id: identity.id,
+          player_name: identity.name,
+        };
+    const next = await api.createRoom(payload);
+    await openRoom(next.room.room_id);
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+els.arenaAiDelay.addEventListener("change", async () => {
+  if (!currentRoomId) return;
+  try {
+    applySnapshot(
+      await api.updateSettings(currentRoomId, identity.id, {
+        ai_delay_ms: Number(els.arenaAiDelay.value),
+      })
+    );
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+els.muteBtn.textContent = sfx.muted ? "🔇" : "🔊";
+els.muteBtn.addEventListener("click", () => {
+  const m = sfx.toggleMute();
+  els.muteBtn.textContent = m ? "🔇" : "🔊";
+});
+
+els.helpBtn.addEventListener("click", () => actions.toggleHelp());
+els.closeHelpBtn.addEventListener("click", () => actions.toggleHelp(false));
+els.helpModal.addEventListener("click", (e) => {
+  if (e.target === els.helpModal) actions.toggleHelp(false);
+});
+
+els.logCompactToggle.addEventListener("change", () => {
+  ui.compactLog = els.logCompactToggle.checked;
+  if (snapshot) renderCombatLog(snapshot, ui.compactLog, els.combatLog);
+});
+
+bindHotkeys(
+  () => ({
+    inArena: currentRoomId !== null,
+    snap: snapshot,
+    ui,
+    helpOpen: ui.helpOpen,
+  }),
+  actions
+);
+
+window.addEventListener("popstate", () => {
+  const m = window.location.pathname.match(/^\/room\/([^/]+)/);
+  if (m) openRoom(decodeURIComponent(m[1]), false);
+  else goHome(false);
+});
+
+// --- Bootstrap -----------------------------------------------------------------------
+
+async function boot() {
+  try {
+    const cat = await api.catalog();
+    populateCatalog(cat);
+  } catch (err) {
+    showToast(`Failed to load catalog: ${err.message}`);
+  }
+  const m = window.location.pathname.match(/^\/room\/([^/]+)/);
+  if (m) {
+    await openRoom(decodeURIComponent(m[1]), false);
+  } else {
+    await goHome(false);
+  }
+}
+
+boot();

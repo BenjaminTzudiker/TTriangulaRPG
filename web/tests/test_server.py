@@ -1,0 +1,294 @@
+"""Automated tests for the multiplayer web server, Match Spec API, SSE stream,
+seat ownership, smart undo, persistence, and `se load --session` compatibility."""
+
+from __future__ import annotations
+
+import json
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+import pytest
+from stamina_engine.cli import invoke
+from stamina_engine.experiments.session import read_session
+
+from web.server.catalog import catalog
+from web.server.http_app import ArenaHTTPServer
+from web.server.match import RoomError, RoomManager
+
+
+def _simple_answer(req: dict[str, Any]) -> dict[str, Any]:
+    kind = req["kind"]
+    f = req["fields"]
+    if kind == "turn":
+        if f.get("targets"):
+            return {"action": "attack", "target": f["targets"][0]}
+        if f.get("shots"):
+            return {"action": "shoot", "target": f["shots"][0]}
+        moves = f.get("moves")
+        if moves and moves.get("destinations"):
+            dest_k = sorted(moves["destinations"].keys())[0]
+            x, y = (int(v) for v in dest_k.split(","))
+            return {"action": "move", "dest": [x, y]}
+        return {"action": "end"}
+    if kind == "steps":
+        return {"steps": 1 if f.get("quotes") else 0}
+    if kind == "aim":
+        req_aims = int(f.get("required", 0))
+        max_aims = len(f.get("quotes", [])) - 1
+        return {"aims": min(req_aims, max(0, max_aims))}
+    if kind == "blocks":
+        frontier = req.get("hints", {}).get("block_frontier") or []
+        if frontier:
+            return {"perfect": frontier[0]["perfect"], "grazing": frontier[0]["grazing"]}
+        return {"perfect": int(f.get("free_perfect", 0)), "grazing": 0}
+    if kind == "holds":
+        return {"tokens": {}}
+    if kind == "avoid":
+        return {"enemies": []}
+    if kind == "take_oa":
+        return {"weapon": "main", "steps": 0}
+    return {"action": "pass"}
+
+
+def test_catalog_and_inline_match_spec(tmp_path: Path) -> None:
+    cat = catalog()
+    assert cat["baseline_ruleset"] == "v0.12.3"
+    assert any(s["id"] == "party_3v3" for s in cat["scenarios"])
+    assert "chokepoint" in cat["maps"]
+    assert "l1_sample" in cat["builds"]
+
+    mgr = RoomManager(tmp_path)
+    room = mgr.create(
+        {
+            "name": "custom-clash",
+            "ruleset": "v0.12.3",
+            "map": "chokepoint",
+            "seed": 7,
+            "ai_delay_ms": 0,
+            "player_id": "alice",
+            "player_name": "Alice",
+            "combatants": [
+                {"id": "spear", "team": "party", "build": "l1_spear_2h", "spawn": "S"},
+                {"id": "sword", "team": "foes", "build": "l1_sample", "spawn": "W"},
+            ],
+        }
+    )
+    snap = room.snapshot("alice")
+    assert snap["room"]["phase"] == "lobby"
+    assert snap["map"]["name"] == "chokepoint"
+    assert len(snap["combatants"]) == 2
+    assert snap["room"]["seats"]["spear"]["controller"] == "human"
+    assert snap["room"]["seats"]["sword"]["controller"] == "ai"
+
+    # Persistence reload check
+    reloaded = RoomManager(tmp_path).get(room.room_id)
+    assert reloaded.title == "custom-clash"
+    assert reloaded.seed == 7
+
+
+def test_seat_enforcement_undo_and_session_export(tmp_path: Path) -> None:
+    mgr = RoomManager(tmp_path)
+    room = mgr.create(
+        {
+            "scenario": "archer_open",
+            "seed": 11,
+            "ai_delay_ms": 0,
+            "player_id": "alice",
+            "player_name": "Alice",
+        }
+    )
+    room.join("bob", "Bob")
+    # Assign A to Alice, F to Bob (2-player PvP)
+    room.update_seat("A", controller="human", player_id="alice", requester_id="alice")
+    room.update_seat("F", controller="human", player_id="bob", requester_id="bob")
+
+    snap = room.start("alice")
+    assert snap["room"]["phase"] == "active"
+    pending_who = (
+        snap["pending"]["request"]["who"]
+        if snap["pending"]["can_act"]
+        else snap["pending"]["who"]
+    )
+    owner = room.seats[pending_who].player_id
+    other = "bob" if owner == "alice" else "alice"
+
+    # Non-owner cannot submit for the active combatant.
+    owner_snap = room.snapshot(owner)
+    req = owner_snap["pending"]["request"]
+    with pytest.raises(RoomError) as exc:
+        room.submit_answer(
+            other,
+            [{"who": req["who"], "kind": req["kind"], "answer": _simple_answer(req)}],
+        )
+    assert exc.value.status == 403
+
+    # Owner submits cleanly, then Undo rewinds back to the same prompt.
+    before_count = owner_snap["room"]["answers_count"]
+    after_snap = room.submit_answer(
+        owner,
+        [{"who": req["who"], "kind": req["kind"], "answer": _simple_answer(req)}],
+        seconds=1.25,
+    )
+    assert after_snap["room"]["answers_count"] == before_count + 1
+
+    undone = room.undo(owner, mode="human")
+    assert undone["room"]["answers_count"] == before_count
+    assert undone["pending"]["request"]["who"] == req["who"]
+    assert undone["pending"]["request"]["kind"] == req["kind"]
+
+    # Hand F back to AI and play Alice to completion.
+    room.update_seat("F", controller="ai", requester_id="alice")
+    for _ in range(400):
+        s = room.snapshot("alice")
+        if s["room"]["phase"] == "over":
+            break
+        assert s["pending"]["can_act"]
+        r = s["pending"]["request"]
+        room.submit_answer(
+            "alice",
+            [{"who": r["who"], "kind": r["kind"], "answer": _simple_answer(r)}],
+            seconds=0.75,
+        )
+    else:
+        raise AssertionError("battle did not finish")
+
+    res = room.export_result()
+    assert res["phase"] == "over"
+    assert res["winner"] in ("archer", "fighter", None)
+    assert len(res["combatants"]) == 2
+
+    # Export session.jsonl and verify `se load --session` reads it cleanly!
+    sess_path = tmp_path / "session.jsonl"
+    sess_path.write_text(room.export_session_jsonl())
+    sess = read_session(sess_path)
+    assert "A" in sess.header["played_by_human"]
+    load_out = invoke(["load", "--session", str(sess_path)])
+    assert load_out.exit_code == 0 and "Load: 1 session(s)" in load_out.output
+
+
+def test_auto_pass_off_turn_and_batch_attack(tmp_path: Path) -> None:
+    mgr = RoomManager(tmp_path)
+    room = mgr.create(
+        {
+            "scenario": "duel_open",
+            "seed": 3,
+            "ai_delay_ms": 0,
+            "player_id": "alice",
+            "player_name": "Alice",
+        }
+    )
+    first_id = room.scenario.combatants[0].id
+    room.update_seat(first_id, auto_pass_off_turn=True, requester_id="alice")
+    snap = room.start("alice")
+    # With auto_pass_off_turn enabled, opening dash phase for first_id was skipped automatically.
+    if snap["room"]["phase"] == "active" and snap["pending"]["can_act"]:
+        assert snap["pending"]["request"]["kind"] != "off_turn"
+
+    # Verify atomic [attack, steps] batch works on a non-grid adjacent duel (l1_duel).
+    duel = mgr.create(
+        {
+            "scenario": "l1_duel",
+            "seed": 5,
+            "ai_delay_ms": 0,
+            "player_id": "alice",
+            "player_name": "Alice",
+        }
+    )
+    s = duel.start("alice")
+    # Advance past any off-turn windows until a turn prompt arrives for Alice.
+    for _ in range(10):
+        if s["room"]["phase"] != "active":
+            break
+        req = s["pending"]["request"]
+        if req["kind"] == "turn" and req["fields"]["targets"]:
+            target = req["fields"]["targets"][0]
+            before = s["room"]["answers_count"]
+            s = duel.submit_answer(
+                "alice",
+                [
+                    {
+                        "who": req["who"],
+                        "kind": "turn",
+                        "answer": {"action": "attack", "target": target},
+                    },
+                    {"who": req["who"], "kind": "steps", "answer": {"steps": 1}},
+                ],
+                seconds=1.0,
+            )
+            assert s["room"]["answers_count"] >= before + 2
+            break
+        s = duel.submit_answer(
+            "alice",
+            [{"who": req["who"], "kind": req["kind"], "answer": _simple_answer(req)}],
+        )
+
+
+def test_http_and_sse_roundtrip(tmp_path: Path) -> None:
+    mgr = RoomManager(tmp_path)
+    server = ArenaHTTPServer(("127.0.0.1", 0), mgr, quiet=True)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{port}"
+
+    def http_json(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(
+            f"{base}{path}",
+            data=data,
+            method=method,
+            headers={"Content-Type": "application/json"} if data else {},
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return json.loads(resp.read().decode())  # type: ignore[no-any-return]
+
+    try:
+        # Static index + JS bundle load cleanly
+        with urllib.request.urlopen(f"{base}/", timeout=5) as r:
+            html = r.read().decode()
+            assert "TTriangulaRPG" in html
+        with urllib.request.urlopen(f"{base}/js/main.js", timeout=5) as r:
+            assert r.status == 200
+
+        cat = http_json("GET", "/api/catalog")
+        assert cat["baseline_ruleset"] == "v0.12.3"
+
+        created = http_json(
+            "POST",
+            "/api/rooms",
+            {
+                "scenario": "party_3v3",
+                "seed": 42,
+                "ai_delay_ms": 0,
+                "player_id": "p1",
+                "player_name": "Tester",
+            },
+        )
+        rid = created["room"]["room_id"]
+        assert created["room"]["phase"] == "lobby"
+
+        # Open SSE stream and confirm initial snapshot arrives
+        sse_url = f"{base}/api/rooms/{rid}/stream?player_id=p1"
+        with urllib.request.urlopen(sse_url, timeout=5) as sse:
+            event_line = sse.readline().decode().strip()
+            name_line = sse.readline().decode().strip()
+            data_line = sse.readline().decode().strip()
+            assert event_line.startswith("id:")
+            assert name_line == "event: snapshot"
+            assert data_line.startswith("data:")
+            pushed = json.loads(data_line.removeprefix("data:").strip())
+            assert pushed["room"]["room_id"] == rid
+
+        started = http_json("POST", f"/api/rooms/{rid}/start", {"player_id": "p1"})
+        assert started["room"]["phase"] == "active"
+
+        # Error handling returns 404 JSON cleanly
+        with pytest.raises(urllib.error.HTTPError) as err:
+            http_json("GET", "/api/rooms/doesnotexist")
+        assert err.value.code == 404
+    finally:
+        server.shutdown()
+        server.server_close()

@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TTriangulaRPG — Tactical Combat Arena</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app">
+    <!-- HOME / LOBBY BROWSER -->
+    <section id="home-view" class="home-view hidden">
+      <header class="home-header">
+        <div class="brand">
+          <div class="brand-mark">▲</div>
+          <div>
+            <h1>TTriangulaRPG</h1>
+            <p class="subtitle">Tactical Stamina Combat Arena · Powered by <code>stamina_engine</code></p>
+          </div>
+        </div>
+        <div class="callsign-box">
+          <label for="player-name-input">Callsign</label>
+          <input id="player-name-input" type="text" maxlength="28" placeholder="Your name" />
+        </div>
+      </header>
+
+      <div class="home-grid">
+        <div class="card create-card">
+          <div class="card-head">
+            <h2>New Combat Room</h2>
+            <div class="seg-tabs" id="create-mode-tabs">
+              <button class="seg-tab active" data-mode="scenario">Library Scenario</button>
+              <button class="seg-tab" data-mode="spec">Match Spec JSON</button>
+            </div>
+          </div>
+
+          <form id="create-room-form" class="form-stack">
+            <div id="scenario-mode-fields">
+              <div class="field">
+                <label for="scenario-select">Scenario</label>
+                <select id="scenario-select"></select>
+                <div id="scenario-meta" class="meta-strip"></div>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="ruleset-select">RuleSet</label>
+                  <select id="ruleset-select"></select>
+                </div>
+                <div class="field">
+                  <label for="seed-input">Seed (blank = default)</label>
+                  <input id="seed-input" type="number" placeholder="auto" />
+                </div>
+              </div>
+            </div>
+
+            <div id="spec-mode-fields" class="hidden">
+              <div class="field">
+                <label for="spec-json">Match Spec JSON (MegaMek/MekHQ boundary)</label>
+                <textarea id="spec-json" rows="11" spellcheck="false"></textarea>
+              </div>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="room-title-input">Room Title</label>
+                <input id="room-title-input" type="text" maxlength="48" placeholder="Optional title" />
+              </div>
+              <div class="field">
+                <label for="ai-delay-select">AI Pacing</label>
+                <select id="ai-delay-select">
+                  <option value="0">Instant (0 ms)</option>
+                  <option value="250">Fast (250 ms)</option>
+                  <option value="450" selected>Watchable (450 ms)</option>
+                  <option value="900">Deliberate (900 ms)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-lg">Create &amp; Enter Room</button>
+              <span id="create-error" class="error-inline"></span>
+            </div>
+          </form>
+        </div>
+
+        <div class="card rooms-card">
+          <div class="card-head">
+            <h2>Active Rooms</h2>
+            <button id="refresh-rooms-btn" class="btn btn-ghost btn-sm">Refresh</button>
+          </div>
+          <div id="rooms-list" class="rooms-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACTIVE ROOM / TACTICAL ARENA -->
+    <section id="arena-view" class="arena-view hidden">
+      <header class="top-bar">
+        <div class="top-left">
+          <button id="back-home-btn" class="btn btn-ghost btn-sm" title="Return to lobby">← Rooms</button>
+          <div class="room-ident">
+            <span id="room-title" class="room-title"></span>
+            <span id="room-badges" class="room-badges"></span>
+          </div>
+        </div>
+
+        <div class="top-right">
+          <button id="mode-toggle-btn" class="btn btn-ghost btn-sm" title="Switch between Tactical and Tabletop/Skeuomorphic UI">
+            Mode: Tactical
+          </button>
+          <button id="threats-toggle-btn" class="btn btn-ghost btn-sm" title="Toggle enemy threat zones (T or hold Alt)">
+            Threats <kbd>T</kbd>
+          </button>
+          <button id="undo-btn" class="btn btn-ghost btn-sm" title="Undo back to previous human decision (Z)">
+            Undo <kbd>Z</kbd>
+          </button>
+          <button id="invite-btn" class="btn btn-ghost btn-sm" title="Copy multiplayer invite URL">
+            Copy Link
+          </button>
+          <button id="export-btn" class="btn btn-ghost btn-sm" title="Download session.jsonl for se load --session">
+            Export
+          </button>
+          <button id="mute-btn" class="btn btn-ghost btn-sm" title="Toggle sound effects">🔊</button>
+          <button id="help-btn" class="btn btn-ghost btn-sm" title="Hotkeys (?)">?</button>
+        </div>
+      </header>
+
+      <div class="turn-bar">
+        <div id="initiative-strip" class="initiative-strip"></div>
+        <div id="context-breadcrumb" class="context-breadcrumb"></div>
+      </div>
+
+      <div class="workspace">
+        <!-- LEFT SIDEBAR: ROSTER & OBJECTIVES -->
+        <aside class="sidebar sidebar-left">
+          <div id="objectives-panel" class="panel-section hidden"></div>
+          <div class="panel-head">
+            <h3>Combatants &amp; Seats</h3>
+            <span id="players-count" class="muted-pill"></span>
+          </div>
+          <div id="roster-list" class="roster-list"></div>
+        </aside>
+
+        <!-- CENTER: CANVAS + COMMAND DECK -->
+        <main class="center-stage">
+          <div class="canvas-wrap" id="canvas-wrap">
+            <canvas id="battle-canvas"></canvas>
+            <div id="canvas-tooltip" class="canvas-tooltip hidden"></div>
+            <div id="toast-banner" class="toast-banner hidden"></div>
+
+            <div id="lobby-overlay" class="stage-banner hidden">
+              <div class="stage-banner-body">
+                <strong>Lobby Ready</strong> — Claim seats on the left, share the invite link, or adjust AI pacing.
+              </div>
+              <div class="stage-banner-actions">
+                <select id="arena-ai-delay" class="select-compact" title="AI pacing delay">
+                  <option value="0">AI: Instant</option>
+                  <option value="250">AI: Fast</option>
+                  <option value="450">AI: Normal</option>
+                  <option value="900">AI: Slow</option>
+                </select>
+                <button id="start-battle-btn" class="btn btn-primary">Start Battle <kbd>Enter</kbd></button>
+              </div>
+            </div>
+
+            <div id="gameover-overlay" class="stage-banner stage-banner-over hidden">
+              <div id="gameover-text" class="stage-banner-body"></div>
+              <div class="stage-banner-actions">
+                <button id="over-undo-btn" class="btn btn-ghost btn-sm">Undo Last <kbd>Z</kbd></button>
+                <button id="over-export-session-btn" class="btn btn-ghost btn-sm">session.jsonl</button>
+                <button id="over-export-json-btn" class="btn btn-ghost btn-sm">Match JSON</button>
+                <button id="rematch-btn" class="btn btn-primary btn-sm">Rematch (New Seed)</button>
+              </div>
+            </div>
+          </div>
+
+          <section id="command-deck" class="command-deck"></section>
+        </main>
+
+        <!-- RIGHT SIDEBAR: COMBAT LOG -->
+        <aside class="sidebar sidebar-right">
+          <div class="panel-head">
+            <h3>Combat Log</h3>
+            <label class="compact-check" title="Hide individual stamina-spent lines">
+              <input type="checkbox" id="log-compact-toggle" checked />
+              <span>Compact</span>
+            </label>
+          </div>
+          <div id="combat-log" class="combat-log"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- HOTKEY HELP MODAL -->
+    <div id="help-modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="card-head">
+          <h2>Controls &amp; Hotkeys</h2>
+          <button id="close-help-btn" class="btn btn-ghost btn-sm">✕</button>
+        </div>
+        <div class="help-grid">
+          <div>
+            <h4>Board &amp; Camera</h4>
+            <ul class="key-list">
+              <li><kbd>Click</kbd> reachable tile — Move (cheapest path)</li>
+              <li><kbd>Shift+Click</kbd> tiles — Plot exact custom path</li>
+              <li><kbd>Click</kbd> enemy — Attack / Shoot / Add Hold</li>
+              <li><kbd>Drag</kbd> / <kbd>WASD</kbd> / <kbd>Arrows</kbd> — Pan map</li>
+              <li><kbd>Wheel</kbd> / <kbd>R</kbd> — Zoom / Fit map</li>
+              <li><kbd>Alt</kbd> (hold) or <kbd>T</kbd> — Enemy threat zones</li>
+            </ul>
+          </div>
+          <div>
+            <h4>Tactical Hotkeys</h4>
+            <ul class="key-list">
+              <li><kbd>A</kbd> / <kbd>S</kbd> — Attack / Shoot</li>
+              <li><kbd>D</kbd> / <kbd>U</kbd> / <kbd>H</kbd> — Draw / Ability / Help dying</li>
+              <li><kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> — Steps, Aims, Blocks, OA steps</li>
+              <li><kbd>E</kbd> — End turn</li>
+              <li><kbd>Space</kbd> — Pass / Stay / Decline</li>
+              <li><kbd>Enter</kbd> — Confirm Holds, Avoid, Path, Manual Block</li>
+              <li><kbd>Esc</kbd> — Cancel sub-mode / Clear path</li>
+              <li><kbd>Z</kbd> — Undo to previous human decision</li>
+            </ul>
+          </div>
+        </div>
+        <div class="help-note">
+          <strong>Tabletop Mode:</strong> Toggle in the top bar to hide the auto-solved block table and enemy threat shading, and drag physical stamina chips onto enemy tokens during Holds — great for testing tabletop ergonomics alongside <code>se load --session</code> timings.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

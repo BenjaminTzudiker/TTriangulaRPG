@@ -51,6 +51,11 @@ class DefenseRule(Component):
         1 + STR damage, reach 1, no crit die) and OAs without melee-weapon MD."""
         return False
 
+    def unarmed_oa_needs_hold(self) -> bool:
+        """Packet 0.12.4: an unarmed opportunity attack is paid entirely from stamina held
+        on the creature that provoked it (no ready stamina, no 1 + odd FIN cap)."""
+        return False
+
     def melee(
         self,
         agility: int,
@@ -125,6 +130,9 @@ class V09Defenses(DefenseRule):
     # Packet 0.12.4: universal unarmed strikes (base 1, 1 + STR, reach 1, no crit die,
     # requires a free hand; no melee-weapon MD). Default False keeps earlier digests.
     unarmed_free_hand: bool = False
+    # Packet 0.12.4: unarmed OAs are paid only from stamina held on the provoking creature.
+    # Default False keeps earlier digests.
+    unarmed_oa_held_only: bool = False
 
     def requires_proficiency(self) -> bool:
         return self.require_proficiency
@@ -144,6 +152,9 @@ class V09Defenses(DefenseRule):
 
     def has_free_hand_unarmed(self) -> bool:
         return self.unarmed_free_hand
+
+    def unarmed_oa_needs_hold(self) -> bool:
+        return self.unarmed_oa_held_only
 
     def _agi_bonus(
         self, agility: int, agility_step: int, armor_name: str, strength: int, *, fine: bool = False

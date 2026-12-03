@@ -45,6 +45,7 @@ A weapon card lists its category, base stamina cost (a shot cost, for ranged wea
 
 Anyone with at least one **free hand** (an empty hand) can make melee attacks and [[Opportunity Attacks]] unarmed, threatening the 8 adjacent squares (reach 1).
 - **Stats:** base cost **1**, damage **1 + STR** per step, reach **1**.
+- **Opportunity attacks:** an unarmed opportunity attack must be paid **entirely from stamina you hold on that creature** (see [[Holds]]), unless an ability says otherwise. Without a hold on a creature, you can't make an unarmed opportunity attack against it, so it owes you nothing to avoid one (see [[Opportunity Attacks#Avoiding Opportunity Attacks|Avoiding Opportunity Attacks]]).
 - **Free hand:** if both hands are occupied (for example, holding a two-handed bow or wielding a weapon and a shield), you can't make unarmed strikes and don't threaten squares with them. Carrying a one-handed item or only a shield leaves your other hand free.
 - **Defense:** an unarmed strike doesn't count as wielding a melee weapon for [[Defenses#Melee Defense|Melee Defense]] (no +1 weapon bonus and no even-Finesse bonus, unless an ability says otherwise).
 

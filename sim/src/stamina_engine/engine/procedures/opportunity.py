@@ -38,6 +38,7 @@ from stamina_engine.rules.pricing import Quote
 cites = (
     "Packet: Making Opportunity Attacks",
     "Packet: Holds",
+    "Packet: Unarmed Strikes",
     "Packet: Actions and Escalation",
     "Packet: Attack Procedure",
     "Ledger MV-4",
@@ -91,13 +92,23 @@ def _reaching(b: Battle, attacker: CombatantState, square: Cell) -> list[tuple[s
     ]
 
 
+def _held_only(b: Battle, slot: str) -> bool:
+    """Packet 0.12.4 (Unarmed Strikes): an unarmed OA is paid entirely from held stamina."""
+    return slot == "unarmed" and b.rules.defenses.unarmed_oa_needs_hold()
+
+
+def _slot_cap(b: Battle, slot: str, fin: int, w: WeaponProfile) -> int | None:
+    """The cap for one weapon slot before held stamina: 0 for a held-only unarmed OA."""
+    return 0 if _held_only(b, slot) else b.pricing.oa_cap(fin, w.base)
+
+
 def reach_cap(b: Battle, attacker: CombatantState, square: Cell) -> int | None:
     """The attacker's cap for one OA on a mover leaving `square`: the best of its weapons
     that reach it (the weapon matters only under F9's weapon-based cap)."""
     fin = attacker.gear.attributes.FIN
     if b.rules.opportunity.cap(fin) is None:
         return None
-    caps = [b.pricing.oa_cap(fin, w.base) for _, w in _reaching(b, attacker, square)]
+    caps = [_slot_cap(b, slot, fin, w) for slot, w in _reaching(b, attacker, square)]
     return max((c for c in caps if c is not None), default=0)
 
 
@@ -120,11 +131,12 @@ def can_make_oa(
     tokens = attacker.holds.get(target.id, 0) if b.rules.opportunity.holds_on() else 0
     public = b.rules.information.stamina_visibility() == "public"
     stam = attacker.stamina if public else None
-    for _, w in _reaching(b, attacker, square):
-        cap = oa.available(attacker.id, b.pricing.oa_cap(fin, w.base), per_square)
+    for slot, w in _reaching(b, attacker, square):
+        held_only = _held_only(b, slot)
+        cap = 0 if held_only else oa.available(attacker.id, _slot_cap(b, slot, fin, w), per_square)
         try:
             b.pricing.opportunity_attack(
-                w.base, 1, attacker.trackers, cap, stamina=stam, tokens=tokens
+                w.base, 1, attacker.trackers, cap, stamina=0 if held_only else stam, tokens=tokens
             )
             return True
         except Unaffordable:
@@ -142,13 +154,19 @@ def opportunity_attack(
     options = []
     caps = {}
     for slot, w in _reaching(b, attacker, square):
-        cap = oa.available(attacker.id, b.pricing.oa_cap(fin, w.base), per_square)
+        held_only = _held_only(b, slot)
+        cap = 0 if held_only else oa.available(attacker.id, _slot_cap(b, slot, fin, w), per_square)
         quotes = []
         k = 1
         while True:
             try:
                 quote = b.pricing.opportunity_attack(
-                    w.base, k, attacker.trackers, cap, stamina=attacker.stamina, tokens=tokens
+                    w.base,
+                    k,
+                    attacker.trackers,
+                    cap,
+                    stamina=0 if held_only else attacker.stamina,
+                    tokens=tokens,
                 )
             except Unaffordable:
                 break

@@ -24,7 +24,7 @@ next: "[[Open Questions]]"
 | Returning stamina | Unspent stamina left over from a hold that ended (or a target that went down). No longer attached to any hold and can't be used, but counts toward your maximum and returns at the end of your next turn. | [[Holds]] |
 | Forced movement | Moving a creature against its will (1 square, empty, not closer to the mover, wall corners apply). Doesn't provoke opportunity attacks or trigger/end holds. | [[Forced Movement]] |
 | Dash | Movement you buy: on your turn, in a dash phase, or when targeted by a ranged attack. It's an action. | [[Dash]] |
-| Dash phase | The moment before each turn starts, when anyone may dash. | [[Dash]] |
+| Dash phase | The moment before each turn starts, when anyone may take dash-phase actions (dashing, drawing a weapon, or dash-phase abilities). | [[Dash]] |
 | Cover | Half +1, three-quarters +2, to the defense used against a ranged attack. | [[Cover]] |
 | System Shock | The dying track you enter when damage takes you below 0 HP. | [[Dying and Death]] |
 | Core ability | The first purchase in a class tree. | [[Class Trees]] |

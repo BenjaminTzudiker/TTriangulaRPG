@@ -182,7 +182,8 @@ def shot_defense(
 ) -> int:
     """The defense a shot faces, cover included (Packet: Defenses, Cover): Melee Defense if
     melee (see blocks_in_melee), else Ranged Defense, plus the reaction bonus if the target
-    dived in reaction to this shot and +1 Ranged Defense while Prone (Packet 0.13.0)."""
+    dived in reaction to this shot and +1 Ranged Defense while Prone (Packet 0.13.0). Under
+    ranged.prone_dive_stack = false the two bonuses don't stack: the larger applies."""
     r = b.rules.ranged
     gear = target.gear
     if melee:
@@ -190,7 +191,12 @@ def shot_defense(
     else:
         is_prone = target.prone if prone is None else prone
         prone_bonus = b.rules.movement.prone_ranged_defense() if is_prone else 0
-        base = gear.ranged_defense + (r.reaction_defense() if moved else 0) + prone_bonus
+        dive_bonus = r.reaction_defense() if moved else 0
+        if r.prone_stacks_with_dive():
+            situational = dive_bonus + prone_bonus
+        else:
+            situational = max(dive_bonus, prone_bonus)
+        base = gear.ranged_defense + situational
     return base + r.cover_bonus(level)
 
 

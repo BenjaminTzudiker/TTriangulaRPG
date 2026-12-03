@@ -13,10 +13,15 @@
     Defense); 2 movement squares per crawled grid square; 2 movement squares (not doubled) to
     stand up on turn or off-turn (combining 2 dashes for AGI 0); free drop prone when moving.
   - Dive-prone ranged reactions (`ranged.reaction_dive_prone = true`): spend 1 dash to drop prone
-    in place (or drop prone during a dive move) for +1 dive RD + 1 prone RD (+2 RD total).
+    in place (or drop prone during a dive move); it counts as the dive, and Prone's +1 RD doesn't
+    stack with the dive's +1 against that shot (`ranged.prone_dive_stack = false`).
 - Backward compatibility of `v0.12.4` (`SystemShock`, `prone_enabled=False`,
   `reaction_dive_prone=False`).
 """
+
+import dataclasses
+
+import pytest
 
 from stamina_engine.agents.decisions import (
     AbilityRequest,
@@ -51,7 +56,7 @@ from stamina_engine.model.derive import derive, equipment_for
 from stamina_engine.model.state import Status
 from stamina_engine.rules.components.dying import DyingState
 from stamina_engine.rules.exchange import Blocks
-from stamina_engine.rules.ruleset import BASELINE, preset
+from stamina_engine.rules.ruleset import BASELINE, RuleSet, preset
 
 RULES = preset("v0.13.0")
 RULES_12_4 = preset("v0.12.4")
@@ -327,13 +332,25 @@ def test_prone_crawling_and_standing_up_including_agi0_off_turn() -> None:
     assert b.state.get("S").pos == (5, 2)
 
 
-def test_dive_prone_in_place_grants_plus_two_ranged_defense() -> None:
+@pytest.mark.parametrize(
+    ("rules", "expected_defense"),
+    [
+        # v0.13.0: the dive's +1 and Prone's +1 don't stack -> RD 1 + 1 = 2.
+        (RULES, 2),
+        # Stacking reading (ranged.prone_dive_stack = true) -> RD 1 + 1 + 1 = 3.
+        (
+            RULES.with_(ranged=dataclasses.replace(RULES.ranged, prone_dive_stack=True)),
+            3,
+        ),
+    ],
+)
+def test_dive_prone_in_place_counts_as_dive(rules: RuleSet, expected_defense: int) -> None:
     # Archer (longbow, 4 base) shoots unarmored target (RD 1: base 1, AGI 0) 6 squares away.
-    # Target spends 1 dash (1 stamina) to dive prone in place (DropProne):
-    # -> earns +1 RD (dive) + 1 RD (prone) = RD 3 total!
+    # Target spends 1 dash (1 stamina) to dive prone in place (DropProne): that counts as a
+    # dive (+1 RD); Prone's +1 RD adds to it only under the stacking reading.
     # -> blocks with +1 prone surcharge (1 perfect block = 2 stamina).
     # Also verify prone shooter pays +1 on shot AND +1 on aim step!
-    archer_p = derive(load_build("l1_archer"), RULES)
+    archer_p = derive(load_build("l1_archer"), rules)
     target_p = derive(
         Build(
             name="target_rd1",
@@ -341,7 +358,7 @@ def test_dive_prone_in_place_grants_plus_two_ranged_defense() -> None:
             attributes=Attributes(STR=2, FIN=1),
             loadouts=(("main", Loadout(weapon="longsword", grip="one", armor="none")),),
         ),
-        RULES,
+        rules,
     )
     target_agent = Listed(
         turns=[EndTurn()],
@@ -355,7 +372,7 @@ def test_dive_prone_in_place_grants_plus_two_ranged_defense() -> None:
         off_turn=[Pass(), Pass(), Pass()],
     )
     b = Battle(
-        RULES,
+        rules,
         [
             Entrant("A", "red", archer_p, archer_agent, "bow", (1, 2)),
             Entrant("T", "blue", target_p, target_agent, "main", (7, 2)),
@@ -381,10 +398,10 @@ def test_dive_prone_in_place_grants_plus_two_ranged_defense() -> None:
         if isinstance(e, Spent) and e.who == "T" and e.category == "off_turn_move"
     ]
     assert len(dive_spend) == 1 and dive_spend[0].amount == 1
-    # BlocksRequest showed defense = 1 (base) + 1 (dive) + 1 (prone) = 3, block_extra = 1!
+    # BlocksRequest defense: 1 (base) + 1 (dive), + 1 (prone) only if they stack; block_extra 1.
     blk_reqs = [r for r in target_agent.requests if isinstance(r, BlocksRequest)]
     assert len(blk_reqs) == 1
-    assert blk_reqs[0].defense == 3 and blk_reqs[0].block_extra == 1
+    assert blk_reqs[0].defense == expected_defense and blk_reqs[0].block_extra == 1
     blk_spend = [
         e for e in res.log if isinstance(e, Spent) and e.who == "T" and e.category == "block"
     ]

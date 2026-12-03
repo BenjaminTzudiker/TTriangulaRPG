@@ -17,6 +17,7 @@ Avoiding or disrupting missiles before they strike. You can't plausibly parry an
 | Abilities | as stated |
 
 - **Dived in reaction to this shot** counts only a dash you took when targeted by this shot (moving at least 1 square or dropping prone). Against a second shot, you have to dash again to get it. Dashing on your own turn, or in a dash phase, doesn't count.
+- **Dived** and **Prone** don't stack: against a shot you dived in reaction to, together they give +1, not +2.
 
 **Cover** adds to whatever defense you use against a ranged attack (see [[Cover]]).
 

@@ -148,6 +148,7 @@
     "free_aim_dice": 0,
     "half_cover": 2,
     "point_blank_order": "dive_oas_first",
+    "prone_dive_stack": true,
     "range_measured": "declaration",
     "reaction_bonus": 0,
     "reaction_dive_prone": false,

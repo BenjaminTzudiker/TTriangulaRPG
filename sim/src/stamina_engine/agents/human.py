@@ -647,7 +647,8 @@ class HumanAgent:
         lines += self._moves_line(request.moves)
         if request.can_dive_prone:
             lines.append(
-                f"  prone      dive prone in place ({request.dive_prone_cost} stamina, +2 RD)"
+                f"  prone      dive prone in place ({request.dive_prone_cost} stamina, "
+                "counts as a dive)"
             )
         if request.stand_up_cost is not None:
             lines.append(f"  stand      stand up ({request.stand_up_cost} stamina)")

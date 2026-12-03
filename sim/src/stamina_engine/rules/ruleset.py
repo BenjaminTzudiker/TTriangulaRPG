@@ -609,7 +609,8 @@ def v0_13_0() -> RuleSet:
     (movement.prone_enabled = true: +1 stamina on attacks/OAs/shots/aims/blocks, +1 Ranged
     Defense, 2-sq crawling, 2-sq standing up, free drop prone when allowed to move), and
     dive-prone ranged reactions (ranged.reaction_dive_prone = true: 1 dash to drop prone in
-    place or drop prone on a dive for +1 dive RD + 1 prone RD)."""
+    place or drop prone on a dive, counting as the dive), with Prone's +1 RD not stacking
+    with the dive's +1 against the shot dived against (ranged.prone_dive_stack = false)."""
     base = v0_12_4()
     assert isinstance(base.movement, V09Movement)
     assert isinstance(base.ranged, V09Ranged)
@@ -617,7 +618,9 @@ def v0_13_0() -> RuleSet:
         name="v0.13.0",
         dying=DirectHPDying(),
         movement=dataclasses.replace(base.movement, prone_enabled=True),
-        ranged=dataclasses.replace(base.ranged, reaction_dive_prone=True),
+        ranged=dataclasses.replace(
+            base.ranged, reaction_dive_prone=True, prone_dive_stack=False
+        ),
     )
 
 

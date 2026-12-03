@@ -22,11 +22,13 @@ Then open **http://127.0.0.1:8000** in your browser.
 
 - `--host 0.0.0.0` — listen on all interfaces for LAN play.
 - `--port 8000` — HTTP port (default `8000`).
-- `--data-dir web/rooms` — persist rooms as JSONL files so fights survive restarts and support async play-by-post (omit for in-memory only, or pass a directory).
+- `--data-dir web/rooms` — persist rooms as JSON files (`<room_id>.json`) so fights survive restarts and support async play-by-post (omit for in-memory only, or pass a directory).
 
-### Remote Playtesting With Friends
+### Multiplayer & Assigning Characters
 
-For quick remote sessions without deploying to a cloud server, run locally and open a temporary HTTPS tunnel:
+- **Per-tab identity:** Each browser tab gets its own `sessionStorage` player ID, so you can test multi-player locally in two tabs (optionally pre-filling names via `?as=Alice` / `?as=Bob`), and refreshing a tab keeps your seats.
+- **Assigning seats:** Create a room, click **Copy Link**, and share it. Joining players can set their callsign in the **You** field at the top of the left sidebar. From any character's seat dropdown, assign it to a specific player (`You (...)` or `Player: <Name>`), leave it shared (`Human (Shared / Anyone)`), or hand it to an AI preset — before or during combat.
+- **Remote playtesting without a server:** Run locally and open a temporary HTTPS tunnel (or bind `--host 0.0.0.0` on a LAN):
 
 ```bash
 # Cloudflare quick tunnel (no account needed)
@@ -35,8 +37,6 @@ cloudflared tunnel --url http://127.0.0.1:8000
 # or Tailscale Funnel
 tailscale funnel 8000
 ```
-
-Create a room in the lobby, click **Copy Invite Link**, and send it to friends. Each player can claim one or more combatants; remaining seats can be assigned to built-in AI agents (`tactical` or NPC profiles) and swapped live at any time.
 
 ## Hotkeys
 
@@ -57,13 +57,21 @@ Create a room in the lobby, click **Copy Invite Link**, and send it to friends. 
 
 ## Exporting Playtest Data (`se load --session`)
 
-At any time once a fight ends (or mid-fight), download the session log from the room header (**Export Session**) or via:
+At any time once a fight ends (or mid-fight), download the session log from the room header (**Export**) or via:
 
 ```bash
 curl "http://127.0.0.1:8000/api/rooms/<room_id>/result?format=session" -o session.jsonl
 cd sim && .venv/bin/se load --session ../session.jsonl
 ```
 
-## Architecture
+## Development & Maintaining Alongside `sim/`
 
-See [DESIGN.md](DESIGN.md) for the wire protocol, MegaMek/MekHQ Match Spec contract, event-sourced replay model, and Tactical vs. Tabletop Mode details.
+Run type-checks, linting, and server tests from the repo root:
+
+```bash
+PYTHONPATH=sim/src:. sim/.venv/bin/mypy --config-file sim/pyproject.toml --strict web/server
+sim/.venv/bin/ruff check --config sim/pyproject.toml web/server web/tests
+PYTHONPATH=sim/src:. sim/.venv/bin/pytest web/tests/
+```
+
+See [DESIGN.md](DESIGN.md) for the wire protocol, MegaMek/MekHQ Match Spec contract, event-sourced replay model, Tactical vs. Tabletop Mode details, and **Section 6 (Maintainer Playbook)** on keeping `web/` and `stamina_engine.agents.protocol` in sync when `sim/` changes.

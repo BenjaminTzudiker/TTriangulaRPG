@@ -951,7 +951,15 @@ class Room:
                 )
                 view = battle.observe(viewer).view(c.id)
             cards.append(
-                combatant_card(view, shock=c.dying.shock, rules=battle.rules, table=eq_table)
+                combatant_card(
+                    view,
+                    shock=c.dying.shock,
+                    rules=battle.rules,
+                    table=eq_table,
+                    skip_next_recovery=c.skip_next_recovery,
+                    opportunist_used=c.opportunist_used,
+                    press_wound_used=c.press_wound_used,
+                )
             )
         return cards
 

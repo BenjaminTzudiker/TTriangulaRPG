@@ -77,6 +77,8 @@ const els = {
 
   objectivesPanel: document.getElementById("objectives-panel"),
   playersCount: document.getElementById("players-count"),
+  arenaNameInput: document.getElementById("arena-name-input"),
+  playersPills: document.getElementById("players-pills"),
   rosterList: document.getElementById("roster-list"),
   canvas: document.getElementById("battle-canvas"),
   canvasTooltip: document.getElementById("canvas-tooltip"),
@@ -481,9 +483,14 @@ const rosterHandlers = {
   },
   onSeatChange: async (cid, val) => {
     const payload = { combatant_id: cid, player_id: identity.id };
-    if (val === "human_me") {
+    if (val.startsWith("player:")) {
+      const targetPid = val.slice(7);
       payload.controller = "human";
-      payload.claim = true;
+      if (targetPid === identity.id) {
+        payload.claim = true;
+      } else {
+        payload.assign_player_id = targetPid;
+      }
     } else if (val === "human_open") {
       payload.controller = "human";
       payload.release = true;
@@ -651,9 +658,24 @@ function renderScenarioMeta() {
 // --- Event Wiring --------------------------------------------------------------------
 
 els.playerNameInput.value = identity.name;
+els.arenaNameInput.value = identity.name;
 els.playerNameInput.addEventListener("change", () => {
   identity.name = savePlayerName(els.playerNameInput.value);
   els.playerNameInput.value = identity.name;
+  els.arenaNameInput.value = identity.name;
+});
+els.arenaNameInput.addEventListener("change", async () => {
+  identity.name = savePlayerName(els.arenaNameInput.value);
+  els.arenaNameInput.value = identity.name;
+  els.playerNameInput.value = identity.name;
+  if (currentRoomId) {
+    try {
+      applySnapshot(await api.joinRoom(currentRoomId, identity.id, identity.name));
+      showToast(`Callsign updated to ${identity.name}`, "info");
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
 });
 
 let createMode = "scenario";
@@ -721,7 +743,7 @@ els.modeToggleBtn.addEventListener("click", () => {
 els.threatsToggleBtn.addEventListener("click", () => actions.toggleThreats());
 
 els.inviteBtn.addEventListener("click", async () => {
-  const url = window.location.href;
+  const url = `${window.location.origin}${window.location.pathname}`;
   try {
     await navigator.clipboard.writeText(url);
     showToast("Invite link copied to clipboard!", "info");

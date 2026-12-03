@@ -663,6 +663,68 @@ kbd {
   opacity: 0.58;
 }
 
+.unit-card.is-mine {
+  background: rgba(56, 217, 192, 0.045);
+}
+
+.badge-mine {
+  background: rgba(56, 217, 192, 0.16);
+  border-color: rgba(56, 217, 192, 0.45);
+  color: #9ef4e6;
+}
+
+.players-panel {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(13, 19, 28, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.my-callsign-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.my-callsign-row label {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  flex-shrink: 0;
+}
+
+.my-callsign-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 7px;
+  font-size: 12px;
+}
+
+.players-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.player-pill {
+  font-size: 10px;
+  font-family: var(--mono);
+  padding: 2px 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  color: #c7d4e2;
+}
+
+.player-pill.is-me {
+  background: rgba(56, 217, 192, 0.14);
+  border-color: rgba(56, 217, 192, 0.45);
+  color: #aef7eb;
+}
+
 .unit-top {
   display: flex;
   align-items: center;
@@ -873,6 +935,41 @@ kbd {
   background: var(--accent-dim);
   border-color: rgba(229, 169, 60, 0.45);
   color: #ffd580;
+}
+
+.unit-abilities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.stat-tag.ability-tag {
+  background: rgba(56, 217, 192, 0.11);
+  border-color: rgba(56, 217, 192, 0.42);
+  color: #9ef4e6;
+}
+
+.stat-tag.ability-tag.has-tip:hover {
+  border-color: var(--teal);
+  background: rgba(56, 217, 192, 0.22);
+  color: #dcfff9;
+}
+
+.stat-tag.ability-tag.is-spent {
+  background: rgba(229, 169, 60, 0.1);
+  border-color: rgba(229, 169, 60, 0.4);
+  color: #e5c589;
+  opacity: 0.82;
+}
+
+.stat-tag.ability-tag.is-off {
+  background: rgba(255, 255, 255, 0.03);
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--muted);
+  opacity: 0.6;
 }
 
 .sheet-tooltip {

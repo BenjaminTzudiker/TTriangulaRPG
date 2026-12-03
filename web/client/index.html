@@ -138,6 +138,19 @@
             <h3>Combatants &amp; Seats</h3>
             <span id="players-count" class="muted-pill"></span>
           </div>
+          <div class="players-panel">
+            <div class="my-callsign-row">
+              <label for="arena-name-input">You</label>
+              <input
+                id="arena-name-input"
+                type="text"
+                maxlength="28"
+                placeholder="Your name"
+                title="Your callsign in this room (press Enter to update)"
+              />
+            </div>
+            <div id="players-pills" class="players-pills"></div>
+          </div>
           <div id="roster-list" class="roster-list"></div>
         </aside>
 
@@ -150,7 +163,7 @@
 
             <div id="lobby-overlay" class="stage-banner hidden">
               <div class="stage-banner-body">
-                <strong>Lobby Ready</strong> — Claim seats on the left, share the invite link, or adjust AI pacing.
+                <strong>Lobby Ready</strong> — Assign each character to a player or AI on the left, share the invite link, then Start Battle.
               </div>
               <div class="stage-banner-actions">
                 <select id="arena-ai-delay" class="select-compact" title="AI pacing delay">

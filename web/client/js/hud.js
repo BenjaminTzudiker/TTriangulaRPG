@@ -43,6 +43,15 @@ function abilLabel(name) {
   return name.replace(/_/g, " ");
 }
 
+function formatPlayerLabel(pid, players) {
+  const raw = players?.[pid] || pid || "Player";
+  const dupes = Object.entries(players || {}).filter(([, n]) => n === raw).length;
+  if (dupes > 1 && pid) {
+    return `${raw} (#${String(pid).slice(-4)})`;
+  }
+  return raw;
+}
+
 export function renderTopBar(snap, ui, els) {
   const r = snap.room;
   els.roomTitle.textContent = r.title;
@@ -112,7 +121,8 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
   }
 
   const players = snap.room.players || {};
-  const playerCount = Object.keys(players).length;
+  const playerIds = Object.keys(players);
+  const playerCount = playerIds.length;
   els.playersCount.textContent = `${playerCount} player${playerCount === 1 ? "" : "s"}`;
 
   const units = snap.combatants || [];
@@ -122,6 +132,29 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
   const aiPresets = catalog?.ai_presets || [];
   const preview = ui.hoverPreview || null;
 
+  if (els.playersPills) {
+    const counts = {};
+    for (const s of Object.values(seats)) {
+      if (s.controller === "human" && s.player_id) {
+        counts[s.player_id] = (counts[s.player_id] || 0) + 1;
+      }
+    }
+    const orderedIds = [
+      ...(playerId && playerId in players ? [playerId] : []),
+      ...playerIds.filter((id) => id !== playerId),
+    ];
+    els.playersPills.innerHTML = orderedIds
+      .map((pid) => {
+        const isMe = pid === playerId;
+        const label = formatPlayerLabel(pid, players);
+        const n = counts[pid] || 0;
+        return `<span class="player-pill ${isMe ? "is-me" : ""}" title="${esc(pid)}">${
+          isMe ? "You: " : ""
+        }${esc(label)} · ${n}</span>`;
+      })
+      .join("");
+  }
+
   const html = [];
   for (const team of teams) {
     const col = teamColor(team, teams);
@@ -130,10 +163,12 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
       const seat = seats[u.id] || { controller: "ai" };
       const isMine =
         seat.controller === "human" && (seat.player_id === playerId || seat.player_id === null);
+      const isStrictlyMine = seat.controller === "human" && seat.player_id === playerId;
       const isPriority = u.id === pendingWho && snap.room.phase === "active";
       const cls = [
         "unit-card",
         isPriority ? "is-priority" : "",
+        isStrictlyMine ? "is-mine" : "",
         u.status !== "active" ? "is-down" : "",
       ]
         .filter(Boolean)
@@ -204,6 +239,23 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
       }
       if (u.shock) tags.push({ text: `Shock ${u.shock}`, tip: "hp" });
 
+      const abilityCards = u.ability_cards || [];
+      const abilityTags = abilityCards
+        .map((ab) => {
+          const abCls = [
+            "stat-tag",
+            "ability-tag",
+            "has-tip",
+            ab.spent ? "is-spent" : "",
+            ab.active === false ? "is-off" : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
+          const note = ab.status_note ? ` (${ab.status_note})` : "";
+          return `<span class="${abCls}" data-tip-unit="${esc(u.id)}" data-tip-key="ability:${esc(ab.id)}">✦ ${esc(ab.name)}${esc(note)}</span>`;
+        })
+        .join("");
+
       const holdTags = Object.entries(u.holds || {})
         .filter(([, n]) => n > 0)
         .map(
@@ -217,23 +269,31 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
 
       let seatVal = "human_open";
       if (seat.controller === "human") {
-        seatVal = seat.player_id === playerId ? "human_me" : seat.player_id ? "human_other" : "human_open";
+        seatVal = seat.player_id ? `player:${seat.player_id}` : "human_open";
       } else {
         const match = aiPresets.find((p) => JSON.stringify(p.spec) === JSON.stringify(seat.ai_agent));
         seatVal = match ? `ai:${match.id}` : "ai:default";
       }
 
-      const otherOwner =
-        seat.controller === "human" && seat.player_id && seat.player_id !== playerId
-          ? players[seat.player_id] || seat.player_id
+      const otherPlayerIds = playerIds.filter((id) => id !== playerId);
+      const offlineOwner =
+        seat.controller === "human" &&
+        seat.player_id &&
+        seat.player_id !== playerId &&
+        !(seat.player_id in players)
+          ? seat.player_id
           : null;
 
       const seatOptions = [
-        `<option value="human_me" ${seatVal === "human_me" ? "selected" : ""}>You (${esc(players[playerId] || "Player")})</option>`,
-        otherOwner
-          ? `<option value="human_other" selected>Human: ${esc(otherOwner)}</option>`
+        `<option value="player:${esc(playerId)}" ${seatVal === `player:${playerId}` ? "selected" : ""}>You (${esc(formatPlayerLabel(playerId, players))})</option>`,
+        ...otherPlayerIds.map(
+          (oid) =>
+            `<option value="player:${esc(oid)}" ${seatVal === `player:${oid}` ? "selected" : ""}>Player: ${esc(formatPlayerLabel(oid, players))}</option>`
+        ),
+        offlineOwner
+          ? `<option value="player:${esc(offlineOwner)}" selected>Player: ${esc(offlineOwner)}</option>`
           : "",
-        `<option value="human_open" ${seatVal === "human_open" ? "selected" : ""}>Human (Open)</option>`,
+        `<option value="human_open" ${seatVal === "human_open" ? "selected" : ""}>Human (Shared / Anyone)</option>`,
         ...aiPresets.map(
           (p) =>
             `<option value="ai:${esc(p.id)}" ${seatVal === `ai:${p.id}` ? "selected" : ""}>AI: ${esc(p.label)}</option>`
@@ -248,6 +308,8 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
           ? `<span class="badge badge-danger">${esc(u.status)}</span>`
           : isPriority
           ? `<span class="badge badge-accent">ACTING</span>`
+          : isStrictlyMine && playerCount > 1
+          ? `<span class="badge badge-mine">YOURS</span>`
           : "";
 
       html.push(`
@@ -286,6 +348,7 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
               .join("")}
             ${holdTags}${retTag}
           </div>
+          ${abilityTags ? `<div class="unit-abilities">${abilityTags}</div>` : ""}
           <div class="seat-bar">
             <select class="seat-select" data-seat-select="${esc(u.id)}">${seatOptions}</select>
             ${
@@ -392,7 +455,7 @@ export function renderCommandDeck(snap, ui, els, actions) {
   if (!pending.can_act) {
     const who = pending.request?.who || pending.who;
     const kind = pending.request?.kind || pending.kind;
-    const ownerName = pending.owner ? snap.room.players?.[pending.owner] || pending.owner : null;
+    const ownerName = pending.owner ? formatPlayerLabel(pending.owner, snap.room.players) : null;
     const paused = Boolean(snap.room.ai_paused);
     const label =
       pending.controller === "ai"
@@ -408,7 +471,7 @@ export function renderCommandDeck(snap, ui, els, actions) {
             pending.controller === "ai"
               ? `<button class="btn btn-sm ${paused ? "btn-primary" : ""}" id="deck-step-ai">${paused ? "Resume AI <kbd>Space</kbd>" : "Step Now"}</button>
                  <button class="btn btn-sm btn-teal" id="deck-take-seat">Take Control</button>`
-              : ""
+              : `<span class="deck-sub">Seat assigned to ${esc(ownerName || "another player")} (reassign on the left if needed)</span>`
           }
         </div>
       </div>`;

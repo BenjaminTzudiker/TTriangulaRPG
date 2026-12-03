@@ -384,3 +384,47 @@ def test_paced_ai_never_hangs_on_join_or_settings_and_consolidates_menus(tmp_pat
         ],
     )
 
+
+def test_per_player_seat_assignment_enforces_exclusive_control(tmp_path: Path) -> None:
+    """Host can assign individual party members to distinct players; each client can only act
+    for its own assigned characters."""
+    mgr = RoomManager(tmp_path)
+    room = mgr.create(
+        {
+            "scenario": "party_3v3",
+            "seed": 42,
+            "ai_delay_ms": 0,
+            "player_id": "alice",
+            "player_name": "Alice",
+        }
+    )
+    room.join("bob", "Bob")
+    # Assign archer specifically to Bob, leaving fighter and duelist with Alice.
+    snap_alice = room.update_seat(
+        "archer", controller="human", player_id="bob", requester_id="alice"
+    )
+    assert snap_alice["room"]["seats"]["archer"]["player_id"] == "bob"
+    assert snap_alice["room"]["seats"]["fighter"]["player_id"] == "alice"
+
+    room.start("alice")
+    s_alice = room.snapshot("alice")
+    s_bob = room.snapshot("bob")
+    assert s_alice["pending"] is not None and s_bob["pending"] is not None
+    who = s_alice["pending"].get("who") or s_alice["pending"]["request"]["who"]
+    owner = room.seats[who].player_id
+    assert owner in ("alice", "bob")
+    pass_item = [{"who": who, "kind": "off_turn", "answer": {"action": "pass"}}]
+    if owner == "bob":
+        assert s_bob["pending"]["can_act"] is True
+        assert s_alice["pending"]["can_act"] is False
+        with pytest.raises(RoomError) as exc:
+            room.submit_answer("alice", pass_item)
+        assert exc.value.status == 403
+    else:
+        assert s_alice["pending"]["can_act"] is True
+        assert s_bob["pending"]["can_act"] is False
+        with pytest.raises(RoomError) as exc:
+            room.submit_answer("bob", pass_item)
+        assert exc.value.status == 403
+
+

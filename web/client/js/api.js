@@ -1,17 +1,26 @@
 // Thin REST + SSE client for the TTriangulaRPG multiplayer server.
 
 export function getPlayerIdentity() {
-  let id = localStorage.getItem("tt_player_id");
+  // Use sessionStorage so every browser tab/window has its own distinct player_id
+  // (allowing local multi-tab testing and avoiding shared-profile collisions),
+  // while refreshing the same tab preserves your identity and claimed seats.
+  let id = sessionStorage.getItem("tt_player_id");
   if (!id) {
     id = "p_" + Math.random().toString(36).slice(2, 10);
-    localStorage.setItem("tt_player_id", id);
+    sessionStorage.setItem("tt_player_id", id);
   }
-  const name = localStorage.getItem("tt_player_name") || "Player";
+  const urlAs = new URLSearchParams(window.location.search).get("as");
+  let name = sessionStorage.getItem("tt_player_name");
+  if (!name) {
+    name = (urlAs && urlAs.trim().slice(0, 28)) || localStorage.getItem("tt_player_name") || "Player";
+    sessionStorage.setItem("tt_player_name", name);
+  }
   return { id, name };
 }
 
 export function savePlayerName(name) {
   const clean = (name || "").trim().slice(0, 28) || "Player";
+  sessionStorage.setItem("tt_player_name", clean);
   localStorage.setItem("tt_player_name", clean);
   return clean;
 }

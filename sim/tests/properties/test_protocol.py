@@ -104,6 +104,11 @@ def test_battlefield_and_combatant_card_serialization() -> None:
     assert "melee_defense" in ex and "Base Melee Defense" in "\n".join(ex["melee_defense"]["lines"])
     assert "weapon" in ex and "Damage:" in "\n".join(ex["weapon"]["lines"])
     assert "armor" in ex and "movement" in ex and "hp" in ex and "stamina" in ex
+    assert "end of your turn" in "\n".join(ex["escalation"]["lines"]).lower()
+    assert card["ability_cards"]
+    first_ab = card["ability_cards"][0]
+    assert first_ab["name"] == "Second Wind"
+    assert f"ability:{first_ab['id']}" in ex
     json.dumps(card)
 
 

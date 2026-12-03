@@ -588,13 +588,16 @@ def v0_12_4() -> RuleSet:
     1 + armor tier + 2 for a shield held stamina per block (resources.poised_guard_mode =
     'armor_tax') and universal free-hand unarmed strikes (base 1, 1 + STR damage, reach 1,
     no crit die, grants melee attacks and OAs without melee-weapon MD;
-    defenses.unarmed_free_hand = true)."""
+    defenses.unarmed_free_hand = true), with unarmed OAs paid only from stamina held on the
+    provoking creature (defenses.unarmed_oa_held_only = true)."""
     base = v0_12_3()
     assert isinstance(base.defenses, V09Defenses)
     assert isinstance(base.resources, V09Resources)
     return base.with_(
         name="v0.12.4",
-        defenses=dataclasses.replace(base.defenses, unarmed_free_hand=True),
+        defenses=dataclasses.replace(
+            base.defenses, unarmed_free_hand=True, unarmed_oa_held_only=True
+        ),
         resources=dataclasses.replace(base.resources, poised_guard_mode="armor_tax"),
     )
 

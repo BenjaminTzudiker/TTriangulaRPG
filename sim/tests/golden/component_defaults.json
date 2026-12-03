@@ -52,7 +52,8 @@
     "require_proficiency": true,
     "second_weapon_bonus": 1,
     "two_hander_bonus": 0,
-    "unarmed_free_hand": false
+    "unarmed_free_hand": false,
+    "unarmed_oa_held_only": false
   },
   "dying/direct_hp": {
     "bleed_below": 10,

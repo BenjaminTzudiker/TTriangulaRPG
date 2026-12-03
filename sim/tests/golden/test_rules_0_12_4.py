@@ -2,8 +2,9 @@
 - Monk Poised Guard allowed in armor and with shields (`resources.poised_guard_mode = "armor_tax"`),
   costing `1 + armor tier + 2 for a shield` held stamina per perfect block (stacking, max 2 blocks).
 - Universal free-hand unarmed strikes (`defenses.unarmed_free_hand = true`): base 1, `1 + STR`
-  damage, reach 1, no damage die (never crits), usable for melee attacks and opportunity attacks
-  whenever at least one hand is free (empty-handed, shield-only, or 1H weapon with empty off-hand),
+  damage, reach 1, no damage die, usable for melee attacks and opportunity attacks (the latter
+  paid only from held stamina, `defenses.unarmed_oa_held_only = true`) whenever at least one
+  hand is free (empty-handed, shield-only, or 1H weapon with empty off-hand),
   without granting melee-weapon Melee Defense (+1 weapon or even Finesse). Two-handed bows,
   two-handed melee weapons, and weapon+shield loadouts have no free hand.
 - Backward compatibility of `v0.12.3` (`poised_guard_mode = "unarmored_only"`,
@@ -229,8 +230,10 @@ def test_unarmed_free_hand_derivation_and_threat() -> None:
     assert melee_weapons(caster_123) == ()
 
 
-def test_unarmed_melee_attack_and_free_hand_oa_in_battle() -> None:
-    # Unarmed combatant (STR 2 -> 3 flat damage per step, never crits) attacks and takes an OA.
+def test_unarmed_melee_attack_and_no_unarmed_oa_without_hold() -> None:
+    # Unarmed combatant (STR 2 -> 3 flat damage per step, no damage die) attacks. The mover
+    # leaves its reach first: with no stamina held on it, an unarmed OA can't be paid
+    # (defenses.unarmed_oa_held_only), so there's no OA and nothing to avoid.
     brawler_p = derive(
         Build(
             name="brawler",
@@ -240,25 +243,16 @@ def test_unarmed_melee_attack_and_free_hand_oa_in_battle() -> None:
         ),
         RULES,
     )
-    # Mover starts adjacent, moves away without avoiding -> provokes unarmed OA (base 1 <= cap 1).
-    # Then brawler attacks unarmed for 2 steps (cost 1 + 2 = 3, damage 3 + 3 = 6, 0 crits).
     mover_p = derive(load_build("l1_caster_unarmed"), RULES)
+    mover = Listed(
+        turns=[Move(((3, 2),)), Move(((2, 2),)), EndTurn()],
+        block_answers=[Blocks(), Blocks()],
+        off_turn=[Pass(), Pass()],
+    )
     b = Battle(
         RULES,
         [
-            Entrant(
-                "M",
-                "blue",
-                mover_p,
-                Listed(
-                    turns=[Move(((3, 2),)), Move(((2, 2),)), EndTurn()],
-                    avoids=[Avoid()],
-                    block_answers=[Blocks(), Blocks()],
-                    off_turn=[Pass(), Pass()],
-                ),
-                "main",
-                (2, 2),
-            ),
+            Entrant("M", "blue", mover_p, mover, "main", (2, 2)),
             Entrant(
                 "B",
                 "red",
@@ -266,7 +260,6 @@ def test_unarmed_melee_attack_and_free_hand_oa_in_battle() -> None:
                 Listed(
                     turns=[Attack("M"), EndTurn()],
                     commit=[2],
-                    oas=[OATake("unarmed", 1)],
                     off_turn=[Pass(), Pass()],
                 ),
                 "main",
@@ -280,9 +273,63 @@ def test_unarmed_melee_attack_and_free_hand_oa_in_battle() -> None:
         field=OPEN,
     )
     res = b.run()
+    assert not [e for e in res.log if isinstance(e, OpportunityDeclared)]
+    assert not [r for r in mover.requests if type(r).__name__ == "AvoidOA"]
+    rolls = [e for e in res.log if isinstance(e, AttackRolled) and e.attacker == "B"]
+    assert len(rolls) == 1
+    assert rolls[0].faces == () and rolls[0].total == 6 and rolls[0].crit_dice == 0
+
+
+def test_unarmed_oa_paid_only_from_held_stamina() -> None:
+    # B (unarmed) goes first and holds 1 on M. M then leaves B's reach without avoiding:
+    # B's unarmed OA is paid entirely from the hold (1 step, base 1), not from ready stamina.
+    brawler_p = derive(
+        Build(
+            name="brawler",
+            level=1,
+            attributes=Attributes(STR=2, FIN=1),
+            loadouts=(("main", Loadout(armor="none")),),
+        ),
+        RULES,
+    )
+    mover_p = derive(load_build("l1_caster_unarmed"), RULES)
+    brawler = Listed(
+        turns=[EndTurn()],
+        hold_answers=[Holds({"M": 1})],
+        oas=[OATake("unarmed", 1)],
+        off_turn=[Pass(), Pass()],
+    )
+    b = Battle(
+        RULES,
+        [
+            Entrant("B", "red", brawler_p, brawler, "main", (1, 2)),
+            Entrant(
+                "M",
+                "blue",
+                mover_p,
+                Listed(
+                    turns=[Move(((3, 2),)), EndTurn()],
+                    avoids=[Avoid()],
+                    block_answers=[Blocks()],
+                    off_turn=[Pass(), Pass()],
+                ),
+                "main",
+                (2, 2),
+            ),
+        ],
+        Dice({"initiative": [12, 12, 1, 1]}),
+        seed=0,
+        round_cap=1,
+        check=True,
+        field=OPEN,
+    )
+    res = b.run()
+    oa_requests = [r for r in brawler.requests if type(r).__name__ == "TakeOA"]
+    assert len(oa_requests) == 1
+    # Only one step fits: 1 held stamina, and neither ready stamina nor the 1 + odd FIN cap
+    # (2 at FIN 1, which would otherwise allow 1 + 2 = 3 for two steps) applies unarmed.
+    (option,) = oa_requests[0].options
+    assert option.weapon == "unarmed" and len(option.quotes) == 1
     oas = [e for e in res.log if isinstance(e, OpportunityDeclared)]
     assert len(oas) == 1 and oas[0].weapon == "unarmed" and oas[0].steps == 1
-    rolls = [e for e in res.log if isinstance(e, AttackRolled) and e.attacker == "B"]
-    assert len(rolls) == 2
-    assert rolls[0].faces == () and rolls[0].total == 3 and rolls[0].crit_dice == 0
-    assert rolls[1].faces == () and rolls[1].total == 6 and rolls[1].crit_dice == 0
+    assert [e for e in res.log if isinstance(e, HoldSpent)]

@@ -159,10 +159,10 @@ When you stop all the damage of an enemy's melee attack—other than an opportun
 
 **Where:** Rogue Tier 1 and Monk Tier 1.
 
-When you move, you pay each enemy at most once to avoid its opportunity attacks, however many of its squares you leave in that move. A hold still adds its stamina to that payment.
-- A **move** is all the moving you do, free or dashing, without doing anything else in between. An attack, a shot, an aim step, helping the dying, the end of your turn and the end of a dash phase all end it.
-- The first time you pay an enemy during a move covers every later square of that move. Until you pay, it can make an opportunity attack for each square as usual.
-- Against [[#Hard to Shake]], you still pay that enemy only once per move.
+When you pay an enemy to avoid a movement-triggered opportunity attack, that payment covers **all movement-triggered opportunity attacks** from that enemy for the rest of the current **turn** (or the rest of the current **dash phase**, if you paid during a dash phase). A hold still adds its stamina to that payment.
+- Once you pay an enemy, you can leave its reach, re-enter its reach, leave again, or attack, draw weapons, and take other actions in between without paying that enemy again during that turn or dash phase.
+- Until you pay an enemy, it can still make an opportunity attack for each square you leave as usual. This only applies to movement-triggered opportunity attacks (not non-movement triggers such as shooting in reach).
+- Against [[#Hard to Shake]], you still pay that enemy at most once per turn (or per dash phase).
 
 ## Quick Hands
 
@@ -215,6 +215,7 @@ Your Movement is 1 square more (see [[Free Movement]]). This can take it past 8.
 
 During the **opening dash phase** before the first turn of a fight (and only in that dash phase), you may act in the same initiative order as dashing (like the Rogue's **Opportunist**; see [[Dash#The Dash Phase]] and [[Core Abilities]]) to **hold** up to **1 + your Will** of your starting ready stamina on enemies.
 - Setting these holds isn't an action (doesn't add to your escalation), follows the normal [[Holds]] rules, and returns to your ready stamina at the end of your next turn (or becomes returning stamina if a hold ends earlier).
+- Using Ready Poise satisfies a dash-phase priority commitment (as long as you hold at least 1 stamina) and may be combined with dashes, weapon draws, or other dash-phase actions in the same uninterrupted activation.
 
 ## Deflect Missiles
 

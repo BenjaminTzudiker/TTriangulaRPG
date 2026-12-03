@@ -277,6 +277,17 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     self._send_json(room.submit_answer(pid, items, seconds=sec))
                     return
 
+                if action == "dash":
+                    dash_act = str(body.get("action") or "")
+                    who = str(body["who"]) if body.get("who") else None
+                    raw_ans = body.get("answer")
+                    ans_map = raw_ans if isinstance(raw_ans, dict) else None
+                    sec = float(body["seconds"]) if body.get("seconds") is not None else None
+                    self._send_json(
+                        room.dash_intent(pid, dash_act, who=who, answer=ans_map, seconds=sec)
+                    )
+                    return
+
                 if action == "undo":
                     mode = str(body.get("mode") or "human")
                     self._send_json(room.undo(pid, mode=mode))

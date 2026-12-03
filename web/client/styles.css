@@ -521,13 +521,54 @@ kbd {
 
 .init-pill.is-turn {
   border-color: var(--teal);
-  background: rgba(56, 217, 192, 0.14);
+  background: rgba(56, 217, 192, 0.24);
+  box-shadow: 0 0 0 1px rgba(56, 217, 192, 0.65), 0 0 10px rgba(56, 217, 192, 0.22);
+  color: #e2fff9;
+  font-weight: 700;
+}
+
+.init-pill.is-next {
+  border-color: rgba(56, 217, 192, 0.72);
+  border-style: dashed;
+  background: rgba(56, 217, 192, 0.1);
+  color: #b8f6ec;
 }
 
 .init-pill.is-priority {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 10px rgba(229, 169, 60, 0.26);
   color: #ffe2a4;
+}
+
+.init-pill.is-turn.is-priority {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 1px var(--teal), 0 0 0 3px rgba(229, 169, 60, 0.45);
+}
+
+.init-pill.is-claimed {
+  border-color: rgba(232, 84, 84, 0.75);
+  background: rgba(232, 84, 84, 0.14);
+}
+
+.init-flag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+.init-flag-turn {
+  color: var(--teal);
+}
+
+.init-flag-next {
+  color: #8bf3e3;
+  background: rgba(56, 217, 192, 0.18);
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+.init-flag-pri {
+  color: #ffd580;
 }
 
 .init-pill.is-down {
@@ -1002,7 +1043,7 @@ kbd {
 .sheet-tip-lines {
   list-style: none;
   margin: 0;
-  padding: 6px 0 0;
+  padding: 5px 0 0;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
@@ -1010,6 +1051,68 @@ kbd {
   font-family: var(--mono);
   font-size: 11px;
   color: #dbe6f2;
+}
+
+.sheet-tip-section {
+  margin-top: 5px;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #8bf3e3;
+}
+
+.sheet-tip-section-pot {
+  margin-top: 8px;
+  color: #f3c872;
+}
+
+.sheet-tip-potential {
+  border-top-color: rgba(229, 169, 60, 0.25);
+  color: #cfd8e4;
+}
+
+.dash-char-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dash-char-sub {
+  font-size: 10px;
+  font-family: var(--mono);
+  color: var(--muted);
+}
+
+.dash-claim-alert {
+  animation: pulsePreview 0.9s ease-in-out infinite alternate;
+}
+
+.dash-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.dash-status-chip {
+  font-size: 10px;
+  font-family: var(--mono);
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.dash-status-chip.is-claimed {
+  background: rgba(229, 169, 60, 0.16);
+  border-color: rgba(229, 169, 60, 0.55);
+  color: #ffe2a4;
+}
+
+.dash-status-chip.is-passed {
+  opacity: 0.55;
 }
 
 .seat-bar {

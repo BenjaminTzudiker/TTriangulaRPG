@@ -113,11 +113,25 @@ function decisionSeconds() {
   return Math.max(0, Number(((performance.now() - promptStartedAt) / 1000).toFixed(3)));
 }
 
+function getActiveRequest(snap) {
+  const p = snap?.pending;
+  if (!p) return null;
+  if (p.dash_phase) {
+    return p.dash_phase.active_request || null;
+  }
+  return p.can_act ? p.request : null;
+}
+
 function resetDraftsForPrompt(snap) {
   const p = snap?.pending;
-  const req = p?.can_act ? p.request : null;
+  const req = getActiveRequest(snap);
   const effReq = p?.consolidated_defense ? p.consolidated_defense.blocks_request : req;
-  const key = req ? `${snap.room.answers_count}:${req.who}:${req.kind}` : null;
+  const dpKey = p?.dash_phase ? `${p.dash_phase.mode}:${p.dash_phase.active_who || ""}` : "";
+  const key = req
+    ? `${snap.room.answers_count}:${req.who}:${req.kind}:${dpKey}`
+    : dpKey
+    ? `${snap.room.answers_count}:dash:${dpKey}`
+    : null;
   if (key === lastPromptKey) return;
   lastPromptKey = key;
   promptStartedAt = performance.now();
@@ -203,6 +217,10 @@ function playEventAudio(snap) {
 
 const actions = {
   async submit(answerObj) {
+    const dp = snapshot?.pending?.dash_phase;
+    if (dp && dp.active_request) {
+      return this.dashAct(dp.active_request.who, answerObj);
+    }
     if (!currentRoomId || !snapshot?.pending?.can_act) return;
     const req = snapshot.pending.request;
     try {
@@ -217,6 +235,68 @@ const actions = {
     } catch (err) {
       showToast(err.message);
     }
+  },
+
+  async dashPass(who = null) {
+    if (!currentRoomId) return;
+    try {
+      const payload = { player_id: identity.id, action: "pass" };
+      if (who) payload.who = who;
+      applySnapshot(await api.dashIntent(currentRoomId, payload));
+    } catch (err) {
+      showToast(err.message);
+    }
+  },
+
+  async dashClaim(who) {
+    if (!currentRoomId || !who) return;
+    try {
+      applySnapshot(
+        await api.dashIntent(currentRoomId, {
+          player_id: identity.id,
+          action: "claim",
+          who,
+        })
+      );
+    } catch (err) {
+      showToast(err.message);
+    }
+  },
+
+  async dashUnclaim() {
+    if (!currentRoomId) return;
+    try {
+      applySnapshot(
+        await api.dashIntent(currentRoomId, {
+          player_id: identity.id,
+          action: "unclaim",
+        })
+      );
+    } catch (err) {
+      showToast(err.message);
+    }
+  },
+
+  async dashAct(who, answerObj) {
+    if (!currentRoomId || !who) return;
+    try {
+      applySnapshot(
+        await api.dashIntent(currentRoomId, {
+          player_id: identity.id,
+          action: "act",
+          who,
+          answer: answerObj,
+          seconds: decisionSeconds(),
+        })
+      );
+    } catch (err) {
+      showToast(err.message);
+    }
+  },
+
+  hoverUnit(id) {
+    ui.hoveredRosterUnit = id;
+    if (snapshot) board.setState(snapshot, ui);
   },
 
   async submitBatch(items) {
@@ -415,13 +495,14 @@ const actions = {
 
 const board = new TacticalBoard(els.canvas, els.canvasTooltip, {
   onHoverPreview: (preview) => actions.setHoverPreview(preview),
+  onClickDashUnit: (cid) => actions.dashClaim(cid),
   onClickAttackTarget: (tid) => actions.submit({ action: "attack", target: tid }),
   onClickShootTarget: (tid) => actions.submit({ action: "shoot", target: tid }),
   onClickHelpTarget: (tid) => actions.submit({ action: "help", target: tid }),
   onClickHoldTarget: (tid) => actions.adjustHold(tid, 1),
   onDropHoldChip: (tid) => actions.adjustHold(tid, 1),
   onRightClickUnit: (tid) => {
-    const req = snapshot?.pending?.can_act ? snapshot.pending.request : null;
+    const req = getActiveRequest(snapshot);
     if (req?.kind === "holds") actions.adjustHold(tid, -1);
   },
   onRightClickEmpty: () => {
@@ -431,7 +512,7 @@ const board = new TacticalBoard(els.canvas, els.canvasTooltip, {
     }
   },
   onClickTile: (cell, shiftKey) => {
-    const req = snapshot?.pending?.can_act ? snapshot.pending.request : null;
+    const req = getActiveRequest(snapshot);
     const moves = req?.fields?.moves;
     if (!moves) return;
     const key = `${cell[0]},${cell[1]}`;
@@ -529,7 +610,7 @@ function redrawRosterOnly() {
 function redraw() {
   if (!snapshot) return;
   board.setState(snapshot, ui);
-  renderTopBar(snapshot, ui, els);
+  renderTopBar(snapshot, ui, els, (id) => actions.hoverUnit(id));
   renderRoster(snapshot, ui, catalog, identity.id, els, rosterHandlers);
   renderCommandDeck(snapshot, ui, els, actions);
   renderCombatLog(snapshot, ui.compactLog, els.combatLog);
@@ -839,10 +920,18 @@ function showSheetTooltip(targetEl) {
     return;
   }
   const linesHtml = (info.lines || []).map((l) => `<li>${escapeTip(l)}</li>`).join("");
+  const potList = info.potential || [];
+  const potHtml = potList.length
+    ? `<div class="sheet-tip-section sheet-tip-section-pot">Potential / Situational</div>
+       <ul class="sheet-tip-lines sheet-tip-potential">${potList.map((l) => `<li>${escapeTip(l)}</li>`).join("")}</ul>`
+    : "";
+  const curLabel = potList.length ? `<div class="sheet-tip-section">Current</div>` : "";
   els.sheetTooltip.innerHTML = `
     <div class="sheet-tip-title">${escapeTip(info.title)}</div>
     ${info.summary ? `<div class="sheet-tip-summary">${escapeTip(info.summary)}</div>` : ""}
+    ${curLabel}
     ${linesHtml ? `<ul class="sheet-tip-lines">${linesHtml}</ul>` : ""}
+    ${potHtml}
   `;
   els.sheetTooltip.classList.remove("hidden");
 

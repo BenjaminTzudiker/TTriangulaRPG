@@ -67,6 +67,7 @@ The server uses Python 3.12+ stdlib `ThreadingHTTPServer` with JSON REST endpoin
 | `POST /api/rooms/{id}/seat` | Assign a combatant seat (`combatant_id`, `controller: "human" \| "ai"`, `claim: true`, `assign_player_id`, `release: true`, `ai_agent`, `auto_pass_off_turn`). |
 | `POST /api/rooms/{id}/start` | Transition room from `lobby` to `active` and compute the first decision. |
 | `POST /api/rooms/{id}/answer` | Submit one structured answer or an atomic `batch` (e.g., `[attack, steps]` or `[pass, blocks]`), plus optional `seconds`. |
+| `POST /api/rooms/{id}/dash` | Freeform Dash Phase intents (`action: "pass" \| "claim" \| "unclaim" \| "act"`, `who`, `answer`, `seconds`) with initiative tiebreaking. |
 | `POST /api/rooms/{id}/undo` | Rewind to the previous human decision (`mode: "human"` or `"step"`). |
 | `POST /api/rooms/{id}/step_ai` | Advance one visible AI beat immediately and resume paused AI pacing. |
 | `POST /api/rooms/{id}/settings` | Update `ai_delay_ms`. |
@@ -114,7 +115,8 @@ Each pending decision includes a `hints` object precomputed in Python (`decision
 Active whenever focus is not in an `<input>`, `<textarea>`, or `<select>` (`hotkeys.js:isTypingTarget`):
 - **Camera:** Drag canvas or `WASD` / Arrow keys to pan, scroll wheel to zoom, `R` to fit map.
 - **Overlays:** Hold `Alt` (or press `T`) to toggle enemy threat zones; `?` for hotkey overlay; `Z` to undo.
-- **Universal completion / pass:** `Space` ends turn, passes off-turn/reaction/ability windows, confirms draft paths/holds/avoidance, withdraws/declines, starts the lobby, or resumes paused AI; `Shift+Space` passes all consecutive owned units in an off-turn dash phase.
+- **Universal completion / pass:** `Space` passes all your characters in a Dash Phase (or passes an active unit), ends turn, passes reaction/ability windows, confirms draft paths/holds/avoidance, withdraws/declines, starts the lobby, or resumes paused AI.
+- **Dash Phase character picker:** `1`–`9` (or clicking one of your units on the map) selects/claims that character to dash/act in a freeform Dash Phase; `Esc` backs out of the selected character or cancels a pending claim.
 - **Turn & pre-block actions:** `A` Attack, `S` Shoot, `D` Draw loadout (incl. pre-block reaction draw), `U` Use ability (incl. pre-block `Second Wind`), `H` Help dying.
 - **Numeric selection:** `1`–`9` (and `0` for withdraw/decline) select steps, aims, block frontier options, or OA steps.
 - **Custom paths & cancellation:** Click any reachable square for the cheapest path, `Shift+Click` squares to plot an exact waypoint path around reach weapons, and `Esc` to clear draft paths or draft holds.

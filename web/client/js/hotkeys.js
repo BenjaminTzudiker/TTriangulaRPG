@@ -95,6 +95,91 @@ export function bindHotkeys(getContext, actions) {
     }
 
     const pending = snap.pending;
+    const dp = pending?.dash_phase || null;
+
+    // Freeform Dash Phase hotkeys (works for ALL players simultaneously, incl. lower initiative!)
+    if (dp) {
+      if (dp.mode === "choose") {
+        const selectable = (dp.my_units || []).filter(
+          (u) => u.status === "undecided" || u.status === "claimed"
+        );
+        if (key === " " || key === "Enter") {
+          e.preventDefault();
+          actions.dashPass();
+          return;
+        }
+        if (/^[1-9]$/.test(key)) {
+          const idx = Number(key) - 1;
+          if (idx < selectable.length) {
+            e.preventDefault();
+            actions.dashClaim(selectable[idx].id);
+          }
+          return;
+        }
+        return;
+      }
+      if (dp.mode === "waiting_claim") {
+        if (key === "Escape") {
+          e.preventDefault();
+          actions.dashUnclaim();
+          return;
+        }
+        if (key === " " || key === "Enter") {
+          e.preventDefault();
+          actions.dashPass();
+          return;
+        }
+        return;
+      }
+      if (dp.mode === "waiting_passed") {
+        if (key === "Escape") {
+          e.preventDefault();
+          actions.dashUnclaim();
+          return;
+        }
+        return;
+      }
+      if ((dp.mode === "act" || dp.mode === "act_single") && dp.active_request) {
+        const areq = dp.active_request;
+        const af = areq.fields || {};
+        if (key === "Escape") {
+          e.preventDefault();
+          if (ui.draftPath?.length) actions.clearDraftPath();
+          else if (dp.mode === "act") actions.dashUnclaim();
+          return;
+        }
+        if (key === " " || key === "Enter") {
+          e.preventDefault();
+          if (ui.draftPath?.length > 0 && af.moves) actions.confirmDraftPath();
+          else actions.dashPass(areq.who);
+          return;
+        }
+        if (low === "d" && af.draws?.length === 1) {
+          e.preventDefault();
+          actions.dashAct(areq.who, { action: "draw", loadout: af.draws[0].loadout });
+          return;
+        }
+        if (low === "u" && af.abilities?.length === 1) {
+          e.preventDefault();
+          actions.dashAct(areq.who, { action: "ability", name: af.abilities[0].name });
+          return;
+        }
+        if (low === "a" && af.targets?.length === 1) {
+          e.preventDefault();
+          actions.dashAct(areq.who, { action: "attack", target: af.targets[0] });
+          return;
+        }
+        if (low === "s" && af.shots?.length === 1) {
+          e.preventDefault();
+          actions.dashAct(areq.who, { action: "shoot", target: af.shots[0] });
+          return;
+        }
+        return;
+      }
+      // waiting_other / spectating
+      return;
+    }
+
     const req = pending?.can_act ? pending.request : null;
     if (!req) return;
     const consolidated = pending.consolidated_defense || null;

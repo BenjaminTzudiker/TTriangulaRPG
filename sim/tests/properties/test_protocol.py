@@ -102,6 +102,16 @@ def test_battlefield_and_combatant_card_serialization() -> None:
     assert card["attributes"]["STR"] == obs.me.gear.attributes.STR
     ex = card["explanations"]
     assert "melee_defense" in ex and "Base Melee Defense" in "\n".join(ex["melee_defense"]["lines"])
+    assert "potential" in ex["ranged_defense"]
+    assert "reacting / diving" in "\n".join(ex["ranged_defense"]["potential"]).lower()
+    assert "reacting / diving" not in "\n".join(ex["ranged_defense"]["lines"]).lower()
+    # Check archer's drawable backup shortsword shows up under MD potential bonuses.
+    archer_obs = battle.observe("archer")
+    archer_ex = combatant_card(archer_obs.me, shock=0, rules=scenario.rules)["explanations"]
+    assert any(
+        "shortsword" in line.lower() and "+2" in line
+        for line in archer_ex["melee_defense"]["potential"]
+    )
     assert "weapon" in ex and "Damage:" in "\n".join(ex["weapon"]["lines"])
     assert "armor" in ex and "movement" in ex and "hp" in ex and "stamina" in ex
     assert "end of your turn" in "\n".join(ex["escalation"]["lines"]).lower()

@@ -428,3 +428,72 @@ def test_per_player_seat_assignment_enforces_exclusive_control(tmp_path: Path) -
         assert exc.value.status == 403
 
 
+def test_freeform_dash_phase_picker_and_initiative_tiebreak(tmp_path: Path) -> None:
+    """Verify multi-character dash picker (Space passes all; 1..N picks a unit) and
+    multiplayer freeform initiative-tiebreak preemption + restart after a dash."""
+    mgr = RoomManager(tmp_path)
+    # Seed 42 initiative in party_3v3: npc1 -> npc_archer -> fighter -> npc0 -> duelist -> archer.
+    # Give Alice fighter (#3) & archer (#6), give Bob duelist (#5).
+    room = mgr.create(
+        {
+            "scenario": "party_3v3",
+            "seed": 42,
+            "ai_delay_ms": 0,
+            "player_id": "alice",
+            "player_name": "Alice",
+        }
+    )
+    room.join("bob", "Bob")
+    room.update_seat("duelist", controller="human", player_id="bob", requester_id="alice")
+    s_alice = room.start("alice")
+    s_bob = room.snapshot("bob")
+
+    # Opening dash phase: next_turn_of is npc1 (highest init), Alice is in multi-char choose mode!
+    assert s_alice["turn_of"] is None
+    assert s_alice["next_turn_of"] == "npc1"
+    dp_a = s_alice["pending"]["dash_phase"]
+    dp_b = s_bob["pending"]["dash_phase"]
+    assert dp_a["mode"] == "choose"
+    assert [u["id"] for u in dp_a["my_units"]] == ["fighter", "archer"]
+    assert dp_b["mode"] == "choose"
+    assert [u["id"] for u in dp_b["my_units"]] == ["duelist"]
+
+    # 1. Bob (lower init: duelist) claims first while Alice hasn't decided!
+    s_bob = room.dash_intent("bob", "claim", who="duelist")
+    assert s_bob["pending"]["dash_phase"]["mode"] == "waiting_claim"
+    s_alice = room.snapshot("alice")
+    assert any(c["who"] == "duelist" for c in s_alice["pending"]["dash_phase"]["claims"])
+
+    # 2. Alice preempts Bob with fighter (higher init)! Fighter immediately wins priority!
+    s_alice = room.dash_intent("alice", "claim", who="fighter")
+    assert s_alice["pending"]["dash_phase"]["mode"] == "act"
+    assert s_alice["pending"]["dash_phase"]["active_who"] == "fighter"
+    assert room.snapshot("bob")["pending"]["dash_phase"]["mode"] == "waiting_other"
+
+    # 3. Alice decides to buy 0 dashes (Pass fighter) -> Bob's claimed duelist IMMEDIATELY wins!
+    s_alice = room.dash_intent("alice", "pass", who="fighter")
+    s_bob = room.snapshot("bob")
+    assert s_bob["pending"]["dash_phase"]["mode"] == "act"
+    assert s_bob["pending"]["dash_phase"]["active_who"] == "duelist"
+    assert s_alice["pending"]["dash_phase"]["mode"] == "waiting_other"
+
+    # 4. Bob actually dashes duelist 1 square -> commits leading passes + duelist move, then
+    #    off_turn restarts from highest initiative so BOTH players get a fresh dash sub-round!
+    dests = s_bob["pending"]["dash_phase"]["active_request"]["fields"]["moves"]["destinations"]
+    first_dest = [int(x) for x in next(iter(dests)).split(",")]
+    s_bob = room.dash_intent(
+        "bob", "act", who="duelist", answer={"action": "move", "dest": first_dest}, seconds=0.5
+    )
+    assert any(e["event"] == "Moved" and e["who"] == "duelist" for e in s_bob["events"])
+    assert s_bob["pending"]["dash_phase"]["mode"] == "choose"
+    assert room.snapshot("alice")["pending"]["dash_phase"]["mode"] == "choose"
+
+    # 5. Both players press Pass All (Space) -> dash phase exits cleanly into active turns!
+    room.dash_intent("bob", "pass")
+    after = room.dash_intent("alice", "pass")
+    assert after["room"]["phase"] in ("active", "over")
+    # Passed opening dash phase -> npc1 & npc_archer AI turns ran (ai_delay_ms == 0)!
+    assert any(e["event"] == "TurnStarted" and e["who"] == "npc1" for e in after["events"])
+
+
+

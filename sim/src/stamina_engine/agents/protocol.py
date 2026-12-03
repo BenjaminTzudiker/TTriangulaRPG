@@ -55,13 +55,13 @@ from stamina_engine.core.mathx import even_count, odd_count, round_half_up
 from stamina_engine.grid.battlefield import Battlefield, Cell
 from stamina_engine.grid.geometry import distance
 from stamina_engine.grid.threat import threatened_by
-from stamina_engine.model.derive import WeaponProfile, equipment_for
+from stamina_engine.model.derive import LoadoutProfile, WeaponProfile, equipment_for
 from stamina_engine.model.equipment import EquipmentTable, load_table
 from stamina_engine.rules.components.defenses import V09Defenses
 from stamina_engine.rules.components.movement import V09Movement
 from stamina_engine.rules.components.resources import V09Resources
 from stamina_engine.rules.exchange import Blocks, resolve
-from stamina_engine.rules.pricing import Pricing
+from stamina_engine.rules.pricing import FRESH, Pricing
 from stamina_engine.rules.ruleset import RuleSet
 
 cites = ("Packet: Starting Combat and Turn Structure", "Review F11")
@@ -434,6 +434,8 @@ def combatant_explanations(
 ) -> dict[str, dict[str, Any]]:
     """Rule-accurate mouseover breakdown for every number and item on a character sheet."""
     eq = table or load_table(equipment_for(rules))
+    pricing = Pricing(rules)
+    trackers = v.trackers or FRESH
     g = v.gear
     attrs = g.attributes
     armor_spec = eq.armor_named(g.armor_name)
@@ -443,9 +445,36 @@ def combatant_explanations(
     def_rule = rules.defenses
     res_rule = rules.resources
     mv_rule = rules.movement
+    other_loadouts = [
+        lo for lo in v.profile.loadouts if lo.name != g.name and lo.armor_name == g.armor_name
+    ]
+
+    def _draw_cost_note(lo: LoadoutProfile) -> str:
+        q_free = pricing.draw(
+            g, lo, on_turn=True, used_weapon=False, bow_hands=False, trackers=trackers
+        )
+        q_off = pricing.draw(
+            g, lo, on_turn=False, used_weapon=False, bow_hands=False, trackers=trackers
+        )
+        q_after = pricing.draw(
+            g, lo, on_turn=False, used_weapon=True, bow_hands=False, trackers=trackers
+        )
+        parts: list[str] = []
+        if q_free is not None:
+            parts.append(
+                "free on turn before acting" if q_free.total == 0 else f"{q_free.total}s on turn"
+            )
+        if q_off is not None:
+            tag = "quick-draw, " if (lo.weapon and lo.weapon.quick_draw) else ""
+            if q_after is not None and q_after.total == q_off.total:
+                parts.append(f"{tag}{q_off.total}s off-turn / reaction draw")
+            else:
+                parts.append(f"{tag}{q_off.total}s off-turn / reaction (if unused)")
+        return "; ".join(parts) if parts else "turn-only loadout swap"
 
     # --- Melee Defense ---
     md_lines: list[str] = []
+    md_potential: list[str] = []
     req_prof = def_rule.requires_proficiency()
     has_melee = weapon is not None and not weapon.ranged and (not req_prof or weapon.proficient)
     has_second = off is not None and not off.ranged and (not req_prof or off.proficient)
@@ -499,8 +528,23 @@ def combatant_explanations(
     else:
         md_lines.append(f"Derived Melee Defense: {g.melee_defense}")
 
+    for lo in other_loadouts:
+        diff = lo.melee_defense - g.melee_defense
+        if diff != 0:
+            w_desc = lo.weapon.name if lo.weapon else "unarmed"
+            if lo.shield and lo.shield != g.shield:
+                w_desc = f"{w_desc} + {lo.shield}"
+            md_potential.append(
+                f"Draw {lo.name} ({w_desc}): MD {lo.melee_defense} ({_fmt_signed(diff)}) — "
+                f"{_draw_cost_note(lo)}"
+            )
+    md_potential.append(
+        "Point-blank shots (shooter within your reach): uses MD + cover (+1 half / +2 3/4)"
+    )
+
     # --- Ranged Defense ---
     rd_lines: list[str] = []
+    rd_potential: list[str] = []
     shield_rd = (
         shield_spec.ranged
         if (shield_spec is not None and shield_spec.ranged_strength <= attrs.STR)
@@ -525,7 +569,23 @@ def combatant_explanations(
         rd_lines.append(f"Derived Ranged Defense: {g.ranged_defense}")
     rx_bonus = rules.ranged.reaction_defense()
     if rx_bonus:
-        rd_lines.append(f"Diving / reacting to a shot adds +{rx_bonus} RD (+ cover bonus)")
+        rd_potential.append(
+            f"Reacting / diving to a shot: +{_fmt_signed(rx_bonus).lstrip('+')} RD "
+            "(only against a shot you dash in reaction to)"
+        )
+    rd_potential.append("Cover: +1 RD (half cover) or +2 RD (3/4 cover, or diving behind cover)")
+    if g.melee_defense != g.ranged_defense:
+        rd_potential.append(
+            f"Point-blank shot (shooter within your melee reach): uses MD ({g.melee_defense}) "
+            "instead + cover"
+        )
+    for lo in other_loadouts:
+        diff = lo.ranged_defense - g.ranged_defense
+        if diff != 0:
+            rd_potential.append(
+                f"Switch to {lo.name}: RD {lo.ranged_defense} ({_fmt_signed(diff)}) — "
+                f"{_draw_cost_note(lo)}"
+            )
 
     # --- Armor ---
     dash_base = mv_rule.extra_movement_cost() + g.armor_dash_extra
@@ -540,23 +600,26 @@ def combatant_explanations(
     elif armor_spec.strength_requirement > 0:
         arm_lines.append("Strength requirement met: no action penalty")
     arm_lines.append(f"Dash base cost in {g.armor_name} armor: {dash_base} stamina")
+    arm_potential = [
+        "Critical hits: each crit die ignores 1 armor (and doubles HP damage after armor)",
+        "Piercing weapons reduce effective armor by their Piercing value",
+    ]
 
     # --- Movement ---
     mov_lines: list[str] = []
     if isinstance(mv_rule, V09Movement):
         mov_lines.append(
             f"Free movement: {mv_rule.free_base} base + {odd_count(attrs.AGI)} "
-            f"(odd AGI {attrs.AGI}) = {g.movement} sq"
+            f"(odd AGI {attrs.AGI}) = {g.movement} sq/turn"
         )
     else:
         mov_lines.append(f"Free movement: {g.movement} sq/turn")
-    mov_lines.append(
+    mov_potential = [
         f"Extra on-turn move: +{g.extra_squares_per_purchase} sq/purchase "
-        f"(base {dash_base} stam)"
-    )
-    mov_lines.append(
-        f"Off-turn dash: {g.squares_per_purchase} sq/purchase (base {dash_base} stam)"
-    )
+        f"(base {dash_base} stam + escalation)",
+        f"Off-turn dash: {g.squares_per_purchase} sq/purchase "
+        f"(base {dash_base} stam + escalation)",
+    ]
 
     # --- HP & Stamina & Recovery ---
     hp_lines: list[str] = []
@@ -665,14 +728,27 @@ def combatant_explanations(
             props.append(f"piercing {wp.piercing}")
         if props:
             lines.append("Properties: " + ", ".join(props))
-        other_lo = [lo.name for lo in v.profile.loadouts if lo.name != g.name]
-        if other_lo:
-            lines.append("Other loadouts: " + ", ".join(other_lo))
-        return {
+        w_potential: list[str] = []
+        if not wp.ranged and g.oa_cap is not None:
+            w_potential.append("Held stamina on a target adds +N to your OA cap against them")
+        for lo in other_loadouts:
+            lw = lo.weapon
+            if lw is not None:
+                md_diff = lo.melee_defense - g.melee_defense
+                md_note = f", MD {lo.melee_defense} ({_fmt_signed(md_diff)})" if md_diff else ""
+                w_potential.append(
+                    f"Backup loadout — {lo.name} ({lw.damage}{md_note}): {_draw_cost_note(lo)}"
+                )
+            else:
+                w_potential.append(f"Backup loadout — {lo.name}: {_draw_cost_note(lo)}")
+        tip_out: dict[str, Any] = {
             "title": f"{wp.name.title()} ({'ranged' if wp.ranged else 'melee'})",
-            "summary": "Equipped main weapon stats and averages.",
+            "summary": "Equipped weapon stats and averages.",
             "lines": lines,
         }
+        if w_potential:
+            tip_out["potential"] = w_potential
+        return tip_out
 
     abilities_info = _ability_details(
         v,
@@ -724,23 +800,27 @@ def combatant_explanations(
         },
         "melee_defense": {
             "title": f"Melee Defense — {g.melee_defense}",
-            "summary": "Damage reduced per block against melee attacks (and point-blank shots).",
+            "summary": "Current defense per block against melee attacks (and point-blank shots).",
             "lines": md_lines,
+            "potential": md_potential,
         },
         "ranged_defense": {
             "title": f"Ranged Defense — {g.ranged_defense}",
-            "summary": "Damage reduced per block against ranged shots (cover adds to this).",
+            "summary": "Current baseline defense per block against ranged shots.",
             "lines": rd_lines,
+            "potential": rd_potential,
         },
         "armor": {
             "title": f"Armor — {g.armor} ({g.armor_name})",
-            "summary": "Subtracted after blocks on hits that deal damage (less crits & Piercing).",
+            "summary": "Subtracted after blocks on hits that deal damage.",
             "lines": arm_lines,
+            "potential": arm_potential,
         },
         "movement": {
             "title": f"Movement — {g.movement} sq/turn",
             "summary": "Free movement per turn; can be split before and after actions.",
             "lines": mov_lines,
+            "potential": mov_potential,
         },
         "recovery": {
             "title": f"Recovery — +{v.profile.recovery} stam/turn",

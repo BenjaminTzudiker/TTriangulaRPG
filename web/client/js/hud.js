@@ -52,7 +52,7 @@ function formatPlayerLabel(pid, players) {
   return raw;
 }
 
-export function renderTopBar(snap, ui, els) {
+export function renderTopBar(snap, ui, els, onHoverUnit = null) {
   const r = snap.room;
   els.roomTitle.textContent = r.title;
   els.roomBadges.innerHTML = [
@@ -63,33 +63,74 @@ export function renderTopBar(snap, ui, els) {
 
   const unitsById = new Map((snap.combatants || []).map((u) => [u.id, u]));
   const teams = [...new Set((snap.combatants || []).map((u) => u.team))];
-  const pendingWho = snap.pending?.request?.who || snap.pending?.who || null;
+  const dp = snap.pending?.dash_phase || null;
+  const pendingWho = dp
+    ? dp.active_who || null
+    : snap.pending?.request?.who || snap.pending?.who || null;
   const order = snap.order?.length ? snap.order : (snap.combatants || []).map((u) => u.id);
 
   els.initiativeStrip.innerHTML = order
     .map((id) => {
       const u = unitsById.get(id);
       if (!u) return "";
+      const isTurn = snap.turn_of === id && r.phase === "active";
+      const isNext = !snap.turn_of && snap.next_turn_of === id && r.phase === "active";
+      const isPriority = pendingWho === id && r.phase === "active";
+      const isDashClaimed =
+        Boolean(dp) &&
+        (dp.all_units || []).some(
+          (x) => x.id === id && (x.status === "claimed" || x.status === "ai_claim")
+        );
       const cls = [
         "init-pill",
-        snap.turn_of === id ? "is-turn" : "",
-        pendingWho === id && r.phase === "active" ? "is-priority" : "",
+        isTurn ? "is-turn" : "",
+        isNext ? "is-next" : "",
+        isPriority ? "is-priority" : "",
+        isDashClaimed ? "is-claimed" : "",
         u.status !== "active" ? "is-down" : "",
       ]
         .filter(Boolean)
         .join(" ");
       const col = teamColor(u.team, teams);
-      return `<span class="${cls}" data-unit="${esc(id)}" title="${esc(u.id)} (HP ${u.hp}, Stam ${u.stamina})">
-        <span class="init-dot" style="background:${col}"></span>${esc(u.id)}
+      const prefix = isTurn
+        ? `<span class="init-flag init-flag-turn" title="Current active turn">▶</span>`
+        : isNext
+        ? `<span class="init-flag init-flag-next" title="Next turn after dash phase">NEXT</span>`
+        : "";
+      const suffix =
+        isPriority && !isTurn
+          ? `<span class="init-flag init-flag-pri" title="Currently deciding">⚡</span>`
+          : isDashClaimed
+          ? `<span class="init-flag init-flag-pri" title="Wants to act in dash phase">✋</span>`
+          : "";
+      const roleNote = isTurn
+        ? " · ACTIVE TURN"
+        : isNext
+        ? " · UP NEXT"
+        : isPriority
+        ? " · DECIDING"
+        : "";
+      return `<span class="${cls}" data-unit="${esc(id)}" title="${esc(u.id)} (HP ${u.hp}, Stam ${u.stamina})${roleNote}">
+        ${prefix}<span class="init-dot" style="background:${col}"></span>${esc(u.id)}${suffix}
       </span>`;
     })
     .join("");
+
+  if (onHoverUnit) {
+    els.initiativeStrip.querySelectorAll("[data-unit]").forEach((el) => {
+      const id = el.dataset.unit;
+      el.addEventListener("mouseenter", () => onHoverUnit(id));
+      el.addEventListener("mouseleave", () => onHoverUnit(null));
+    });
+  }
 
   const ctx = snap.pending?.request?.context || snap.pending?.context || [];
   if (r.phase === "lobby") {
     els.contextBreadcrumb.textContent = `Lobby · Seed ${r.seed} · Stamina: ${r.stamina_visibility}`;
   } else if (r.phase === "over" && snap.result) {
     els.contextBreadcrumb.textContent = `Match Over · Winner: ${snap.result.winner || "Draw"} (${snap.result.reason})`;
+  } else if (dp && snap.next_turn_of) {
+    els.contextBreadcrumb.textContent = `Dash Phase · before ${snap.next_turn_of}'s turn`;
   } else if (ctx.length) {
     els.contextBreadcrumb.textContent = ctx.join(" › ");
   } else {
@@ -127,7 +168,10 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
 
   const units = snap.combatants || [];
   const teams = [...new Set(units.map((u) => u.team))];
-  const pendingWho = snap.pending?.request?.who || snap.pending?.who || null;
+  const dp = snap.pending?.dash_phase || null;
+  const pendingWho = dp
+    ? dp.active_who || null
+    : snap.pending?.request?.who || snap.pending?.who || null;
   const seats = snap.room.seats || {};
   const aiPresets = catalog?.ai_presets || [];
   const preview = ui.hoverPreview || null;
@@ -303,9 +347,12 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
           : "",
       ].join("");
 
+      const isTurn = snap.turn_of === u.id && snap.room.phase === "active";
       const statusBadge =
         u.status !== "active"
           ? `<span class="badge badge-danger">${esc(u.status)}</span>`
+          : isTurn && !isPriority
+          ? `<span class="badge badge-teal">TURN</span>`
           : isPriority
           ? `<span class="badge badge-accent">ACTING</span>`
           : isStrictlyMine && playerCount > 1
@@ -449,6 +496,15 @@ export function renderCommandDeck(snap, ui, els, actions) {
   const pending = snap.pending;
   if (!pending) {
     deck.innerHTML = `<div class="deck-sub">Resolving...</div>`;
+    return;
+  }
+
+  // Freeform Initiative-Tiebroken Dash Phase (available simultaneously to all players!)
+  if (pending.dash_phase) {
+    _renderDashPhaseDeck(deck, snap, pending.dash_phase, ui, actions);
+    if (pending.dash_phase.active_request) {
+      _wirePreviewHovers(deck, pending.dash_phase.active_request.who, actions);
+    }
     return;
   }
 
@@ -830,6 +886,263 @@ function _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions, consolida
   deck.querySelector("#blk-confirm")?.addEventListener("click", () =>
     submitBlock(manual.perfect, manual.grazing)
   );
+}
+
+function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
+  const players = snap.room.players || {};
+  const beforeTxt = dp.next_turn_of ? `Before ${dp.next_turn_of}'s turn` : "Between turns";
+  const claimNotices = (dp.claims || []).map((c) => {
+    const whoLabel =
+      c.controller === "ai"
+        ? `${c.who} (AI)`
+        : `${c.who} (${c.owner ? formatPlayerLabel(c.owner, players) : "Human"})`;
+    return `${whoLabel} wants to act`;
+  });
+  const claimBanner = claimNotices.length
+    ? `<span class="badge badge-danger dash-claim-alert">✋ ${esc(claimNotices.join(" · "))}</span>`
+    : "";
+
+  // Compact status summary of all units in this dash sub-round (useful in multiplayer)
+  const humanCount = new Set(
+    (dp.all_units || [])
+      .filter((u) => u.controller === "human")
+      .map((u) => u.owner || "__open__")
+  ).size;
+  const statusChips =
+    humanCount > 1
+      ? `<div class="dash-status-strip">
+          ${(dp.all_units || [])
+            .filter((u) => u.controller === "human" || u.status === "ai_claim")
+            .map((u) => {
+              const stLabel =
+                u.status === "active"
+                  ? "acting"
+                  : u.status === "claimed" || u.status === "ai_claim"
+                  ? "wants to act"
+                  : u.status === "passed"
+                  ? "passed"
+                  : "deciding";
+              const stCls =
+                u.status === "claimed" || u.status === "ai_claim" || u.status === "active"
+                  ? "is-claimed"
+                  : u.status === "passed"
+                  ? "is-passed"
+                  : "";
+              return `<span class="dash-status-chip ${stCls}">${esc(u.id)}: ${stLabel}</span>`;
+            })
+            .join("")}
+        </div>`
+      : "";
+
+  // Mode: ACT or ACT_SINGLE — a unit you own has priority to dash/draw/use ability/Opportunist
+  if ((dp.mode === "act" || dp.mode === "act_single") && dp.active_request) {
+    const req = dp.active_request;
+    const f = req.fields || {};
+    const opp = f.opportunist_budget != null ? `Opportunist ${f.opportunist_budget}s` : beforeTxt;
+    const pathCost =
+      ui.draftPath?.length && f.moves?.price_by_length
+        ? f.moves.price_by_length[ui.draftPath.length] ?? 0
+        : 0;
+    const pathBar =
+      ui.draftPath?.length > 0
+        ? `<button class="btn btn-sm btn-primary" id="deck-confirm-path" data-preview-stam="${pathCost}">Dash Path (${ui.draftPath.length} sq · ${pathCost}s) <kbd>Space</kbd></button>
+           <button class="btn btn-sm btn-ghost" id="deck-clear-path">Clear <kbd>Esc</kbd></button>`
+        : "";
+    const draws = (f.draws || []).map(
+      (d) =>
+        `<button class="btn btn-sm" data-dash-act="draw" data-loadout="${esc(d.loadout)}" data-preview-stam="${d.quote.total}">Draw ${esc(d.loadout)} (${d.quote.total}s) <kbd>D</kbd></button>`
+    );
+    const abils = (f.abilities || []).map((a) => {
+      const note = ABILITY_NOTES[a.name] ? ` — ${ABILITY_NOTES[a.name]}` : "";
+      return `<button class="btn btn-sm btn-teal" data-dash-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${a.quote.total}s) <kbd>U</kbd></button>`;
+    });
+    const atks = (f.targets || []).map(
+      (t) =>
+        `<button class="btn btn-sm btn-danger" data-dash-act="attack" data-target="${esc(t)}">Opportunist Attack ${esc(t)}</button>`
+    );
+    const shots = (f.shots || []).map(
+      (t) =>
+        `<button class="btn btn-sm btn-primary" data-dash-act="shoot" data-target="${esc(t)}">Opportunist Shoot ${esc(t)}</button>`
+    );
+    const showBack = dp.mode === "act" && (dp.my_units || []).length >= 1;
+
+    deck.innerHTML = `
+      <div class="deck-header">
+        <div class="deck-title">
+          <span>Dash Phase · ${esc(req.who)}</span>
+          <span class="badge badge-accent">${esc(opp)}</span>
+          ${claimBanner}
+        </div>
+        <div class="deck-sub">${f.moves ? `Click a highlighted tile to dash (up to ${f.moves.max_squares} sq), or Space to pass` : "Choose an off-turn action or Space to pass"}</div>
+        ${statusChips}
+      </div>
+      <div class="deck-row">
+        ${pathBar}
+        ${draws.join("")}
+        ${abils.join("")}
+        ${atks.join("")}
+        ${shots.join("")}
+        <button class="btn btn-sm btn-primary" id="dash-pass-one">Pass ${esc(req.who)} <kbd>Space</kbd></button>
+        ${
+          showBack
+            ? `<button class="btn btn-sm btn-ghost" id="dash-back" title="Return to character picker without passing">Back <kbd>Esc</kbd></button>`
+            : ""
+        }
+        <button class="btn btn-sm btn-ghost" id="deck-autopass-now" title="Pass now and auto-pass future off-turn dash phases for ${esc(req.who)}">
+          Auto-Pass Future
+        </button>
+      </div>`;
+
+    deck.querySelector("#deck-confirm-path")?.addEventListener("click", () => actions.confirmDraftPath());
+    deck.querySelector("#deck-clear-path")?.addEventListener("click", () => actions.clearDraftPath());
+    deck.querySelector("#dash-pass-one")?.addEventListener("click", () => actions.dashPass(req.who));
+    deck.querySelector("#dash-back")?.addEventListener("click", () => actions.dashUnclaim());
+    deck.querySelector("#deck-autopass-now")?.addEventListener("click", () =>
+      actions.enableAutoPassAndPass(req.who)
+    );
+    deck.querySelectorAll("[data-dash-act]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const act = btn.dataset.dashAct;
+        if (act === "draw") actions.dashAct(req.who, { action: "draw", loadout: btn.dataset.loadout });
+        else if (act === "ability")
+          actions.dashAct(req.who, { action: "ability", name: btn.dataset.name });
+        else if (act === "attack")
+          actions.dashAct(req.who, { action: "attack", target: btn.dataset.target });
+        else if (act === "shoot")
+          actions.dashAct(req.who, { action: "shoot", target: btn.dataset.target });
+      });
+    });
+    return;
+  }
+
+  // Mode: CHOOSE — Space passes all your characters; 1..N picks a character to dash/act!
+  if (dp.mode === "choose") {
+    const selectable = (dp.my_units || []).filter(
+      (u) => u.status === "undecided" || u.status === "claimed"
+    );
+    const charButtons = selectable.map((u, i) => {
+      const extras = [];
+      if (u.abilities?.length) extras.push(...u.abilities.map((a) => `✦ ${abilLabel(a)}`));
+      if (u.opportunist) extras.push("✦ opportunist");
+      if (u.draws?.length) extras.push(`draw`);
+      const blocked = u.blocked_by?.length
+        ? `waits on ${u.blocked_by.map((b) => b.who).join(", ")}`
+        : "";
+      const sub = [u.can_move ? `${u.max_squares} sq` : null, ...extras, blocked]
+        .filter(Boolean)
+        .join(" · ");
+      const keyBadge = i < 9 ? `<kbd>${i + 1}</kbd>` : "";
+      return `<button class="btn btn-sm dash-char-btn" data-dash-claim="${esc(u.id)}" title="${esc(sub || "Act in dash phase")}">
+        <span>${esc(u.id)}</span>
+        ${sub ? `<span class="dash-char-sub">${esc(sub)}</span>` : ""}
+        ${keyBadge}
+      </button>`;
+    });
+    const passLabel = selectable.length > 1 ? `Pass All (${selectable.length})` : "Pass";
+
+    deck.innerHTML = `
+      <div class="deck-header">
+        <div class="deck-title">
+          <span>Dash Phase</span>
+          <span class="badge badge-accent">${esc(beforeTxt)}</span>
+          ${claimBanner}
+        </div>
+        <div class="deck-sub">Press Space to pass, or pick a character (1–${selectable.length} / click unit on map) to dash or react. Highest initiative goes first on ties.</div>
+        ${statusChips}
+      </div>
+      <div class="deck-row">
+        <button class="btn btn-sm btn-primary" id="dash-pass-all">${esc(passLabel)} <kbd>Space</kbd></button>
+        ${charButtons.join("")}
+      </div>`;
+
+    deck.querySelector("#dash-pass-all")?.addEventListener("click", () => actions.dashPass());
+    deck.querySelectorAll("[data-dash-claim]").forEach((btn) => {
+      const cid = btn.dataset.dashClaim;
+      btn.addEventListener("click", () => actions.dashClaim(cid));
+      btn.addEventListener("mouseenter", () => actions.hoverUnit?.(cid));
+      btn.addEventListener("mouseleave", () => actions.hoverUnit?.(null));
+    });
+    return;
+  }
+
+  // Mode: WAITING_CLAIM — you raised your hand for a lower-init unit; waiting on higher init
+  if (dp.mode === "waiting_claim") {
+    const claimed = (dp.my_units || []).filter((u) => u.status === "claimed");
+    const first = claimed[0];
+    const blockers = (first?.blocked_by || [])
+      .map((b) =>
+        b.controller === "ai"
+          ? `${b.who} (AI)`
+          : `${b.who} (${b.owner ? formatPlayerLabel(b.owner, players) : "Human"})`
+      )
+      .join(", ");
+    deck.innerHTML = `
+      <div class="deck-header">
+        <div class="deck-title">
+          <span>Dash Phase · Raised Hand: ${esc(claimed.map((c) => c.id).join(", "))}</span>
+          <span class="badge badge-accent">${esc(beforeTxt)}</span>
+          ${claimBanner}
+        </div>
+        <div class="deck-sub">Waiting on higher initiative (${esc(blockers || "other players")}) to pass or go first...</div>
+        ${statusChips}
+      </div>
+      <div class="deck-row">
+        <button class="btn btn-sm btn-ghost" id="dash-unclaim">Cancel Claim <kbd>Esc</kbd></button>
+        <button class="btn btn-sm btn-primary" id="dash-pass-instead">Pass Instead <kbd>Space</kbd></button>
+      </div>`;
+    deck.querySelector("#dash-unclaim")?.addEventListener("click", () => actions.dashUnclaim());
+    deck.querySelector("#dash-pass-instead")?.addEventListener("click", () => actions.dashPass());
+    return;
+  }
+
+  // Mode: WAITING_PASSED — you already passed, waiting on remaining players
+  if (dp.mode === "waiting_passed") {
+    const waitingOn = (dp.all_units || [])
+      .filter((u) => u.status === "undecided" || u.status === "claimed")
+      .map((u) => `${u.id} (${u.owner ? formatPlayerLabel(u.owner, players) : "Human"})`)
+      .join(", ");
+    deck.innerHTML = `
+      <div class="deck-header">
+        <div class="deck-title">
+          <span>Dash Phase · You Passed</span>
+          <span class="badge badge-accent">${esc(beforeTxt)}</span>
+          ${claimBanner}
+        </div>
+        <div class="deck-sub">Waiting on: ${esc(waitingOn || "other players")}</div>
+        ${statusChips}
+      </div>
+      <div class="deck-row">
+        <button class="btn btn-sm btn-ghost" id="dash-unclaim">Undo Pass <kbd>Esc</kbd></button>
+      </div>`;
+    deck.querySelector("#dash-unclaim")?.addEventListener("click", () => actions.dashUnclaim());
+    return;
+  }
+
+  // Mode: WAITING_OTHER — another player won priority and is executing their dash right now
+  if (dp.mode === "waiting_other") {
+    const ownerName = dp.active_owner ? formatPlayerLabel(dp.active_owner, players) : "another player";
+    deck.innerHTML = `
+      <div class="deck-header">
+        <div class="deck-title">
+          <span>Dash Phase · ${esc(ownerName)} acting with ${esc(dp.active_who)}...</span>
+          <span class="badge badge-accent">${esc(beforeTxt)}</span>
+        </div>
+        <div class="deck-sub">A dash is under way (cannot interrupt). A fresh dash round opens once ${esc(dp.active_who)} finishes.</div>
+        ${statusChips}
+      </div>`;
+    return;
+  }
+
+  // Mode: SPECTATING
+  deck.innerHTML = `
+    <div class="deck-header">
+      <div class="deck-title">
+        <span>Dash Phase · ${esc(beforeTxt)}</span>
+        ${claimBanner}
+      </div>
+      <div class="deck-sub">Players are deciding whether to dash...</div>
+      ${statusChips}
+    </div>`;
 }
 
 function _renderOffTurnDeck(deck, req, f, hints, ui, squad, actions) {

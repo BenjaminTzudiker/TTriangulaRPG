@@ -438,7 +438,11 @@ export class TacticalBoard {
 
   _activeReq() {
     const p = this.snapshot?.pending;
-    if (!p || !p.can_act || !p.request) return null;
+    if (!p) return null;
+    if (p.dash_phase) {
+      return p.dash_phase.active_request || null;
+    }
+    if (!p.can_act || !p.request) return null;
     return p.request;
   }
 
@@ -446,6 +450,18 @@ export class TacticalBoard {
     const unit = this._unitAtPx(pos.x, pos.y);
     const cell = this._pxToCell(pos.x, pos.y);
     const req = this._activeReq();
+
+    // During freeform Dash Phase picker, clicking one of your eligible units claims it to act!
+    const dp = this.snapshot?.pending?.dash_phase;
+    if (!req && unit && dp && dp.mode === "choose") {
+      const mine = (dp.my_units || []).find(
+        (u) => u.id === unit.id && (u.status === "undecided" || u.status === "claimed")
+      );
+      if (mine) {
+        this.cb.onClickDashUnit?.(unit.id);
+        return;
+      }
+    }
 
     if (req && unit) {
       const f = req.fields || {};
@@ -1085,7 +1101,17 @@ export class TacticalBoard {
 
   _drawUnits(ctx, snap, teams, req, ui, now) {
     const units = snap.combatants || [];
-    const pendingWho = snap.pending?.request?.who || snap.pending?.who || null;
+    const dp = snap.pending?.dash_phase || null;
+    const pendingWho = dp
+      ? dp.active_who || null
+      : snap.pending?.request?.who || snap.pending?.who || null;
+    const dashPickable = new Set(
+      dp && dp.mode === "choose"
+        ? (dp.my_units || [])
+            .filter((u) => u.status === "undecided" || u.status === "claimed")
+            .map((u) => u.id)
+        : []
+    );
     const preview = ui?.hoverPreview || null;
     // Draw downed bodies first so active creatures standing on them render on top (v0.12.3).
     const sorted = [...units].sort((a, b) => (a.status === "active" ? 1 : -1));
@@ -1097,7 +1123,10 @@ export class TacticalBoard {
       const c = this._cellCenterPx(vp.x, vp.y);
       const col = teamColor(u.team, teams);
       const active = u.status === "active";
+      const isTurn = snap.turn_of === u.id && snap.room.phase === "active";
+      const isNext = !snap.turn_of && snap.next_turn_of === u.id && snap.room.phase === "active";
       const isPriority = u.id === pendingWho && snap.room.phase === "active";
+      const isHovered = ui?.hoveredRosterUnit === u.id;
       const isTargetable =
         req &&
         ((req.fields?.targets || []).includes(u.id) ||
@@ -1107,12 +1136,29 @@ export class TacticalBoard {
       ctx.save();
       if (!active) ctx.globalAlpha = 0.55;
 
-      // Priority pulse ring
+      // Active-turn halo (teal) or Up-Next halo during dash phase
+      if (isTurn) {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r + 4.5, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(56, 217, 192, 0.92)";
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+      } else if (isNext) {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r + 4.5, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(56, 217, 192, 0.65)";
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([4, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Priority pulse ring (or hovered/pickable highlight)
       if (isPriority) {
         const pulse = 0.55 + 0.45 * Math.sin(now / 260);
         ctx.beginPath();
-        ctx.arc(c.x, c.y, r + 5 + pulse * 3, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(229, 169, 60, ${0.45 + 0.45 * pulse})`;
+        ctx.arc(c.x, c.y, r + 6 + pulse * 3, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(229, 169, 60, ${0.48 + 0.45 * pulse})`;
         ctx.lineWidth = 2.5;
         ctx.stroke();
       } else if (isTargetable) {
@@ -1123,6 +1169,18 @@ export class TacticalBoard {
         ctx.setLineDash([4, 3]);
         ctx.stroke();
         ctx.setLineDash([]);
+      } else if (dashPickable.has(u.id)) {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r + 4.5, 0, Math.PI * 2);
+        ctx.strokeStyle = isHovered ? "rgba(229, 169, 60, 0.95)" : "rgba(56, 217, 192, 0.42)";
+        ctx.lineWidth = isHovered ? 2.6 : 1.6;
+        ctx.stroke();
+      } else if (isHovered) {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
       }
 
       // Main token body

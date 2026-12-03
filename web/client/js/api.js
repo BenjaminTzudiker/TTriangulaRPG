@@ -59,6 +59,8 @@ export const api = {
     req("POST", `/api/rooms/${encodeURIComponent(roomId)}/start`, { player_id: playerId }),
   submitAnswer: (roomId, payload) =>
     req("POST", `/api/rooms/${encodeURIComponent(roomId)}/answer`, payload),
+  dashIntent: (roomId, payload) =>
+    req("POST", `/api/rooms/${encodeURIComponent(roomId)}/dash`, payload),
   undo: (roomId, playerId, mode = "human") =>
     req("POST", `/api/rooms/${encodeURIComponent(roomId)}/undo`, { player_id: playerId, mode }),
   stepAi: (roomId, playerId) =>

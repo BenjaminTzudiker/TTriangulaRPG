@@ -45,11 +45,10 @@ tailscale funnel 8000
 | `Click` reachable tile | Move along cheapest path |
 | `Shift+Click` tiles | Plot exact custom movement path (then click destination or `Space`) |
 | `Click` enemy in reach/range | Attack / Shoot (or click step pill to commit immediately) |
-| `1`–`9`, `0` | Pick attack steps, aim steps, OA steps, or block frontier option |
-| `Space` | Universal Pass / End Turn / Confirm Holds or Avoid / Stay / Decline / Withdraw |
-| `Shift+Space` | Pass all your characters in an off-turn dash phase |
+| `1`–`9`, `0` | Pick a character in a Dash Phase, or choose attack steps, aim steps, OA steps, or block option |
+| `Space` | Universal Pass (incl. all your units in Dash Phase) / End Turn / Confirm Holds or Avoid / Stay / Decline |
 | `A` / `S` / `D` / `U` / `H` | Attack / Shoot / Draw loadout / Use ability (incl. pre-block Second Wind) / Help |
-| `Esc` | Clear custom movement path or draft holds |
+| `Esc` | Back out of Dash character / cancel claim / clear custom movement path or draft holds |
 | `Z` | Undo back to the previous human decision |
 | `Alt` (hold) or `T` | Show all enemy threat zones |
 | `WASD` / Arrows / Drag / Scroll | Pan & zoom map (`R` resets view) |

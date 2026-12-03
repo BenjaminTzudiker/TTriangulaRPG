@@ -182,13 +182,27 @@ def _ability_details(
         elif raw == "rogue_core":
             if mode == "in_fight":
                 cap = 1 + attrs.CUN
-                lines = [
-                    "Window: once between each of your turns (including the opening dash phase), "
-                    "instead of dashing.",
-                    "Effect: make a melee attack or ranged shot (with aims) in the dash phase.",
-                    f"Budget cap: at most 1 + CUN = {cap} stamina total (including escalation).",
-                    "Every action taken counts toward escalation until your next turn ends.",
-                ]
+                if rules.off_turn.bundles_actions():
+                    lines = [
+                        "Window: once between each of your turns (including the opening dash "
+                        "phase), during a dash phase; may be combined with dashes, weapon draws, "
+                        "or other dash-phase actions in one uninterrupted activation.",
+                        "Effect: make a melee attack or ranged shot (with aims) in the dash phase.",
+                        f"Budget cap: at most 1 + CUN = {cap} stamina total on the attack/shot "
+                        "and its aims (including escalation).",
+                        "Every action taken counts toward escalation until your next turn ends.",
+                    ]
+                    summary = "Strike or shoot during a dash phase (combinable with dashes/draws)."
+                else:
+                    lines = [
+                        "Window: once between each of your turns (including the opening dash "
+                        "phase), instead of dashing.",
+                        "Effect: make a melee attack or ranged shot (with aims) in the dash phase.",
+                        f"Budget cap: at most 1 + CUN = {cap} stamina total "
+                        "(including escalation).",
+                        "Every action taken counts toward escalation until your next turn ends.",
+                    ]
+                    summary = "Strike or shoot during a dash phase instead of dashing."
                 if opportunist_used:
                     lines.append("Status: USED since your last turn ended (resets at turn end).")
                 out.append(
@@ -200,7 +214,7 @@ def _ability_details(
                         "spent": opportunist_used,
                         "status_note": "used" if opportunist_used else None,
                         "title": "Opportunist (Rogue Core)",
-                        "summary": "Strike or shoot during a dash phase instead of dashing.",
+                        "summary": summary,
                         "lines": lines,
                     }
                 )

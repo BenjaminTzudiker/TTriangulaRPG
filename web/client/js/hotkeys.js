@@ -139,19 +139,22 @@ export function bindHotkeys(getContext, actions) {
         }
         return;
       }
-      if ((dp.mode === "act" || dp.mode === "act_single") && dp.active_request) {
+      if (
+        (dp.mode === "act" || dp.mode === "act_single" || dp.mode === "bundle_continue") &&
+        dp.active_request
+      ) {
         const areq = dp.active_request;
         const af = areq.fields || {};
         if (key === "Escape") {
           e.preventDefault();
           if (ui.draftPath?.length) actions.clearDraftPath();
-          else if (dp.mode === "act") actions.dashUnclaim();
+          else if (dp.mode === "act" && !dp.must_act) actions.dashUnclaim();
           return;
         }
         if (key === " " || key === "Enter") {
           e.preventDefault();
           if (ui.draftPath?.length > 0 && af.moves) actions.confirmDraftPath();
-          else actions.dashPass(areq.who);
+          else if (!dp.must_act) actions.dashPass(areq.who);
           return;
         }
         if (low === "d" && af.draws?.length === 1) {

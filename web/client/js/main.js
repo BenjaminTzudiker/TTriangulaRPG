@@ -712,10 +712,14 @@ function populateCatalog(cat) {
     })
     .join("");
   els.rulesetSelect.innerHTML = cat.rulesets
-    .map(
-      (r) =>
-        `<option value="${r.name}" ${r.baseline ? "selected" : ""}>${r.name}${r.baseline ? " (baseline)" : ""} · ${r.digest.slice(0, 7)}</option>`
-    )
+    .map((r) => {
+      const tag = r.baseline
+        ? " (baseline)"
+        : r.name === "exp-dash-phase"
+        ? " (unreleased bundled dash)"
+        : "";
+      return `<option value="${r.name}" ${r.baseline ? "selected" : ""}>${r.name}${tag} · ${r.digest.slice(0, 7)}</option>`;
+    })
     .join("");
   els.specJson.value = JSON.stringify(DEFAULT_MATCH_SPEC, null, 2);
   renderScenarioMeta();

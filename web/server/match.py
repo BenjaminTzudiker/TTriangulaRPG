@@ -395,6 +395,8 @@ class Room:
         self._dash_key: tuple[int, tuple[str, ...]] | None = None
         self._dash_passed: set[str] = set()
         self._dash_claimed: set[str] = set()
+        self._dash_yielded: dict[str, set[str]] = {}
+        self._dash_reopened_by: dict[str, str] = {}
         self._dash_active: str | None = None
         self._dash_slots_cache: tuple[int, int, tuple[str, ...], list[_DashSlot]] | None = None
 
@@ -1059,8 +1061,19 @@ class Room:
         self._dash_key = None
         self._dash_passed.clear()
         self._dash_claimed.clear()
+        self._dash_yielded.clear()
+        self._dash_reopened_by.clear()
         self._dash_active = None
         self._dash_slots_cache = None
+
+    def _is_dash_bundled_locked(self) -> bool:
+        return (
+            self.phase == "active"
+            and self._pending is not None
+            and self._pending.kind == "off_turn"
+            and self.seats[self._pending.who].controller == "human"
+            and bool(getattr(self._pending.request, "bundled", False))
+        )
 
     def _sync_dash_state_locked(self) -> tuple[str, ...] | None:
         """Keep transient freeform dash intents scoped strictly to the current sub-round."""
@@ -1069,6 +1082,7 @@ class Room:
             or self._pending is None
             or self._pending.kind != "off_turn"
             or self.seats[self._pending.who].controller != "human"
+            or bool(getattr(self._pending.request, "bundled", False))
         ):
             if self._dash_key is not None or self._dash_active is not None:
                 self._reset_dash_state_locked()
@@ -1079,6 +1093,8 @@ class Room:
             self._dash_key = key
             self._dash_passed.clear()
             self._dash_claimed.clear()
+            self._dash_yielded.clear()
+            self._dash_reopened_by.clear()
             self._dash_active = None
             self._dash_slots_cache = None
         return ctx
@@ -1170,6 +1186,74 @@ class Room:
             )
             self._evaluate_locked()
 
+    def _dash_must_act_locked(self, slots: list[_DashSlot], who: str) -> bool:
+        """True once `who` has won dash priority in a competitive sub-round (another player
+        or claiming AI is present), enforcing Packet: The Dash Phase ('must take at least one
+        dash-phase action'). In solo play with no competing AI, Back/Esc remains allowed for
+        misclicks."""
+        if self._dash_active != who:
+            return False
+        owner = self.seats[who].player_id
+        for s in slots:
+            if s.who == who:
+                continue
+            if s.controller == "ai" and s.ai_wants_action:
+                return True
+            if s.controller == "human" and not s.auto_pass and s.owner != owner:
+                return True
+        return False
+
+    def _has_reopenable_enemy_above_locked(
+        self, slots: list[_DashSlot], unit_idx: int
+    ) -> bool:
+        """True if any higher-initiative opposing human passed earlier and hasn't yielded
+        to `slots[unit_idx].who` yet — meaning `slots[unit_idx]` must claim first so that
+        faster enemy gets its preemption check before any move executes."""
+        claimant = slots[unit_idx]
+        claimant_team = self.seats[claimant.who].team
+        for h in slots[:unit_idx]:
+            if h.controller != "human" or h.auto_pass:
+                continue
+            if self.seats[h.who].team == claimant_team:
+                continue
+            if (
+                h.who in self._dash_passed
+                and claimant.who not in self._dash_yielded.get(h.who, set())
+            ):
+                return True
+        return False
+
+    def _reopen_opposing_passed_locked(self, slots: list[_DashSlot], claimant_idx: int) -> None:
+        """Team-aware preemption (Option 1): when a lower-initiative enemy declares a dash,
+        reopen any higher-initiative opposing human who passed earlier (unless they already
+        yielded to this claimant), while keeping same-team allies yielded."""
+        claimant = slots[claimant_idx]
+        claimant_team = self.seats[claimant.who].team
+        for h in slots[:claimant_idx]:
+            if h.controller != "human" or h.auto_pass:
+                continue
+            if self.seats[h.who].team == claimant_team:
+                continue
+            if (
+                h.who in self._dash_passed
+                and claimant.who not in self._dash_yielded.get(h.who, set())
+            ):
+                self._dash_passed.discard(h.who)
+                self._dash_reopened_by[h.who] = claimant.who
+
+    def _record_yields_for_locked(
+        self, slots: list[_DashSlot], unit_idx: int, cid: str
+    ) -> None:
+        cid_team = self.seats[cid].team
+        yielded = self._dash_yielded.setdefault(cid, set())
+        for later in slots[unit_idx + 1 :]:
+            if self.seats[later.who].team == cid_team:
+                continue
+            st = self._slot_status_locked(later)
+            if st in ("claimed", "ai_claim"):
+                yielded.add(later.who)
+        self._dash_reopened_by.pop(cid, None)
+
     def _resolve_dash_state_locked(self, slots: list[_DashSlot]) -> bool:
         """Apply Packet: The Dash Phase tiebreak (highest-initiative claimant acts once every
         higher-initiative creature has passed). Returns True if engine answers were committed."""
@@ -1208,6 +1292,72 @@ class Room:
     ) -> dict[str, Any]:
         """Freeform Dash Phase declaration & initiative-tiebroken execution."""
         with self.lock:
+            # Continuing an uninterrupted bundled dash-phase activation (`OffTurnMove.bundled`):
+            # only the acting combatant's controller can take more actions or finish ("Done").
+            if self._is_dash_bundled_locked():
+                assert self._pending is not None
+                cur_who = self._pending.who
+                if not self._can_control_locked(player_id, cur_who):
+                    raise RoomError(f"{cur_who} is finishing its dash activation", 403)
+                if action == "pass" or (
+                    action == "act"
+                    and isinstance(answer, Mapping)
+                    and answer.get("action") == "pass"
+                ):
+                    self.answers.append(
+                        RecordedAnswer(
+                            who=cur_who,
+                            kind="off_turn",
+                            answer={"action": "pass"},
+                            by_ai=False,
+                            seconds=seconds,
+                            ts=time.time(),
+                        )
+                    )
+                    self._reset_dash_state_locked()
+                    self._evaluate_locked()
+                    self._ai_paused = False
+                    self._advance_auto_and_schedule_locked()
+                    return self.snapshot(player_id)
+                if action == "act":
+                    if who is not None and who != cur_who:
+                        raise RoomError(
+                            f"{cur_who} is currently finishing its dash activation", 409
+                        )
+                    if not isinstance(answer, Mapping):
+                        raise RoomError("missing 'answer' object")
+                    pricing = Pricing(self.scenario.rules)
+                    try:
+                        decoded = decode_answer(
+                            self._pending.request, answer, self.scenario.rules
+                        )
+                        _validate_answer(
+                            cur_who,
+                            self._pending.method,
+                            self._pending.request,
+                            decoded,
+                            pricing,
+                        )
+                    except RulesError as exc:
+                        raise RoomError(str(exc), 400) from exc
+                    canonical = encode_answer("off_turn", decoded)
+                    self.answers.append(
+                        RecordedAnswer(
+                            who=cur_who,
+                            kind="off_turn",
+                            answer=canonical,
+                            by_ai=False,
+                            seconds=seconds,
+                            ts=time.time(),
+                        )
+                    )
+                    self._reset_dash_state_locked()
+                    self._evaluate_locked()
+                    self._ai_paused = False
+                    self._advance_auto_and_schedule_locked()
+                    return self.snapshot(player_id)
+                raise RoomError(f"{cur_who} is finishing its dash activation", 409)
+
             slots = self._inspect_dash_subround_locked()
             if not slots:
                 raise RoomError("not currently in a human dash phase", 409)
@@ -1220,6 +1370,11 @@ class Room:
                         raise RoomError(f"{who} is not eligible in this dash phase", 409)
                     if not self._can_control_locked(player_id, who):
                         raise RoomError(f"you do not control {who}", 403)
+                    if self._dash_must_act_locked(slots, who):
+                        raise RoomError(
+                            f"{who} won dash priority and must take at least one action", 409
+                        )
+                    self._record_yields_for_locked(slots, index_of[who], who)
                     self._dash_passed.add(who)
                     self._dash_claimed.discard(who)
                     if self._dash_active == who:
@@ -1233,6 +1388,12 @@ class Room:
                     if not mine:
                         raise RoomError("you have no characters in this dash phase", 403)
                     for cid in mine:
+                        if self._dash_must_act_locked(slots, cid):
+                            raise RoomError(
+                                f"{cid} won dash priority and must take at least one action", 409
+                            )
+                    for cid in mine:
+                        self._record_yields_for_locked(slots, index_of[cid], cid)
                         self._dash_passed.add(cid)
                         self._dash_claimed.discard(cid)
                         if self._dash_active == cid:
@@ -1258,18 +1419,27 @@ class Room:
                     if self._can_control_locked(player_id, prev.who) and not prev.auto_pass:
                         self._dash_passed.add(prev.who)
                         self._dash_claimed.discard(prev.who)
+                        self._dash_reopened_by.pop(prev.who, None)
                 self._dash_passed.discard(who)
+                self._dash_reopened_by.pop(who, None)
                 self._dash_claimed.add(who)
+                # Team-aware preemption: reopen higher-init opposing humans who passed earlier!
+                self._reopen_opposing_passed_locked(slots, target_idx)
                 if not self._resolve_dash_state_locked(slots):
                     self.revision += 1
                     self._notify_locked()
                 return self.snapshot(player_id)
 
             if action == "unclaim":
-                if self._dash_active is not None and not self._can_control_locked(
-                    player_id, self._dash_active
-                ):
-                    raise RoomError("cannot cancel another player's active dash", 403)
+                if self._dash_active is not None:
+                    if not self._can_control_locked(player_id, self._dash_active):
+                        raise RoomError("cannot cancel another player's active dash", 403)
+                    if self._dash_must_act_locked(slots, self._dash_active):
+                        raise RoomError(
+                            f"{self._dash_active} won dash priority and must take at least "
+                            "one action",
+                            409,
+                        )
                 mine = [
                     s.who
                     for s in slots
@@ -1278,6 +1448,7 @@ class Room:
                 for cid in mine:
                     self._dash_claimed.discard(cid)
                     self._dash_passed.discard(cid)
+                    self._dash_reopened_by.pop(cid, None)
                     if self._dash_active == cid:
                         self._dash_active = None
                 if not self._resolve_dash_state_locked(slots):
@@ -1300,10 +1471,15 @@ class Room:
                     self._dash_active is None
                     and first_non_pass is not None
                     and first_non_pass.who == who
+                    and not self._has_reopenable_enemy_above_locked(slots, index_of[who])
                 )
                 if not has_priority:
                     raise RoomError(f"{who} does not currently have dash priority", 409)
                 if answer.get("action") == "pass":
+                    if self._dash_must_act_locked(slots, who):
+                        raise RoomError(
+                            f"{who} won dash priority and must take at least one action", 409
+                        )
                     return self.dash_intent(player_id, "pass", who=who)
 
                 target_slot = by_id[who]
@@ -1352,6 +1528,38 @@ class Room:
     def _dash_phase_view_locked(
         self, player_id: str | None, next_turn_of: str | None
     ) -> dict[str, Any] | None:
+        if self._is_dash_bundled_locked():
+            assert self._pending is not None
+            cur_who = self._pending.who
+            owner = self.seats[cur_who].player_id
+            mine = self._can_control_locked(player_id, cur_who)
+            out_b: dict[str, Any] = {
+                "next_turn_of": next_turn_of,
+                "mode": "bundle_continue" if mine else "waiting_other",
+                "bundled": True,
+                "must_act": False,
+                "can_declare": mine,
+                "active_who": cur_who,
+                "active_owner": owner,
+                "my_units": [],
+                "all_units": [
+                    {
+                        "id": cur_who,
+                        "controller": "human",
+                        "owner": owner,
+                        "status": "active",
+                    }
+                ],
+                "claims": [],
+                "reopened_by": None,
+                "engine_who": cur_who,
+            }
+            if mine:
+                out_b["active_request"] = full_request(
+                    self._pending.request, self.scenario.rules
+                )
+            return out_b
+
         slots = self._inspect_dash_subround_locked()
         if not slots:
             return None
@@ -1372,6 +1580,7 @@ class Room:
         active_who: str | None = None
         active_owner: str | None = None
         active_request: dict[str, Any] | None = None
+        must_act = False
         mode = "spectating"
 
         if self._dash_active is not None and self._dash_active in by_id:
@@ -1379,6 +1588,7 @@ class Room:
             active_owner = self.seats[active_who].player_id
             if self._can_control_locked(player_id, active_who):
                 mode = "act"
+                must_act = self._dash_must_act_locked(slots, active_who)
                 active_request = full_request(
                     by_id[active_who].pending.request, self.scenario.rules
                 )
@@ -1394,6 +1604,9 @@ class Room:
             len(my_undecided) == 1
             and first_non_pass is not None
             and first_non_pass.who == my_undecided[0].who
+            and not self._has_reopenable_enemy_above_locked(
+                slots, next(idx for idx, s in my_slots if s.who == my_undecided[0].who)
+            )
         ):
             mode = "act_single"
             active_who = my_undecided[0].who
@@ -1401,6 +1614,12 @@ class Room:
             active_request = full_request(my_undecided[0].pending.request, self.scenario.rules)
         else:
             mode = "choose"
+
+        reopened_by: str | None = None
+        for _, s in my_slots:
+            if s.who in self._dash_reopened_by:
+                reopened_by = self._dash_reopened_by[s.who]
+                break
 
         my_units: list[dict[str, Any]] = []
         for idx, s in my_slots:
@@ -1452,12 +1671,15 @@ class Room:
         out: dict[str, Any] = {
             "next_turn_of": next_turn_of,
             "mode": mode,
+            "bundled": False,
+            "must_act": must_act,
             "can_declare": can_declare,
             "active_who": active_who,
             "active_owner": active_owner,
             "my_units": my_units,
             "all_units": all_units,
             "claims": other_claims,
+            "reopened_by": reopened_by,
             "engine_who": self._pending.who if self._pending is not None else None,
         }
         if active_request is not None:

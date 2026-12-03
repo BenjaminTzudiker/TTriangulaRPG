@@ -934,10 +934,15 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
         </div>`
       : "";
 
-  // Mode: ACT or ACT_SINGLE — a unit you own has priority to dash/draw/use ability/Opportunist
-  if ((dp.mode === "act" || dp.mode === "act_single") && dp.active_request) {
+  // Mode: ACT, ACT_SINGLE, or BUNDLE_CONTINUE
+  if (
+    (dp.mode === "act" || dp.mode === "act_single" || dp.mode === "bundle_continue") &&
+    dp.active_request
+  ) {
     const req = dp.active_request;
     const f = req.fields || {};
+    const isBundled = dp.mode === "bundle_continue";
+    const mustAct = Boolean(dp.must_act);
     const opp = f.opportunist_budget != null ? `Opportunist ${f.opportunist_budget}s` : beforeTxt;
     const pathCost =
       ui.draftPath?.length && f.moves?.price_by_length
@@ -964,16 +969,36 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
       (t) =>
         `<button class="btn btn-sm btn-primary" data-dash-act="shoot" data-target="${esc(t)}">Opportunist Shoot ${esc(t)}</button>`
     );
-    const showBack = dp.mode === "act" && (dp.my_units || []).length >= 1;
+    const showBack = dp.mode === "act" && !mustAct && (dp.my_units || []).length >= 1;
+    const stateBadge = isBundled
+      ? `<span class="badge badge-teal">Continuing activation (uninterruptible)</span>`
+      : mustAct
+      ? `<span class="badge badge-danger">Committed — take ≥1 action</span>`
+      : dp.reopened_by
+      ? `<span class="badge badge-danger dash-claim-alert">⚡ Enemy ${esc(dp.reopened_by)} declared — Preempt or Yield</span>`
+      : "";
+    const subTxt = isBundled
+      ? "Chain another dash, draw, ability, or Opportunist action — or press Space when Done"
+      : mustAct
+      ? "You won dash priority — take at least one dash-phase action (click tile, Draw, Ability, or Opportunist)"
+      : f.moves
+      ? `Click a highlighted tile to dash (up to ${f.moves.max_squares} sq), or Space to ${dp.reopened_by ? "yield" : "pass"}`
+      : `Choose an off-turn action or Space to ${dp.reopened_by ? "yield" : "pass"}`;
+    const passBtn = isBundled
+      ? `<button class="btn btn-sm btn-primary" id="dash-pass-one">Done <kbd>Space</kbd></button>`
+      : mustAct
+      ? ""
+      : `<button class="btn btn-sm btn-primary" id="dash-pass-one">${dp.reopened_by ? "Yield" : `Pass ${esc(req.who)}`} <kbd>Space</kbd></button>`;
 
     deck.innerHTML = `
       <div class="deck-header">
         <div class="deck-title">
           <span>Dash Phase · ${esc(req.who)}</span>
           <span class="badge badge-accent">${esc(opp)}</span>
+          ${stateBadge}
           ${claimBanner}
         </div>
-        <div class="deck-sub">${f.moves ? `Click a highlighted tile to dash (up to ${f.moves.max_squares} sq), or Space to pass` : "Choose an off-turn action or Space to pass"}</div>
+        <div class="deck-sub">${esc(subTxt)}</div>
         ${statusChips}
       </div>
       <div class="deck-row">
@@ -982,15 +1007,17 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
         ${abils.join("")}
         ${atks.join("")}
         ${shots.join("")}
-        <button class="btn btn-sm btn-primary" id="dash-pass-one">Pass ${esc(req.who)} <kbd>Space</kbd></button>
+        ${passBtn}
         ${
           showBack
             ? `<button class="btn btn-sm btn-ghost" id="dash-back" title="Return to character picker without passing">Back <kbd>Esc</kbd></button>`
             : ""
         }
-        <button class="btn btn-sm btn-ghost" id="deck-autopass-now" title="Pass now and auto-pass future off-turn dash phases for ${esc(req.who)}">
-          Auto-Pass Future
-        </button>
+        ${
+          !isBundled && !mustAct
+            ? `<button class="btn btn-sm btn-ghost" id="deck-autopass-now" title="Pass now and auto-pass future off-turn dash phases for ${esc(req.who)}">Auto-Pass Future</button>`
+            : ""
+        }
       </div>`;
 
     deck.querySelector("#deck-confirm-path")?.addEventListener("click", () => actions.confirmDraftPath());
@@ -1038,16 +1065,24 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
         ${keyBadge}
       </button>`;
     });
-    const passLabel = selectable.length > 1 ? `Pass All (${selectable.length})` : "Pass";
+    const passLabel = dp.reopened_by
+      ? `Yield to ${dp.reopened_by}`
+      : selectable.length > 1
+      ? `Pass All (${selectable.length})`
+      : "Pass";
+    const reopenBadge = dp.reopened_by
+      ? `<span class="badge badge-danger dash-claim-alert">⚡ Enemy ${esc(dp.reopened_by)} declared — Preempt or Yield</span>`
+      : "";
 
     deck.innerHTML = `
       <div class="deck-header">
         <div class="deck-title">
           <span>Dash Phase</span>
           <span class="badge badge-accent">${esc(beforeTxt)}</span>
+          ${reopenBadge}
           ${claimBanner}
         </div>
-        <div class="deck-sub">Press Space to pass, or pick a character (1–${selectable.length} / click unit on map) to dash or react. Highest initiative goes first on ties.</div>
+        <div class="deck-sub">${dp.reopened_by ? `Enemy ${esc(dp.reopened_by)} wants to act — press Space to yield, or pick a character (1–${selectable.length}) to preempt (must take ≥1 action).` : `Press Space to pass, or pick a character (1–${selectable.length} / click unit on map) to dash or react. Highest initiative goes first on ties.`}</div>
         ${statusChips}
       </div>
       <div class="deck-row">

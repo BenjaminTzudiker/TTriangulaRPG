@@ -15,9 +15,9 @@ next: "[[Defined Terms]]"
 
 ## Stamina Costs
 
-*Restates [[Melee Attacks]], [[Actions and Escalation]], [[Ranged Attacks]], [[Aim]], [[Dash]], [[Opportunity Attacks]], [[Holds]], [[Dying and Death]], [[Blocking]], [[Drawing Weapons]], [[Shields]] and [[Armor]].*
+*Restates [[Melee Attacks]], [[Actions and Escalation]], [[Ranged Attacks]], [[Aim]], [[Dash]], [[Opportunity Attacks]], [[Holds]], [[Dying and Death]], [[Blocking]], [[Drawing Weapons]], [[Shields]], [[Armor]] and [[Conditions and Control Effects]].*
 
-**Escalation:** +1 per action you've taken since your last turn ended. It resets when your turn ends. Wearing armor below its Strength requirement adds +1 stamina to every action per point of Strength short (see [[Armor]]).
+**Escalation:** +1 per action you've taken since your last turn ended. It resets when your turn ends. Wearing armor below its Strength requirement adds +1 stamina to every action per point of Strength short (see [[Armor]]). While **[[Conditions and Control Effects#Prone|prone]]**, every attack step (including opportunity attacks), ranged shot, aim step, spell and block costs **+1 stamina**.
 
 | What | Cost | An action? |
 |---|---|---|
@@ -69,7 +69,7 @@ The running totals for perfect blocks, attribute costs and skill ranks.
   - Agility: Melee and Ranged Defense. In medium armor, capped at your even Strength bonuses; in heavy armor, capped at one less than your even Strength bonuses (minimum 0; see [[Armor]]).
   - Finesse: Melee Defense while wielding a melee weapon. Armor doesn't change this.
   - Intelligence: extra Ability Points on a level schedule (see [[Intelligence]]).
-- **Every point:** Cunning adds 1 to initiative; Will adds 1 to the dying roll; Intelligence adds 1 to the roll to help the dying.
+- **Every point:** Strength adds 1 to the dying roll; Cunning adds 1 to initiative; Intelligence adds 1 to the roll to help the dying.
 - **Initiative ties:** the higher Agility + Cunning goes first.
 
 ## Critical Range Table

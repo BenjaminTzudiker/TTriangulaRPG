@@ -57,6 +57,7 @@ from stamina_engine.agents.decisions import (
     Pass,
     ReactDrawRequest,
     Shoot,
+    StandUp,
     Surrender,
     TakeOA,
     TurnAnswer,
@@ -199,6 +200,8 @@ class TacticalAgent:
 
     def turn_command(self, request: TurnCommand) -> TurnAnswer:
         obs = request.observation
+        if obs.me.prone and request.stand_up_cost is not None and request.stand_up_cost == 0:
+            return StandUp()
         if self.abilities is not None and request.abilities:
             use = self.abilities.on_turn(obs, request.abilities)
             if use is not None:
@@ -653,7 +656,9 @@ class TacticalAgent:
         me, target = obs.me, obs.view(request.target)
         weapon = me.gear.weapon
         assert weapon is not None
-        defense = target.gear.ranged_defense
+        defense = target.gear.ranged_defense + (
+            self.rules.movement.prone_ranged_defense() if target.prone else 0
+        )
         if obs.field is not None and me.pos is not None and target.pos is not None:
             from stamina_engine.grid.threat import body, threatened_by
 

@@ -17,7 +17,7 @@ from stamina_engine.rules import components as _components  # noqa: F401  (regis
 from stamina_engine.rules.components.blocks import BlockRule, PerfectSlope
 from stamina_engine.rules.components.crit import CritRule, DoubleOnce, PerDieIfThrough
 from stamina_engine.rules.components.defenses import DefenseRule, V09Defenses
-from stamina_engine.rules.components.dying import DyingRule, NoShock, SystemShock
+from stamina_engine.rules.components.dying import DirectHPDying, DyingRule, NoShock, SystemShock
 from stamina_engine.rules.components.grid import GridRule, V09Grid
 from stamina_engine.rules.components.information import InformationRule, V09Information
 from stamina_engine.rules.components.movement import MovementRule, V09Movement
@@ -599,7 +599,26 @@ def v0_12_4() -> RuleSet:
     )
 
 
-BASELINE = "v0.12.4"
+def v0_13_0() -> RuleSet:
+    """Packet 0.13.0: 0.12.4 with System Shock replaced by direct-HP dying (dying kind
+    'direct_hp': death at -Max HP, 2d12 + STR dying roll losing 1 HP below 10 + (-HP) and
+    stabilizing at 17 + (-HP)+, single-roll 2d12 + INT >= 12 + (-HP) help), Prone condition
+    (movement.prone_enabled = true: +1 stamina on attacks/OAs/shots/aims/blocks, +1 Ranged
+    Defense, 2-sq crawling, 2-sq standing up, free drop prone when allowed to move), and
+    dive-prone ranged reactions (ranged.reaction_dive_prone = true: 1 dash to drop prone in
+    place or drop prone on a dive for +1 dive RD + 1 prone RD)."""
+    base = v0_12_4()
+    assert isinstance(base.movement, V09Movement)
+    assert isinstance(base.ranged, V09Ranged)
+    return base.with_(
+        name="v0.13.0",
+        dying=DirectHPDying(),
+        movement=dataclasses.replace(base.movement, prone_enabled=True),
+        ranged=dataclasses.replace(base.ranged, reaction_dive_prone=True),
+    )
+
+
+BASELINE = "v0.13.0"
 """The preset the engine's scenarios, suites and defaults use: the current packet. Moving the
 baseline to a new packet version is this one line (and the pinned hashes it moves)."""
 
@@ -625,6 +644,7 @@ PRESETS: dict[str, Callable[[], RuleSet]] = {
     "v0.12.2": v0_12_2,
     "v0.12.3": v0_12_3,
     "v0.12.4": v0_12_4,
+    "v0.13.0": v0_13_0,
     "review-candidate": review_candidate,
     "review-sim": review_sim,
     "exp-0.11.0": exp_0_11_0,

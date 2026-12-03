@@ -314,6 +314,14 @@ class ControlChanged(Event):
 
 
 @dataclass(frozen=True)
+class ProneChanged(Event):
+    """A creature dropped prone or stood up (Packet 0.13.0)."""
+
+    who: str
+    prone: bool
+
+
+@dataclass(frozen=True)
 class ObjectiveReached(Event):
     """A creature counted toward a reach objective (stood in its zone) or an escape (fled)."""
 

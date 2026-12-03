@@ -38,6 +38,7 @@ from stamina_engine.agents.decisions import (
     DiveRequest,
     Draw,
     DrawOption,
+    DropProne,
     EndTurn,
     Flee,
     HelpDying,
@@ -53,6 +54,7 @@ from stamina_engine.agents.decisions import (
     Pass,
     ReactDrawRequest,
     Shoot,
+    StandUp,
     Surrender,
     TakeOA,
     TurnAnswer,
@@ -182,6 +184,8 @@ class HumanAgent:
             extra += f", held {{{held}}}"
         if me.parked:
             extra += f", returning {me.parked}"
+        if me.prone:
+            extra += ", prone"
         lines = [
             f"Round {obs.round}. You are {me.id} ({me.team}){where}: HP {me.hp}/"
             f"{me.profile.hp_max}, stamina {me.stamina}/{me.max_stamina}{extra}."
@@ -197,6 +201,8 @@ class HumanAgent:
                 v_extra += f", held {{{held}}}"
             if v.parked:
                 v_extra += f", returning {v.parked}"
+            if v.prone:
+                v_extra += ", prone"
             lines.append(
                 f"  {letters[v.id]} {v.id} ({v.team}, {v.status}){at}: HP {v.hp}, stamina "
                 f"{est}{v.stamina}/{v.max_stamina}{v_extra}"
@@ -277,6 +283,10 @@ class HumanAgent:
         lines += self._moves_line(request.moves)
         lines += self._draws_lines(request.draws) + self._ability_lines(request.abilities)
         lines += [f"  h {t:<9} help the dying" for t in request.help_targets]
+        if request.can_drop_prone:
+            lines.append("  prone      drop prone (free)")
+        if request.stand_up_cost is not None:
+            lines.append(f"  stand      stand up ({request.stand_up_cost} stamina)")
         if request.can_flee:
             lines.append("  f          flee the fight")
         if request.can_surrender:
@@ -300,6 +310,10 @@ class HumanAgent:
                 return self._ability(words, request.abilities)
             if cmd == "h":
                 return HelpDying(_pick(arg, request.help_targets))
+            if cmd == "prone" and request.can_drop_prone:
+                return DropProne()
+            if cmd == "stand" and request.stand_up_cost is not None:
+                return StandUp()
             if cmd == "f" and request.can_flee:
                 return Flee()
             if cmd == "surrender" and request.can_surrender:
@@ -332,7 +346,14 @@ class HumanAgent:
         while True:
             try:
                 self.pricing.blocks(
-                    p, 0, r.stamina, r.prior_perfect, r.ranged, r.flat_perfect, r.free_perfect
+                    p,
+                    0,
+                    r.stamina,
+                    r.prior_perfect,
+                    r.ranged,
+                    r.flat_perfect,
+                    r.free_perfect,
+                    r.block_extra,
                 )
             except Unaffordable:
                 break
@@ -340,7 +361,14 @@ class HumanAgent:
             while True:
                 try:
                     cost = self.pricing.blocks(
-                        p, g, r.stamina, r.prior_perfect, r.ranged, r.flat_perfect, r.free_perfect
+                        p,
+                        g,
+                        r.stamina,
+                        r.prior_perfect,
+                        r.ranged,
+                        r.flat_perfect,
+                        r.free_perfect,
+                        r.block_extra,
                     ).total
                 except Unaffordable:
                     break
@@ -397,7 +425,14 @@ class HumanAgent:
                     raise _Invalid
                 r = request
                 self.pricing.blocks(
-                    p, g, r.stamina, r.prior_perfect, r.ranged, r.flat_perfect, r.free_perfect
+                    p,
+                    g,
+                    r.stamina,
+                    r.prior_perfect,
+                    r.ranged,
+                    r.flat_perfect,
+                    r.free_perfect,
+                    r.block_extra,
                 )
                 return Blocks(p, g)
             raise _Invalid
@@ -418,6 +453,10 @@ class HumanAgent:
                 f"  s {t:<9} opportunist shot (max {request.opportunist_budget} stamina)"
                 for t in request.shots
             ]
+        if request.can_drop_prone:
+            lines.append("  prone      drop prone (free)")
+        if request.stand_up_cost is not None:
+            lines.append(f"  stand      stand up ({request.stand_up_cost} stamina)")
         lines.append("  p          pass")
 
         def parse(line: str) -> MoveAnswer:
@@ -434,6 +473,10 @@ class HumanAgent:
                 return Attack(_pick(arg, request.targets))
             if cmd == "s" and request.shots:
                 return Shoot(_pick(arg, request.shots))
+            if cmd == "prone" and request.can_drop_prone:
+                return DropProne()
+            if cmd == "stand" and request.stand_up_cost is not None:
+                return StandUp()
             if cmd in ("p", "pass"):
                 return Pass()
             raise _Invalid
@@ -602,6 +645,12 @@ class HumanAgent:
                 )
             )
         lines += self._moves_line(request.moves)
+        if request.can_dive_prone:
+            lines.append(
+                f"  prone      dive prone in place ({request.dive_prone_cost} stamina, +2 RD)"
+            )
+        if request.stand_up_cost is not None:
+            lines.append(f"  stand      stand up ({request.stand_up_cost} stamina)")
         if better:
             lines.append("  better cover at: " + " ".join(f"{x},{y}" for x, y in better[:12]))
         if request.defense_after:
@@ -625,6 +674,10 @@ class HumanAgent:
             words = line.split() or ["p"]
             if words[0] == "m":
                 return self._route(obs, request.moves, words[1:])
+            if words[0] == "prone" and request.can_dive_prone:
+                return DropProne()
+            if words[0] == "stand" and request.stand_up_cost is not None:
+                return StandUp()
             if words[0] in ("p", "pass"):
                 return Pass()
             raise _Invalid

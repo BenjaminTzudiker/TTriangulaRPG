@@ -53,12 +53,14 @@ def best_block(
     flat: bool = False,
     limit: int | None = None,
     free_perfect: int = 0,
+    block_extra: int = 0,
 ) -> BlockChoice:
     """ranged prices perfect blocks as against a ranged attack (blocks.ranged_flat); flat
     stops their escalation (the legacy Monk core); limit is a shot's aim limit; free_perfect
-    is perfect blocks already paid by held stamina (0.12.0 Monk Poised Guard)."""
+    is perfect blocks already paid by held stamina (0.12.0 Monk Poised Guard); block_extra
+    adds to every paid block (0.13.0 Prone +1)."""
     pricing = Pricing(rules)
-    graze = rules.blocks.graze_cost
+    graze = rules.blocks.graze_cost + block_extra
     needed = _needed(damage, defense)
     best: BlockChoice | None = None
     p = free_perfect
@@ -77,7 +79,9 @@ def best_block(
                 break
             g += 1
         p += 1
-        perfect_cost += pricing.perfect_block(prior_perfect + p - free_perfect, ranged, flat)
+        perfect_cost += pricing.perfect_block(
+            prior_perfect + p - free_perfect, ranged, flat, block_extra
+        )
     assert best is not None  # (free_perfect, 0) is always affordable
     return best
 
@@ -92,6 +96,7 @@ def cheapest_zero_injury(
     prior_perfect: int = 0,
     ranged: bool = False,
     limit: int | None = None,
+    block_extra: int = 0,
 ) -> BlockChoice | None:
     """The cheapest blocks that leave no injury, or None if none exist (within stamina)."""
     pricing = Pricing(rules)
@@ -100,7 +105,9 @@ def cheapest_zero_injury(
     best: BlockChoice | None = None
     for p in range(most + 1):
         for g in range(most - p + 1):
-            cost = pricing.blocks(p, g, prior_perfect=prior_perfect, ranged=ranged).total
+            cost = pricing.blocks(
+                p, g, prior_perfect=prior_perfect, ranged=ranged, extra=block_extra
+            ).total
             if stamina is not None and cost > stamina:
                 continue
             out = resolve(damage, crit_dice, defense, armor, Blocks(p, g), rules, limit)
@@ -119,11 +126,12 @@ def block_frontier(
     rules: RuleSet,
     ranged: bool = False,
     limit: int | None = None,
+    block_extra: int = 0,
 ) -> tuple[tuple[int, int], ...]:
     """The affordable (stamina, injury) pairs no other affordable pair beats on both, by
     rising cost (falling injury): every block choice worth considering."""
     pricing = Pricing(rules)
-    graze = rules.blocks.graze_cost
+    graze = rules.blocks.graze_cost + block_extra
     needed = _needed(damage, defense)
     points: set[tuple[int, int]] = set()
     p, perfect_cost = 0, 0
@@ -136,7 +144,7 @@ def block_frontier(
                 break
             g += 1
         p += 1
-        perfect_cost += pricing.perfect_block(p, ranged)
+        perfect_cost += pricing.perfect_block(p, ranged, extra=block_extra)
     out_: list[tuple[int, int]] = []
     for cost, injury in sorted(points):
         if not out_ or injury < out_[-1][1]:
@@ -166,9 +174,10 @@ def block_options(
     flat: bool = False,
     limit: int | None = None,
     free_perfect: int = 0,
+    block_extra: int = 0,
 ) -> BlockOptions:
     pricing = Pricing(rules)
-    graze = rules.blocks.graze_cost
+    graze = rules.blocks.graze_cost + block_extra
     affordable = 0
     points: list[tuple[int, int]] = []  # (cost, injury)
     needed = _needed(damage, defense)
@@ -183,7 +192,9 @@ def block_options(
                 break  # the rest of this row costs more for no less injury
             g += 1
         p += 1
-        perfect_cost += pricing.perfect_block(prior_perfect + p - free_perfect, ranged, flat)
+        perfect_cost += pricing.perfect_block(
+            prior_perfect + p - free_perfect, ranged, flat, block_extra
+        )
     distinct = set(points)
     frontier = {
         (c, i)

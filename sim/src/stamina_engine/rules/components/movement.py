@@ -11,6 +11,7 @@ class MovementRule(Component):
     cites = (
         "Packet: Free Movement",
         "Packet: Dash",
+        "Packet: Conditions and Control Effects",
         "Ledger MV-1",
         "Ledger MV-2",
         "Review F10",
@@ -51,6 +52,24 @@ class MovementRule(Component):
         """Packet 0.11.0: movement bought on your turn is a dash, an action."""
         return False
 
+    def allows_prone(self) -> bool:
+        """Packet 0.13.0: Prone condition (drop prone free when allowed to move, stand up
+        for 2 movement squares, 2x movement cost crawling, +1 stamina on attacks/OAs/shots/
+        aims/blocks, +1 Ranged Defense)."""
+        return False
+
+    def prone_stand_squares(self) -> int:
+        return 2
+
+    def prone_move_multiplier(self) -> int:
+        return 2
+
+    def prone_stamina_extra(self) -> int:
+        return 1
+
+    def prone_ranged_defense(self) -> int:
+        return 1
+
 
 @register("movement", "v0_9")
 @dataclass(frozen=True)
@@ -64,6 +83,7 @@ class V09Movement(MovementRule):
     extra_cap: str = "none"
     leftover: str = "turn"
     extra_action: bool = False  # experiment (packet 0.11.0; exp/holds)
+    prone_enabled: bool = False  # Packet 0.13.0 Prone condition
 
     def free_movement(self, agility: int) -> int:
         return self.free_base + odd_count(agility)
@@ -87,3 +107,6 @@ class V09Movement(MovementRule):
 
     def extra_is_action(self) -> bool:
         return self.extra_action
+
+    def allows_prone(self) -> bool:
+        return self.prone_enabled

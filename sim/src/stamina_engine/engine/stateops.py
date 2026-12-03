@@ -30,6 +30,7 @@ from stamina_engine.engine.events import (
     ObjectiveResolved,
     OrderChanged,
     Placed,
+    ProneChanged,
     Recovered,
     RecoverySkipped,
     Spent,
@@ -123,7 +124,7 @@ class StateOps:
         """Lose HP through the dying rule, then clamp stamina to the new maximum."""
         if damage <= 0:
             return
-        c.dying = self.rules.dying.take_damage(c.dying, damage)
+        c.dying = self.rules.dying.take_damage(c.dying, damage, hp_max=c.profile.hp_max)
         c.damage_taken.append(damage)
         # Ready stamina and tokens together can't exceed the new maximum. By default the
         # excess comes off ready stamina first, then ended holds, then live ones (exp/holds:
@@ -158,16 +159,18 @@ class StateOps:
         self._emit(Injured(c.id, damage, c.hp, c.dying.shock, c.stamina, c.status.value))
 
     def dying_roll(self, c: CombatantState, total: int) -> None:
-        c.dying = self.rules.dying.dying_roll(c.dying, total)
+        c.dying = self.rules.dying.dying_roll(c.dying, total, hp_max=c.profile.hp_max)
         self._emit(DyingRolled(c.id, total, c.dying.shock, c.status.value))
 
     def tend(self, helper: CombatantState, target: CombatantState, total: int) -> bool:
-        """Helping the Dying (packet 0.11.2): roll 2d12 + INT against 10 + target's Shock."""
+        """Helping the Dying (packet 0.11.2+): roll 2d12 + INT to tend a dying creature."""
         if not helper.active:
             raise RulesError(f"{helper.id} is {helper.status.value} and can't tend")
         if not target.dying.in_shock or target.dying.dead:
-            raise RulesError(f"{target.id} isn't in System Shock")
-        new_state, succeeded = self.rules.dying.tend(target.dying, total)
+            raise RulesError(f"{target.id} isn't dying")
+        new_state, succeeded = self.rules.dying.tend(
+            target.dying, total, hp_max=target.profile.hp_max
+        )
         target.dying = new_state
         self._emit(
             DyingHelped(
@@ -415,9 +418,33 @@ class StateOps:
         assert o.pos is not None
         return Body(o.id, o.team, o.pos, (), o.active)
 
-    def move_to(self, c: CombatantState, cell: Cell, how: str) -> None:
-        """One square. Free and bought squares are used here, so a move can never take
-        squares it hasn't got. Paying for purchases is a separate spend (Pricing quotes it)."""
+    def set_prone(self, c: CombatantState, prone: bool) -> None:
+        """Packet 0.13.0: drop prone or stand up (movement payment handled separately)."""
+        if not c.active:
+            raise RulesError(f"{c.id} is {c.status.value} and can't change prone state")
+        if c.prone == prone:
+            return
+        c.prone = prone
+        self._emit(ProneChanged(c.id, prone))
+
+    def spend_stand_up(self, c: CombatantState, squares: int) -> None:
+        """Packet 0.13.0: spend on-turn movement squares (free first, then banked) to stand up."""
+        if not c.active:
+            raise RulesError(f"{c.id} is {c.status.value} and can't stand up")
+        if not c.prone:
+            raise RulesError(f"{c.id} isn't prone")
+        if c.free_move_left + c.banked < squares:
+            raise RulesError(f"{c.id} needs {squares} movement squares to stand up")
+        take_free = min(squares, c.free_move_left)
+        c.free_move_left -= take_free
+        c.banked -= squares - take_free
+        c.prone = False
+        self._emit(ProneChanged(c.id, False))
+
+    def move_to(self, c: CombatantState, cell: Cell, how: str, squares: int = 1) -> None:
+        """One square (consuming `squares` movement squares: 1 standing, 2 crawling while prone).
+        Free and bought squares are used here, so a move can never take squares it hasn't got.
+        Paying for purchases is a separate spend (Pricing quotes it)."""
         if self.field is None or c.pos is None:
             raise EngineError("the all-adjacent arena has no squares")
         if not c.active:
@@ -428,13 +455,15 @@ class StateOps:
             if o is not c and not can_pass(self.rules.grid, c.team, self._body(o)):
                 raise RulesError(f"{c.id} can't move through {o.id} at {cell}")
         if how == "free":
-            if c.free_move_left <= 0:
+            if (squares == 1 and c.free_move_left <= 0) or c.free_move_left + c.banked < squares:
                 raise RulesError(f"{c.id} has no free movement left")
-            c.free_move_left -= 1
+            take_free = min(squares, c.free_move_left)
+            c.free_move_left -= take_free
+            c.banked -= squares - take_free
         elif how == "extra":
-            if c.banked <= 0:
+            if c.banked < squares:
                 raise RulesError(f"{c.id} has no bought squares left")
-            c.banked -= 1
+            c.banked -= squares
         elif how != "off_turn":
             raise EngineError(f"unknown movement kind {how!r}")
         frm = c.pos
@@ -523,8 +552,10 @@ class StateOps:
                 raise EngineError(f"{c.id}: bad holds {c.holds} / {c.parked}")
             if c.debt < 0:
                 raise EngineError(f"{c.id}: debt {c.debt} below 0")
-            if c.dying.in_shock and c.dying.shock <= 0:
+            if self.rules.dying.uses_shock() and c.dying.in_shock and c.dying.shock <= 0:
                 raise EngineError(f"{c.id}: in System Shock with {c.dying.shock} Shock")
+            if not self.rules.dying.uses_shock() and c.dying.in_shock and c.dying.hp >= 0:
+                raise EngineError(f"{c.id}: dying at non-negative HP {c.dying.hp}")
         for oid, o in self.state.objectives.items():
             if o.status not in (OBJECTIVE_OPEN, OBJECTIVE_DONE, OBJECTIVE_FAILED):
                 raise EngineError(f"objective {oid}: unknown status {o.status!r}")

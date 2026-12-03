@@ -52,6 +52,8 @@ class CombatantState:
     skip_next_recovery: bool = False  # Fighter (Second Wind): skip next end-of-turn recovery
     opportunist_used: bool = False  # Rogue (Opportunist): used since last turn ended
     press_wound_used: bool = False  # Barbarian (Press the Wound): used this turn
+    # Packet 0.13.0 conditions:
+    prone: bool = False
 
     @property
     def hp(self) -> int:

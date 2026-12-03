@@ -45,6 +45,7 @@ class CombatantView:
     parked: int = 0  # tokens whose hold has ended (public)
     free_move_left: int | None = None  # only for the observer itself
     banked: int | None = None  # only for the observer itself
+    prone: bool = False  # public condition (Packet 0.13.0)
 
 
 @dataclass(frozen=True)
@@ -144,7 +145,9 @@ class TurnCommand:
     can_flee: bool = False  # standing on an exit square (M4)
     can_surrender: bool = False  # on a map, any active creature may (M4)
     abilities: tuple[AbilityOption, ...] = ()  # usable on its turn now (M5)
-    help_targets: tuple[str, ...] = ()  # creatures in System Shock within 1 sq (0.11.2)
+    help_targets: tuple[str, ...] = ()  # dying creatures within 1 sq (0.11.2+)
+    can_drop_prone: bool = False  # free drop prone (Packet 0.13.0)
+    stand_up_cost: int | None = None  # stamina to spend 2 movement squares to stand up (0.13.0)
 
     @property
     def option_count(self) -> int:
@@ -154,6 +157,8 @@ class TurnCommand:
             + int(self.can_surrender)
             + len(self.abilities)
             + len(self.help_targets)
+            + int(self.can_drop_prone)
+            + int(self.stand_up_cost is not None)
         )
         return len(self.targets) + 1 + moves + len(self.shots) + len(self.draws) + extra
 
@@ -178,6 +183,17 @@ class EndTurn:
 @dataclass(frozen=True)
 class Move:
     path: tuple[Cell, ...]  # the squares entered, in order
+    drop_prone: bool = False  # Packet 0.13.0: drop prone for free at the end of the move
+
+
+@dataclass(frozen=True)
+class DropProne:
+    """Drop prone (free on your turn or in a dash phase; 1 dash in place during a ranged dive)."""
+
+
+@dataclass(frozen=True)
+class StandUp:
+    """Stand up from Prone by spending 2 squares of movement (not doubled)."""
 
 
 @dataclass(frozen=True)
@@ -205,14 +221,27 @@ class Surrender:
     pass
 
 
-TurnAnswer = Attack | Move | Shoot | Draw | Flee | Surrender | UseAbility | HelpDying | EndTurn
-MoveAnswer = Move | Draw | UseAbility | Attack | Shoot | Pass
+TurnAnswer = (
+    Attack
+    | Move
+    | Shoot
+    | Draw
+    | Flee
+    | Surrender
+    | UseAbility
+    | HelpDying
+    | DropProne
+    | StandUp
+    | EndTurn
+)
+MoveAnswer = Move | Draw | UseAbility | Attack | Shoot | DropProne | StandUp | Pass
 
 
 @dataclass(frozen=True)
 class OffTurnMove:
     """In an off-turn window / dash phase: move (dash), draw another loadout, use an
-    off-turn ability, make an Opportunist attack/shot (0.12.0 Rogue core), or pass."""
+    off-turn ability, make an Opportunist attack/shot (0.12.0 Rogue core), drop prone /
+    stand up (0.13.0), or pass."""
 
     who: str
     observation: Observation
@@ -223,6 +252,8 @@ class OffTurnMove:
     targets: tuple[str, ...] = ()  # Opportunist (0.12.0 Rogue core): melee targets in reach
     shots: tuple[str, ...] = ()  # Opportunist (0.12.0 Rogue core): ranged targets
     opportunist_budget: int | None = None  # 1 + Cunning total spend cap
+    can_drop_prone: bool = False  # free drop prone in dash phase (Packet 0.13.0)
+    stand_up_cost: int | None = None  # dash stamina to spend 2 mov squares to stand up (0.13.0)
 
     @property
     def option_count(self) -> int:
@@ -233,6 +264,8 @@ class OffTurnMove:
             + len(self.abilities)
             + len(self.targets)
             + len(self.shots)
+            + int(self.can_drop_prone)
+            + int(self.stand_up_cost is not None)
             + 1
         )
 
@@ -305,10 +338,18 @@ class DiveRequest:
     defense_after: Mapping[Cell, int] = field(default_factory=dict)
     armor: int | None = None
     limit: int | None = None
+    can_dive_prone: bool = False  # 0.13.0: spend 1 dash to drop prone in place (+1 dive +1 prone)
+    dive_prone_cost: int | None = None
+    stand_up_cost: int | None = None  # 0.13.0: spend 2 movement squares via dashes to stand up
 
     @property
     def option_count(self) -> int:
-        return self.moves.option_count + 1
+        return (
+            self.moves.option_count
+            + int(self.can_dive_prone)
+            + int(self.stand_up_cost is not None)
+            + 1
+        )
 
 
 @dataclass(frozen=True)
@@ -451,6 +492,7 @@ class BlocksRequest:
     flat_perfect: bool = False  # perfect blocks don't escalate for this attack (legacy Monk core)
     limit: int | None = None  # a shot's aim limit: the most HP it can take before crits
     free_perfect: int = 0  # perfect blocks already paid by held stamina (0.12.0 Poised Guard)
+    block_extra: int = 0  # extra stamina per paid block (0.13.0 Prone +1)
 
     @property
     def option_count(self) -> int:

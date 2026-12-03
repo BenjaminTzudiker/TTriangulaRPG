@@ -54,6 +54,15 @@
     "two_hander_bonus": 0,
     "unarmed_free_hand": false
   },
+  "dying/direct_hp": {
+    "bleed_below": 10,
+    "help_at": 12,
+    "help_enabled": true,
+    "roll_attribute": "strength",
+    "roll_count": 2,
+    "roll_size": 12,
+    "stabilize_at": 17
+  },
   "dying/system_shock": {
     "bleed_below": 10,
     "death_hp": -10,
@@ -83,6 +92,7 @@
     "extra_squares": "agility",
     "free_base": 5,
     "leftover": "turn",
+    "prone_enabled": false,
     "purchase_base_squares": 1
   },
   "off_turn/escalation": {
@@ -139,6 +149,7 @@
     "point_blank_order": "dive_oas_first",
     "range_measured": "declaration",
     "reaction_bonus": 0,
+    "reaction_dive_prone": false,
     "reaction_purchases": 0,
     "shield_equip_base": 5,
     "shield_remove_base": 1,

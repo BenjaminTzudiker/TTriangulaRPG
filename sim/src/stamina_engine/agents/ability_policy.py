@@ -112,6 +112,7 @@ class AbilityPolicy:
         """Blocking the roll in the request: stamina + w x injury, plus a big penalty for
         going down (as the block solver ranks it)."""
         me, facts = request.observation.me, request.facts
+        block_extra = self.rules.movement.prone_stamina_extra() if me.prone else 0
         choice = best_block(
             int(facts.get("damage", 0)),
             int(facts.get("crit_dice", 0)),
@@ -126,6 +127,7 @@ class AbilityPolicy:
             flat,
             None,
             free_perfect,
+            block_extra,
         )
         return choice.score + (100 * self.w if choice.incapacitated else 0)
 
@@ -164,6 +166,8 @@ class AbilityPolicy:
         )
         if unit is None:
             return None
+        if me.prone:
+            unit += self.rules.movement.prone_stamina_extra()
         best_score = self._score(request, me.stamina)
         best_name: str | None = None
         for n, name in choices:
@@ -188,8 +192,13 @@ class AbilityPolicy:
             if weapon is None or weapon.ranged or me.trackers is None:
                 return None
             cap = min(me.stamina, budget)
+            prone_extra = self.rules.movement.prone_stamina_extra() if me.prone else 0
             steps = self.pricing.max_steps(
-                weapon.base, cap, me.trackers, light=weapon.light, extra=me.gear.armor_action_extra
+                weapon.base,
+                cap,
+                me.trackers,
+                light=weapon.light,
+                extra=me.gear.armor_action_extra + prone_extra,
             )
             if steps <= 0:
                 return None

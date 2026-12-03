@@ -6,12 +6,14 @@ from stamina_engine.abilities import framework as abilities
 from stamina_engine.agents.decisions import (
     Attack,
     Draw,
+    DropProne,
     EndTurn,
     Flee,
     HelpDying,
     HoldRequest,
     Move,
     Shoot,
+    StandUp,
     Surrender,
     TurnCommand,
     UseAbility,
@@ -26,7 +28,7 @@ from stamina_engine.engine.events import (
     RoundStarted,
 )
 from stamina_engine.engine.procedures.melee import melee_attack
-from stamina_engine.engine.procedures.movement import move, move_options
+from stamina_engine.engine.procedures.movement import move, move_options, stand_up, stand_up_cost
 from stamina_engine.engine.procedures.off_turn import off_turn_window
 from stamina_engine.engine.procedures.ranged import draw, draw_options, shoot, shot_targets
 from stamina_engine.grid.geometry import distance
@@ -215,6 +217,8 @@ def command_loop(b: Battle, c: CombatantState) -> None:
     """Move and act in any order until the agent ends the turn (Packet: Starting Combat and
     Turn Structure: movement can be split up around actions)."""
     while c.active:
+        can_drop = b.rules.movement.allows_prone() and not c.prone
+        stand_cost = stand_up_cost(b, c, on_turn=True)
         answer = b.broker.turn_command(
             TurnCommand(
                 c.id,
@@ -228,12 +232,18 @@ def command_loop(b: Battle, c: CombatantState) -> None:
                 b.field is not None,
                 abilities.options(b, c, "turn"),
                 help_dying_targets(b, c),
+                can_drop,
+                stand_cost,
             )
         )
         if isinstance(answer, EndTurn):
             return
         if isinstance(answer, Move):
-            move(b, c, answer.path, on_turn=True)
+            move(b, c, answer.path, on_turn=True, drop_prone=answer.drop_prone)
+        elif isinstance(answer, DropProne):
+            b.ops.set_prone(c, True)
+        elif isinstance(answer, StandUp):
+            stand_up(b, c, on_turn=True)
         elif isinstance(answer, Attack):
             melee_attack(b, c, b.state.get(answer.target))
         elif isinstance(answer, Shoot):
@@ -267,13 +277,14 @@ def targets(b: Battle, c: CombatantState, max_spend: int | None = None) -> tuple
     if weapon is None or weapon.ranged:
         return ()
     limit = c.stamina if max_spend is None else min(c.stamina, max_spend)
+    prone_extra = b.rules.movement.prone_stamina_extra() if c.prone else 0
     if (
         b.pricing.melee_attack(
             weapon.base,
             1,
             c.trackers,
             light=weapon.light,
-            extra=c.gear.armor_action_extra,
+            extra=c.gear.armor_action_extra + prone_extra,
         ).total
         > limit
     ):

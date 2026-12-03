@@ -41,6 +41,7 @@ from stamina_engine.agents.decisions import (
     OffTurnMove,
     Pass,
     Shoot,
+    StandUp,
     TakeOA,
     TurnAnswer,
     TurnCommand,
@@ -123,12 +124,13 @@ def _max_steps(pricing: Pricing, view: CombatantView, stamina: int) -> int:
     if weapon is None or weapon.ranged:
         return 0
     trackers = view.trackers if view.trackers is not None else Trackers()
+    prone_extra = pricing.rules.movement.prone_stamina_extra() if view.prone else 0
     return pricing.max_steps(
         weapon.base,
         max(stamina, 0),
         trackers,
         light=weapon.light,
-        extra=view.gear.armor_action_extra,
+        extra=view.gear.armor_action_extra + prone_extra,
     )
 
 
@@ -400,6 +402,8 @@ class ScriptedAgent:
         review's policies were: its look-ahead samples the target's replies even then."""
         obs = request.observation
         assert obs.me.trackers is not None
+        if obs.me.prone and request.stand_up_cost is not None and request.stand_up_cost == 0:
+            return StandUp()
         if self.abilities is not None and request.abilities:
             use = self.abilities.on_turn(obs, request.abilities)
             if use is not None:

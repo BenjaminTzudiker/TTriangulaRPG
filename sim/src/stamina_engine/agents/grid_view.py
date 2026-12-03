@@ -140,6 +140,7 @@ class Board:
         out = []
         fin = enemy.gear.attributes.FIN
         tokens = enemy.holds.get(self.me.id, 0) if self.rules.opportunity.holds_on() else 0
+        prone_extra = self.rules.movement.prone_stamina_extra() if enemy.prone else 0
         for w in melee_weapons(enemy.gear):
             if square not in reach_cells(self.field, enemy.pos, w.reach, self.rules.grid):
                 continue
@@ -148,7 +149,13 @@ class Board:
             while True:
                 try:
                     self.pricing.opportunity_attack(
-                        w.base, k + 1, FRESH, cap, stamina=enemy.stamina, tokens=tokens
+                        w.base,
+                        k + 1,
+                        FRESH,
+                        cap,
+                        stamina=enemy.stamina,
+                        tokens=tokens,
+                        extra=prone_extra,
                     )
                 except Unaffordable:
                     break

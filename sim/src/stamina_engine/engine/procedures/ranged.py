@@ -38,9 +38,13 @@ from stamina_engine.agents.decisions import (
     DiveRequest,
     Draw,
     DrawOption,
+    DropProne,
     Move,
+    MoveOptions,
     ReactDrawRequest,
+    StandUp,
 )
+from stamina_engine.core.errors import Unaffordable
 from stamina_engine.engine.battle import Battle
 from stamina_engine.engine.events import (
     AttackRolled,
@@ -57,7 +61,13 @@ from stamina_engine.engine.procedures.melee import (
     faced_armor,
     lose_hp,
 )
-from stamina_engine.engine.procedures.movement import avoid, move, move_options
+from stamina_engine.engine.procedures.movement import (
+    avoid,
+    move,
+    move_options,
+    stand_up,
+    stand_up_cost,
+)
 from stamina_engine.engine.procedures.opportunity import OAContext, opportunity_attack, reach_cap
 from stamina_engine.grid.battlefield import Cell
 from stamina_engine.grid.geometry import distance
@@ -107,9 +117,10 @@ def shot_targets(
     if b.field is None or c.pos is None or weapon is None or not weapon.ranged:
         return ()
     limit = c.stamina if max_spend is None else min(c.stamina, max_spend)
+    prone_extra = b.rules.movement.prone_stamina_extra() if c.prone else 0
     if (
         b.pricing.ranged_attack(
-            weapon.base, 0, c.trackers, extra=c.gear.armor_action_extra
+            weapon.base, 0, c.trackers, extra=c.gear.armor_action_extra + prone_extra
         ).total
         > limit
     ):
@@ -166,17 +177,20 @@ def shot_defense(
     level: int,
     moved: bool,
     melee: bool,
+    *,
+    prone: bool | None = None,
 ) -> int:
     """The defense a shot faces, cover included (Packet: Defenses, Cover): Melee Defense if
     melee (see blocks_in_melee), else Ranged Defense, plus the reaction bonus if the target
-    moved in reaction to this shot (Ranged Defense only, as the packet lists it; Assumptions
-    register)."""
+    dived in reaction to this shot and +1 Ranged Defense while Prone (Packet 0.13.0)."""
     r = b.rules.ranged
     gear = target.gear
     if melee:
         base = gear.melee_defense
     else:
-        base = gear.ranged_defense + (r.reaction_defense() if moved else 0)
+        is_prone = target.prone if prone is None else prone
+        prone_bonus = b.rules.movement.prone_ranged_defense() if is_prone else 0
+        base = gear.ranged_defense + (r.reaction_defense() if moved else 0) + prone_bonus
     return base + r.cover_bonus(level)
 
 
@@ -224,19 +238,27 @@ def shoot(
             limit_now = (
                 shooter.stamina if max_spend is None else min(shooter.stamina, max_spend)
             )
+            prone_extra = b.rules.movement.prone_stamina_extra() if shooter.prone else 0
             if (
                 b.pricing.ranged_attack(
-                    weapon.base, 0, shooter.trackers, extra=shooter.gear.armor_action_extra
+                    weapon.base,
+                    0,
+                    shooter.trackers,
+                    extra=shooter.gear.armor_action_extra + prone_extra,
                 ).total
                 > limit_now
             ):
                 b.ops.emit(ShotCancelled(shooter.id, target.id, "can't afford the shot"))
                 return False
         limit = shooter.stamina if max_spend is None else min(shooter.stamina, max_spend)
+        prone_extra = b.rules.movement.prone_stamina_extra() if shooter.prone else 0
         quotes: list[Quote] = []
         while True:
             q = b.pricing.ranged_attack(
-                weapon.base, len(quotes), shooter.trackers, extra=shooter.gear.armor_action_extra
+                weapon.base,
+                len(quotes),
+                shooter.trackers,
+                extra=shooter.gear.armor_action_extra + prone_extra,
             )
             if q.total > limit:
                 break
@@ -281,8 +303,9 @@ def shoot(
             attack = at(None)
             faces = tuple(f for s in attack.steps for f in s.faces)
             b.ops.emit(AttackRolled(shooter.id, faces, attack.total, attack.crit_dice))
-            level, squares = dive(b, shooter, target, attack, level, at, melee_at_declaration)
-            moved = squares > 0
+            level, squares, dived = dive(
+                b, shooter, target, attack, level, at, melee_at_declaration
+            )
             if b.outcome is None:
                 attack = at(None)
                 react_draw(b, shooter, target, attack, ranged=True)
@@ -301,7 +324,7 @@ def shoot(
                 melee = blocks_in_melee(
                     b, shooter, target, melee_at_declaration, _purchases(target, squares)
                 )
-                defense = shot_defense(b, shooter, target, int(level), moved, melee)
+                defense = shot_defense(b, shooter, target, int(level), dived, melee)
                 bonus = r.cover_bonus(int(level))
                 blocks = declare_blocks(
                     b,
@@ -331,26 +354,46 @@ def dive(
     level: Cover,
     at: Callable[[Cell | None], AttackRoll],
     declared_melee: bool = False,
-) -> tuple[Cover, int]:
-    """Step 4: the target may react with off-turn movement (at most
-    ranged.reaction_purchases purchases, if capped). Returns the cover the shot then faces
-    and how many squares the target moved. The request's per-square data assumes the
-    fewest purchases that reach each square."""
-    if not target.active or b.field is None:
-        return level, 0
+) -> tuple[Cover, int, bool]:
+    """Step 4: the target may react with off-turn movement (at most ranged.reaction_purchases
+    purchases, if capped), or (Packet 0.13.0) spend 1 dash to drop prone in place, or spend
+    2 movement squares via dashes to stand up. Returns (cover, movement_squares_spent, dived)."""
+    if not target.active or b.field is None or target.pos is None:
+        return level, 0, False
     r = b.rules.ranged
     cap = r.reaction_purchase_cap()
     most = None if cap is None else cap * max(1, target.gear.squares_per_purchase)
     moves = move_options(b, target, on_turn=False, max_squares=most)
+    dive_prone_cost: int | None = None
+    if (
+        r.allows_dive_prone()
+        and b.rules.movement.allows_prone()
+        and not target.prone
+        and (cap is None or cap >= 1)
+    ):
+        dash_extra = target.gear.armor_action_extra + target.gear.armor_dash_extra
+        try:
+            dive_prone_cost = b.pricing.off_turn_purchase(
+                target.trackers, stamina=target.stamina, extra=dash_extra
+            ).total
+        except Unaffordable:
+            dive_prone_cost = None
+    can_dive_prone = dive_prone_cost is not None
+    stand_cost = stand_up_cost(b, target, on_turn=False, max_squares=most)
+    if moves is None and not can_dive_prone and stand_cost is None:
+        return level, 0, False
     if moves is None:
-        return level, 0
+        moves = MoveOptions(target.pos, False, 0, (0,), {}, frozenset(), frozenset())
     after = {d: r.dive_cover(int(cover_from(b, shooter, target, d))) for d in moves.destinations}
     weapon = shooter.gear.weapon
     assert weapon is not None
     rich = r.measures_after_reaction() or r.reaction_defense() > 0
+    step_cost = b.rules.movement.prone_move_multiplier() if target.prone else 1
 
     def melee(d: Cell | None, squares: int) -> bool:
-        return blocks_in_melee(b, shooter, target, declared_melee, _purchases(target, squares), d)
+        return blocks_in_melee(
+            b, shooter, target, declared_melee, _purchases(target, squares * step_cost), d
+        )
 
     request = DiveRequest(
         target.id,
@@ -374,15 +417,30 @@ def dive(
         ),
         faced_armor(target, weapon) if rich else None,
         attack.limit,
+        can_dive_prone,
+        dive_prone_cost,
+        stand_cost,
     )
     answer = b.broker.dive(request)
+    if isinstance(answer, DropProne):
+        dash_extra = target.gear.armor_action_extra + target.gear.armor_dash_extra
+        with b.context.frame(f"dive {target.id}"):
+            quote = b.pricing.off_turn_purchase(target.trackers, extra=dash_extra)
+            b.ops.spend(target, quote, "off_turn_move")
+            b.ops.set_prone(target, True)
+        b.ops.emit(Dived(target.id, int(level)))
+        return level, 0, True
+    if isinstance(answer, StandUp):
+        with b.context.frame(f"dive {target.id}"):
+            stand_up(b, target, on_turn=False)
+        return level, b.rules.movement.prone_stand_squares(), False
     if not isinstance(answer, Move) or not answer.path:
-        return level, 0
+        return level, 0, False
     with b.context.frame(f"dive {target.id}"):
-        move(b, target, answer.path, on_turn=False)
+        move(b, target, answer.path, on_turn=False, drop_prone=answer.drop_prone)
     new = Cover(r.dive_cover(int(cover_from(b, shooter, target))))
     b.ops.emit(Dived(target.id, int(new)))
-    return new, len(answer.path)
+    return new, len(answer.path) * step_cost, True
 
 
 def point_blank_oas(

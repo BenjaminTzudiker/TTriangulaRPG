@@ -18,6 +18,8 @@ At any moment, each point of stamina you have is in one of three states (plus st
 
 **Maximum Stamina = 4 + current HP + round(Level / 5)**
 
+Below 0 HP, the HP term stops at **0** (`4 + max(0, current HP) + round(Level / 5)`). While [[Conditions and Control Effects#Incapacitated|incapacitated]], you can't spend or recover stamina.
+
 Levels run from 0 to 99 (see [[Character Advancement]]). Characters start at level 1, where both level bonuses in this note are 0.
 
 Because it uses *current* HP, injuries lower your maximum stamina. Your **ready**, **held** and **returning** stamina together can never exceed your maximum. Whenever something would take that total over your maximum, such as a wound that lowers your maximum, your recovery, or an ability, you lose the excess: you choose where it comes from (returning, held, or ready stamina, or some of each). Otherwise a wound doesn't change your ready stamina.

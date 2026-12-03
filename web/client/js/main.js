@@ -96,6 +96,7 @@ const els = {
 
   helpModal: document.getElementById("help-modal"),
   closeHelpBtn: document.getElementById("close-help-btn"),
+  sheetTooltip: document.getElementById("sheet-tooltip"),
 };
 
 function showToast(msg, kind = "error") {
@@ -578,6 +579,7 @@ async function goHome(pushUrl = true) {
   }
   currentRoomId = null;
   snapshot = null;
+  hideSheetTooltip();
   if (pushUrl) {
     history.pushState({}, "", "/");
   }
@@ -795,6 +797,50 @@ els.closeHelpBtn.addEventListener("click", () => actions.toggleHelp(false));
 els.helpModal.addEventListener("click", (e) => {
   if (e.target === els.helpModal) actions.toggleHelp(false);
 });
+
+function escapeTip(s) {
+  return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+function hideSheetTooltip() {
+  els.sheetTooltip.classList.add("hidden");
+}
+
+function showSheetTooltip(targetEl) {
+  if (!snapshot) return;
+  const uid = targetEl.dataset.tipUnit;
+  const key = targetEl.dataset.tipKey;
+  const unit = (snapshot.combatants || []).find((u) => u.id === uid);
+  const info = unit?.explanations?.[key];
+  if (!info) {
+    hideSheetTooltip();
+    return;
+  }
+  const linesHtml = (info.lines || []).map((l) => `<li>${escapeTip(l)}</li>`).join("");
+  els.sheetTooltip.innerHTML = `
+    <div class="sheet-tip-title">${escapeTip(info.title)}</div>
+    ${info.summary ? `<div class="sheet-tip-summary">${escapeTip(info.summary)}</div>` : ""}
+    ${linesHtml ? `<ul class="sheet-tip-lines">${linesHtml}</ul>` : ""}
+  `;
+  els.sheetTooltip.classList.remove("hidden");
+
+  // Anchor cleanly just to the right of the left sidebar so it never covers the hovered stat.
+  const rect = targetEl.getBoundingClientRect();
+  const sidebarRect = els.rosterList.getBoundingClientRect();
+  const tipRect = els.sheetTooltip.getBoundingClientRect();
+  const left = Math.min(window.innerWidth - tipRect.width - 10, sidebarRect.right + 10);
+  const top = Math.max(10, Math.min(window.innerHeight - tipRect.height - 10, rect.top - 4));
+  els.sheetTooltip.style.left = `${left}px`;
+  els.sheetTooltip.style.top = `${top}px`;
+}
+
+els.rosterList.addEventListener("mousemove", (e) => {
+  const target = e.target.closest?.("[data-tip-key]");
+  if (target) showSheetTooltip(target);
+  else hideSheetTooltip();
+});
+els.rosterList.addEventListener("mouseleave", hideSheetTooltip);
+els.rosterList.addEventListener("scroll", hideSheetTooltip);
 
 els.logCompactToggle.addEventListener("change", () => {
   ui.compactLog = els.logCompactToggle.checked;

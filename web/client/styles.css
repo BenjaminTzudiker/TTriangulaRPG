@@ -858,10 +858,61 @@ kbd {
   border-radius: 3px;
 }
 
+.has-tip {
+  cursor: help;
+  transition: border-color 0.1s, background 0.1s;
+}
+
+.stat-tag.has-tip:hover {
+  border-color: var(--accent);
+  background: rgba(229, 169, 60, 0.14);
+  color: #fff3d6;
+}
+
 .stat-tag.hold-tag {
   background: var(--accent-dim);
   border-color: rgba(229, 169, 60, 0.45);
   color: #ffd580;
+}
+
+.sheet-tooltip {
+  position: fixed;
+  pointer-events: none;
+  z-index: 90;
+  width: 310px;
+  max-width: calc(100vw - 24px);
+  background: rgba(13, 19, 28, 0.97);
+  border: 1px solid var(--border-hi);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 9px 11px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.62);
+}
+
+.sheet-tip-title {
+  font-weight: 700;
+  font-size: 12px;
+  color: #ffe2a4;
+  margin-bottom: 3px;
+}
+
+.sheet-tip-summary {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.sheet-tip-lines {
+  list-style: none;
+  margin: 0;
+  padding: 6px 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #dbe6f2;
 }
 
 .seat-bar {

@@ -9,6 +9,7 @@ Complements `wire.py` (which serializes requests) with:
 """
 
 from collections.abc import Mapping
+from fractions import Fraction
 from typing import Any
 
 from stamina_engine.agents.decisions import (
@@ -50,9 +51,15 @@ from stamina_engine.analysis.dist import mean as dist_mean
 from stamina_engine.analysis.ranged import shot as ranged_shot_dist
 from stamina_engine.analysis.ranged import totals as ranged_totals
 from stamina_engine.core.errors import RulesError, Unaffordable
+from stamina_engine.core.mathx import even_count, odd_count, round_half_up
 from stamina_engine.grid.battlefield import Battlefield, Cell
 from stamina_engine.grid.geometry import distance
 from stamina_engine.grid.threat import threatened_by
+from stamina_engine.model.derive import WeaponProfile, equipment_for
+from stamina_engine.model.equipment import EquipmentTable, load_table
+from stamina_engine.rules.components.defenses import V09Defenses
+from stamina_engine.rules.components.movement import V09Movement
+from stamina_engine.rules.components.resources import V09Resources
 from stamina_engine.rules.exchange import Blocks, resolve
 from stamina_engine.rules.pricing import Pricing
 from stamina_engine.rules.ruleset import RuleSet
@@ -82,10 +89,374 @@ def battlefield_wire(field: Battlefield | None) -> dict[str, Any] | None:
     }
 
 
+def _fmt_signed(n: int) -> str:
+    return f"+{n}" if n >= 0 else str(n)
+
+
+def _crit_text(weapon: WeaponProfile, rules: RuleSet) -> str:
+    parts = []
+    for dice in weapon.damage.dice:
+        faces = [
+            f
+            for f in range(1, dice.size + 1)
+            if rules.crit.is_crit(f, dice.size, weapon.crit_widen)
+        ]
+        if faces:
+            span = str(faces[0]) if len(faces) == 1 else f"{faces[0]}–{faces[-1]}"
+            parts.append(f"{span} on d{dice.size}")
+    return ", ".join(parts) if parts else "none"
+
+
+def combatant_explanations(
+    v: CombatantView,
+    rules: RuleSet,
+    table: EquipmentTable | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Rule-accurate mouseover breakdown for every number and item on a character sheet."""
+    eq = table or load_table(equipment_for(rules))
+    g = v.gear
+    attrs = g.attributes
+    armor_spec = eq.armor_named(g.armor_name)
+    shield_spec = eq.shield(g.shield) if g.shield else None
+    weapon = g.weapon
+    off = g.off_hand_weapon
+    def_rule = rules.defenses
+    res_rule = rules.resources
+    mv_rule = rules.movement
+
+    # --- Melee Defense ---
+    md_lines: list[str] = []
+    req_prof = def_rule.requires_proficiency()
+    has_melee = weapon is not None and not weapon.ranged and (not req_prof or weapon.proficient)
+    has_second = off is not None and not off.ranged and (not req_prof or off.proficient)
+    shield_md = (
+        shield_spec.melee
+        if (shield_spec is not None and shield_spec.melee_strength <= attrs.STR)
+        else 0
+    )
+    if isinstance(def_rule, V09Defenses):
+        base_md = def_rule.melee_base_bonus() if attrs.AGI >= 0 else 0
+        md_lines.append(
+            f"Base Melee Defense: {_fmt_signed(base_md)}"
+            + (" (0 when AGI < 0)" if attrs.AGI < 0 else "")
+        )
+        if weapon is None:
+            md_lines.append("Weapon (unarmed): +0")
+        elif weapon.ranged:
+            md_lines.append(f"Weapon ({weapon.name}, ranged): +0")
+        elif has_melee:
+            w_bonus = def_rule.proficient_weapon if attrs.FIN >= 0 else 0
+            md_lines.append(f"Melee weapon ({weapon.name}): {_fmt_signed(w_bonus)}")
+            fin_bonus = even_count(attrs.FIN)
+            md_lines.append(f"Even Finesse (FIN {attrs.FIN}): {_fmt_signed(fin_bonus)}")
+            if weapon.grip == "two" and def_rule.two_hander_bonus:
+                md_lines.append(f"Two-handed grip: {_fmt_signed(def_rule.two_hander_bonus)}")
+            if has_second and shield_md == 0 and def_rule.second_weapon_bonus:
+                md_lines.append(
+                    f"Second weapon ({off.name if off else ''}): "
+                    f"{_fmt_signed(def_rule.second_weapon_bonus)}"
+                )
+        else:
+            md_lines.append(f"Weapon ({weapon.name}, not proficient): +0")
+        if shield_spec is not None:
+            if shield_md:
+                md_lines.append(f"Shield ({shield_spec.name}): {_fmt_signed(shield_md)}")
+            else:
+                md_lines.append(
+                    f"Shield ({shield_spec.name}): +0 (needs STR {shield_spec.melee_strength})"
+                )
+        agi_md = def_rule._agi_bonus(
+            attrs.AGI, armor_spec.agility_step, g.armor_name, attrs.STR
+        )
+        if def_rule.armor_agility_mode == "str_gate" and g.armor_name in ("medium", "heavy"):
+            gate = "even STR" if g.armor_name == "medium" else "even STR − 1"
+            md_lines.append(
+                f"Agility (AGI {attrs.AGI}, {g.armor_name} armor caps by {gate}): "
+                f"{_fmt_signed(agi_md)}"
+            )
+        else:
+            md_lines.append(f"Even Agility (AGI {attrs.AGI}): {_fmt_signed(agi_md)}")
+    else:
+        md_lines.append(f"Derived Melee Defense: {g.melee_defense}")
+
+    # --- Ranged Defense ---
+    rd_lines: list[str] = []
+    shield_rd = (
+        shield_spec.ranged
+        if (shield_spec is not None and shield_spec.ranged_strength <= attrs.STR)
+        else 0
+    )
+    if isinstance(def_rule, V09Defenses):
+        base_rd = def_rule.base if attrs.AGI >= 0 else 0
+        rd_lines.append(f"Base Ranged Defense: {_fmt_signed(base_rd)}")
+        if shield_spec is not None:
+            if shield_rd:
+                rd_lines.append(f"Shield ({shield_spec.name}): {_fmt_signed(shield_rd)}")
+            else:
+                rd_lines.append(
+                    f"Shield ({shield_spec.name}): +0 (needs STR {shield_spec.ranged_strength})"
+                )
+        if def_rule.ranged_mode == "dodge_folded":
+            agi_rd = def_rule._agi_bonus(
+                attrs.AGI, armor_spec.agility_step, g.armor_name, attrs.STR, fine=True
+            )
+            rd_lines.append(f"Agility ({g.armor_name} armor): {_fmt_signed(agi_rd)}")
+    else:
+        rd_lines.append(f"Derived Ranged Defense: {g.ranged_defense}")
+    rx_bonus = rules.ranged.reaction_defense()
+    if rx_bonus:
+        rd_lines.append(f"Diving / reacting to a shot adds +{rx_bonus} RD (+ cover bonus)")
+
+    # --- Armor ---
+    dash_base = mv_rule.extra_movement_cost() + g.armor_dash_extra
+    arm_lines = [
+        f"Armor tier: {g.armor_name} (blocks {g.armor} damage after blocks)",
+        f"Strength requirement: {armor_spec.strength_requirement} (character STR {attrs.STR})",
+    ]
+    if g.armor_action_extra > 0:
+        arm_lines.append(
+            f"STR short by {g.armor_action_extra}: +{g.armor_action_extra} stamina per action"
+        )
+    elif armor_spec.strength_requirement > 0:
+        arm_lines.append("Strength requirement met: no action penalty")
+    arm_lines.append(f"Dash base cost in {g.armor_name} armor: {dash_base} stamina")
+
+    # --- Movement ---
+    mov_lines: list[str] = []
+    if isinstance(mv_rule, V09Movement):
+        mov_lines.append(
+            f"Free movement: {mv_rule.free_base} base + {odd_count(attrs.AGI)} "
+            f"(odd AGI {attrs.AGI}) = {g.movement} sq"
+        )
+    else:
+        mov_lines.append(f"Free movement: {g.movement} sq/turn")
+    mov_lines.append(
+        f"Extra on-turn move: +{g.extra_squares_per_purchase} sq/purchase "
+        f"(base {dash_base} stam)"
+    )
+    mov_lines.append(
+        f"Off-turn dash: {g.squares_per_purchase} sq/purchase (base {dash_base} stam)"
+    )
+
+    # --- HP & Stamina & Recovery ---
+    hp_lines: list[str] = []
+    if isinstance(res_rule, V09Resources):
+        if res_rule.hp_strength == "per_even":
+            str_hp = res_rule.hp_per_even * even_count(attrs.STR)
+            hp_lines.append(
+                f"Max HP: {res_rule.hp_base} base + {str_hp} "
+                f"({res_rule.hp_per_even}/even STR {attrs.STR}) = {v.profile.hp_max}"
+            )
+        else:
+            hp_lines.append(
+                f"Max HP: {res_rule.hp_base} base + {attrs.STR} (STR) = {v.profile.hp_max}"
+            )
+    else:
+        hp_lines.append(f"Max HP: {v.profile.hp_max}")
+    hp_lines.append("At 0 HP: Incapacitated (System Shock); at −10 HP or 10 Shock: Dead")
+    hp_lines.append("Each HP lost reduces Max Stamina by 1")
+
+    stam_lines: list[str] = []
+    lost_cap = max(0, v.profile.stamina_max - v.max_stamina)
+    if isinstance(res_rule, V09Resources):
+        lvl_bonus = round_half_up(Fraction(v.profile.level, res_rule.stamina_level_div))
+        hp_term = max(v.hp, 0) if res_rule.floor_hp_term else v.hp
+        stam_lines.append(
+            f"Max Stamina: {res_rule.stamina_base} base + {hp_term} current HP + "
+            f"{lvl_bonus} (L{v.profile.level}) = {v.max_stamina}"
+        )
+    else:
+        stam_lines.append(f"Current Max Stamina: {v.max_stamina}")
+    if lost_cap:
+        stam_lines.append(
+            f"Wounds reduce cap by −{lost_cap} (healthy max {v.profile.stamina_max})"
+        )
+    held_total = sum(v.holds.values())
+    stam_lines.append(
+        f"Ready: {v.stamina} · Held: {held_total} · Returning: {v.parked}"
+        + ("" if v.stamina_exact else " (estimated)")
+    )
+
+    rec_lines = [
+        f"Regains +{v.profile.recovery} stamina at the end of turn (capped at Max Stamina)."
+    ]
+    if isinstance(res_rule, V09Resources):
+        lvl_rec = round_half_up(Fraction(v.profile.level, res_rule.recovery_level_div))
+        rec_lines.append(
+            f"Formula: {res_rule.recovery_base} base + {lvl_rec} "
+            f"(round(L{v.profile.level}/{res_rule.recovery_level_div}))"
+        )
+
+    # --- Weapon ---
+    def _weapon_tip(wp: WeaponProfile) -> dict[str, Any]:
+        spec = eq.weapon(wp.name)
+        raw_expr = str(spec.damage(wp.grip))
+        lines = [
+            f"Grip: {wp.grip}-handed · Base cost: {wp.base} stam"
+            + ("/shot" if wp.ranged else "/step"),
+            f"Damage: {wp.damage} (formula: {raw_expr})",
+        ]
+        if wp.ranged:
+            if rules.ranged.uses_band_width():
+                pen = rules.ranged.range_penalty(2, 1)
+                lines.append(
+                    f"Range band width: {wp.band_width} sq (−{pen} dmg per band beyond Band 1)"
+                )
+            elif wp.ranges:
+                lines.append(f"Ranges (short/med/long): {' / '.join(str(x) for x in wp.ranges)} sq")
+            if spec.strength:
+                lines.append(f"Strength req: {spec.strength} (character STR {attrs.STR})")
+            band1 = "band 1" if rules.ranged.uses_band_width() else "short"
+            d0 = _damage_summary(
+                ranged_totals(ranged_shot_dist(wp, 0, attrs.FIN, band1, rules, 0))
+            )
+            d2 = _damage_summary(
+                ranged_totals(ranged_shot_dist(wp, 2, attrs.FIN, band1, rules, 0))
+            )
+            lines.append(
+                f"Band 1 avg: 0 aim {d0['avg']} ({d0['min']}–{d0['max']}) · "
+                f"2 aims {d2['avg']} ({d2['min']}–{d2['max']})"
+            )
+        else:
+            lines.append(f"Reach: {wp.reach} square{'s' if wp.reach != 1 else ''}")
+            d1 = _damage_summary(dist_attack(wp, 1, rules.crit))
+            d2 = _damage_summary(dist_attack(wp, 2, rules.crit))
+            lines.append(
+                f"1 step: avg {d1['avg']} ({d1['min']}–{d1['max']}), {d1['crit_pct']}% crit"
+            )
+            lines.append(
+                f"2 steps: avg {d2['avg']} ({d2['min']}–{d2['max']}), {d2['crit_pct']}% crit"
+            )
+            oa_cap = g.oa_cap
+            if oa_cap is None:
+                lines.append("OA cap: none (limited only by stamina)")
+            elif oa_cap >= wp.base:
+                lines.append(
+                    f"OA cap: {oa_cap} stam (FIN {attrs.FIN}) — can 1-step OA without a Hold"
+                )
+            else:
+                need = wp.base - oa_cap
+                lines.append(
+                    f"OA cap: {oa_cap} stam (FIN {attrs.FIN}) — needs ≥{need} Held stamina to OA"
+                )
+        lines.append(f"Crit range: {_crit_text(wp, rules)}")
+        props = sorted(spec.properties)
+        if wp.piercing:
+            props.append(f"piercing {wp.piercing}")
+        if props:
+            lines.append("Properties: " + ", ".join(props))
+        other_lo = [lo.name for lo in v.profile.loadouts if lo.name != g.name]
+        if other_lo:
+            lines.append("Other loadouts: " + ", ".join(other_lo))
+        return {
+            "title": f"{wp.name.title()} ({'ranged' if wp.ranged else 'melee'})",
+            "summary": "Equipped main weapon stats and averages.",
+            "lines": lines,
+        }
+
+    explanations: dict[str, dict[str, Any]] = {
+        "build": {
+            "title": f"{v.id} — {v.profile.build} (Level {v.profile.level})",
+            "summary": "Derived character profile and effective attributes.",
+            "lines": [
+                f"STR {attrs.STR} · AGI {attrs.AGI} · FIN {attrs.FIN} · "
+                f"INT {attrs.INT} · WIL {attrs.WIL} · CUN {attrs.CUN}",
+                f"Initiative bonus: {_fmt_signed(g.initiative_bonus)}",
+                f"OA base cap: {'none' if g.oa_cap is None else f'{g.oa_cap} stam'}",
+                "Abilities: "
+                + (", ".join(a.replace("_", " ") for a in v.profile.abilities) or "none"),
+            ],
+        },
+        "hp": {
+            "title": f"Hit Points — {v.hp} / {v.profile.hp_max}",
+            "summary": "Health pool; losing HP shrinks Max Stamina 1-for-1.",
+            "lines": hp_lines,
+        },
+        "stamina": {
+            "title": f"Stamina — {v.stamina} / {v.max_stamina}",
+            "summary": "Shared pool for attacks, dashes, blocks, holds, and OA avoidance.",
+            "lines": stam_lines,
+        },
+        "melee_defense": {
+            "title": f"Melee Defense — {g.melee_defense}",
+            "summary": "Damage reduced per block against melee attacks (and point-blank shots).",
+            "lines": md_lines,
+        },
+        "ranged_defense": {
+            "title": f"Ranged Defense — {g.ranged_defense}",
+            "summary": "Damage reduced per block against ranged shots (cover adds to this).",
+            "lines": rd_lines,
+        },
+        "armor": {
+            "title": f"Armor — {g.armor} ({g.armor_name})",
+            "summary": "Subtracted after blocks on hits that deal damage (less crits & Piercing).",
+            "lines": arm_lines,
+        },
+        "movement": {
+            "title": f"Movement — {g.movement} sq/turn",
+            "summary": "Free movement per turn; can be split before and after actions.",
+            "lines": mov_lines,
+        },
+        "recovery": {
+            "title": f"Recovery — +{v.profile.recovery} stam/turn",
+            "summary": "Stamina regained automatically at the end of your turn.",
+            "lines": rec_lines,
+        },
+        "escalation": {
+            "title": "Action Escalation",
+            "summary": (
+                "Each prior action or dash since your last turn adds +1 stamina "
+                "to your next action."
+            ),
+            "lines": [
+                f"Current on-turn escalation: +{v.trackers.actions_this_turn if v.trackers else 0}",
+                "Resets at start of your turn (off-turn dashes carry into your next turn).",
+            ],
+        },
+        "holds": {
+            "title": "Held Stamina",
+            "summary": "Stamina committed onto an enemy to punish movement and boost OAs.",
+            "lines": [
+                "Adds +N to the target's cost to avoid your OA on the first square it leaves.",
+                "Adds +N to your OA stamina cap against that target (spent before Ready stamina).",
+                "Unspent held stamina returns to Ready at the end of your next turn.",
+            ],
+        },
+    }
+    if weapon is not None:
+        explanations["weapon"] = _weapon_tip(weapon)
+    if off is not None:
+        explanations["off_hand"] = _weapon_tip(off)
+    if shield_spec is not None:
+        sh_lines = [
+            f"Melee Defense: {_fmt_signed(shield_spec.melee)}"
+            + (
+                f" (requires STR {shield_spec.melee_strength})"
+                if shield_spec.melee_strength
+                else ""
+            ),
+            f"Ranged Defense: {_fmt_signed(shield_spec.ranged)}"
+            + (
+                f" (requires STR {shield_spec.ranged_strength})"
+                if shield_spec.ranged_strength
+                else ""
+            ),
+            "Usable with one-handed Reach-1 weapons.",
+        ]
+        explanations["shield"] = {
+            "title": f"Shield ({shield_spec.name})",
+            "summary": "Passive bonus to Melee and/or Ranged Defense.",
+            "lines": sh_lines,
+        }
+    return explanations
+
+
 def combatant_card(
     v: CombatantView,
     *,
     shock: int | None = None,
+    rules: RuleSet | None = None,
+    table: EquipmentTable | None = None,
 ) -> dict[str, Any]:
     """Rich combatant view for interactive UIs, extending `wire.view` without breaking
     `Observation` visibility rules."""
@@ -122,6 +493,8 @@ def combatant_card(
     )
     if shock is not None:
         out["shock"] = shock
+    if rules is not None:
+        out["explanations"] = combatant_explanations(v, rules, table)
     return out
 
 

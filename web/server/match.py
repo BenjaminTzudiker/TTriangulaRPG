@@ -35,6 +35,7 @@ from stamina_engine.experiments.metrics import attack_rows, decision_rows
 from stamina_engine.experiments.runner import battle_for
 from stamina_engine.experiments.scenario import Scenario
 from stamina_engine.grid.threat import body, threatened_by
+from stamina_engine.model.equipment import load_table
 from stamina_engine.provenance import collect
 from stamina_engine.rules.pricing import Pricing
 from stamina_engine.rules.ruleset import RuleSet
@@ -934,6 +935,7 @@ class Room:
         owned = {
             cid for cid in self.seats if self._can_control_locked(player_id, cid)
         }
+        eq_table = load_table(self.scenario.table_name)
         cards: list[dict[str, Any]] = []
         for c in battle.state.combatants:
             own = gm or (c.id in owned) or (not hidden)
@@ -948,7 +950,9 @@ class Room:
                     c.id,
                 )
                 view = battle.observe(viewer).view(c.id)
-            cards.append(combatant_card(view, shock=c.dying.shock))
+            cards.append(
+                combatant_card(view, shock=c.dying.shock, rules=battle.rules, table=eq_table)
+            )
         return cards
 
     def _lookahead_locked(self, extra: list[RecordedAnswer]) -> PendingDecision | None:

@@ -95,11 +95,15 @@ def test_battlefield_and_combatant_card_serialization() -> None:
     seed = trial_seed(scenario.seed, scenario.name, 0)
     battle = battle_for(scenario, seed, check=True)
     obs = battle.observe(scenario.combatants[0].id)
-    card = combatant_card(obs.me, shock=0)
+    card = combatant_card(obs.me, shock=0, rules=scenario.rules)
     assert card["id"] == scenario.combatants[0].id
     assert card["recovery"] == obs.me.profile.recovery
     assert card["stamina_max_full"] == obs.me.profile.stamina_max
     assert card["attributes"]["STR"] == obs.me.gear.attributes.STR
+    ex = card["explanations"]
+    assert "melee_defense" in ex and "Base Melee Defense" in "\n".join(ex["melee_defense"]["lines"])
+    assert "weapon" in ex and "Damage:" in "\n".join(ex["weapon"]["lines"])
+    assert "armor" in ex and "movement" in ex and "hp" in ex and "stamina" in ex
     json.dumps(card)
 
 

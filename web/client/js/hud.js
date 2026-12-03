@@ -184,26 +184,36 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
         .join(" · ");
 
       const tags = [
-        `MD ${u.melee_defense}`,
-        `RD ${u.ranged_defense}`,
-        `ARM ${u.armor}`,
-        `MOV ${u.movement}`,
-        `REC +${u.recovery}`,
+        { text: `MD ${u.melee_defense}`, tip: "melee_defense" },
+        { text: `RD ${u.ranged_defense}`, tip: "ranged_defense" },
+        { text: `ARM ${u.armor}`, tip: "armor" },
+        { text: `MOV ${u.movement}`, tip: "movement" },
+        { text: `REC +${u.recovery}`, tip: "recovery" },
       ];
       if (u.weapon) {
         const wInfo = `${u.weapon}${u.weapon_reach > 1 ? ` R${u.weapon_reach}` : ""}${u.weapon_damage ? ` (${u.weapon_damage})` : ""}`;
-        tags.push(wInfo);
+        tags.push({ text: wInfo, tip: "weapon" });
       }
-      if (u.shield) tags.push(u.shield);
-      if (u.counters?.actions_this_turn) tags.push(`Escalation +${u.counters.actions_this_turn}`);
-      if (u.counters?.off_turn_costs) tags.push(`OffTurn +${u.counters.off_turn_costs}`);
-      if (u.shock) tags.push(`Shock ${u.shock}`);
+      if (u.off_hand) tags.push({ text: `off: ${u.off_hand}`, tip: "off_hand" });
+      if (u.shield) tags.push({ text: u.shield, tip: "shield" });
+      if (u.counters?.actions_this_turn) {
+        tags.push({ text: `Escalation +${u.counters.actions_this_turn}`, tip: "escalation" });
+      }
+      if (u.counters?.off_turn_costs) {
+        tags.push({ text: `OffTurn +${u.counters.off_turn_costs}`, tip: "escalation" });
+      }
+      if (u.shock) tags.push({ text: `Shock ${u.shock}`, tip: "hp" });
 
       const holdTags = Object.entries(u.holds || {})
         .filter(([, n]) => n > 0)
-        .map(([tid, n]) => `<span class="stat-tag hold-tag">Hold ${esc(tid)}:${n}</span>`)
+        .map(
+          ([tid, n]) =>
+            `<span class="stat-tag hold-tag has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="holds">Hold ${esc(tid)}:${n}</span>`
+        )
         .join("");
-      const retTag = retTotal ? `<span class="stat-tag">Ret:${retTotal}</span>` : "";
+      const retTag = retTotal
+        ? `<span class="stat-tag has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="stamina">Ret:${retTotal}</span>`
+        : "";
 
       let seatVal = "human_open";
       if (seat.controller === "human") {
@@ -242,12 +252,12 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
 
       html.push(`
         <div class="${cls}" style="border-left-color:${col}" data-roster-unit="${esc(u.id)}">
-          <div class="unit-top">
+          <div class="unit-top has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="build">
             <div class="unit-name">${esc(u.id)} ${statusBadge}</div>
             <span class="unit-build">${esc(u.build)}</span>
           </div>
           <div class="bars-wrap">
-            <div class="bar-row" title="HP ${u.hp}/${u.hp_max}${hpLoss ? ` (preview -${hpLoss})` : ""}">
+            <div class="bar-row has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="hp">
               <span class="bar-label">HP</span>
               <div class="bar-track">
                 <div class="bar-fill-hp" style="width:${hpRemPct}%"></div>
@@ -255,7 +265,7 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
               </div>
               <span class="bar-val ${hpLoss > 0 ? "bar-val-warn" : ""}">${esc(hpText)}</span>
             </div>
-            <div class="bar-row" title="${esc(stamTitle)}">
+            <div class="bar-row has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="stamina">
               <span class="bar-label">STAM</span>
               <div class="bar-track">
                 <div class="bar-fill-ready" style="width:${readyPct}%"></div>
@@ -268,7 +278,12 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
             </div>
           </div>
           <div class="unit-stats">
-            ${tags.map((t) => `<span class="stat-tag">${esc(t)}</span>`).join("")}
+            ${tags
+              .map(
+                (t) =>
+                  `<span class="stat-tag has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="${esc(t.tip)}">${esc(t.text)}</span>`
+              )
+              .join("")}
             ${holdTags}${retTag}
           </div>
           <div class="seat-bar">

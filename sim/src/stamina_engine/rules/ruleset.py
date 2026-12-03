@@ -607,8 +607,8 @@ def v0_13_0() -> RuleSet:
     'direct_hp': death at -Max HP, 2d12 + STR dying roll losing 1 HP below 10 + (-HP) and
     stabilizing at 17 + (-HP)+, single-roll 2d12 + INT >= 12 + (-HP) help), Prone condition
     (movement.prone_enabled = true: +1 stamina on attacks/OAs/shots/aims/blocks, +1 Ranged
-    Defense, 2-sq crawling, 2-sq standing up, free drop prone when allowed to move), and
-    dive-prone ranged reactions (ranged.reaction_dive_prone = true: 1 dash to drop prone in
+    Defense, 2-sq crawling, 2-sq standing up, dropping prone free on turn or via a dash off-turn),
+    and dive-prone ranged reactions (ranged.reaction_dive_prone = true: 1 dash to drop prone in
     place or drop prone on a dive, counting as the dive), with Prone's +1 RD not stacking
     with the dive's +1 against the shot dived against (ranged.prone_dive_stack = false)."""
     base = v0_12_4()

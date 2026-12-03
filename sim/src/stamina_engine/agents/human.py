@@ -454,7 +454,12 @@ class HumanAgent:
                 for t in request.shots
             ]
         if request.can_drop_prone:
-            lines.append("  prone      drop prone (free)")
+            cost_txt = (
+                f"{request.drop_prone_cost} stamina"
+                if request.drop_prone_cost is not None
+                else "1 dash"
+            )
+            lines.append(f"  prone      dash to drop prone in place ({cost_txt})")
         if request.stand_up_cost is not None:
             lines.append(f"  stand      stand up ({request.stand_up_cost} stamina)")
         lines.append("  p          pass")

@@ -53,9 +53,9 @@ class MovementRule(Component):
         return False
 
     def allows_prone(self) -> bool:
-        """Packet 0.13.0: Prone condition (drop prone free when allowed to move, stand up
-        for 2 movement squares, 2x movement cost crawling, +1 stamina on attacks/OAs/shots/
-        aims/blocks, +1 Ranged Defense)."""
+        """Packet 0.13.0: Prone condition (drop prone free on turn or via a dash off-turn,
+        stand up for 2 movement squares, 2x movement cost crawling, +1 stamina on attacks/OAs/
+        shots/aims/blocks, +1 Ranged Defense)."""
         return False
 
     def prone_stand_squares(self) -> int:

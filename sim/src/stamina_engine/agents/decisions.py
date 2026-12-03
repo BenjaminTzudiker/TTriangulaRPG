@@ -188,7 +188,7 @@ class Move:
 
 @dataclass(frozen=True)
 class DropProne:
-    """Drop prone (free on your turn or in a dash phase; 1 dash in place during a ranged dive)."""
+    """Drop prone (free on your turn; 1 dash in place during a dash phase or ranged dive)."""
 
 
 @dataclass(frozen=True)
@@ -252,8 +252,9 @@ class OffTurnMove:
     targets: tuple[str, ...] = ()  # Opportunist (0.12.0 Rogue core): melee targets in reach
     shots: tuple[str, ...] = ()  # Opportunist (0.12.0 Rogue core): ranged targets
     opportunist_budget: int | None = None  # 1 + Cunning total spend cap
-    can_drop_prone: bool = False  # free drop prone in dash phase (Packet 0.13.0)
+    can_drop_prone: bool = False  # can dash to drop prone in place or during a dash (0.13.0)
     stand_up_cost: int | None = None  # dash stamina to spend 2 mov squares to stand up (0.13.0)
+    drop_prone_cost: int | None = None  # 1-dash stamina cost to drop prone in place (0.13.0)
 
     @property
     def option_count(self) -> int:

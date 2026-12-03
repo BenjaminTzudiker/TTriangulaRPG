@@ -23,7 +23,7 @@ from stamina_engine.agents.decisions import (
     StandUp,
     UseAbility,
 )
-from stamina_engine.core.errors import EngineError
+from stamina_engine.core.errors import EngineError, Unaffordable
 from stamina_engine.engine.battle import Battle
 from stamina_engine.engine.procedures.melee import melee_attack
 from stamina_engine.engine.procedures.movement import move, move_options, stand_up, stand_up_cost
@@ -91,7 +91,16 @@ def off_turn_window(b: Battle, ended: CombatantState | None) -> None:
                 draws = draw_options(b, c, on_turn=False) if b.field is not None else ()
                 usable = abilities.options(b, c, "off_turn")
                 opp_targets, opp_shots, budget = _opportunist_options(b, c)
-                can_drop = b.rules.movement.allows_prone() and not c.prone and b.field is not None
+                drop_cost: int | None = None
+                if b.rules.movement.allows_prone() and not c.prone and b.field is not None:
+                    dash_extra = c.gear.armor_action_extra + c.gear.armor_dash_extra
+                    try:
+                        drop_cost = b.pricing.off_turn_purchase(
+                            c.trackers, stamina=c.stamina, extra=dash_extra
+                        ).total
+                    except Unaffordable:
+                        drop_cost = None
+                can_drop = drop_cost is not None
                 stand_cost = stand_up_cost(b, c, on_turn=False) if b.field is not None else None
                 if (
                     options is None
@@ -116,12 +125,16 @@ def off_turn_window(b: Battle, ended: CombatantState | None) -> None:
                         budget,
                         can_drop,
                         stand_cost,
+                        drop_cost,
                     )
                 )
                 if isinstance(answer, Move):
                     move(b, c, answer.path, on_turn=False, drop_prone=answer.drop_prone)
                     moved = True
                 elif isinstance(answer, DropProne):
+                    dash_extra = c.gear.armor_action_extra + c.gear.armor_dash_extra
+                    quote = b.pricing.off_turn_purchase(c.trackers, extra=dash_extra)
+                    b.ops.spend(c, quote, "off_turn_move")
                     b.ops.set_prone(c, True)
                     moved = True
                 elif isinstance(answer, StandUp):

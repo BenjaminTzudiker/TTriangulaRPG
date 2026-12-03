@@ -11,7 +11,8 @@
   - Prone (`movement.prone_enabled = true`): +1 stamina on attacks, OAs (counting toward OA cap),
     shots, aim steps, blocks (perfect, grazing), and Poised Guard; +1 Ranged Defense (not Melee
     Defense); 2 movement squares per crawled grid square; 2 movement squares (not doubled) to
-    stand up on turn or off-turn (combining 2 dashes for AGI 0); free drop prone when moving.
+    stand up on turn or off-turn (combining 2 dashes for AGI 0); dropping prone free on your turn
+    and requiring a dash off-turn (during a dash move or 1 dash in place).
   - Dive-prone ranged reactions (`ranged.reaction_dive_prone = true`): spend 1 dash to drop prone
     in place (or drop prone during a dive move); it counts as the dive, and Prone's +1 RD doesn't
     stack with the dive's +1 against that shot (`ranged.prone_dive_stack = false`).
@@ -406,3 +407,79 @@ def test_dive_prone_in_place_counts_as_dive(rules: RuleSet, expected_defense: in
         e for e in res.log if isinstance(e, Spent) and e.who == "T" and e.category == "block"
     ]
     assert len(blk_spend) == 1 and blk_spend[0].amount == 2  # 1st perfect block while prone costs 2
+
+
+def test_off_turn_drop_prone_requires_dash_and_skipped_when_unaffordable() -> None:
+    # Off-turn in a dash phase:
+    # - A (unarmored, 1-stamina dash) spends 1 dash in place (DropProne) -> pays 1 stamina
+    #   (off_turn_move), escalates by 1, and becomes prone.
+    # - B (medium armor, 2-stamina dash) dashes 1 square with drop_prone=True -> pays only the
+    #   2-stamina dash (no extra cost for dropping prone) and becomes prone.
+    # - C (0 stamina, cannot afford a dash) is NOT offered OffTurnMove to drop prone.
+    from stamina_engine.agents.decisions import OffTurnMove
+
+    light_p = derive(load_build("l1_monk_unarmored"), RULES)
+    med_p = derive(load_build("l1_sample"), RULES)
+    agent_a = Listed(turns=[EndTurn()], off_turn=[DropProne(), Pass(), Pass()])
+    agent_b = Listed(
+        turns=[EndTurn()], off_turn=[Move(((7, 2),), drop_prone=True), Pass(), Pass()]
+    )
+    b = Battle(
+        RULES,
+        [
+            Entrant("A", "red", light_p, agent_a, "main", (2, 2)),
+            Entrant("B", "blue", med_p, agent_b, "main", (8, 2)),
+        ],
+        Dice({"initiative": [12, 12, 1, 1]}),
+        seed=0,
+        round_cap=1,
+        check=True,
+        field=OPEN,
+    )
+    res = b.run()
+    # A paid 1 stamina for 1-dash in-place drop prone and became prone at (2, 2).
+    a_off = [
+        e
+        for e in res.log
+        if isinstance(e, Spent) and e.who == "A" and e.category == "off_turn_move"
+    ]
+    assert [e.amount for e in a_off] == [1]
+    assert b.state.get("A").prone and b.state.get("A").pos == (2, 2)
+    a_reqs = [r for r in agent_a.requests if isinstance(r, OffTurnMove)]
+    assert a_reqs[0].can_drop_prone and a_reqs[0].drop_prone_cost == 1
+    # B paid only its medium-armor 2-stamina dash to move and drop prone at (7, 2).
+    b_off = [
+        e
+        for e in res.log
+        if isinstance(e, Spent) and e.who == "B" and e.category == "off_turn_move"
+    ]
+    assert [e.amount for e in b_off] == [2]
+    assert b.state.get("B").prone and b.state.get("B").pos == (7, 2)
+
+    # At 0 stamina, a standing creature cannot dash, so off-turn window doesn't offer drop prone.
+    zero_agent = Listed(turns=[EndTurn()], off_turn=[Pass()])
+    foe_agent = Listed(turns=[EndTurn()], off_turn=[Pass()])
+    b0 = Battle(
+        RULES,
+        [
+            Entrant("Z", "red", light_p, zero_agent, "main", (2, 2)),
+            Entrant("F", "blue", med_p, foe_agent, "main", (8, 2)),
+        ],
+        Dice({"initiative": [12, 12, 1, 1]}),
+        seed=0,
+        round_cap=1,
+        check=True,
+        field=OPEN,
+    )
+    from stamina_engine.engine.procedures.off_turn import off_turn_window
+    from stamina_engine.engine.timeline import place_everyone
+    from stamina_engine.rules.pricing import Quote
+
+    place_everyone(b0)
+    b0.ops.set_order(("Z", "F"))
+    b0.ops.set_round(1)
+    z = b0.state.get("Z")
+    b0.ops.spend(z, Quote((z.stamina,)), "test_drain")
+    assert z.stamina == 0
+    off_turn_window(b0, None)
+    assert not any(isinstance(r, OffTurnMove) for r in zero_agent.requests)

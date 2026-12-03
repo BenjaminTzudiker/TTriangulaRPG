@@ -22,6 +22,7 @@ class DefenseRule(Component):
         "Packet: Ranged Defense",
         "Packet: Armor",
         "Packet: Dash",
+        "Packet: Unarmed Strikes",
         "Packet: Not in This Version",
         "Ledger DF-1",
         "Ledger DF-2",
@@ -44,6 +45,11 @@ class DefenseRule(Component):
 
     def melee_base_bonus(self) -> int:
         return 1
+
+    def has_free_hand_unarmed(self) -> bool:
+        """Packet 0.12.4: anyone with a free hand can make unarmed strikes (base 1,
+        1 + STR damage, reach 1, no crit die) and OAs without melee-weapon MD."""
+        return False
 
     def melee(
         self,
@@ -116,6 +122,9 @@ class V09Defenses(DefenseRule):
     # (+1 in medium armor, +2 in heavy armor). Defaults keep earlier digests.
     melee_base_extra: int = 0
     medium_dash_extra: int = 0
+    # Packet 0.12.4: universal unarmed strikes (base 1, 1 + STR, reach 1, no crit die,
+    # requires a free hand; no melee-weapon MD). Default False keeps earlier digests.
+    unarmed_free_hand: bool = False
 
     def requires_proficiency(self) -> bool:
         return self.require_proficiency
@@ -132,6 +141,9 @@ class V09Defenses(DefenseRule):
 
     def melee_base_bonus(self) -> int:
         return self.base + self.melee_base_extra
+
+    def has_free_hand_unarmed(self) -> bool:
+        return self.unarmed_free_hand
 
     def _agi_bonus(
         self, agility: int, agility_step: int, armor_name: str, strength: int, *, fine: bool = False

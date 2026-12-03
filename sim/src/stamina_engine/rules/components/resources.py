@@ -18,6 +18,7 @@ class ResourceRule(Component):
         "Packet: Strength",
         "Packet: Intelligence",
         "Packet: Class Trees",
+        "Packet: Core Abilities",
         "Ledger CR-1",
         "Ledger CR-2",
         "Ledger CR-3",
@@ -37,6 +38,9 @@ class ResourceRule(Component):
         "bonus_ap": frozenset({"none", "even_intelligence"}),
         # Martial class cores: strain-based (v0.9 to v0.11.6) or in-fight trade-offs (0.12.0).
         "cores_mode": frozenset({"strain", "in_fight"}),
+        # Monk Poised Guard loadout rule: unarmored+shieldless only (0.12.0–0.12.3), or
+        # allowed in armor/shields at 1 + armor tier + 2 per shield held stamina (0.12.4).
+        "poised_guard_mode": frozenset({"unarmored_only", "armor_tax"}),
     }
 
     def hp_max(self, strength: int) -> int:
@@ -59,6 +63,10 @@ class ResourceRule(Component):
         """'strain' (v0.9–v0.11.6) or 'in_fight' (0.12.0: Second Wind, Opportunist,
         Press the Wound, Poised Guard)."""
         return "strain"
+
+    def poised_guard_block_cost(self, armor: int, has_shield: bool) -> int | None:
+        """Held stamina per Poised Guard perfect block, or None if the loadout forbids it."""
+        return None if (armor > 0 or has_shield) else 1
 
     def expertise_budget(self, level: int) -> int:
         raise NotImplementedError
@@ -100,6 +108,7 @@ class V09Resources(ResourceRule):
     bonus_ap: str = "none"
     strain_enabled: bool = True  # shelved in packet 0.12.0 (Ledger H-10)
     cores_mode: str = "strain"  # "in_fight" in packet 0.12.0
+    poised_guard_mode: str = "unarmored_only"  # "armor_tax" in packet 0.12.4
 
     def hp_max(self, strength: int) -> int:
         """v0.9: 6 + Strength. 0.9.1: 6 + 2 per even; 0.9.2: 8 + 2 per even; 0.12.2: 10 + 2."""
@@ -124,6 +133,12 @@ class V09Resources(ResourceRule):
 
     def core_abilities_mode(self) -> str:
         return self.cores_mode
+
+    def poised_guard_block_cost(self, armor: int, has_shield: bool) -> int | None:
+        """Packet 0.12.4: 1 + armor tier + 2 for a shield (stacking) under 'armor_tax'."""
+        if self.poised_guard_mode == "armor_tax":
+            return 1 + max(0, armor) + (2 if has_shield else 0)
+        return None if (armor > 0 or has_shield) else 1
 
     def expertise_budget(self, level: int) -> int:
         """4 + levels 1..L whose last digit grants Expertise (L1 gives 5)."""

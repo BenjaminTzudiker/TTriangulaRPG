@@ -24,6 +24,7 @@ A weapon card lists its category, base stamina cost (a shot cost, for ranged wea
 | Spear | 2 | 1d8 + 2 + STR + FIN | One or two | Reach: 1 extra square, only in two hands |
 | Greatsword | 3 | 1d12 + 3 + 2×STR + FIN | Two | |
 | Greataxe | 3 | 2d6 + 3 + 3×STR | Two | |
+| Unarmed strike | 1 | 1 + STR | One free hand | Reach 1; no damage die (never crits); doesn't grant melee-weapon [[Defenses]] |
 | Shortbow | 3 per shot | 1d4 + FIN | Two | Band width 2; Precise |
 | Longbow | 4 per shot | 1d8 + STR | Two | Band width 3; Strength 1 |
 | Warbow | 6 per shot | 1d10 + STR | Two | Band width 4; Strength 3; Piercing 1 |
@@ -39,6 +40,13 @@ A weapon card lists its category, base stamina cost (a shot cost, for ranged wea
 **Draft weapons (TODO: base costs and details):** polearm 1d10 + 3×STR (reach 2); axe 1d10 + 2×STR (cleave); rapier 1d8 + AGI + FIN.
 
 **Reach:** the grid uses 5 ft squares. Most small and medium weapons reach 1 square: the 8 squares around you, since a diagonal counts as 1 square.
+
+## Unarmed Strikes
+
+Anyone with at least one **free hand** (an empty hand) can make melee attacks and [[Opportunity Attacks]] unarmed, threatening the 8 adjacent squares (reach 1).
+- **Stats:** base cost **1**, damage **1 + STR** per step, reach **1**. Because an unarmed strike rolls no damage die, it never rolls critical dice (see [[Critical Hits]]).
+- **Free hand:** if both hands are occupied (for example, holding a two-handed bow or wielding a weapon and a shield), you can't make unarmed strikes and don't threaten squares with them. Carrying a one-handed item or only a shield leaves your other hand free.
+- **Defense:** an unarmed strike doesn't count as wielding a melee weapon for [[Defenses#Melee Defense|Melee Defense]] (no +1 weapon bonus and no even-Finesse bonus, unless an ability says otherwise).
 
 ## Weapon Properties
 

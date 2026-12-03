@@ -21,7 +21,7 @@ next: "[[Defined Terms]]"
 
 | What | Cost | An action? |
 |---|---|---|
-| Melee attack step | Weapon base + escalation | Yes |
+| Melee attack step | Weapon base + escalation (unarmed: base 1, requires a free hand) | Yes |
 | Ranged shot | Shot cost + escalation (includes one free aim die) | Yes |
 | Aim step | 1 + escalation | Yes |
 | Dash | 1 + escalation (2 + escalation in medium armor, 3 + escalation in heavy armor) | Yes |

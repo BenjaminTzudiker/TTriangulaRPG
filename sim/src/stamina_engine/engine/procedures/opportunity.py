@@ -69,7 +69,11 @@ class OAContext:
 def _weapons(attacker: CombatantState) -> list[tuple[str, WeaponProfile]]:
     gear = attacker.gear
     out = []
-    for slot, w in (("main", gear.weapon), ("off_hand", gear.off_hand_weapon)):
+    for slot, w in (
+        ("main", gear.weapon),
+        ("off_hand", gear.off_hand_weapon),
+        ("unarmed", gear.unarmed),
+    ):
         if w is not None and w in melee_weapons(gear):
             out.append((slot, w))
     return out

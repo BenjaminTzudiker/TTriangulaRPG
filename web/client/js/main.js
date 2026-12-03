@@ -26,12 +26,14 @@ let promptStartedAt = performance.now();
 let lastPromptKey = null;
 let lastAudioEventCount = 0;
 let toastTimer = null;
+let aiWatchdogTimer = null;
 
 const ui = {
   mode: localStorage.getItem("tt_ui_mode") || "tactical", // tactical | tabletop
   showThreats: false,
   altHeld: false,
   hoveredRosterUnit: null,
+  hoverPreview: null, // { who, stamCost, hpLoss }
   draftPath: [],
   draftHolds: {},
   draftAvoid: [],
@@ -111,19 +113,51 @@ function decisionSeconds() {
 function resetDraftsForPrompt(snap) {
   const p = snap?.pending;
   const req = p?.can_act ? p.request : null;
+  const effReq = p?.consolidated_defense ? p.consolidated_defense.blocks_request : req;
   const key = req ? `${snap.room.answers_count}:${req.who}:${req.kind}` : null;
   if (key === lastPromptKey) return;
   lastPromptKey = key;
   promptStartedAt = performance.now();
+  ui.hoverPreview = null;
   ui.draftPath = [];
   ui.draftHolds = {};
   ui.draftAvoid = [];
   ui.showManualBlocks = false;
   ui.draftBlock =
-    req?.kind === "blocks" ? { perfect: req.fields.free_perfect || 0, grazing: 0 } : null;
+    effReq?.kind === "blocks" ? { perfect: effReq.fields.free_perfect || 0, grazing: 0 } : null;
   if (req) {
     sfx.priorityPing();
   }
+}
+
+function syncAiWatchdog(snap) {
+  clearTimeout(aiWatchdogTimer);
+  if (
+    !currentRoomId ||
+    !snap ||
+    snap.room.phase !== "active" ||
+    snap.room.ai_paused ||
+    snap.pending?.controller !== "ai"
+  ) {
+    return;
+  }
+  const waitMs = Math.max(1800, (snap.room.ai_delay_ms || 0) + 1200);
+  const expectedRev = snap.room.revision;
+  const roomId = currentRoomId;
+  aiWatchdogTimer = setTimeout(async () => {
+    if (currentRoomId !== roomId || !snapshot || snapshot.room.revision !== expectedRev) return;
+    try {
+      const fresh = await api.getRoom(roomId, identity.id);
+      if (fresh.room.revision > expectedRev) {
+        applySnapshot(fresh);
+      } else if (fresh.pending?.controller === "ai" && !fresh.room.ai_paused) {
+        // Server still waiting; nudge one step so UI can never hang.
+        applySnapshot(await api.stepAi(roomId, identity.id));
+      }
+    } catch {
+      // SSE reconnect will recover
+    }
+  }, waitMs);
 }
 
 function playEventAudio(snap) {
@@ -268,6 +302,29 @@ const actions = {
     redraw();
   },
 
+  clearHolds() {
+    ui.draftHolds = {};
+    redraw();
+  },
+
+  setHoverPreview(next) {
+    const prev = ui.hoverPreview;
+    const same =
+      prev === next ||
+      (prev &&
+        next &&
+        prev.who === next.who &&
+        prev.stamCost === next.stamCost &&
+        prev.hpLoss === next.hpLoss);
+    if (same) return;
+    ui.hoverPreview = next;
+    // Update only the Canvas + Roster bars so Command Deck buttons never flicker on hover!
+    if (snapshot) {
+      board.setState(snapshot, ui);
+      redrawRosterOnly();
+    }
+  },
+
   adjustHold(tid, delta) {
     const req = snapshot?.pending?.can_act ? snapshot.pending.request : null;
     if (!req || req.kind !== "holds") return;
@@ -354,6 +411,7 @@ const actions = {
 };
 
 const board = new TacticalBoard(els.canvas, els.canvasTooltip, {
+  onHoverPreview: (preview) => actions.setHoverPreview(preview),
   onClickAttackTarget: (tid) => actions.submit({ action: "attack", target: tid }),
   onClickShootTarget: (tid) => actions.submit({ action: "shoot", target: tid }),
   onClickHelpTarget: (tid) => actions.submit({ action: "help", target: tid }),
@@ -404,55 +462,67 @@ const board = new TacticalBoard(els.canvas, els.canvasTooltip, {
 // --- Render Orchestration ------------------------------------------------------------
 
 function applySnapshot(next) {
+  if (snapshot && next.room.room_id === snapshot.room.room_id && next.room.revision < snapshot.room.revision) {
+    return;
+  }
   snapshot = next;
+  ui.hoverPreview = null;
   resetDraftsForPrompt(next);
   playEventAudio(next);
+  syncAiWatchdog(next);
   redraw();
+}
+
+const rosterHandlers = {
+  onHoverRoster: (id) => {
+    ui.hoveredRosterUnit = id;
+    board.setState(snapshot, ui);
+  },
+  onSeatChange: async (cid, val) => {
+    const payload = { combatant_id: cid, player_id: identity.id };
+    if (val === "human_me") {
+      payload.controller = "human";
+      payload.claim = true;
+    } else if (val === "human_open") {
+      payload.controller = "human";
+      payload.release = true;
+    } else if (val.startsWith("ai:")) {
+      payload.controller = "ai";
+      const presetId = val.slice(3);
+      const found = (catalog?.ai_presets || []).find((p) => p.id === presetId);
+      if (found) payload.ai_agent = found.spec;
+    }
+    try {
+      applySnapshot(await api.updateSeat(currentRoomId, payload));
+    } catch (err) {
+      showToast(err.message);
+    }
+  },
+  onAutoPassToggle: async (cid, checked) => {
+    try {
+      applySnapshot(
+        await api.updateSeat(currentRoomId, {
+          combatant_id: cid,
+          auto_pass_off_turn: checked,
+          player_id: identity.id,
+        })
+      );
+    } catch (err) {
+      showToast(err.message);
+    }
+  },
+};
+
+function redrawRosterOnly() {
+  if (!snapshot) return;
+  renderRoster(snapshot, ui, catalog, identity.id, els, rosterHandlers);
 }
 
 function redraw() {
   if (!snapshot) return;
   board.setState(snapshot, ui);
   renderTopBar(snapshot, ui, els);
-  renderRoster(snapshot, ui, catalog, identity.id, els, {
-    onHoverRoster: (id) => {
-      ui.hoveredRosterUnit = id;
-      board.setState(snapshot, ui);
-    },
-    onSeatChange: async (cid, val) => {
-      const payload = { combatant_id: cid, player_id: identity.id };
-      if (val === "human_me") {
-        payload.controller = "human";
-        payload.claim = true;
-      } else if (val === "human_open") {
-        payload.controller = "human";
-        payload.release = true;
-      } else if (val.startsWith("ai:")) {
-        payload.controller = "ai";
-        const presetId = val.slice(3);
-        const found = (catalog?.ai_presets || []).find((p) => p.id === presetId);
-        if (found) payload.ai_agent = found.spec;
-      }
-      try {
-        applySnapshot(await api.updateSeat(currentRoomId, payload));
-      } catch (err) {
-        showToast(err.message);
-      }
-    },
-    onAutoPassToggle: async (cid, checked) => {
-      try {
-        applySnapshot(
-          await api.updateSeat(currentRoomId, {
-            combatant_id: cid,
-            auto_pass_off_turn: checked,
-            player_id: identity.id,
-          })
-        );
-      } catch (err) {
-        showToast(err.message);
-      }
-    },
-  });
+  renderRoster(snapshot, ui, catalog, identity.id, els, rosterHandlers);
   renderCommandDeck(snapshot, ui, els, actions);
   renderCombatLog(snapshot, ui.compactLog, els.combatLog);
 

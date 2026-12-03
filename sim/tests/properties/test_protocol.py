@@ -98,6 +98,7 @@ def test_battlefield_and_combatant_card_serialization() -> None:
     card = combatant_card(obs.me, shock=0)
     assert card["id"] == scenario.combatants[0].id
     assert card["recovery"] == obs.me.profile.recovery
+    assert card["stamina_max_full"] == obs.me.profile.stamina_max
     assert card["attributes"]["STR"] == obs.me.gear.attributes.STR
     json.dumps(card)
 

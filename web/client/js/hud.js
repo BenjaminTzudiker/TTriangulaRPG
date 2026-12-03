@@ -1,7 +1,19 @@
 // HUD rendering: top bar, roster/seat controls, objectives, combat log, and contextual
-// command deck covering all 11 engine decision kinds + Tactical / Tabletop UI modes.
+// command deck covering all 11 engine decision kinds + consolidated defense & dash menus.
 
 const TEAM_COLORS = ["#38b6ff", "#ef6461", "#5ad47b", "#e5a93c"];
+
+const ABILITY_NOTES = {
+  second_wind: "recover now, skip next turn's recovery",
+  poised_guard: "hold stamina for prepaid perfect blocks",
+  heavy_swing: "+1 stam/step, ignore 2 armor",
+  tactical_withdrawal: "step back out of reach before blocking",
+  riposte: "counter-attack after stopping with perfect blocks",
+  fighter_core: "extra recovery",
+  rogue_core: "act between turns",
+  barbarian_core: "refund largest step",
+  monk_core: "no perfect-block escalation",
+};
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -21,6 +33,16 @@ function aiLabel(spec, aiPresets) {
   return "AI";
 }
 
+function fmtDmg(d) {
+  if (!d) return "";
+  const crit = d.crit_pct ? ` · ${d.crit_pct}% crit` : "";
+  return `avg ${d.avg} (${d.min}–${d.max})${crit}`;
+}
+
+function abilLabel(name) {
+  return name.replace(/_/g, " ");
+}
+
 export function renderTopBar(snap, ui, els) {
   const r = snap.room;
   els.roomTitle.textContent = r.title;
@@ -30,7 +52,6 @@ export function renderTopBar(snap, ui, els) {
     `<span class="badge">#${esc(r.room_id)}</span>`,
   ].join("");
 
-  // Initiative order strip
   const unitsById = new Map((snap.combatants || []).map((u) => [u.id, u]));
   const teams = [...new Set((snap.combatants || []).map((u) => u.team))];
   const pendingWho = snap.pending?.request?.who || snap.pending?.who || null;
@@ -55,7 +76,6 @@ export function renderTopBar(snap, ui, els) {
     })
     .join("");
 
-  // Timing context breadcrumb
   const ctx = snap.pending?.request?.context || snap.pending?.context || [];
   if (r.phase === "lobby") {
     els.contextBreadcrumb.textContent = `Lobby · Seed ${r.seed} · Stamina: ${r.stamina_visibility}`;
@@ -74,7 +94,6 @@ export function renderTopBar(snap, ui, els) {
 }
 
 export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
-  // Objectives panel
   const objs = snap.objectives || [];
   if (objs.length) {
     els.objectivesPanel.classList.remove("hidden");
@@ -101,6 +120,7 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
   const pendingWho = snap.pending?.request?.who || snap.pending?.who || null;
   const seats = snap.room.seats || {};
   const aiPresets = catalog?.ai_presets || [];
+  const preview = ui.hoverPreview || null;
 
   const html = [];
   for (const team of teams) {
@@ -119,14 +139,49 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
         .filter(Boolean)
         .join(" ");
 
-      const hpPct = Math.max(0, Math.min(100, (u.hp / Math.max(1, u.hp_max)) * 100));
-      const sMax = Math.max(1, u.stamina_max);
+      const hpLoss = preview && preview.who === u.id ? preview.hpLoss || 0 : 0;
+      const stamSpend = preview && preview.who === u.id ? preview.stamCost || 0 : 0;
+
+      const hpMax = Math.max(1, u.hp_max);
+      const hpRem = Math.max(0, u.hp - hpLoss);
+      const hpRemPct = Math.max(0, Math.min(100, (hpRem / hpMax) * 100));
+      const hpLossPct = Math.max(
+        0,
+        Math.min(100 - hpRemPct, (Math.min(Math.max(0, u.hp), hpLoss) / hpMax) * 100)
+      );
+      const hpText = hpLoss > 0 ? `${u.hp}→${u.hp - hpLoss}` : `${u.hp}/${u.hp_max}`;
+
+      // Scale Stamina bar against full-HP max stamina so injured capacity stays visually red-hatched!
+      const sFull = Math.max(1, u.stamina_max_full || u.stamina_max);
+      const sCurMax = Math.max(0, Math.min(sFull, u.stamina_max));
+      const lostCap = Math.max(0, sFull - sCurMax);
       const heldTotal = Object.values(u.holds || {}).reduce((a, b) => a + b, 0);
       const retTotal = u.returning || 0;
-      const readyPct = Math.max(0, Math.min(100, (u.stamina / sMax) * 100));
-      const heldPct = Math.max(0, Math.min(100 - readyPct, (heldTotal / sMax) * 100));
-      const retPct = Math.max(0, Math.min(100 - readyPct - heldPct, (retTotal / sMax) * 100));
-      const stamText = `${u.stamina_exact ? "" : "~"}${u.stamina}/${u.stamina_max}`;
+
+      const readyRem = Math.max(0, u.stamina - stamSpend);
+      const spendShown = Math.min(Math.max(0, u.stamina), stamSpend);
+      const readyPct = Math.max(0, Math.min(100, (readyRem / sFull) * 100));
+      const spendPct = Math.max(0, Math.min(100 - readyPct, (spendShown / sFull) * 100));
+      const heldPct = Math.max(0, Math.min(100 - readyPct - spendPct, (heldTotal / sFull) * 100));
+      const retPct = Math.max(
+        0,
+        Math.min(100 - readyPct - spendPct - heldPct, (retTotal / sFull) * 100)
+      );
+      const lostCapPct = Math.max(0, Math.min(100, (lostCap / sFull) * 100));
+
+      const stamText =
+        stamSpend > 0
+          ? `${u.stamina}→${Math.max(0, u.stamina - stamSpend)}`
+          : `${u.stamina_exact ? "" : "~"}${u.stamina}/${u.stamina_max}`;
+      const stamTitle = [
+        `Ready ${u.stamina}/${u.stamina_max}`,
+        lostCap > 0 ? `Injured cap: -${lostCap} (full max ${sFull})` : null,
+        heldTotal ? `Held ${heldTotal}` : null,
+        retTotal ? `Returning ${retTotal}` : null,
+        stamSpend ? `Preview spend: -${stamSpend}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
 
       const tags = [
         `MD ${u.melee_defense}`,
@@ -136,10 +191,11 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
         `REC +${u.recovery}`,
       ];
       if (u.weapon) {
-        tags.push(`${u.weapon}${u.weapon_reach > 1 ? ` R${u.weapon_reach}` : ""}`);
+        const wInfo = `${u.weapon}${u.weapon_reach > 1 ? ` R${u.weapon_reach}` : ""}${u.weapon_damage ? ` (${u.weapon_damage})` : ""}`;
+        tags.push(wInfo);
       }
       if (u.shield) tags.push(u.shield);
-      if (u.counters?.actions_this_turn) tags.push(`OnTurn +${u.counters.actions_this_turn}`);
+      if (u.counters?.actions_this_turn) tags.push(`Escalation +${u.counters.actions_this_turn}`);
       if (u.counters?.off_turn_costs) tags.push(`OffTurn +${u.counters.off_turn_costs}`);
       if (u.shock) tags.push(`Shock ${u.shock}`);
 
@@ -149,7 +205,6 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
         .join("");
       const retTag = retTotal ? `<span class="stat-tag">Ret:${retTotal}</span>` : "";
 
-      // Seat selector value
       let seatVal = "human_open";
       if (seat.controller === "human") {
         seatVal = seat.player_id === playerId ? "human_me" : seat.player_id ? "human_other" : "human_open";
@@ -192,19 +247,24 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
             <span class="unit-build">${esc(u.build)}</span>
           </div>
           <div class="bars-wrap">
-            <div class="bar-row">
+            <div class="bar-row" title="HP ${u.hp}/${u.hp_max}${hpLoss ? ` (preview -${hpLoss})` : ""}">
               <span class="bar-label">HP</span>
-              <div class="bar-track"><div class="bar-fill-hp" style="width:${hpPct}%"></div></div>
-              <span class="bar-val">${u.hp}/${u.hp_max}</span>
+              <div class="bar-track">
+                <div class="bar-fill-hp" style="width:${hpRemPct}%"></div>
+                ${hpLossPct > 0 ? `<div class="bar-fill-hp-loss" style="width:${hpLossPct}%"></div>` : ""}
+              </div>
+              <span class="bar-val ${hpLoss > 0 ? "bar-val-warn" : ""}">${esc(hpText)}</span>
             </div>
-            <div class="bar-row" title="Ready ${u.stamina} | Held ${heldTotal} | Returning ${retTotal}">
+            <div class="bar-row" title="${esc(stamTitle)}">
               <span class="bar-label">STAM</span>
               <div class="bar-track">
                 <div class="bar-fill-ready" style="width:${readyPct}%"></div>
+                ${spendPct > 0 ? `<div class="bar-fill-spend" style="width:${spendPct}%"></div>` : ""}
                 <div class="bar-fill-held" style="width:${heldPct}%"></div>
                 <div class="bar-fill-ret" style="width:${retPct}%"></div>
+                ${lostCapPct > 0 ? `<div class="bar-fill-injured-cap" style="width:${lostCapPct}%"></div>` : ""}
               </div>
-              <span class="bar-val">${esc(stamText)}</span>
+              <span class="bar-val ${stamSpend > 0 ? "bar-val-warn" : ""}">${esc(stamText)}</span>
             </div>
           </div>
           <div class="unit-stats">
@@ -229,7 +289,6 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
 
   els.rosterList.innerHTML = html.join("");
 
-  // Wire roster events
   els.rosterList.querySelectorAll("[data-roster-unit]").forEach((el) => {
     const id = el.dataset.rosterUnit;
     el.addEventListener("mouseenter", () => handlers.onHoverRoster(id));
@@ -273,6 +332,19 @@ export function renderCombatLog(snap, compact, logEl) {
   }
 }
 
+function _wirePreviewHovers(deck, who, actions) {
+  deck.querySelectorAll("[data-preview-stam], [data-preview-hp]").forEach((el) => {
+    const stamCost = Number(el.dataset.previewStam || 0);
+    const hpLoss = Number(el.dataset.previewHp || 0);
+    el.addEventListener("mouseenter", () => {
+      actions.setHoverPreview({ who, stamCost, hpLoss });
+    });
+    el.addEventListener("mouseleave", () => {
+      actions.setHoverPreview(null);
+    });
+  });
+}
+
 export function renderCommandDeck(snap, ui, els, actions) {
   const deck = els.commandDeck;
   const phase = snap.room.phase;
@@ -281,7 +353,7 @@ export function renderCommandDeck(snap, ui, els, actions) {
     deck.innerHTML = `
       <div class="deck-header">
         <div class="deck-title">Match Lobby · ${esc(snap.room.scenario)}</div>
-        <div class="deck-sub">Inspect the map, configure Human / AI seats on the left, then click Start Battle.</div>
+        <div class="deck-sub">Inspect the map, configure Human / AI seats on the left, then press Space or Start Battle.</div>
       </div>`;
     return;
   }
@@ -306,9 +378,12 @@ export function renderCommandDeck(snap, ui, els, actions) {
     const who = pending.request?.who || pending.who;
     const kind = pending.request?.kind || pending.kind;
     const ownerName = pending.owner ? snap.room.players?.[pending.owner] || pending.owner : null;
+    const paused = Boolean(snap.room.ai_paused);
     const label =
       pending.controller === "ai"
-        ? `AI controlling ${who} (${kind})...`
+        ? paused
+          ? `AI paused on ${who} (${kind}) after undo`
+          : `AI acting for ${who} (${kind})...`
         : `Waiting for ${ownerName || "another player"} to decide for ${who} (${kind})...`;
     deck.innerHTML = `
       <div class="deck-header">
@@ -316,7 +391,7 @@ export function renderCommandDeck(snap, ui, els, actions) {
         <div class="deck-row">
           ${
             pending.controller === "ai"
-              ? `<button class="btn btn-sm" id="deck-step-ai">Step AI Now</button>
+              ? `<button class="btn btn-sm ${paused ? "btn-primary" : ""}" id="deck-step-ai">${paused ? "Resume AI <kbd>Space</kbd>" : "Step Now"}</button>
                  <button class="btn btn-sm btn-teal" id="deck-take-seat">Take Control</button>`
               : ""
           }
@@ -334,22 +409,38 @@ export function renderCommandDeck(snap, ui, els, actions) {
   const me = req.observation?.me || {};
   const tactical = ui.mode !== "tabletop";
 
+  // Consolidated Pre-Block Defense Panel (react_draw + before_blocks abilities + blocks!)
+  if (pending.consolidated_defense) {
+    _renderBlocksDeck(
+      deck,
+      pending.consolidated_defense.blocks_request,
+      pending.consolidated_defense.blocks_request.fields || {},
+      pending.consolidated_defense.blocks_request.hints || {},
+      ui,
+      tactical,
+      actions,
+      pending.consolidated_defense
+    );
+    _wirePreviewHovers(deck, req.who, actions);
+    return;
+  }
+
   if (kind === "turn") {
     _renderTurnDeck(deck, req, f, hints, me, ui, actions);
   } else if (kind === "steps") {
-    _renderStepsDeck(deck, req, f, actions);
+    _renderStepsDeck(deck, req, f, hints, actions);
   } else if (kind === "aim") {
-    _renderAimDeck(deck, req, f, actions);
+    _renderAimDeck(deck, req, f, hints, actions);
   } else if (kind === "blocks") {
-    _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions);
+    _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions, null);
   } else if (kind === "off_turn") {
-    _renderOffTurnDeck(deck, req, f, hints, ui, snap.room.seats[req.who], actions);
+    _renderOffTurnDeck(deck, req, f, hints, ui, pending.off_turn_squad || [], actions);
   } else if (kind === "holds") {
     _renderHoldsDeck(deck, req, f, ui, tactical, actions);
   } else if (kind === "avoid") {
     _renderAvoidDeck(deck, req, f, hints, ui, actions);
   } else if (kind === "take_oa") {
-    _renderTakeOADeck(deck, req, f, actions);
+    _renderTakeOADeck(deck, req, f, hints, actions);
   } else if (kind === "react") {
     _renderDiveDeck(deck, req, f, ui, actions);
   } else if (kind === "react_draw") {
@@ -359,6 +450,8 @@ export function renderCommandDeck(snap, ui, els, actions) {
   } else {
     deck.innerHTML = `<div class="deck-sub">Unsupported prompt kind: ${esc(kind)}</div>`;
   }
+
+  _wirePreviewHovers(deck, req.who, actions);
 }
 
 function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
@@ -371,53 +464,60 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
     const quotes = hints.attack_quotes?.[tid] || [];
     const pills = quotes
       .slice(0, 6)
-      .map(
-        (q) =>
-          `<button class="step-pill" data-batch-atk="${esc(tid)}" data-steps="${q.steps}" title="${q.steps} steps: ${q.total} stam (${q.parts.join("+")})">${q.steps}<span>·${q.total}s</span></button>`
-      )
+      .map((q) => {
+        const dmg = q.damage ? ` · ${fmtDmg(q.damage)}` : "";
+        return `<button class="step-pill" data-batch-atk="${esc(tid)}" data-steps="${q.steps}" data-preview-stam="${q.total}" title="${q.steps} step${q.steps > 1 ? "s" : ""}: ${q.total} stam (${q.parts.join("+")})${dmg}">${q.steps}<span>·${q.total}s</span></button>`;
+      })
       .join("");
+    const minCost = quotes[0]?.total || 0;
+    const minDmg = quotes[0]?.damage ? ` (${fmtDmg(quotes[0].damage)} / 1 step)` : "";
     return `<div class="deck-group">
-      <button class="btn btn-sm btn-danger" data-act="attack" data-target="${esc(tid)}">Attack ${esc(tid)} <kbd>A</kbd></button>
+      <button class="btn btn-sm btn-danger" data-act="attack" data-target="${esc(tid)}" data-preview-stam="${minCost}" title="Declare attack on ${esc(tid)}${esc(minDmg)}">Attack ${esc(tid)} <kbd>A</kbd></button>
       ${pills ? `<div class="step-strip">${pills}</div>` : ""}
     </div>`;
   });
 
   const shootButtons = (f.shots || []).map((tid) => {
     const sp = hints.shot_previews?.[tid];
-    const sub = sp ? ` (${sp.band}${sp.required ? `, ≥${sp.required} aim` : ""})` : "";
+    const sub = sp ? ` (${sp.band}${sp.penalty ? ` -${sp.penalty}` : ""}${sp.required ? `, ≥${sp.required}a` : ""})` : "";
     const pills = (sp?.quotes || [])
       .slice(0, 5)
-      .map(
-        (q) =>
-          `<button class="step-pill" data-batch-shot="${esc(tid)}" data-aims="${q.aims}" title="${q.aims} aims: ${q.total} stam">${q.aims}a·${q.total}s</button>`
-      )
+      .map((q) => {
+        const dmg = q.damage ? ` · ${fmtDmg(q.damage)}` : " · MISS";
+        return `<button class="step-pill" data-batch-shot="${esc(tid)}" data-aims="${q.aims}" data-preview-stam="${q.total}" title="${q.aims} aim: ${q.total} stam (${q.parts.join("+")})${dmg}">${q.aims}a·${q.total}s</button>`;
+      })
       .join("");
+    const firstValid = sp?.quotes?.find((x) => x.aims >= (sp.required || 0)) || sp?.quotes?.[0];
     return `<div class="deck-group">
-      <button class="btn btn-sm btn-primary" data-act="shoot" data-target="${esc(tid)}">Shoot ${esc(tid)}${esc(sub)} <kbd>S</kbd></button>
+      <button class="btn btn-sm btn-primary" data-act="shoot" data-target="${esc(tid)}" data-preview-stam="${firstValid?.total || 0}">Shoot ${esc(tid)}${esc(sub)} <kbd>S</kbd></button>
       ${pills ? `<div class="step-strip">${pills}</div>` : ""}
     </div>`;
   });
 
   const drawButtons = (f.draws || []).map(
     (d) =>
-      `<button class="btn btn-sm" data-act="draw" data-loadout="${esc(d.loadout)}">Draw ${esc(d.loadout)} (${d.quote.total}s) <kbd>D</kbd></button>`
+      `<button class="btn btn-sm" data-act="draw" data-loadout="${esc(d.loadout)}" data-preview-stam="${d.quote.total}">Draw ${esc(d.loadout)} (${d.quote.total}s) <kbd>D</kbd></button>`
   );
 
-  const abilButtons = (f.abilities || []).map(
-    (a) =>
-      `<button class="btn btn-sm btn-teal" data-act="ability" data-name="${esc(a.name)}">${esc(a.name)} (${a.quote.total}s) <kbd>U</kbd></button>`
-  );
+  const abilButtons = (f.abilities || []).map((a) => {
+    const note = ABILITY_NOTES[a.name] ? ` — ${ABILITY_NOTES[a.name]}` : "";
+    return `<button class="btn btn-sm btn-teal" data-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${a.quote.total}s) <kbd>U</kbd></button>`;
+  });
 
   const helpButtons = (f.help_targets || []).map(
     (tid) =>
-      `<button class="btn btn-sm btn-teal" data-act="help" data-target="${esc(tid)}">Help ${esc(tid)} (${hints.help_cost ?? 2}s) <kbd>H</kbd></button>`
+      `<button class="btn btn-sm btn-teal" data-act="help" data-target="${esc(tid)}" data-preview-stam="${hints.help_cost ?? 2}">Help ${esc(tid)} (${hints.help_cost ?? 2}s) <kbd>H</kbd></button>`
   );
 
+  const pathCost =
+    ui.draftPath?.length && f.moves?.price_by_length
+      ? f.moves.price_by_length[ui.draftPath.length] ?? 0
+      : 0;
   const pathBar =
     ui.draftPath?.length > 0
       ? `<div class="deck-group">
-          <span class="deck-group-label">Custom Path (${ui.draftPath.length} sq)</span>
-          <button class="btn btn-sm btn-primary" id="deck-confirm-path">Move <kbd>Enter</kbd></button>
+          <span class="deck-group-label">Custom Path (${ui.draftPath.length} sq · ${pathCost}s)</span>
+          <button class="btn btn-sm btn-primary" id="deck-confirm-path" data-preview-stam="${pathCost}">Move <kbd>Space</kbd></button>
           <button class="btn btn-sm btn-ghost" id="deck-clear-path">Clear <kbd>Esc</kbd></button>
         </div>`
       : "";
@@ -440,7 +540,7 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
       ${helpButtons.join("")}
       ${f.can_flee ? `<button class="btn btn-sm btn-teal" data-act="flee">Flee Map</button>` : ""}
       ${f.can_surrender ? `<button class="btn btn-sm btn-ghost" data-act="surrender">Surrender</button>` : ""}
-      <button class="btn btn-sm btn-primary" data-act="end">End Turn <kbd>E</kbd></button>
+      <button class="btn btn-sm btn-primary" data-act="end">End Turn <kbd>Space</kbd></button>
     </div>
   `;
 
@@ -477,22 +577,25 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
   });
 }
 
-function _renderStepsDeck(deck, req, f, actions) {
+function _renderStepsDeck(deck, req, f, hints, actions) {
   const quotes = f.quotes || [];
+  const stepDmg = hints.step_damage || [];
+  const formula = hints.weapon_formula ? ` · ${hints.weapon_formula} / step` : "";
   const cards = [
-    `<button class="option-card" data-steps="0"><span class="opt-main">0 · Withdraw <kbd>0</kbd></span><span class="opt-sub">0 stam</span></button>`,
-    ...quotes.map(
-      (q, i) =>
-        `<button class="option-card" data-steps="${i + 1}">
-          <span class="opt-main">${i + 1} step${i ? "s" : ""} <kbd>${i + 1}</kbd></span>
-          <span class="opt-sub">${q.total} stam (${q.parts.join(" + ")})</span>
-        </button>`
-    ),
+    `<button class="option-card" data-steps="0" data-preview-stam="0"><span class="opt-main">0 · Withdraw <kbd>Space</kbd></span><span class="opt-sub">0 stam</span></button>`,
+    ...quotes.map((q, i) => {
+      const dmg = stepDmg[i];
+      return `<button class="option-card" data-steps="${i + 1}" data-preview-stam="${q.total}">
+        <span class="opt-main">${i + 1} step${i ? "s" : ""} <kbd>${i + 1}</kbd></span>
+        <span class="opt-sub">${q.total} stam (${q.parts.join(" + ")})</span>
+        ${dmg ? `<span class="opt-dmg">${esc(fmtDmg(dmg))}</span>` : ""}
+      </button>`;
+    }),
   ];
   deck.innerHTML = `
     <div class="deck-header">
-      <div class="deck-title">Attack Commitment · ${esc(req.who)} → ${esc(f.target)}</div>
-      <div class="deck-sub">Choose attack steps (keys 0–${quotes.length})</div>
+      <div class="deck-title">Attack Commitment · ${esc(req.who)} → ${esc(f.target)}${esc(formula)}</div>
+      <div class="deck-sub">Keys 1–${quotes.length} to commit, 0 or Space to withdraw</div>
     </div>
     <div class="deck-row">${cards.join("")}</div>`;
   deck.querySelectorAll("[data-steps]").forEach((el) => {
@@ -500,15 +603,18 @@ function _renderStepsDeck(deck, req, f, actions) {
   });
 }
 
-function _renderAimDeck(deck, req, f, actions) {
+function _renderAimDeck(deck, req, f, hints, actions) {
   const quotes = f.quotes || [];
+  const aimDmg = hints.aim_damage || [];
   const cov = ["no cover", "half cover", "3/4 cover"][f.cover] || `cover ${f.cover}`;
   const pen = f.penalty ? ` · -${f.penalty} range penalty` : "";
   const cards = quotes.map((q, k) => {
     const miss = k < (f.required || 0);
-    return `<button class="option-card ${miss ? "danger" : ""}" data-aims="${k}">
+    const dmg = aimDmg[k];
+    return `<button class="option-card ${miss ? "danger" : ""}" data-aims="${k}" data-preview-stam="${q.total}">
       <span class="opt-main">${k} aim${k === 1 ? "" : "s"} <kbd>${k}</kbd>${miss ? " (MISS)" : ""}</span>
       <span class="opt-sub">${q.total} stam (${q.parts.join(" + ")})</span>
+      ${dmg ? `<span class="opt-dmg">${esc(fmtDmg(dmg))}</span>` : ""}
     </button>`;
   });
   deck.innerHTML = `
@@ -522,19 +628,58 @@ function _renderAimDeck(deck, req, f, actions) {
   });
 }
 
-function _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions) {
+function _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions, consolidated) {
   const frontier = hints.block_frontier || [];
   const manual = ui.draftBlock || { perfect: f.free_perfect || 0, grazing: 0 };
   const limitTxt = f.limit != null ? ` · Aim limit ${f.limit} HP` : "";
   const freeTxt = f.free_perfect ? ` · ${f.free_perfect} free perfect` : "";
   const critTxt = f.crit_dice ? ` · ${f.crit_dice} CRIT DICE!` : "";
 
+  const submitBlock = (perfect, grazing) => {
+    if (consolidated) {
+      actions.submitBatch([
+        ...consolidated.pass_prefix,
+        { who: req.who, kind: "blocks", answer: { perfect, grazing } },
+      ]);
+    } else {
+      actions.submit({ perfect, grazing });
+    }
+  };
+
+  // Optional pre-block reactions bar (e.g. Draw Blade, Second Wind) consolidated right here!
+  let preBlockHtml = "";
+  if (consolidated && consolidated.reactions?.length) {
+    const btns = [];
+    consolidated.reactions.forEach((rx, rIdx) => {
+      if (rx.kind === "react_draw") {
+        (rx.draws || []).forEach((d) => {
+          btns.push(
+            `<button class="btn btn-sm" data-pre-rx="${rIdx}" data-pre-draw="${esc(d.loadout)}" data-preview-stam="${d.quote.total}" title="Draw before blocking (updates your defense & block options)">Draw ${esc(d.loadout)} (${d.quote.total}s) <kbd>D</kbd></button>`
+          );
+        });
+      } else if (rx.kind === "ability") {
+        (rx.options || []).forEach((o) => {
+          const note = ABILITY_NOTES[o.name] ? ` · ${ABILITY_NOTES[o.name]}` : "";
+          btns.push(
+            `<button class="btn btn-sm btn-teal" data-pre-rx="${rIdx}" data-pre-abil="${esc(o.name)}" data-preview-stam="${o.quote.total}" title="Trigger before blocking (recalculates your stamina & block options)">${esc(abilLabel(o.name))} (${o.quote.total}s${esc(note)}) <kbd>U</kbd></button>`
+          );
+        });
+      }
+    });
+    if (btns.length) {
+      preBlockHtml = `<div class="preblock-strip">
+        <span class="preblock-label">Before blocking (optional):</span>
+        ${btns.join("")}
+      </div>`;
+    }
+  }
+
   const frontierHtml =
     tactical && !ui.showManualBlocks
       ? `<div class="deck-row">
           ${frontier
             .map(
-              (o, i) => `<button class="option-card ${o.down ? "danger" : ""}" data-blk-p="${o.perfect}" data-blk-g="${o.grazing}">
+              (o, i) => `<button class="option-card ${o.down ? "danger" : ""}" data-blk-p="${o.perfect}" data-blk-g="${o.grazing}" data-preview-stam="${o.cost}" data-preview-hp="${o.injury}">
                 <span class="opt-main">${o.perfect}P ${o.grazing}G <kbd>${i + 1}</kbd></span>
                 <span class="opt-sub">${o.cost} stam → ${o.injury} HP${o.down ? " (DOWN!)" : ""}</span>
               </button>`
@@ -555,28 +700,48 @@ function _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions) {
             <strong>${manual.grazing}</strong>
             <button class="btn btn-sm" id="blk-g-plus">+</button>
           </div>
-          <button class="btn btn-primary btn-sm" id="blk-confirm">Confirm Blocks <kbd>Enter</kbd></button>
+          <button class="btn btn-primary btn-sm" id="blk-confirm">Confirm Blocks <kbd>Space</kbd></button>
           ${
             tactical
               ? `<button class="btn btn-sm btn-ghost" id="toggle-manual-blk">Show Frontier</button>`
-              : `<span class="deck-sub">Tabletop Mode: compute blocks from Defense ${f.defense}, Armor ${f.armor}, Prior Perfect ${f.prior_perfect}</span>`
+              : `<span class="deck-sub">Tabletop Mode: Def ${f.defense}, Arm ${f.armor}, Prior Perfect ${f.prior_perfect}</span>`
           }
         </div>`;
 
   deck.innerHTML = `
     <div class="deck-header">
       <div class="deck-title">
-        <span>Block ${esc(f.attacker)}'s ${f.ranged ? "Shot" : "Attack"}</span>
+        <span>Defend (${esc(req.who)}) · ${esc(f.attacker)}'s ${f.ranged ? "Shot" : "Attack"}</span>
         <span class="badge badge-danger">${f.damage} DMG${esc(critTxt)}</span>
         <span class="badge">Def ${f.defense} · Arm ${f.armor} · Stam ${f.stamina}${esc(limitTxt)}${esc(freeTxt)}</span>
       </div>
-      <div class="deck-sub">${tactical ? "Pick non-dominated option (keys 1–9)" : "Tabletop Mode: manual perfect / grazing allocation"}</div>
+      <div class="deck-sub">${tactical ? "Pick block directly (1–9) or trigger a pre-block reaction above" : "Tabletop Mode: manual perfect / grazing allocation"}</div>
     </div>
+    ${preBlockHtml}
     ${frontierHtml}`;
+
+  deck.querySelectorAll("[data-pre-draw]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const rx = consolidated.reactions[Number(btn.dataset.preRx)];
+      actions.submitBatch([
+        ...rx.pass_prefix,
+        { who: req.who, kind: "react_draw", answer: { action: "draw", loadout: btn.dataset.preDraw } },
+      ]);
+    });
+  });
+  deck.querySelectorAll("[data-pre-abil]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const rx = consolidated.reactions[Number(btn.dataset.preRx)];
+      actions.submitBatch([
+        ...rx.pass_prefix,
+        { who: req.who, kind: "ability", answer: { action: "use", name: btn.dataset.preAbil } },
+      ]);
+    });
+  });
 
   deck.querySelectorAll("[data-blk-p]").forEach((el) => {
     el.addEventListener("click", () =>
-      actions.submit({ perfect: Number(el.dataset.blkP), grazing: Number(el.dataset.blkG) })
+      submitBlock(Number(el.dataset.blkP), Number(el.dataset.blkG))
     );
   });
   deck.querySelector("#toggle-manual-blk")?.addEventListener("click", () => actions.toggleManualBlocks());
@@ -585,23 +750,28 @@ function _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions) {
   deck.querySelector("#blk-g-minus")?.addEventListener("click", () => actions.adjustManualBlock(0, -1));
   deck.querySelector("#blk-g-plus")?.addEventListener("click", () => actions.adjustManualBlock(0, 1));
   deck.querySelector("#blk-confirm")?.addEventListener("click", () =>
-    actions.submit({ perfect: manual.perfect, grazing: manual.grazing })
+    submitBlock(manual.perfect, manual.grazing)
   );
 }
 
-function _renderOffTurnDeck(deck, req, f, hints, ui, seat, actions) {
-  const opp = f.opportunist_budget != null ? ` · Opportunist budget ${f.opportunist_budget}s` : "";
+function _renderOffTurnDeck(deck, req, f, hints, ui, squad, actions) {
+  const opp = f.opportunist_budget != null ? `Opportunist budget ${f.opportunist_budget}s` : "Between turns";
+  const pathCost =
+    ui.draftPath?.length && f.moves?.price_by_length
+      ? f.moves.price_by_length[ui.draftPath.length] ?? 0
+      : 0;
   const pathBar =
     ui.draftPath?.length > 0
-      ? `<button class="btn btn-sm btn-primary" id="deck-confirm-path">Dash Path (${ui.draftPath.length} sq) <kbd>Enter</kbd></button>
+      ? `<button class="btn btn-sm btn-primary" id="deck-confirm-path" data-preview-stam="${pathCost}">Dash Path (${ui.draftPath.length} sq · ${pathCost}s) <kbd>Space</kbd></button>
          <button class="btn btn-sm btn-ghost" id="deck-clear-path">Clear <kbd>Esc</kbd></button>`
       : "";
   const draws = (f.draws || []).map(
-    (d) => `<button class="btn btn-sm" data-act="draw" data-loadout="${esc(d.loadout)}">Draw ${esc(d.loadout)} (${d.quote.total}s) <kbd>D</kbd></button>`
+    (d) => `<button class="btn btn-sm" data-act="draw" data-loadout="${esc(d.loadout)}" data-preview-stam="${d.quote.total}">Draw ${esc(d.loadout)} (${d.quote.total}s) <kbd>D</kbd></button>`
   );
-  const abils = (f.abilities || []).map(
-    (a) => `<button class="btn btn-sm btn-teal" data-act="ability" data-name="${esc(a.name)}">${esc(a.name)} (${a.quote.total}s) <kbd>U</kbd></button>`
-  );
+  const abils = (f.abilities || []).map((a) => {
+    const note = ABILITY_NOTES[a.name] ? ` — ${ABILITY_NOTES[a.name]}` : "";
+    return `<button class="btn btn-sm btn-teal" data-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${a.quote.total}s) <kbd>U</kbd></button>`;
+  });
   const atks = (f.targets || []).map(
     (t) => `<button class="btn btn-sm btn-danger" data-act="attack" data-target="${esc(t)}">Opportunist Attack ${esc(t)}</button>`
   );
@@ -609,10 +779,26 @@ function _renderOffTurnDeck(deck, req, f, hints, ui, seat, actions) {
     (t) => `<button class="btn btn-sm btn-primary" data-act="shoot" data-target="${esc(t)}">Opportunist Shoot ${esc(t)}</button>`
   );
 
+  const squadHtml =
+    squad.length >= 2
+      ? `<div class="squad-strip" title="Click another of your characters to skip ahead to them in this dash phase">
+          ${squad
+            .map(
+              (cid, i) =>
+                `<button class="squad-pill ${i === 0 ? "active" : ""}" data-squad-jump="${i}">${esc(cid)}</button>`
+            )
+            .join("")}
+        </div>`
+      : "";
+
   deck.innerHTML = `
     <div class="deck-header">
-      <div class="deck-title">Off-Turn / Dash Phase · ${esc(req.who)} <span class="badge badge-accent">${esc(opp || "Between turns")}</span></div>
-      <div class="deck-sub">${f.moves ? `Click tile to dash (up to ${f.moves.max_squares} sq) or Pass` : "Pass or react"}</div>
+      <div class="deck-title">
+        <span>Off-Turn / Dash · ${esc(req.who)}</span>
+        <span class="badge badge-accent">${esc(opp)}</span>
+        ${squadHtml}
+      </div>
+      <div class="deck-sub">${f.moves ? `Click tile to dash (up to ${f.moves.max_squares} sq) or Space to pass` : "Pass or react"}</div>
     </div>
     <div class="deck-row">
       ${pathBar}
@@ -620,9 +806,14 @@ function _renderOffTurnDeck(deck, req, f, hints, ui, seat, actions) {
       ${abils.join("")}
       ${atks.join("")}
       ${shots.join("")}
-      <button class="btn btn-sm btn-primary" data-act="pass">Pass <kbd>Space</kbd></button>
+      <button class="btn btn-sm btn-primary" data-act="pass">Pass ${esc(req.who)} <kbd>Space</kbd></button>
+      ${
+        squad.length >= 2
+          ? `<button class="btn btn-sm btn-teal" id="deck-pass-all">Pass All (${squad.length}) <kbd>Shift+Space</kbd></button>`
+          : ""
+      }
       <button class="btn btn-sm btn-ghost" id="deck-autopass-now" title="Pass now and auto-pass future off-turn dash phases for ${esc(req.who)}">
-        Auto-Pass Future Dashes
+        Auto-Pass Future
       </button>
     </div>`;
 
@@ -631,6 +822,20 @@ function _renderOffTurnDeck(deck, req, f, hints, ui, seat, actions) {
   deck.querySelector("#deck-autopass-now")?.addEventListener("click", () =>
     actions.enableAutoPassAndPass(req.who)
   );
+  deck.querySelector("#deck-pass-all")?.addEventListener("click", () =>
+    actions.submitBatch(
+      squad.map((cid) => ({ who: cid, kind: "off_turn", answer: { action: "pass" } }))
+    )
+  );
+  deck.querySelectorAll("[data-squad-jump]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.squadJump);
+      if (idx <= 0) return;
+      actions.submitBatch(
+        squad.slice(0, idx).map((cid) => ({ who: cid, kind: "off_turn", answer: { action: "pass" } }))
+      );
+    });
+  });
   deck.querySelectorAll("[data-act]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const act = btn.dataset.act;
@@ -658,18 +863,19 @@ function _renderHoldsDeck(deck, req, f, ui, tactical, actions) {
     </div>`;
   });
 
+  const primaryLabel = used > 0 ? `Confirm Holds (${used})` : "Hold None";
   deck.innerHTML = `
     <div class="deck-header">
       <div class="deck-title">
         <span>Set Holds · ${esc(req.who)}</span>
         <span class="badge badge-accent">Held ${used} / ${maxStam} (Ready left: ${rem})</span>
       </div>
-      <div class="deck-sub">${tactical ? "Click enemies on board or adjust below" : "Tabletop Mode: drag Ready chips from tray onto enemy tokens on the board!"}</div>
+      <div class="deck-sub">${tactical ? "Click enemies on board or adjust below, then press Space" : "Tabletop Mode: drag Ready chips onto enemy tokens, then press Space"}</div>
     </div>
     <div class="deck-row">
       ${steppers.join("")}
-      <button class="btn btn-sm btn-primary" id="holds-confirm">Confirm Holds <kbd>Enter</kbd></button>
-      <button class="btn btn-sm btn-ghost" id="holds-none">Hold None <kbd>Space</kbd></button>
+      <button class="btn btn-sm btn-primary" id="holds-confirm" data-preview-stam="${used}">${primaryLabel} <kbd>Space</kbd></button>
+      ${used > 0 ? `<button class="btn btn-sm btn-ghost" id="holds-clear">Clear <kbd>Esc</kbd></button>` : ""}
     </div>`;
 
   deck.querySelectorAll("[data-hold-inc]").forEach((b) =>
@@ -681,12 +887,15 @@ function _renderHoldsDeck(deck, req, f, ui, tactical, actions) {
   deck.querySelector("#holds-confirm")?.addEventListener("click", () =>
     actions.submit({ tokens: draft })
   );
-  deck.querySelector("#holds-none")?.addEventListener("click", () => actions.submit({ tokens: {} }));
+  deck.querySelector("#holds-clear")?.addEventListener("click", () => actions.clearHolds());
 }
 
 function _renderAvoidDeck(deck, req, f, hints, ui, actions) {
   const chosen = new Set(ui.draftAvoid || []);
   const per = hints.avoid_costs?.per_enemy || {};
+  let selectedCost = 0;
+  for (const eid of chosen) selectedCost += per[eid]?.total || 0;
+
   const chips = (f.enemies || []).map((eid) => {
     const info = per[eid];
     const costTxt = info
@@ -695,25 +904,25 @@ function _renderAvoidDeck(deck, req, f, hints, ui, actions) {
         : `${info.total}s`
       : "";
     const sel = chosen.has(eid);
-    return `<button class="option-card ${sel ? "selected" : ""}" data-avoid-toggle="${esc(eid)}">
+    return `<button class="option-card ${sel ? "selected" : ""}" data-avoid-toggle="${esc(eid)}" data-preview-stam="${info?.total || 0}">
       <span class="opt-main">${sel ? "✓ " : ""}${esc(eid)}</span>
       <span class="opt-sub">${esc(costTxt)}</span>
     </button>`;
   });
 
+  const primaryLabel = chosen.size > 0 ? `Pay Selected (${selectedCost}s)` : "Pay None";
   deck.innerHTML = `
     <div class="deck-header">
       <div class="deck-title">
         <span>Avoid Opportunity Attacks · ${esc(req.who)} leaving (${f.leaving?.[0]},${f.leaving?.[1]})</span>
         <span class="badge badge-teal">Stam ${f.stamina}</span>
       </div>
-      <div class="deck-sub">Toggle enemies to pay off (all: ${hints.avoid_costs?.all_total ?? "?"}s)</div>
+      <div class="deck-sub">Toggle enemies to pay off (all: ${hints.avoid_costs?.all_total ?? "?"}s), then press Space</div>
     </div>
     <div class="deck-row">
       ${chips.join("")}
-      <button class="btn btn-sm btn-primary" id="avoid-confirm">Confirm (${chosen.size}) <kbd>Enter</kbd></button>
-      <button class="btn btn-sm" id="avoid-all">Pay All <kbd>A</kbd></button>
-      <button class="btn btn-sm btn-ghost" id="avoid-none">Pay None <kbd>Space</kbd></button>
+      <button class="btn btn-sm btn-primary" id="avoid-confirm" data-preview-stam="${selectedCost}">${primaryLabel} <kbd>Space</kbd></button>
+      <button class="btn btn-sm" id="avoid-all" data-preview-stam="${hints.avoid_costs?.all_total ?? 0}">Pay All (${hints.avoid_costs?.all_total ?? "?"}s) <kbd>A</kbd></button>
     </div>`;
 
   deck.querySelectorAll("[data-avoid-toggle]").forEach((b) =>
@@ -725,25 +934,27 @@ function _renderAvoidDeck(deck, req, f, hints, ui, actions) {
   deck.querySelector("#avoid-all")?.addEventListener("click", () =>
     actions.submit({ enemies: [...(f.enemies || [])] })
   );
-  deck.querySelector("#avoid-none")?.addEventListener("click", () =>
-    actions.submit({ enemies: [] })
-  );
 }
 
-function _renderTakeOADeck(deck, req, f, actions) {
+function _renderTakeOADeck(deck, req, f, hints, actions) {
   const heldTxt = f.tokens ? ` · ${f.tokens} held token(s) spent first` : "";
   const capTxt = f.cap != null ? `cap ${f.cap}` : "no cap";
+  const oaDmg = hints.oa_damage || {};
   const cards = [
-    `<button class="option-card" data-oa-w="main" data-oa-k="0"><span class="opt-main">Decline <kbd>0</kbd></span><span class="opt-sub">0 stam</span></button>`,
+    `<button class="option-card" data-oa-w="main" data-oa-k="0" data-preview-stam="0"><span class="opt-main">Decline <kbd>Space</kbd></span><span class="opt-sub">0 stam</span></button>`,
   ];
   (f.options || []).forEach((opt, optIdx) => {
+    const dmgs = oaDmg[opt.weapon] || [];
     (opt.quotes || []).forEach((q, idx) => {
       const k = idx + 1;
       const keyBadge = optIdx === 0 && k <= 9 ? `<kbd>${k}</kbd>` : "";
+      const readySpend = Math.max(0, q.total - (f.tokens || 0));
+      const dmg = dmgs[idx];
       cards.push(
-        `<button class="option-card" data-oa-w="${esc(opt.weapon)}" data-oa-k="${k}">
+        `<button class="option-card" data-oa-w="${esc(opt.weapon)}" data-oa-k="${k}" data-preview-stam="${readySpend}">
           <span class="opt-main">${esc(opt.name)} · ${k} step${k > 1 ? "s" : ""} ${keyBadge}</span>
-          <span class="opt-sub">${q.total} stam (${q.parts.join("+")})</span>
+          <span class="opt-sub">${q.total} stam (${q.parts.join("+")})${f.tokens ? ` · ${readySpend} ready` : ""}</span>
+          ${dmg ? `<span class="opt-dmg">${esc(fmtDmg(dmg))}</span>` : ""}
         </button>`
       );
     });
@@ -768,9 +979,13 @@ function _renderDiveDeck(deck, req, f, ui, actions) {
     f.defense != null
       ? `Staying: block ${f.damage} vs Def ${f.defense}${f.armor != null ? `, Arm ${f.armor}` : ""}`
       : `Incoming: ${f.damage} damage`;
+  const pathCost =
+    ui.draftPath?.length && f.moves?.price_by_length
+      ? f.moves.price_by_length[ui.draftPath.length] ?? 0
+      : 0;
   const pathBar =
     ui.draftPath?.length > 0
-      ? `<button class="btn btn-sm btn-primary" id="deck-confirm-path">Dive Path (${ui.draftPath.length} sq) <kbd>Enter</kbd></button>
+      ? `<button class="btn btn-sm btn-primary" id="deck-confirm-path" data-preview-stam="${pathCost}">Dive Path (${ui.draftPath.length} sq · ${pathCost}s) <kbd>Space</kbd></button>
          <button class="btn btn-sm btn-ghost" id="deck-clear-path">Clear <kbd>Esc</kbd></button>`
       : "";
 
@@ -780,7 +995,7 @@ function _renderDiveDeck(deck, req, f, ui, actions) {
         <span>React / Dive · ${esc(f.shooter)} rolled ${f.damage}${f.crit_dice ? ` (${f.crit_dice} crit!)` : ""}</span>
         <span class="badge">${esc(staying)}</span>
       </div>
-      <div class="deck-sub">Click a highlighted tile on the map (cyan = better cover) or Stay</div>
+      <div class="deck-sub">Click a highlighted tile on the map (cyan = better cover) or Space to stay</div>
     </div>
     <div class="deck-row">
       ${pathBar}
@@ -795,7 +1010,7 @@ function _renderDiveDeck(deck, req, f, ui, actions) {
 function _renderReactDrawDeck(deck, req, f, actions) {
   const btns = (f.draws || []).map(
     (d, i) =>
-      `<button class="option-card" data-draw="${esc(d.loadout)}">
+      `<button class="option-card" data-draw="${esc(d.loadout)}" data-preview-stam="${d.quote.total}">
         <span class="opt-main">Draw ${esc(d.loadout)} <kbd>${i + 1}</kbd></span>
         <span class="opt-sub">${d.quote.total} stam</span>
       </button>`
@@ -803,7 +1018,7 @@ function _renderReactDrawDeck(deck, req, f, actions) {
   deck.innerHTML = `
     <div class="deck-header">
       <div class="deck-title">Reaction Draw · ${esc(f.attacker)} rolled ${f.damage}${f.crit_dice ? ` (${f.crit_dice} crit!)` : ""}</div>
-      <div class="deck-sub">Draw a weapon before blocking, or Pass</div>
+      <div class="deck-sub">Draw a weapon before blocking, or Space to pass</div>
     </div>
     <div class="deck-row">
       ${btns.join("")}
@@ -819,17 +1034,17 @@ function _renderAbilityDeck(deck, req, f, actions) {
   const facts = Object.entries(f.facts || {})
     .map(([k, v]) => `${k}: ${v}`)
     .join(" · ");
-  const btns = (f.options || []).map(
-    (o, i) =>
-      `<button class="option-card" data-abil="${esc(o.name)}">
-        <span class="opt-main">${esc(o.name)} <kbd>${i + 1}</kbd></span>
-        <span class="opt-sub">${o.quote.total} stam${o.strain ? `, +${o.strain} strain` : ""}</span>
-      </button>`
-  );
+  const btns = (f.options || []).map((o, i) => {
+    const note = ABILITY_NOTES[o.name] ? ` · ${ABILITY_NOTES[o.name]}` : "";
+    return `<button class="option-card" data-abil="${esc(o.name)}" data-preview-stam="${o.quote.total}">
+      <span class="opt-main">${esc(abilLabel(o.name))} <kbd>${i + 1}</kbd></span>
+      <span class="opt-sub">${o.quote.total} stam${o.strain ? `, +${o.strain} strain` : ""}${esc(note)}</span>
+    </button>`;
+  });
   deck.innerHTML = `
     <div class="deck-header">
       <div class="deck-title">Ability Window (${esc(f.window)}) · ${esc(req.who)}</div>
-      <div class="deck-sub">${esc(facts || "Use an ability or pass")}</div>
+      <div class="deck-sub">${esc(facts || "Use an ability or Space to pass")}</div>
     </div>
     <div class="deck-row">
       ${btns.join("")}

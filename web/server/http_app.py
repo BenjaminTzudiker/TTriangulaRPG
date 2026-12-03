@@ -122,6 +122,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
     def _serve_sse(self, room_id: str, player_id: str | None, gm: bool) -> None:
         room = self.server.manager.get(room_id)
         sub = room.subscribe()
+        self.close_connection = True
         try:
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -141,7 +142,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
             push_snapshot()
             while True:
                 try:
-                    sub.get(timeout=15.0)
+                    sub.get(timeout=10.0)
                     # Drain coalesced notifications so we send one fresh snapshot.
                     while True:
                         try:

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -292,3 +293,94 @@ def test_http_and_sse_roundtrip(tmp_path: Path) -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_paced_ai_never_hangs_on_join_or_settings_and_consolidates_menus(tmp_path: Path) -> None:
+    """Regression test: paced AI timers survive join/settings updates, silent AI no-ops don't
+    burn animation beats, off_turn_squad groups consecutive player characters, and
+    consolidated_defense bundles pre-block reactions with the upcoming block frontier."""
+    mgr = RoomManager(tmp_path)
+    room = mgr.create(
+        {
+            "scenario": "party_3v3",
+            "seed": 20261103,
+            "ai_delay_ms": 40,
+            "player_id": "p1",
+            "player_name": "Host",
+        }
+    )
+    snap = room.start("p1")
+    # Silent opening dash-phase AI passes (npc1, npc0, npc_archer) should resolve immediately
+    # without waiting for timers, landing straight on human archer with all 3 party units grouped!
+    assert snap["pending"]["can_act"]
+    assert snap["pending"]["request"]["kind"] == "off_turn"
+    squad = snap["pending"].get("off_turn_squad", [])
+    assert len(squad) == 3
+
+    # Pass all 3 party members in one batch -> triggers paced AI turns (npc1, npc0, npc_archer).
+    snap = room.submit_answer(
+        "p1",
+        [{"who": cid, "kind": "off_turn", "answer": {"action": "pass"}} for cid in squad],
+    )
+    assert snap["pending"]["controller"] == "ai"
+
+    # Mutating join() and update_settings() mid-AI-turn must NOT kill the AI timer!
+    room.join("p2", "Spectator")
+    room.update_settings(ai_delay_ms=30)
+
+    # Wait for npc1's turn, then npc0's turn, then npc_archer's shot (passing post-turn dashes).
+    deadline = time.monotonic() + 4.0
+    while time.monotonic() < deadline:
+        cur = room.snapshot("p1")
+        if cur["room"]["phase"] == "over":
+            break
+        if cur["pending"] and cur["pending"]["can_act"]:
+            req = cur["pending"]["request"]
+            if req["kind"] == "off_turn":
+                sq = cur["pending"].get("off_turn_squad") or [req["who"]]
+                room.submit_answer(
+                    "p1",
+                    [{"who": cid, "kind": "off_turn", "answer": {"action": "pass"}} for cid in sq],
+                )
+                continue
+            break
+        time.sleep(0.03)
+    cur = room.snapshot("p1")
+    assert cur["pending"] and cur["pending"]["can_act"], "paced AI hung instead of reaching human"
+    # Verify paced AI did NOT lose its turn plan on double-peek: npc1 and npc0 both moved,
+    # and npc_archer shot duelist, prompting duelist's Dive reaction!
+    moved_who = {e["who"] for e in cur["events"] if e["event"] == "Moved"}
+    assert {"npc1", "npc0"} <= moved_who
+    assert cur["pending"]["request"]["kind"] == "react"
+    assert cur["pending"]["request"]["who"] == "duelist"
+    # Duelist dives to [2, 3] (spending 1 stamina -> 13/14), making Second Wind eligible so
+    # consolidated_defense bundles Second Wind (before_blocks) + BlocksRequest!
+    after_dive = room.submit_answer(
+        "p1",
+        [
+            {
+                "who": cur["pending"]["request"]["who"],
+                "kind": "react",
+                "answer": {"action": "move", "dest": [2, 3]},
+            }
+        ],
+    )
+    cd = after_dive["pending"].get("consolidated_defense")
+    assert cd is not None
+    assert cd["reactions"]
+    assert cd["blocks_request"]["hints"]["block_frontier"]
+    # Clicking block option 1 directly submits [pass reaction..., blocks] atomically!
+    b0 = cd["blocks_request"]["hints"]["block_frontier"][0]
+    who = cd["who"]
+    room.submit_answer(
+        "p1",
+        [
+            *cd["pass_prefix"],
+            {
+                "who": who,
+                "kind": "blocks",
+                "answer": {"perfect": b0["perfect"], "grazing": b0["grazing"]},
+            },
+        ],
+    )
+

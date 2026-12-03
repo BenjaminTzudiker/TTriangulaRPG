@@ -1,4 +1,4 @@
-// Starsector-inspired modal keyboard controller. Ignores events inside text fields.
+// Starsector-inspired modal keyboard controller with unified Space completion/pass.
 
 export function bindHotkeys(getContext, actions) {
   function isTypingTarget(el) {
@@ -27,13 +27,11 @@ export function bindHotkeys(getContext, actions) {
     }
     if (!inArena || !snap) return;
 
-    // Hold Alt to show enemy threat zones
     if (key === "Alt") {
       actions.setAltHeld(true);
       return;
     }
 
-    // Camera controls
     const panStep = 48;
     if (key === "ArrowUp" || low === "w") {
       e.preventDefault();
@@ -41,7 +39,6 @@ export function bindHotkeys(getContext, actions) {
       return;
     }
     if (key === "ArrowDown" || low === "s") {
-      // 's' shoots on own turn when shots exist; otherwise pans down!
       const req = snap.pending?.can_act ? snap.pending.request : null;
       if (low === "s" && req && (req.kind === "turn" || req.kind === "off_turn") && req.fields?.shots?.length) {
         e.preventDefault();
@@ -78,24 +75,74 @@ export function bindHotkeys(getContext, actions) {
       return;
     }
 
-    // Lobby start on Enter
-    if (snap.room.phase === "lobby" && key === "Enter") {
+    // Lobby start on Space or Enter
+    if (snap.room.phase === "lobby" && (key === " " || key === "Enter")) {
       e.preventDefault();
       actions.startBattle();
       return;
     }
 
-    const req = snap.pending?.can_act ? snap.pending.request : null;
+    // Resume paused AI on Space or Enter
+    if (
+      snap.room.phase === "active" &&
+      snap.room.ai_paused &&
+      snap.pending?.controller === "ai" &&
+      (key === " " || key === "Enter")
+    ) {
+      e.preventDefault();
+      actions.stepAi();
+      return;
+    }
+
+    const pending = snap.pending;
+    const req = pending?.can_act ? pending.request : null;
     if (!req) return;
-    const kind = req.kind;
-    const f = req.fields || {};
-    const hints = req.hints || {};
+    const consolidated = pending.consolidated_defense || null;
+    const squad = pending.off_turn_squad || [];
+    const effReq = consolidated ? consolidated.blocks_request : req;
+    const kind = effReq.kind;
+    const f = effReq.fields || {};
+    const hints = effReq.hints || {};
 
     if (key === "Escape") {
       e.preventDefault();
-      actions.clearDraftPath();
+      if (ui.draftPath?.length) actions.clearDraftPath();
+      else if (req.kind === "holds" && Object.keys(ui.draftHolds || {}).length) actions.clearHolds();
       return;
     }
+
+    // Consolidated pre-block shortcuts: D (draw) and U (ability like Second Wind)
+    if (consolidated && (low === "d" || low === "u")) {
+      for (const rx of consolidated.reactions || []) {
+        if (low === "d" && rx.kind === "react_draw" && rx.draws?.length === 1) {
+          e.preventDefault();
+          actions.submitBatch([
+            ...rx.pass_prefix,
+            { who: req.who, kind: "react_draw", answer: { action: "draw", loadout: rx.draws[0].loadout } },
+          ]);
+          return;
+        }
+        if (low === "u" && rx.kind === "ability" && rx.options?.length === 1) {
+          e.preventDefault();
+          actions.submitBatch([
+            ...rx.pass_prefix,
+            { who: req.who, kind: "ability", answer: { action: "use", name: rx.options[0].name } },
+          ]);
+          return;
+        }
+      }
+    }
+
+    const submitBlock = (perfect, grazing) => {
+      if (consolidated) {
+        actions.submitBatch([
+          ...consolidated.pass_prefix,
+          { who: effReq.who, kind: "blocks", answer: { perfect, grazing } },
+        ]);
+      } else {
+        actions.submit({ perfect, grazing });
+      }
+    };
 
     // Digit keys 0..9
     if (/^[0-9]$/.test(key)) {
@@ -119,7 +166,7 @@ export function bindHotkeys(getContext, actions) {
         if (n >= 1 && n <= frontier.length) {
           e.preventDefault();
           const opt = frontier[n - 1];
-          actions.submit({ perfect: opt.perfect, grazing: opt.grazing });
+          submitBlock(opt.perfect, opt.grazing);
         }
         return;
       }
@@ -148,11 +195,37 @@ export function bindHotkeys(getContext, actions) {
       }
     }
 
-    // Enter confirms draft paths, holds, avoid, manual blocks
-    if (key === "Enter") {
+    // Unified Space (and Enter alias): Pass / End Turn / Confirm / Stay / Decline / Withdraw
+    if (key === " " || key === "Enter") {
       if (ui.draftPath?.length > 0 && f.moves) {
         e.preventDefault();
         actions.confirmDraftPath();
+        return;
+      }
+      if (kind === "turn" && key === " ") {
+        e.preventDefault();
+        actions.submit({ action: "end" });
+        return;
+      }
+      if (kind === "steps" && key === " ") {
+        e.preventDefault();
+        actions.submit({ steps: 0 });
+        return;
+      }
+      if (kind === "off_turn") {
+        e.preventDefault();
+        if (e.shiftKey && squad.length >= 2) {
+          actions.submitBatch(
+            squad.map((cid) => ({ who: cid, kind: "off_turn", answer: { action: "pass" } }))
+          );
+        } else {
+          actions.submit({ action: "pass" });
+        }
+        return;
+      }
+      if (kind === "react" || kind === "react_draw" || kind === "ability") {
+        e.preventDefault();
+        actions.submit({ action: "pass" });
         return;
       }
       if (kind === "holds") {
@@ -165,34 +238,15 @@ export function bindHotkeys(getContext, actions) {
         actions.submit({ enemies: [...(ui.draftAvoid || [])] });
         return;
       }
-      if (kind === "blocks" && (ui.mode === "tabletop" || ui.showManualBlocks)) {
-        e.preventDefault();
-        const m = ui.draftBlock || { perfect: f.free_perfect || 0, grazing: 0 };
-        actions.submit({ perfect: m.perfect, grazing: m.grazing });
-        return;
-      }
-    }
-
-    // Space: Pass / Stay / Decline / Hold None
-    if (key === " ") {
-      if (kind === "off_turn" || kind === "react" || kind === "react_draw" || kind === "ability") {
-        e.preventDefault();
-        actions.submit({ action: "pass" });
-        return;
-      }
-      if (kind === "holds") {
-        e.preventDefault();
-        actions.submit({ tokens: {} });
-        return;
-      }
-      if (kind === "avoid") {
-        e.preventDefault();
-        actions.submit({ enemies: [] });
-        return;
-      }
       if (kind === "take_oa") {
         e.preventDefault();
         actions.submit({ weapon: "main", steps: 0 });
+        return;
+      }
+      if (kind === "blocks" && (ui.mode === "tabletop" || ui.showManualBlocks)) {
+        e.preventDefault();
+        const m = ui.draftBlock || { perfect: f.free_perfect || 0, grazing: 0 };
+        submitBlock(m.perfect, m.grazing);
         return;
       }
     }
@@ -209,7 +263,6 @@ export function bindHotkeys(getContext, actions) {
         actions.quickAttack();
         return;
       }
-      // Otherwise pan left (WASD)
       e.preventDefault();
       actions.pan(panStep, 0);
       return;

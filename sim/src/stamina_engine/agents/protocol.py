@@ -44,6 +44,11 @@ from stamina_engine.agents.grid_view import Board, bodies_from
 from stamina_engine.agents.wire import KINDS
 from stamina_engine.agents.wire import request as wire_request
 from stamina_engine.agents.wire import view as wire_view
+from stamina_engine.analysis.dist import Joint, p_any_crit
+from stamina_engine.analysis.dist import attack as dist_attack
+from stamina_engine.analysis.dist import mean as dist_mean
+from stamina_engine.analysis.ranged import shot as ranged_shot_dist
+from stamina_engine.analysis.ranged import totals as ranged_totals
 from stamina_engine.core.errors import RulesError, Unaffordable
 from stamina_engine.grid.battlefield import Battlefield, Cell
 from stamina_engine.grid.geometry import distance
@@ -92,6 +97,7 @@ def combatant_card(
             "build": v.profile.build,
             "level": v.profile.level,
             "recovery": v.profile.recovery,
+            "stamina_max_full": v.profile.stamina_max,
             "loadout": g.name,
             "loadouts": [lo.name for lo in v.profile.loadouts],
             "armor_name": g.armor_name,
@@ -100,6 +106,8 @@ def combatant_card(
             "weapon_reach": weapon.reach if weapon is not None else 0,
             "weapon_base": weapon.base if weapon is not None else 0,
             "weapon_damage": str(weapon.damage) if weapon is not None else None,
+            "weapon_ranges": list(weapon.ranges) if weapon is not None else [],
+            "weapon_band_width": weapon.band_width if weapon is not None else 0,
             "off_hand": g.off_hand_weapon.name if g.off_hand_weapon is not None else None,
             "abilities": list(v.profile.abilities),
             "attributes": {
@@ -211,6 +219,16 @@ def _paths_hint(obs: Observation, moves: MoveOptions | None, rules: RuleSet) -> 
     return out
 
 
+def _damage_summary(joint: Joint) -> dict[str, Any]:
+    totals = [t for (t, _) in joint]
+    return {
+        "min": min(totals) if totals else 0,
+        "max": max(totals) if totals else 0,
+        "avg": round(float(dist_mean(joint)), 1),
+        "crit_pct": round(float(p_any_crit(joint)) * 100),
+    }
+
+
 def _attack_quotes_hint(
     obs: Observation,
     targets: tuple[str, ...],
@@ -226,16 +244,25 @@ def _attack_quotes_hint(
     limit = obs.me.stamina if max_spend is None else min(obs.me.stamina, max_spend)
     quotes: list[dict[str, Any]] = []
     while True:
+        steps = len(quotes) + 1
         q = pricing.melee_attack(
             weapon.base,
-            len(quotes) + 1,
+            steps,
             trackers,
             light=weapon.light,
             extra=obs.me.gear.armor_action_extra,
         )
         if q.total > limit:
             break
-        quotes.append({"steps": len(quotes) + 1, "parts": list(q.parts), "total": q.total})
+        dmg = _damage_summary(dist_attack(weapon, steps, rules.crit))
+        quotes.append(
+            {
+                "steps": steps,
+                "parts": list(q.parts),
+                "total": q.total,
+                "damage": dmg,
+            }
+        )
     return {t: list(quotes) for t in targets}
 
 
@@ -260,17 +287,19 @@ def _shot_previews_hint(
     pricing = Pricing(rules)
     board = Board(obs, rules)
     limit = obs.me.stamina if max_spend is None else min(obs.me.stamina, max_spend)
-    aim_quotes: list[dict[str, Any]] = []
+    finesse = obs.me.gear.attributes.FIN
+    aim_base_quotes: list[tuple[int, list[int], int]] = []
     while True:
+        aims = len(aim_base_quotes)
         q = pricing.ranged_attack(
             weapon.base,
-            len(aim_quotes),
+            aims,
             trackers,
             extra=obs.me.gear.armor_action_extra,
         )
         if q.total > limit:
             break
-        aim_quotes.append({"aims": len(aim_quotes), "parts": list(q.parts), "total": q.total})
+        aim_base_quotes.append((aims, list(q.parts), q.total))
     out: dict[str, dict[str, Any]] = {}
     for tid in shots:
         tv = obs.view(tid)
@@ -279,13 +308,25 @@ def _shot_previews_hint(
         dist = distance(obs.me.pos, tv.pos, rules.grid)
         band = rules.ranged.band(dist, weapon.ranges, weapon.band_width)
         cov = int(board.cover_at(obs.me.pos, tv.pos, (obs.me.id, tid)))
+        penalty = rules.ranged.range_penalty(dist, weapon.band_width)
+        required = rules.ranged.required_aims(band)
+        quotes = []
+        for aims, parts, total in aim_base_quotes:
+            dmg = (
+                _damage_summary(
+                    ranged_totals(ranged_shot_dist(weapon, aims, finesse, band, rules, penalty))
+                )
+                if aims >= required
+                else None
+            )
+            quotes.append({"aims": aims, "parts": parts, "total": total, "damage": dmg})
         out[tid] = {
             "distance": dist,
             "band": band,
             "cover": cov,
-            "required": rules.ranged.required_aims(band),
-            "penalty": rules.ranged.range_penalty(dist, weapon.band_width),
-            "quotes": aim_quotes,
+            "required": required,
+            "penalty": penalty,
+            "quotes": quotes,
         }
     return out
 
@@ -354,6 +395,43 @@ def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
             )
     elif isinstance(req, DiveRequest):
         hints["cheapest_paths"] = _paths_hint(obs, req.moves, rules)
+    elif isinstance(req, Commitment):
+        weapon = obs.me.gear.weapon
+        if weapon is not None and not weapon.ranged:
+            hints["weapon_formula"] = str(weapon.damage)
+            hints["step_damage"] = [
+                _damage_summary(dist_attack(weapon, k, rules.crit))
+                for k in range(1, len(req.quotes) + 1)
+            ]
+    elif isinstance(req, AimRequest):
+        weapon = obs.me.gear.weapon
+        if weapon is not None and weapon.ranged:
+            hints["weapon_formula"] = str(weapon.damage)
+            fin = obs.me.gear.attributes.FIN
+            hints["aim_damage"] = [
+                (
+                    _damage_summary(
+                        ranged_totals(
+                            ranged_shot_dist(weapon, k, fin, req.band, rules, req.penalty)
+                        )
+                    )
+                    if k >= req.required
+                    else None
+                )
+                for k in range(len(req.quotes))
+            ]
+    elif isinstance(req, TakeOA):
+        oa_dmg: dict[str, list[dict[str, Any]]] = {}
+        gear = obs.me.gear
+        weapons_by_slot = {"main": gear.weapon, "off_hand": gear.off_hand_weapon}
+        for opt in req.options:
+            w = weapons_by_slot.get(opt.weapon)
+            if w is not None:
+                oa_dmg[opt.weapon] = [
+                    _damage_summary(dist_attack(w, k, rules.crit))
+                    for k in range(1, len(opt.quotes) + 1)
+                ]
+        hints["oa_damage"] = oa_dmg
     elif isinstance(req, BlocksRequest):
         hints["block_frontier"] = block_frontier(req, rules)
     elif isinstance(req, AvoidOA):

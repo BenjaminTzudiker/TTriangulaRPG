@@ -7,6 +7,7 @@ import json
 import os
 import queue
 import secrets
+import sys
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -369,6 +370,12 @@ class Room:
         self._battle: Battle | None = None
         self._pending: PendingDecision | None = None
         self._result: BattleResult | None = None
+        self._ai_timer: threading.Timer | None = None
+        self._ai_gen: int = 0
+        self._ai_paused: bool = False
+        # Cached (answers_len, who, kind, encoded) computed when pausing before a visible AI step,
+        # so we never invoke a stateful AI agent twice on the same decision!
+        self._staged_ai: tuple[int, str, str, dict[str, Any]] | None = None
 
         # Default seat layout: first team is human (claimed by creator if provided),
         # remaining teams start as their scenario AI.
@@ -504,6 +511,7 @@ class Room:
         return battle_for(self.scenario, self.seed, check=True, agents=agents)
 
     def _evaluate_locked(self) -> None:
+        self._staged_ai = None
         feed = _Feed(self.answers)
         battle = self._build_replay_battle_locked(feed)
         try:
@@ -519,10 +527,75 @@ class Room:
             self._result = result
             self.phase = "over"
 
-    def _advance_auto_and_schedule_locked(self) -> None:
-        """Apply human auto-pass off-turn settings, run instant AI if ai_delay_ms == 0,
-        otherwise schedule a paced AI timer for the next AI step."""
+    @staticmethod
+    def _is_silent_ai(kind: str, encoded: Mapping[str, Any]) -> bool:
+        """True for invisible AI bookkeeping/no-ops that shouldn't burn an animation beat."""
+        if kind in ("off_turn", "react", "react_draw", "ability"):
+            return encoded.get("action") == "pass"
+        if kind == "turn":
+            return encoded.get("action") == "end"
+        if kind == "holds":
+            return not encoded.get("tokens")
+        if kind == "avoid":
+            return not encoded.get("enemies")
+        if kind == "take_oa":
+            return int(encoded.get("steps", 0)) == 0
+        return False
+
+    def _compute_ai_encoded_locked(self, pending: PendingDecision) -> dict[str, Any]:
+        fn = getattr(pending.ai_agent, pending.method, None)
+        if fn is None:
+            if pending.kind == "holds":
+                return {"tokens": {}}
+            if pending.kind == "react_draw":
+                return {"action": "pass"}
+            raise RulesError(f"AI agent lacks handler {pending.method!r}")
+        try:
+            raw = fn(pending.request)
+        except ConfigError:
+            # Handles mid-attack human->AI seat handoff when an agent didn't run
+            # turn_command() to populate its internal _pending step count.
+            if pending.kind == "steps":
+                max_s = int(getattr(pending.request, "max_steps", 0))
+                raw = min(1, max_s)
+            else:
+                raise
+        return encode_answer(pending.kind, raw)
+
+    def _cancel_ai_timer_locked(self) -> None:
+        self._ai_gen += 1
+        if self._ai_timer is not None:
+            self._ai_timer.cancel()
+            self._ai_timer = None
+
+    def _ensure_ai_scheduled_locked(self) -> None:
+        """Schedule the next paced AI step if an AI seat currently has priority."""
+        if (
+            self.phase != "active"
+            or self._pending is None
+            or self._ai_paused
+            or self.seats[self._pending.who].controller != "ai"
+            or self.ai_delay_ms <= 0
+        ):
+            self._cancel_ai_timer_locked()
+            return
+        self._cancel_ai_timer_locked()
+        gen = self._ai_gen
+        timer = threading.Timer(
+            self.ai_delay_ms / 1000.0,
+            self._on_ai_timer,
+            args=(gen,),
+        )
+        timer.daemon = True
+        self._ai_timer = timer
+        timer.start()
+
+    def _advance_auto_and_schedule_locked(self, *, run_one_visible_ai: bool = False) -> None:
+        """Apply human auto-pass off-turn settings, skip silent AI no-ops at 0ms, and
+        either run instant AI (ai_delay_ms == 0) or schedule one paced visible AI beat."""
         steps = 0
+        visible_budget = 1 if run_one_visible_ai else 0
+        pair_followup = False
         while self.phase == "active" and self._pending is not None and steps < 256:
             pending = self._pending
             seat = self.seats[pending.who]
@@ -545,54 +618,57 @@ class Room:
                 self._evaluate_locked()
                 steps += 1
                 continue
-            if seat.controller == "ai" and self.ai_delay_ms <= 0:
-                self._execute_one_ai_locked(pending)
-                self._evaluate_locked()
-                steps += 1
-                continue
+            if seat.controller == "ai" and not self._ai_paused:
+                if self.ai_delay_ms <= 0:
+                    encoded = self._take_or_compute_ai_locked(pending)
+                    self._record_ai_locked(pending, encoded)
+                    self._evaluate_locked()
+                    steps += 1
+                    continue
+                encoded = self._take_or_compute_ai_locked(pending)
+                silent = self._is_silent_ai(pending.kind, encoded)
+                is_followup = pair_followup and pending.kind in ("steps", "aim")
+                if silent or is_followup:
+                    self._record_ai_locked(pending, encoded)
+                    self._evaluate_locked()
+                    if is_followup:
+                        pair_followup = False
+                    steps += 1
+                    continue
+                if visible_budget > 0:
+                    self._record_ai_locked(pending, encoded)
+                    # Pair attack/shoot target declaration with its immediate steps/aim roll.
+                    pair_followup = pending.kind in ("turn", "off_turn") and encoded.get(
+                        "action"
+                    ) in ("attack", "shoot")
+                    visible_budget -= 1
+                    self._evaluate_locked()
+                    steps += 1
+                    continue
+                # Stage this visible AI decision so the timer commits it without re-running
+                # the stateful AI planner a second time on the same pending turn.
+                self._staged_ai = (len(self.answers), pending.who, pending.kind, encoded)
             break
 
         self.revision += 1
         self._persist_locked()
         self._notify_locked()
+        self._ensure_ai_scheduled_locked()
 
+    def _take_or_compute_ai_locked(self, pending: PendingDecision) -> dict[str, Any]:
+        staged = self._staged_ai
         if (
-            self.phase == "active"
-            and self._pending is not None
-            and self.seats[self._pending.who].controller == "ai"
-            and self.ai_delay_ms > 0
+            staged is not None
+            and staged[0] == len(self.answers)
+            and staged[1] == pending.who
+            and staged[2] == pending.kind
         ):
-            expected_rev = self.revision
-            timer = threading.Timer(
-                self.ai_delay_ms / 1000.0,
-                self._on_ai_timer,
-                args=(expected_rev,),
-            )
-            timer.daemon = True
-            timer.start()
+            self._staged_ai = None
+            return staged[3]
+        self._staged_ai = None
+        return self._compute_ai_encoded_locked(pending)
 
-    def _execute_one_ai_locked(self, pending: PendingDecision) -> None:
-        fn = getattr(pending.ai_agent, pending.method, None)
-        if fn is None:
-            # Optional agent hooks (e.g. holds, react_draw) fall back to Broker default.
-            if pending.kind == "holds":
-                encoded: dict[str, Any] = {"tokens": {}}
-            elif pending.kind == "react_draw":
-                encoded = {"action": "pass"}
-            else:
-                raise RulesError(f"AI agent lacks handler {pending.method!r}")
-        else:
-            try:
-                raw = fn(pending.request)
-            except ConfigError:
-                # Handles mid-attack human->AI seat handoff when an agent didn't run
-                # turn_command() to populate its internal _pending step count.
-                if pending.kind == "steps":
-                    max_s = int(getattr(pending.request, "max_steps", 0))
-                    raw = min(1, max_s)
-                else:
-                    raise
-            encoded = encode_answer(pending.kind, raw)
+    def _record_ai_locked(self, pending: PendingDecision, encoded: dict[str, Any]) -> None:
         self.answers.append(
             RecordedAnswer(
                 who=pending.who,
@@ -604,18 +680,21 @@ class Room:
             )
         )
 
-    def _on_ai_timer(self, expected_rev: int) -> None:
-        with self.lock:
-            if (
-                self.revision != expected_rev
-                or self.phase != "active"
-                or self._pending is None
-                or self.seats[self._pending.who].controller != "ai"
-            ):
-                return
-            self._execute_one_ai_locked(self._pending)
-            self._evaluate_locked()
-            self._advance_auto_and_schedule_locked()
+    def _on_ai_timer(self, expected_gen: int) -> None:
+        try:
+            with self.lock:
+                if (
+                    self._ai_gen != expected_gen
+                    or self.phase != "active"
+                    or self._ai_paused
+                    or self._pending is None
+                    or self.seats[self._pending.who].controller != "ai"
+                ):
+                    return
+                self._ai_timer = None
+                self._advance_auto_and_schedule_locked(run_one_visible_ai=True)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[room {self.room_id}] AI timer error: {exc}", file=sys.stderr, flush=True)
 
     # --- mutating commands -----------------------------------------------------------
 
@@ -626,6 +705,9 @@ class Room:
             self.revision += 1
             self._persist_locked()
             self._notify_locked()
+            # Never let a player join/reconnect orphan an active AI turn.
+            if self.phase == "active" and self._ai_timer is None:
+                self._ensure_ai_scheduled_locked()
             return self.snapshot(player_id)
 
     def update_seat(
@@ -667,6 +749,7 @@ class Room:
                 seat.auto_pass_off_turn = bool(auto_pass_off_turn)
 
             if self.phase == "active":
+                self._ai_paused = False
                 self._evaluate_locked()
                 self._advance_auto_and_schedule_locked()
             else:
@@ -679,15 +762,20 @@ class Room:
         with self.lock:
             if ai_delay_ms is not None:
                 self.ai_delay_ms = max(0, min(5000, int(ai_delay_ms)))
-            self.revision += 1
-            self._persist_locked()
-            self._notify_locked()
+            self._ai_paused = False
+            if self.phase == "active":
+                self._advance_auto_and_schedule_locked()
+            else:
+                self.revision += 1
+                self._persist_locked()
+                self._notify_locked()
 
     def start(self, requester_id: str | None = None) -> dict[str, Any]:
         with self.lock:
             if self.phase != "lobby":
                 return self.snapshot(requester_id)
             self.phase = "active"
+            self._ai_paused = False
             self._evaluate_locked()
             self._advance_auto_and_schedule_locked()
             return self.snapshot(requester_id)
@@ -770,6 +858,7 @@ class Room:
                 self._evaluate_locked()
 
             if applied > 0:
+                self._ai_paused = False
                 self._advance_auto_and_schedule_locked()
             return self.snapshot(player_id)
 
@@ -777,6 +866,7 @@ class Room:
         with self.lock:
             if not self.answers:
                 raise RoomError("nothing to undo", 409)
+            self._cancel_ai_timer_locked()
             if mode == "step":
                 self.answers.pop()
             else:
@@ -790,22 +880,22 @@ class Room:
                     del self.answers[idx:]
             self.phase = "active"
             self._evaluate_locked()
-            # Do NOT auto-advance human auto-pass or AI immediately after undo if the
-            # user rewound onto an AI step; let them inspect or re-decide cleanly.
+            self._ai_paused = bool(
+                self._pending is not None and self.seats[self._pending.who].controller == "ai"
+            )
             self.revision += 1
             self._persist_locked()
             self._notify_locked()
             return self.snapshot(player_id)
 
     def step_ai_once(self, player_id: str | None = None) -> dict[str, Any]:
-        """Manually advance one AI decision (useful after stepping back onto an AI turn)."""
+        """Advance one visible AI beat and resume paced AI execution."""
         with self.lock:
             if self.phase != "active" or self._pending is None:
                 return self.snapshot(player_id)
+            self._ai_paused = False
             if self.seats[self._pending.who].controller == "ai":
-                self._execute_one_ai_locked(self._pending)
-                self._evaluate_locked()
-                self._advance_auto_and_schedule_locked()
+                self._advance_auto_and_schedule_locked(run_one_visible_ai=True)
             return self.snapshot(player_id)
 
     # --- read views & exports --------------------------------------------------------
@@ -861,6 +951,98 @@ class Room:
             cards.append(combatant_card(view, shock=c.dying.shock))
         return cards
 
+    def _lookahead_locked(self, extra: list[RecordedAnswer]) -> PendingDecision | None:
+        """Pure throwaway replay with `extra` answers appended; never mutates room state."""
+        feed = _Feed([*self.answers, *extra])
+        battle = self._build_replay_battle_locked(feed)
+        try:
+            battle.run()
+        except _Await as exc:
+            return exc.pending
+        return None
+
+    def _consolidated_defense_locked(self, pending: PendingDecision) -> dict[str, Any] | None:
+        """When defender faces pre-block reaction windows (`react_draw` and/or `before_blocks`
+        abilities like Second Wind), look ahead past passing them to attach the upcoming
+        `BlocksRequest` so the UI can present one unified defense menu."""
+        if pending.kind not in ("react_draw", "ability"):
+            return None
+        if (
+            pending.kind == "ability"
+            and getattr(pending.request, "window", None) != "before_blocks"
+        ):
+            return None
+        cur: PendingDecision | None = pending
+        extra: list[RecordedAnswer] = []
+        reactions: list[dict[str, Any]] = []
+        pass_prefix: list[dict[str, Any]] = []
+        for _ in range(4):
+            if cur is None or cur.who != pending.who:
+                return None
+            if cur.kind == "react_draw":
+                reactions.append(
+                    {
+                        "kind": "react_draw",
+                        "who": cur.who,
+                        "draws": to_wire(getattr(cur.request, "draws", ())),
+                        "pass_prefix": list(pass_prefix),
+                    }
+                )
+                step_pass = {"who": cur.who, "kind": "react_draw", "answer": {"action": "pass"}}
+                pass_prefix.append(step_pass)
+                extra.append(RecordedAnswer(cur.who, "react_draw", {"action": "pass"}))
+            elif (
+                cur.kind == "ability"
+                and getattr(cur.request, "window", None) == "before_blocks"
+            ):
+                reactions.append(
+                    {
+                        "kind": "ability",
+                        "who": cur.who,
+                        "window": "before_blocks",
+                        "options": to_wire(getattr(cur.request, "options", ())),
+                        "facts": to_wire(getattr(cur.request, "facts", {})),
+                        "pass_prefix": list(pass_prefix),
+                    }
+                )
+                step_pass = {"who": cur.who, "kind": "ability", "answer": {"action": "pass"}}
+                pass_prefix.append(step_pass)
+                extra.append(RecordedAnswer(cur.who, "ability", {"action": "pass"}))
+            elif cur.kind == "blocks":
+                return {
+                    "who": pending.who,
+                    "reactions": reactions,
+                    "pass_prefix": pass_prefix,
+                    "blocks_request": full_request(cur.request, self.scenario.rules),
+                }
+            else:
+                return None
+            cur = self._lookahead_locked(extra)
+        return None
+
+    def _off_turn_squad_locked(
+        self, pending: PendingDecision, player_id: str | None
+    ) -> list[str]:
+        """Consecutive combatants owned by `player_id` prompted in the same off-turn window."""
+        if pending.kind != "off_turn":
+            return []
+        ctx = tuple(getattr(pending.request, "context", ()))
+        squad = [pending.who]
+        extra: list[RecordedAnswer] = []
+        cur = pending
+        for _ in range(12):
+            extra.append(RecordedAnswer(cur.who, "off_turn", {"action": "pass"}))
+            nxt = self._lookahead_locked(extra)
+            if nxt is None or nxt.kind != "off_turn":
+                break
+            if tuple(getattr(nxt.request, "context", ())) != ctx:
+                break
+            if not self._can_control_locked(player_id, nxt.who) or nxt.who in squad:
+                break
+            squad.append(nxt.who)
+            cur = nxt
+        return squad if len(squad) >= 2 else []
+
     def snapshot(self, player_id: str | None = None, *, gm: bool = False) -> dict[str, Any]:
         with self.lock:
             battle = self._battle
@@ -877,6 +1059,13 @@ class Room:
                         "owner": self.seats[p.who].player_id,
                         "request": full_request(p.request, self.scenario.rules),
                     }
+                    if can_act:
+                        defense = self._consolidated_defense_locked(p)
+                        if defense is not None:
+                            pending_wire["consolidated_defense"] = defense
+                        squad = self._off_turn_squad_locked(p, player_id)
+                        if squad:
+                            pending_wire["off_turn_squad"] = squad
                 else:
                     pending_wire = {
                         "can_act": False,
@@ -901,6 +1090,12 @@ class Room:
                     "log_sha256": self._result.log_sha256(),
                 }
 
+            ranged_rule = self.scenario.rules.ranged
+            ranged_band_mode = "linear" if ranged_rule.uses_band_width() else "fixed"
+            ranged_band_penalty = (
+                ranged_rule.range_penalty(2, 1) if ranged_rule.uses_band_width() else 0
+            )
+
             return {
                 "room": {
                     "room_id": self.room_id,
@@ -912,7 +1107,10 @@ class Room:
                     "ruleset": self.scenario.rules.name,
                     "ruleset_digest": self.scenario.rules.short_digest(),
                     "stamina_visibility": self.scenario.rules.information.stamina_visibility(),
+                    "ranged_band_mode": ranged_band_mode,
+                    "ranged_band_penalty": ranged_band_penalty,
                     "ai_delay_ms": self.ai_delay_ms,
+                    "ai_paused": self._ai_paused,
                     "players": dict(self.players),
                     "seats": {cid: s.to_dict() for cid, s in self.seats.items()},
                     "can_undo": bool(self.answers),

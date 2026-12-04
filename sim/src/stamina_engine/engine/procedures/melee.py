@@ -54,7 +54,15 @@ def melee_attack(
         heavy = abilities.window(b, attacker, "declare_attack", {"target": target.id})
         heavy_extra = 1 if heavy == "heavy_swing" else 0
         prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
-        steps = declare_steps(
+        many_hands_active = (
+            b.state.turn_of == attacker.id
+            and "many_hands" in attacker.profile.abilities
+            and target.team != attacker.team
+            and bool(attacker.attacked_enemies_turn)
+            and target.id not in attacker.attacked_enemies_turn
+            and attacker.many_hands_used < 2
+        )
+        commit_info = declare_steps(
             b,
             attacker,
             target,
@@ -62,9 +70,13 @@ def melee_attack(
             heavy_extra + attacker.gear.armor_action_extra + prone_extra,
             max_spend=max_spend,
             on_commit=on_commit,
+            freeze_first_step=many_hands_active,
         )
-        if steps is None:
+        if commit_info is None:
             return False
+        steps, max_step_cost = commit_info
+        if b.state.turn_of == attacker.id and target.team != attacker.team:
+            b.ops.record_melee_target(attacker, target.id, used_many_hands=many_hands_active)
         attack = roll(b, attacker, weapon, steps)
         if reactions(b, attacker, target, attack, weapon):
             return True  # the target got out of reach
@@ -84,10 +96,15 @@ def melee_attack(
                 b,
                 attacker,
                 "on_melee_wound",
-                {"target": target.id, "weapon_base": weapon.base, "injury": outcome.injury},
+                {
+                    "target": target.id,
+                    "weapon_base": weapon.base,
+                    "max_step_cost": max_step_cost,
+                    "injury": outcome.injury,
+                },
             )
         if blocks.perfect and b.outcome is None:
-            riposte(b, target, attacker)
+            riposte(b, target, attacker, blocks=blocks, outcome=outcome)
         return True
 
 
@@ -99,13 +116,20 @@ def declare_steps(
     extra: int = 0,
     max_spend: int | None = None,
     on_commit: Callable[[], None] | None = None,
-) -> int | None:
-    """Step 2: declare every step before rolling, and pay base + escalation each."""
+    freeze_first_step: bool = False,
+) -> tuple[int, int] | None:
+    """Step 2: declare every step before rolling, and pay base + escalation each.
+    Returns (steps, max_step_cost) or None if withdrawn."""
     limit = attacker.stamina if max_spend is None else min(attacker.stamina, max_spend)
     quotes: list[Quote] = []
     while True:
         quote = b.pricing.melee_attack(
-            weapon.base, len(quotes) + 1, attacker.trackers, light=weapon.light, extra=extra
+            weapon.base,
+            len(quotes) + 1,
+            attacker.trackers,
+            light=weapon.light,
+            extra=extra,
+            freeze_first_step=freeze_first_step,
         )
         if quote.total > limit:
             break
@@ -122,14 +146,15 @@ def declare_steps(
         return None  # declaration withdrawn
     if on_commit is not None:
         on_commit()
+    paid_quote = quotes[steps - 1]
     b.ops.emit(AttackDeclared(attacker.id, target.id, steps))
-    b.ops.spend(attacker, quotes[steps - 1], "attack")
+    b.ops.spend(attacker, paid_quote, "attack")
     if b.state.turn_of == attacker.id:
         b.ops.use_weapon(attacker)
-        b.ops.record_steps(attacker, quotes[steps - 1].parts)
+        b.ops.record_steps(attacker, paid_quote.parts)
     elif b.rules.ranged.draw_rules_mode() == "v0_12_1":
         b.ops.use_weapon(attacker)
-    return steps
+    return steps, max(paid_quote.parts, default=0)
 
 
 def roll(b: Battle, attacker: CombatantState, weapon: WeaponProfile, steps: int) -> AttackRoll:
@@ -190,10 +215,24 @@ def reactions(
     return False
 
 
-def riposte(b: Battle, defender: CombatantState, attacker: CombatantState) -> None:
-    """Riposte (a candidate ability): an opportunity attack after a perfect block."""
+def riposte(
+    b: Battle,
+    defender: CombatantState,
+    attacker: CombatantState,
+    *,
+    blocks: Blocks | None = None,
+    outcome: Outcome | None = None,
+) -> None:
+    """Riposte (candidate ability): under 0.12.0+ (Packet: Candidate Abilities), triggers when
+    perfect blocks alone stop all damage (≥1 perfect, 0 grazing, 0 to armor) of a non-OA melee
+    attack within melee reach; under earlier strain presets, triggers after any perfect block."""
     if "riposte" not in defender.profile.abilities or not defender.active or not attacker.active:
         return
+    if b.rules.resources.core_abilities_mode() == "in_fight":
+        if blocks is None or outcome is None:
+            return
+        if blocks.perfect <= 0 or blocks.grazing > 0 or outcome.through_blocks > 0:
+            return
     from stamina_engine.engine.procedures.opportunity import OAContext, opportunity_attack
 
     with b.context.frame(f"riposte {defender.id}"):

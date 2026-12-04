@@ -140,21 +140,28 @@ SECOND_WIND = register(
 )
 
 
+def _press_wound_amount(c: "CombatantState", facts: Facts) -> int:
+    if "relentless_fury" in c.profile.abilities and "max_step_cost" in facts:
+        return int(facts["max_step_cost"])
+    return int(facts.get("weapon_base", 0))
+
+
 def _press_wound_usable(b: "Battle", c: "CombatantState", window: str, facts: Facts) -> bool:
     """Barbarian (Press the Wound): once on your turn, when a melee attack you make deals
-    at least 1 HP damage to an enemy, recover stamina equal to your weapon's base cost."""
+    at least 1 HP damage to an enemy, recover stamina equal to your weapon's base cost
+    (or, with Relentless Fury, the attack's most expensive step)."""
     return (
         b.state.turn_of == c.id
         and not c.press_wound_used
         and int(facts.get("injury", 0)) >= 1
-        and int(facts.get("weapon_base", 0)) > 0
+        and _press_wound_amount(c, facts) > 0
         and (c.stamina + c.set_aside) < b.ops.max_stamina(c)
     )
 
 
 def _press_wound_apply(b: "Battle", c: "CombatantState", window: str, facts: Facts) -> None:
     b.ops.mark_press_wound(c)
-    b.ops.recover(c, int(facts["weapon_base"]))
+    b.ops.recover(c, _press_wound_amount(c, facts))
 
 
 PRESS_THE_WOUND = register(
@@ -165,7 +172,7 @@ PRESS_THE_WOUND = register(
         stamina=0,
         usable=_press_wound_usable,
         apply=_press_wound_apply,
-        cites=("Packet: Core Abilities",),
+        cites=("Packet: Core Abilities", "Packet: Candidate Abilities"),
     )
 )
 
@@ -175,10 +182,13 @@ def _poised_guard_usable(
 ) -> Callable[["Battle", "CombatantState", str, Facts], bool]:
     def check(b: "Battle", c: "CombatantState", window: str, facts: Facts) -> bool:
         """Monk (Poised Guard): when an enemy you hold makes a melee attack on you (including
-        an OA), spend held stamina on it for up to 2 non-escalating perfect blocks. Under
-        0.12.0–0.12.3 requires unarmored + no shield (1 held per block); under 0.12.4 costs
-        1 + armor tier + 2 for a shield held stamina per block."""
-        if bool(facts.get("ranged", 0)) or int(facts.get("damage", 0)) <= 0:
+        an OA) — or a ranged attack if you have Deflect Missiles — spend held stamina on it for
+        up to 2 non-escalating perfect blocks. Under 0.12.0–0.12.3 requires unarmored + no shield
+        (1 held per block); under 0.12.4 costs 1 + armor tier + 2 for a shield held stamina per
+        block."""
+        if int(facts.get("damage", 0)) <= 0:
+            return False
+        if bool(facts.get("ranged", 0)) and "deflect_missiles" not in c.profile.abilities:
             return False
         unit = b.rules.resources.poised_guard_block_cost(c.gear.armor, c.gear.shield is not None)
         if unit is None:

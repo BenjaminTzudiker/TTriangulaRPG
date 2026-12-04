@@ -148,10 +148,17 @@ class Pricing:
         stamina: int | None = None,
         light: bool = False,
         extra: int = 0,
+        freeze_first_step: bool = False,
     ) -> Quote:
         """k attack steps, declared and paid together. Raises if stamina is given and short.
-        extra is added to every step (Heavy Swing's +1)."""
+        extra is added to every step (Heavy Swing's +1). freeze_first_step (Many Hands): step 1
+        pays current escalation without raising escalation for later steps."""
         prior = trackers.actions_this_turn
+        if freeze_first_step and steps >= 1:
+            parts = tuple(
+                self.melee_step(base, prior + max(0, i - 1), light) + extra for i in range(steps)
+            )
+            return _ensure(Quote(parts, Track.ON_TURN, free_parts=1), stamina)
         parts = tuple(self.melee_step(base, prior + i, light) + extra for i in range(steps))
         return _ensure(Quote(parts, Track.ON_TURN), stamina)
 
@@ -507,6 +514,8 @@ class Pricing:
         used_weapon: bool,
         bow_hands: bool,
         trackers: Trackers = FRESH,
+        battle_ready: bool = False,
+        quick_hands: bool = False,
     ) -> Quote | None:
         """Switching loadouts (Packet: Drawing Weapons, Shields), or None if not allowed now.
 
@@ -523,13 +532,20 @@ class Pricing:
         - After attacking/shooting/casting on your turn, or outside your turn, every weapon draw
           is an action costing weapon base + escalation: normal weapons are allowed only if you
           haven't attacked/shot/cast since your last turn started; Quick-draw weapons (base 1)
-          are allowed either way.
+          are allowed either way. Battle-Ready allows any weapon draw or grip change as an action;
+          Quick Hands makes Quick-draw draws 1 flat non-action stamina.
         Armor can't change mid-fight, so loadouts with other armor aren't offered."""
         if new.name == current.name or new.armor_name != current.armor_name:
             return None
         if self.rules.ranged.draw_rules_mode() == "v0_12_1":
             return self._draw_v0_12_1(
-                current, new, on_turn=on_turn, used_weapon=used_weapon, trackers=trackers
+                current,
+                new,
+                on_turn=on_turn,
+                used_weapon=used_weapon,
+                trackers=trackers,
+                battle_ready=battle_ready,
+                quick_hands=quick_hands,
             )
         held = {current.weapon.name if current.weapon else None, current.shield}
         if current.off_hand_weapon is not None:
@@ -554,9 +570,12 @@ class Pricing:
         on_turn: bool,
         used_weapon: bool,
         trackers: Trackers,
+        battle_ready: bool = False,
+        quick_hands: bool = False,
     ) -> Quote | None:
         r = self.rules.ranged
         action_bases: list[int] = []
+        flat_parts: list[int] = []
 
         # 1. Shield equip / remove (on your turn only; removing frees the hand immediately).
         removing_shield = current.shield is not None and new.shield != current.shield
@@ -571,7 +590,7 @@ class Pricing:
             if equipping_shield:
                 action_bases.append(r.shield_equip_cost())
 
-        # 2. Grip change on a retained weapon is allowed only on your turn before acting.
+        # 2. Grip change on a retained weapon: free before acting, or action with Battle-Ready.
         free_window = on_turn and not used_weapon
         if (
             current.weapon is not None
@@ -580,7 +599,10 @@ class Pricing:
             and current.weapon.grip != new.weapon.grip
             and not free_window
         ):
-            return None
+            if battle_ready:
+                action_bases.append(new.weapon.base)
+            else:
+                return None
 
         # 3. Newly drawn weapons.
         cur_weapons = {
@@ -593,7 +615,9 @@ class Pricing:
         ]
         if not free_window:
             for w in new_weapons:
-                if w.quick_draw or not used_weapon:
+                if w.quick_draw and quick_hands:
+                    flat_parts.append(1)
+                elif w.quick_draw or not used_weapon or battle_ready:
                     action_bases.append(w.base)
                 else:
                     return None
@@ -605,7 +629,9 @@ class Pricing:
             for i, base in enumerate(action_bases)
         )
         if action_parts:
-            return Quote(action_parts, Track.ON_TURN)
+            return Quote((*flat_parts, *action_parts), Track.ON_TURN, free_parts=len(flat_parts))
+        if flat_parts:
+            return Quote(tuple(flat_parts), Track.NONE)
         return Quote(())
 
     def strain_ability(

@@ -54,6 +54,10 @@ class CombatantState:
     press_wound_used: bool = False  # Barbarian (Press the Wound): used this turn
     # Packet 0.13.0 conditions:
     prone: bool = False
+    # Packet candidate ability per-turn / per-dash-phase trackers:
+    tumbled_past: set[str] = field(default_factory=set)  # Tumble: enemies already paid this phase
+    attacked_enemies_turn: set[str] = field(default_factory=set)  # Many Hands: enemies attacked
+    many_hands_used: int = 0  # Many Hands: escalation freezes used this turn (max 2)
 
     @property
     def hp(self) -> int:

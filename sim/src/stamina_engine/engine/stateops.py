@@ -120,12 +120,38 @@ class StateOps:
         c.stamina += gained
         self._emit(Recovered(c.id, gained, amount - paid - gained, c.stamina))
 
-    def injure(self, c: CombatantState, damage: int) -> None:
+    def injure(self, c: CombatantState, damage: int, *, from_attack: bool = True) -> None:
         """Lose HP through the dying rule, then clamp stamina to the new maximum."""
         if damage <= 0:
             return
+        was_active = c.active
         c.dying = self.rules.dying.take_damage(c.dying, damage, hp_max=c.profile.hp_max)
         c.damage_taken.append(damage)
+        # Packet (Unshaken): if an attack deals <= Will HP (Will > 0), erode active holds by
+        # `damage` into returning stamina BEFORE the max-stamina clamp so the eroded tokens
+        # absorb the max-stamina reduction instead of double-taxing active holds.
+        wil = c.gear.attributes.WIL
+        unshaken_eroded = (
+            bool(c.holds)
+            and c.active
+            and self.rules.opportunity.holds_break_on_injury()
+            and from_attack
+            and "unshaken" in c.profile.abilities
+            and wil > 0
+            and damage <= wil
+        )
+        unshaken_events: list[Event] = []
+        if unshaken_eroded:
+            for target in list(c.holds):
+                have = c.holds[target]
+                loss = min(have, damage)
+                c.parked += loss
+                if loss >= have:
+                    del c.holds[target]
+                    unshaken_events.append(HoldEnded(c.id, target, "injured", loss))
+                else:
+                    c.holds[target] = have - loss
+                    unshaken_events.append(HoldSpent(c.id, target, loss))
         # Ready stamina and tokens together can't exceed the new maximum. By default the
         # excess comes off ready stamina first, then ended holds, then live ones (exp/holds:
         # an assumption); the tokens-first switch takes ended holds, live ones, then ready.
@@ -148,7 +174,14 @@ class StateOps:
                 cut = min(over, c.stamina)
                 c.stamina -= cut
                 over -= cut
-        if c.holds and c.active and self.rules.opportunity.holds_break_on_injury():
+        for ev in unshaken_events:
+            self._emit(ev)
+        if (
+            not unshaken_eroded
+            and c.holds
+            and c.active
+            and self.rules.opportunity.holds_break_on_injury()
+        ):
             for target in list(c.holds):  # a wounded holder drops its holds; tokens stay out
                 self.end_hold(c, target, "injured")
         if not c.active and c.holds:  # a creature that goes down holds no one (assumption)
@@ -156,6 +189,19 @@ class StateOps:
                 left = c.holds.pop(target)
                 c.parked += left
                 self._emit(HoldEnded(c.id, target, "holder_down", left))
+        if was_active and not c.active:
+            # Packet (Release the Breath): held stamina on a downed enemy returns to ready at once.
+            for holder in self.state.combatants:
+                if (
+                    holder is not c
+                    and holder.active
+                    and "release_the_breath" in holder.profile.abilities
+                    and c.id in holder.holds
+                ):
+                    amt = holder.holds.pop(c.id)
+                    holder.stamina += amt
+                    self._emit(HoldEnded(holder.id, c.id, "target_down_ready", 0))
+                    self._emit(HoldsReturned(holder.id, amt, holder.stamina))
         self._emit(Injured(c.id, damage, c.hp, c.dying.shock, c.stamina, c.status.value))
 
     def dying_roll(self, c: CombatantState, total: int) -> None:
@@ -195,6 +241,9 @@ class StateOps:
         c.bow_hands = False
         c.step_costs = []
         c.press_wound_used = False
+        c.attacked_enemies_turn = set()
+        c.many_hands_used = 0
+        c.tumbled_past = set()
         self.state.turn_of = c.id
         self.state.acted = self.state.acted | {c.id}
         self._emit(TurnStarted(c.id, self.state.round))
@@ -203,8 +252,35 @@ class StateOps:
         if self.rules.off_turn.unified():
             c.trackers = Trackers(0, 0, c.trackers.strain)
         c.opportunist_used = False
+        for o in self.state.combatants:
+            o.tumbled_past = set()
         self.state.turn_of = None
         self._emit(TurnEnded(c.id))
+
+    def mark_tumbled(self, c: CombatantState, enemies: tuple[str, ...]) -> None:
+        """Tumble: enemies paid to avoid a movement OA are covered for the rest of this phase."""
+        if enemies:
+            c.tumbled_past.update(enemies)
+            self._bump()
+
+    def clear_all_tumbled(self) -> None:
+        """Clear Tumble coverage at the end of a dash phase."""
+        changed = False
+        for o in self.state.combatants:
+            if o.tumbled_past:
+                o.tumbled_past = set()
+                changed = True
+        if changed:
+            self._bump()
+
+    def record_melee_target(
+        self, c: CombatantState, target_id: str, *, used_many_hands: bool = False
+    ) -> None:
+        """Many Hands: track enemies attacked this turn and escalation freezes used (max 2)."""
+        c.attacked_enemies_turn.add(target_id)
+        if used_many_hands:
+            c.many_hands_used += 1
+        self._bump()
 
     # --- holds (packet 0.11.1+) ------------------------------------------------------
 

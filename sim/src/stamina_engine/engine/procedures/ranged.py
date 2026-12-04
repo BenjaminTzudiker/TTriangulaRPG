@@ -356,6 +356,13 @@ def shoot(
     return True
 
 
+def _dive_cover_level(target: CombatantState, raw: int, dived: bool) -> int:
+    """Duck and Roll (Rogue T3): diving into open ground counts as half cover (+1 defense)."""
+    if dived and raw == int(Cover.NONE) and "duck_and_roll" in target.profile.abilities:
+        return int(Cover.HALF)
+    return raw
+
+
 def dive(
     b: Battle,
     shooter: CombatantState,
@@ -394,7 +401,10 @@ def dive(
         return level, 0, False
     if moves is None:
         moves = MoveOptions(target.pos, False, 0, (0,), {}, frozenset(), frozenset())
-    after = {d: r.dive_cover(int(cover_from(b, shooter, target, d))) for d in moves.destinations}
+    after = {
+        d: _dive_cover_level(target, r.dive_cover(int(cover_from(b, shooter, target, d))), True)
+        for d in moves.destinations
+    }
     weapon = shooter.gear.weapon
     assert weapon is not None
     rich = r.measures_after_reaction() or r.reaction_defense() > 0
@@ -438,8 +448,9 @@ def dive(
             quote = b.pricing.off_turn_purchase(target.trackers, extra=dash_extra)
             b.ops.spend(target, quote, "off_turn_move")
             b.ops.set_prone(target, True)
-        b.ops.emit(Dived(target.id, int(level)))
-        return level, 0, True
+        eff = Cover(_dive_cover_level(target, int(level), True))
+        b.ops.emit(Dived(target.id, int(eff)))
+        return eff, 0, True
     if isinstance(answer, StandUp):
         with b.context.frame(f"dive {target.id}"):
             stand_up(b, target, on_turn=False)
@@ -448,7 +459,7 @@ def dive(
         return level, 0, False
     with b.context.frame(f"dive {target.id}"):
         move(b, target, answer.path, on_turn=False, drop_prone=answer.drop_prone)
-    new = Cover(r.dive_cover(int(cover_from(b, shooter, target))))
+    new = Cover(_dive_cover_level(target, r.dive_cover(int(cover_from(b, shooter, target))), True))
     b.ops.emit(Dived(target.id, int(new)))
     return new, len(answer.path) * step_cost, True
 
@@ -496,6 +507,8 @@ def draw_options(b: Battle, c: CombatantState, on_turn: bool) -> tuple[DrawOptio
         return ()
     out = []
     current = c.gear
+    br = "battle_ready" in c.profile.abilities
+    qh = "quick_hands" in c.profile.abilities
     for lo in c.profile.loadouts:
         q = b.pricing.draw(
             current,
@@ -504,6 +517,8 @@ def draw_options(b: Battle, c: CombatantState, on_turn: bool) -> tuple[DrawOptio
             used_weapon=c.used_weapon,
             bow_hands=c.bow_hands,
             trackers=c.trackers,
+            battle_ready=br,
+            quick_hands=qh,
         )
         if q is not None and q.total <= c.stamina:
             out.append(DrawOption(lo.name, q))
@@ -520,6 +535,8 @@ def draw(b: Battle, c: CombatantState, loadout: str, on_turn: bool) -> None:
         used_weapon=c.used_weapon,
         bow_hands=c.bow_hands,
         trackers=c.trackers,
+        battle_ready="battle_ready" in c.profile.abilities,
+        quick_hands="quick_hands" in c.profile.abilities,
     )
     assert q is not None
     if q.total or q.advances:

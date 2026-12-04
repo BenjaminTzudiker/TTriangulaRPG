@@ -200,7 +200,9 @@ def leave(b: Battle, mover: CombatantState, square: Cell, on_turn: bool, oa: OAC
     """Leaving a threatened square provokes an OA from every enemy threatening it."""
     if not b.rules.opportunity.attacks_allowed():
         return
-    threatening = b.arena.threatening(b.state, mover, square)
+    threatening = tuple(
+        e for e in b.arena.threatening(b.state, mover, square) if e not in mover.tumbled_past
+    )
     if not threatening:
         return
     if b.rules.off_turn.order_mode() == "ascending_initiative":
@@ -227,12 +229,15 @@ def leave(b: Battle, mover: CombatantState, square: Cell, on_turn: bool, oa: OAC
         )
     else:
         paid = avoid(b, mover, square, threatening, caps, on_turn, extras)
+    if paid and "tumble" in mover.profile.abilities:
+        b.ops.mark_tumbled(mover, paid)
     for eid, cap in zip(threatening, caps, strict=True):
         oa.left_within(eid, cap, paid=eid in paid)
-    if holds:  # a hold that is paid off ends
+    if holds:  # a hold that is paid off ends, unless the holder has Hard to Shake
         for eid in paid:
-            if mover.id in b.state.get(eid).holds:
-                b.ops.end_hold(b.state.get(eid), mover.id, "paid")
+            enemy = b.state.get(eid)
+            if mover.id in enemy.holds and "hard_to_shake" not in enemy.profile.abilities:
+                b.ops.end_hold(enemy, mover.id, "paid")
     for eid in threatening:
         if eid in paid:
             continue
@@ -241,7 +246,11 @@ def leave(b: Battle, mover: CombatantState, square: Cell, on_turn: bool, oa: OAC
         enemy = b.state.get(eid)
         if enemy.active:
             opportunity_attack(b, enemy, mover, square, oa)
-        if holds and mover.id in enemy.holds:  # its opportunity attack was triggered
+        if (
+            holds
+            and mover.id in enemy.holds
+            and "hard_to_shake" not in enemy.profile.abilities
+        ):  # its opportunity attack was triggered
             b.ops.end_hold(enemy, mover.id, "triggered")
 
 

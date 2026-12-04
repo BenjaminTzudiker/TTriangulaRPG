@@ -162,27 +162,30 @@ def off_turn_window(b: Battle, ended: CombatantState | None) -> None:
         return
     label = f"off-turn after {ended.id}" if ended is not None else "off-turn before the fight"
     with b.context.frame(label):
-        for _ in range(MAX_PASSES):
-            moved = False
-            for cid in window_order(b):
-                c = b.state.get(cid)
-                if not c.active:
-                    continue
-                acted = _offer_off_turn(b, c, bundled=False)
-                if b.outcome is not None:
+        try:
+            for _ in range(MAX_PASSES):
+                moved = False
+                for cid in window_order(b):
+                    c = b.state.get(cid)
+                    if not c.active:
+                        continue
+                    acted = _offer_off_turn(b, c, bundled=False)
+                    if b.outcome is not None:
+                        return
+                    if acted:
+                        moved = True
+                        if b.rules.off_turn.bundles_actions():
+                            for _ in range(MAX_PASSES):
+                                if b.outcome is not None or not c.active:
+                                    break
+                                if not _offer_off_turn(b, c, bundled=True):
+                                    break
+                            if b.outcome is not None:
+                                return
+                        if b.rules.off_turn.restarts():
+                            break  # 0.11.0+: after an activation finishes, highest init goes first
+                if not moved or not b.rules.off_turn.repeats():
                     return
-                if acted:
-                    moved = True
-                    if b.rules.off_turn.bundles_actions():
-                        for _ in range(MAX_PASSES):
-                            if b.outcome is not None or not c.active:
-                                break
-                            if not _offer_off_turn(b, c, bundled=True):
-                                break
-                        if b.outcome is not None:
-                            return
-                    if b.rules.off_turn.restarts():
-                        break  # 0.11.0+: after an activation finishes, highest init goes first
-            if not moved or not b.rules.off_turn.repeats():
-                return
-        raise EngineError(f"the window ({label}) didn't settle in {MAX_PASSES} passes")
+            raise EngineError(f"the window ({label}) didn't settle in {MAX_PASSES} passes")
+        finally:
+            b.ops.clear_all_tumbled()

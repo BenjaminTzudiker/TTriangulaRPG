@@ -38,6 +38,8 @@ next: "[[Not in This Version]]"
 - Skills and their list.
 - The remaining weapons, and armor tables.
 - Class trees and their abilities.
+- Monk's mental-stat identity: how much Monk abilities should lean on [[Will]] (discipline, keeping guard up) vs. [[Intelligence]] (reading opponents, training) and, less so, [[Cunning]]—for example, which stat [[Candidate Abilities#Ready Poise|Ready Poise]] should scale with.
+- Ability stat-scaling shape: `1 + stat` vs. `stat (min 1)`—`1 + stat` slightly encourages 1-Expertise attribute dips, and it is still open whether that is desirable.
 - Magic: its scope, spells and progression.
 
 **GM material**

@@ -3,17 +3,73 @@ up: "[[Class Trees]]"
 ---
 # Core Abilities
 
-*Status: Exploratory*
+*Status: Varies by ability (see each ability below); Spellcasting TODO*
 
-> [!note] Placeholder drafts
-> All four martial cores below are exploratory placeholders replacing the earlier strain-based cores. Don't micro-tune their numbers until playtesting tests the core combat loop.
+> [!note] Status and tuning
+> All four martial cores below replaced the earlier strain-based cores and each carries its own status and intent notes. Don't micro-tune their numbers until playtesting tests the core combat loop.
 
 Each core ability is simple, defining and paid for inside the fight (through ready stamina, held stamina, escalation or timing).
 
 | Class | Core ability |
 |---|---|
-| **Fighter** — Second Wind | When it isn't your turn, you may recover your normal recovery amount now. If you do, skip your next end-of-turn recovery, and you can't use Second Wind again until you've skipped it. This costs no stamina (escalation and armor penalties don't add to it), but counts as an action (raising your escalation by 1 until your next turn ends). |
-| **Rogue** — Opportunist | Once between each of your turns—including in the **opening dash phase** before the first turn of a fight—you may use Opportunist during a dash phase (see [[Dash#The Dash Phase]]) in the same initiative order as dashing (and may combine it with dashes, weapon draws, or other dash-phase actions in the same uninterrupted activation): make a melee attack or a ranged shot (with any aim steps), spending at most **1 + your Cunning** stamina in total on the attack or shot and its aim steps (including escalation). Every action you take counts toward your escalation as usual until your next turn ends. |
-| **Barbarian** — Press the Wound | Once on your turn, when a melee attack you make deals at least 1 HP damage to an enemy (after blocks and armor), recover stamina equal to your weapon's base cost (up to your maximum). |
-| **Monk** — Poised Guard | When an enemy you hold makes a melee attack on you (including an opportunity attack), you may **spend** stamina you hold on it to buy up to **2** perfect blocks against that attack (instead of their escalating costs, and without raising the cost of your remaining perfect blocks). Each perfect block costs **1 held stamina**, **+1 per tier of armor you wear** (light 2, medium 3, heavy 4) and **+2 if you use a shield**, stacking with armor (unarmored with shield 3, light with shield 4, medium with shield 5, heavy with shield 6). |
-| **Wizard** (and other casters) | Grants spellcasting (**TODO**). |
+| **Fighter** | [[#Second Wind]] |
+| **Rogue** | [[#Opportunist]] |
+| **Barbarian** | [[#Press the Wound]] |
+| **Monk** | [[#Poised Guard]] |
+| **Wizard** (and other casters) | [[#Spellcasting]] (**TODO**) |
+
+## Second Wind
+
+*Status: Locked (overall mechanic: broad, reusable early stamina recovery that taxes later offense; 0 stamina unaffected by escalation or armor shortfall under this mechanism; Fighter core); Mechanism open (specifics: off-turn timing requirement, dash-phase bundling, name)*
+
+**Class:** Fighter.
+
+When it isn't your turn, you may recover your normal recovery amount now. If you do, skip your next end-of-turn recovery, and you can't use Second Wind again until you've skipped it. This costs no stamina (escalation and armor penalties don't add to it), but counts as an action (raising your escalation by 1 until your next turn ends).
+
+> [!note] Intent
+> Gives Fighter a broad, somewhat forgiving core usable more than once a fight without a per-fight or per-rest cap. Counting as a 0-stamina action makes borrowing recovery cheap when purely defending while taxing offensive follow-ups and multi-step multiclass dips, tilting it toward defensive Fighters without adding extra tracking.
+>
+> **Open:** Whether the off-turn timing requirement can be implemented more cleanly; whether the name stays **Second Wind** if a separate breather-related ability is later added.
+
+## Opportunist
+
+*Status: Locked (intent and mechanism: acting out of turn in a dash phase—including the opening dash phase—bundled with dashes and other dash-phase actions, under a stamina cap; Rogue core); Numbers placeholder (1 + Cunning cap)*
+
+**Class:** Rogue.
+
+Once between each of your turns—including in the **opening dash phase** before the first turn of a fight—you may use Opportunist during a dash phase (see [[Dash#The Dash Phase]]) in the same initiative order as dashing (and may combine it with dashes, weapon draws, or other dash-phase actions in the same uninterrupted activation): make a melee attack or a ranged shot (with any aim steps), spending at most **1 + your Cunning** stamina in total on the attack or shot and its aim steps (including escalation). Every action you take counts toward your escalation as usual until your next turn ends.
+
+> [!note] Intent
+> Replaces the earlier First Move draft (which enabled Cunning-0 dips and collided with future initiative work) with a clean mid-round positioning-and-strike identity that sets Rogue apart from stamina-efficiency cores. The stamina cap (counting escalation) deliberately steers the core toward light blades and smaller bows rather than heavy weapons and heavy bows. Bundling Opportunist with dashes, draws and other dash-phase actions is an intentional power bump alongside uniform dash-phase rules, though the exact cap and how dash-in / Opportunist / dash-out (or pop-out-shoot-retreat) plays out remain to be tested.
+
+## Press the Wound
+
+*Status: Locked (placement: Barbarian core); Exploratory (overall shape and trigger — adopted "for now"); Numbers placeholder (weapon base cost)*
+
+**Class:** Barbarian.
+
+Once on your turn, when a melee attack you make deals at least 1 HP damage to an enemy (after blocks and armor), recover stamina equal to your weapon's base cost (up to your maximum).
+
+> [!note] Intent
+> Replaced the earlier Reckless draft (whose −2 stamina floor let a Turn-1 four-step heavy opener down a fresh fighter most of the time). Aims for an aggressive Barbarian core that doesn't spend the Barbarian's own HP as a resource, staying close in feel to the earlier strain-based Barbarian core while gated on wounding an enemy instead of strain. Refunding weapon base cost keeps the Tier-0 core bounded and leaning toward heavier weapons, leaving largest-step scaling to [[Candidate Abilities#Relentless Fury|Relentless Fury]].
+>
+> **Open:** Still exploratory overall—triggering a core ability off dealing HP damage is thematic, but not settled as the right hook for a core ability. Also open: its low 1-stamina payoff with base-1 weapons and unarmed strikes such as [[Candidate Abilities#Brawler|Brawler]].
+
+## Poised Guard
+
+*Status: Locked (idea: spend held stamina on an attacker for non-escalating perfect blocks; works preemptively before contact and against opportunity attacks; held stamina is spent, not returning; Monk core); Mechanism open (armor and shield cost gradient instead of hard ban); Numbers placeholder (up to 2 blocks; +1 per armor tier, +2 for a shield)*
+
+**Class:** Monk.
+
+When an enemy you hold makes a melee attack on you (including an opportunity attack), you may **spend** stamina you hold on it to buy up to **2** perfect blocks against that attack (instead of their escalating costs, and without raising the cost of your remaining perfect blocks). Each perfect block costs **1 held stamina**, **+1 per tier of armor you wear** (light 2, medium 3, heavy 4) and **+2 if you use a shield**, stacking with armor (unarmored with shield 3, light with shield 4, medium with shield 5, heavy with shield 6).
+
+> [!note] Intent
+> Lets a Monk gamble held stamina in advance to read and answer a specific attacker's strikes without paying escalating block costs—paying with a round of tied-up stamina if the read is wrong. Spending held stamina directly (rather than detaching it into returning stamina) avoids convoluted pool-juggling, and replacing the old unarmored/shieldless prohibition with a cost gradient keeps unarmored Monks cheapest without making armored dips dead AP (still worthwhile in light armor, marginal in medium, negligible in heavy).
+
+## Spellcasting
+
+*Status: TODO*
+
+**Class:** Wizard (and other casters).
+
+Grants spellcasting (**TODO**; see [[Magic]]).

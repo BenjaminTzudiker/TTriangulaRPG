@@ -1,5 +1,5 @@
 > **⚠ STATUS: WORKING NOTES — NOT A FINISHED DESIGN BIBLE.**
-> This is raw source material for a future design bible. It was updated on 2026-11-01 for the designer's nine rounds of rulings on the reconciliation ledger. Entries citing [C:2026-11-05] were added from the attribute design chat of that date. Entries citing [C:2026-11-14], [C:2026-11-15] or [C:2026-11-16] were added with packet 0.11.0, from the design chats on aggression, gang-ups and movement. Entries citing [C:2026-11-17] were added with packet 0.11.1, from the design chat on holds.
+> This is raw source material for a future design bible. It was updated on 2026-11-01 for the designer's nine rounds of rulings on the reconciliation ledger. Entries citing [C:2026-11-05] were added from the attribute design chat of that date. Entries citing [C:2026-11-14], [C:2026-11-15] or [C:2026-11-16] were added with packet 0.11.0, from the design chats on aggression, gang-ups and movement. Entries citing [C:2026-11-17] were added with packet 0.11.1, from the design chat on holds. Entries citing [C:2026-11-20] through [C:2026-12-04] were added from the ability-design chats recorded in `archive/design/Ability_Intent_Record.md` and the 2026-12-04 consolidation review.
 > - **What the rules currently are:** the rules notes in `rules/` are authoritative, and `rules/CHANGELOG.md` records every change since packet v0.9. The ledger is the record up to v0.9. These notes record *why*.
 > - **How current:** a line that says how a principle is applied was right when its entry was written, which for most entries means packet v0.9. Only lines that name a packet (such as "packet 0.11.0") have been brought up to date since.
 > - **Pillars:** the wordings in §2 are draft condensations, not adopted text.
@@ -22,6 +22,7 @@
 - *[R1:A3] is your ruling round 1, item A3. All rulings are dated 2026-11-01 and logged verbatim in the ledger's Part G. Round 2's unnumbered items are cited as [R2].*
 - *[C:2026-11-05] is a design chat on that date (the attribute chat). Quotes are your messages in it.*
 - *[C:2026-11-14] is the design chat of that date on aggression, gang-ups and uncertainty. [C:2026-11-15] and [C:2026-11-16] are the chat that followed it, on hard flux, tackle and movement, which led to packet 0.11.0. [C:2026-11-17] is the chat on holds that led to packets 0.11.1 to 0.11.3, and [C:2026-11-18] and [C:2026-11-19] are its continuation. Quotes are your messages. The 2026-11-14 quotes were copied from notes written in that chat (`claude/Handoff_Pressure_Escape_Tackle_2026-11-14.md` and `claude/Design_Pillars_Redraft_2026-11-14.md` in the claude.ai project), not from the transcript, so check their wording.*
+- *[C:2026-11-20] through [C:2026-12-03] cite the eight chats logged in `archive/design/Ability_Intent_Record.md` (verbatim quotes verified there against transcripts or chat notes); [C:2026-12-04] is the consolidation review that transferred those entries into `rules/09 Characters/` and these notes.*
 - *Where a principle evolved, the final form comes first and the history follows.*
 
 ---
@@ -176,6 +177,7 @@ Earlier form of the same goal:
   1. Melee attack steps and aim steps were actions, counted within one turn. Ranged shots paid a flat base cost [R1:A4].
   2. Ranged shots became actions (packet 0.10.0).
   3. Bought movement became an action, the dash, and one count now runs from the end of one of your turns to the end of the next (packet 0.11.0). Your proposal began as putting extra on-turn movement on the same count as attacks, "which would add +1 stamina for every attack step you made on top of costing more to move more" [C:2026-11-14]. The ruling: "This dash action counts as an action for the purposes of escalation, which is now unified - there is only one escalation track rather than two" [C:2026-11-16].
+- *Spellcasting intent (packet 0.12.1 exploration):* spells should usually involve multiple actions (or weak single-action effects) so escalation and action taxes—such as dashing, off-turn quick-draw, or removing a shield—matter to casters as they do to martials. "If lots of spells are a single high cost action then things like the action tax for removing shields won't matter much. Ideally spells would usually either involve multiple actions or be weak effects to match melee attacks and ranged aiming." [C:2026-11-26] **STATED**
 
 **Commit up front; misjudging should cost efficiency, not be forbidden.**
 - *Rule:* You declare the whole attack. Follow-ups are allowed but are easier to block, because the defender's count resets.
@@ -224,6 +226,15 @@ Earlier form of the same goal:
 - **STATED**
 - *How it's applied now (packet 0.11.1):* holds (rules note Holds). The tokens are out through your next turn, so they come off that turn's attacks and blocks, and losing any HP ends the hold.
 
+**Preserve a core mechanic's gamble and counterplay when layering abilities onto it.**
+- *Rule:* Abilities that interact with a core mechanic shouldn't quietly erase the risk, cost or counterplay that makes that mechanic fair.
+- *Evidence:*
+  - **Quick Reflexes** was shelved in packet 0.11.6 because liquidating held stamina after seeing a damage roll softened the hold gamble [C:2026-11-24].
+  - **Intercept** bars opportunity attacks for the rest of the turn/dash phase so a protector can't use an ally's attack to pin the attacker: "Should this also prevent opportunity attacks until the start of the next turn or something so you can't dash in to stop the attacker from backing out?" [C:2026-12-01].
+  - **Stand Your Ground** was raised from 1 to 2 stamina per square so resisting **Shove** / **Drive Through** stays a real cost instead of an automatic negation [C:2026-12-03].
+  - **Riposte** requires perfect blocks alone (no grazing or armor soak) and excludes opportunity attacks to preserve armor and counter-loop boundaries [C:2026-12-01]; **Cornered** requires a paid step and still adds to escalation [C:2026-11-22].
+- **ENDORSED** (assistant synthesis from 2026-11-22 to 2026-12-03 chats, accepted [C:2026-12-04]; confirm exact wording before canonizing)
+
 **Using your fun abilities shouldn't cripple you afterwards.**
 - *Rule:* Prefer soft limits that tax the present turn (escalation, held stamina, or earlier: strain overage) over lasting debuffs (max-stamina costs) or "bug the party for a rest" lockouts.
 - *Applied:* overexertion (lowering max stamina to gain stamina) is abandoned [R3:8]. Strain itself was shelved in packet 0.12.0 (H-10); the principle still governs in-fight ability costs.
@@ -240,7 +251,7 @@ Earlier form of the same goal:
 - *Rule:* Injuries can stick (lingering injuries, slow HP recovery) *because* players control whether they take hits. That's the opposite of 5e, where damage is unavoidable.
 - *Source:* "Those always seemed unfun to me in 5e because you couldn't really avoid taking damage, but maybe it'd fit better in this system." [p.339]
 - **STATED**
-- *Current state:* the lingering and permanent injury rules are **SHELVED** (ledger H-3) [R2]. Today, lasting harm means slow HP recovery (1 HP per night) and no HP-restoring magic.
+- *Current state:* the lingering and permanent injury rules are **SHELVED** (ledger H-3) [R2]. Today, lasting harm means slow HP recovery (`2 + odd Strength` HP per night, packet 0.12.2) and no HP-restoring magic.
 
 **Consequences should feel weighty but cost little in practice.**
 - *Rule:* Prefer penalties that read as a real setback in the fiction but stay mechanically mild: once per fight rather than once per round, and never a death spiral.
@@ -261,12 +272,11 @@ Earlier form of the same goal:
 - *Rule:* 0 HP should be clearly worse than being knocked out. There should still be a window in which you can stabilize or be saved.
 - *Source:* 0 HP should be "deadly, dangerous, and impactful" [p.339, p.342].
 - **STATED**
-- *How it's applied now:* **System Shock** [R2, R4–R6].
-  - You enter it below 0 HP, starting at Shock equal to your negative HP.
-  - Each turn you roll toward bleeding out or stabilizing.
-  - Damage adds Shock.
-  - 10 Shock or −10 HP kills.
-  - Exactly 0 HP incapacitates you without Shock.
+- *How it's applied now (packet 0.13.0):* **direct-HP dying** (replacing **System Shock**, which is now shelved in `Not in This Version`).
+  - Below 0 HP you gain the **Dying** condition (which includes **Incapacitated**); at exactly 0 HP you're incapacitated without dying.
+  - Each turn you roll `2d12 + Strength`: lose 1 HP below `10 + (−HP)`, no change from `10 + (−HP)` to `16 + (−HP)`, and stabilize immediately at `17 + (−HP)` or more.
+  - Allies can tend you with a base-5 action (`2d12 + Intelligence >= 12 + (−HP)`) to stabilize immediately.
+  - Taking damage while dying or stabilized below 0 HP lowers your HP as normal (making a stabilized creature dying again); you die at `−your maximum HP`.
 - *Still open:* an "out of the fight but alive" state above 0 HP. Damage reducing max stamina (H-2) is your candidate (§5).
 
 **Injuries change what you can do, not just your numbers.**
@@ -288,7 +298,8 @@ Earlier form of the same goal:
 
 **Players need enough information to decide; telegraph lethal threats.**
 - *Source:* "Games that have very tight mechanical systems like this seem like they only work if the players have enough information to make informed decisions… not being told… that an enemy is actually a badass capable of punching through their entire stamina bar in one hit sounds like it'd really suck." [p.231]. You later noted it's GM-dependent and "the numbers hide how deadly things are" [p.1286].
-- **STATED** (principle). Mechanism unsolved.
+- **STATED** (principle). Telegraphing mechanism unsolved.
+- *Table visibility (packet 0.12.3):* for now, stamina (ready, held and returning) is fully public to the table, and once a creature uses an ability, that ability (including how it works) is revealed to the table. "Also, add a rule/note about an ability being revealed to the table once it's used." [C:2026-12-01] **STATED**
 
 **NPCs fight to survive.**
 - *Rule:* Enemies that suicide into grazing hits make fights annoying for PCs, who carry injuries long-term.
@@ -364,8 +375,11 @@ Earlier form of the same goal:
 
 **Mechanical incentives should point the same way as the fiction.**
 - *Rule:* When a mechanical tie doesn't make narrative sense (a stat keyed to a spell, an ability or a resource it has no business with), players who optimize get pulled toward builds that don't make sense either, and players who build for the fiction pay for it. So every such tie must be narratable, not just defensible on balance. This generalizes "each tree's resources should key off a fitting stat" above, and is how P3 and P4 meet in character building.
+- *Ability-design corollary (vibe-aligned mechanics):* favor ability mechanics that naturally reward the builds and playstyles their theme implies—and check for cases where a mechanic leans the other way.
+  - **Opportunist** uses a stamina cap rather than an uncapped single step specifically to favor light blades and quick shots: "Allowing a single action/step of any size seems like it'd reward larger weapons… Stamina limits would encourage using smaller bows for quick shots, which seems fitting." [C:2026-11-24]
+  - **Sweep** keeps extra squares at `+2` stamina ("Still cheaper than the heavy weapon base, which leaves it good for them") [C:2026-11-24]; **Second Wind**'s action-escalation cost tilts it toward defensive sword-and-shield Fighters [C:2026-11-24]; **Relentless Fury** aimed to reward larger weapons (and duel testing flagged checking whether longswords gained more) [C:2026-11-24]. Earlier paraphrase of the same preference: [C:2026-11-20] (`archive/design/Ability_Intent_Record.md`, Chat 1).
 - *Source:* "I'd do my best to keep things making narrative sense (this seems quite important actually, since if it isn't then it'd push players away from builds that make narrative sense), and as a result I'm guessing most (maybe all) spellcasting will key off of mental stats." [C:2026-11-05] You noted the bible entry would be a generalized version; this is a draft of it.
-- **STATED** (the reason); **UNCERTAIN** (the general wording)
+- **STATED** (the reason and concrete ability rulings); **ENDORSED** (generalized wording, [C:2026-12-04])
 
 **Don't add a new spatial concept just to refine one rule.**
 - *Source:* "I'm worried that tracking facing… won't be worth introducing a new concept just to refine the opportunity attack rules, since nowhere else does any concept of facing come up." [p.1349]
@@ -434,6 +448,22 @@ Earlier form of the same goal:
 - *Source:* "want to play a blaster? I guess you need to be book smart" (as a worry) [p.122]. Magic should be optional for anyone, and mental stats shouldn't be dump stats for non-casters [p.124].
 - **STATED**
 
+**Optional iconic fantasies come from abilities, not mandatory base-gear archetypes.**
+- *Rule:* Don't twist the base equipment rules to enforce genre stereotypes (unarmored duelists, unshielded Rogues, unarmed Monks). Without a specific reason to go without, characters are expected to use practical gear such as light armor or a shield; specific abilities (**Martial Artist**, **Brawler**, **Poised Guard**, future duelist abilities) open and reward those optional playstyles for characters who want them.
+- *Source:*
+  - On unshielded single-weapon builds: "I don't necessarily need to copy the rogue unshielded archetype, and can add duelist-centric abilities to open that playstyle around when you might consider taking 1 or 2 STR to get real shield benefits." [C:2026-11-27]
+  - On unarmored builds: "Why is the duelist unarmored? I figure that unless there's a specific reason to be unarmored, everyone would at least use light armor." [C:2026-11-28]
+  - On unarmed Monks: "I'm debating adding unarmed support as a set of monk/barbarian (and maybe fighter but not sure) actual abilities. I don't imagine monk will require unarmed or even encourage it as much as 5e, but the fantasy is probably fun." [C:2026-12-02]
+- **STATED** (the concrete rulings); **ENDORSED** (generalized wording, [C:2026-12-04])
+
+**Prefer soft stamina-cost gradients over hard binary loadout bans.**
+- *Rule:* Where an ability or rule favors a lighter loadout (unarmored, shieldless, light gear), prefer a rising stamina cost rather than an outright prohibition, so the iconic loadout stays cheapest without turning armored or multiclass builds into dead Ability Points.
+- *Evidence:*
+  - **Poised Guard** moved from an unarmored/shieldless ban to `+1` held stamina per armor tier and `+2` for a shield, stacking (packet 0.12.4) [C:2026-12-02, C:2026-12-03].
+  - **Armor** Strength requirements add `+1` stamina per action per point of Strength short rather than banning armor or subtracting attributes (packet 0.12.1).
+  - **Magic** (`Direction Being Explored`) explores `+1/+2/+3` stamina surcharges for casting in light/medium/heavy armor as an alternative to the current hard ban [C:2026-11-26].
+- **ENDORSED** (assistant synthesis from 2026-11-25 to 2026-12-03 chats, accepted [C:2026-12-04]; confirm exact wording before canonizing)
+
 **One stat per skill, with clear boundaries.**
 - *Rule:* Split a skill rather than let it float between stats.
 - *Why:* Floating skills make players argue for their best stat, and GM-side adjustments are invisible to players.
@@ -451,11 +481,13 @@ Earlier form of the same goal:
 - *How it's applied now:*
   - Tier-unlock abilities cost an AP and "will probably have minor benefits that fit the overall theme of the tree".
   - They also give a home to "fitting mechanics that people might not choose to unlock if given the choice to buy them normally" [R1:A14].
+  - Tier-unlock mini-abilities work best when noticeably weaker than standard features—such as playstyle-smoothing perks (**Battle-Ready**, **Quick Hands**: "the sort of small bonuses that make certain playstyles a lot smoother" [C:2026-12-02]), narrow thematic perks (**Cornered**, **Stand Your Ground**, **Duck and Roll**), or guarded mechanics like HP-for-stamina (**Tear Free**)—so climbing a tier remains a real opportunity cost: "Not that they're purely ribbon abilities, but I do think it works best when those abilities can be much weaker than standard abilities." [C:2026-12-01] **STATED**
+  - *Breadth vs. depth across tiers:* deep trees shouldn't trivially obsolete breadth ("Hopefully even aside from having no real abilities for a while, having N lower level abilities will continue to be more powerful than N-5 high tier abilities for N meaningfully greater than 5" [C:2026-12-01]), and trees are expected to be deeper and larger than 3–4 tiers / ~15 abilities over time, with branching subtrees still open [C:2026-12-01]. **STATED**
   - Unlocking a tree is just buying its first, core ability. There are no separate tier-tree unlocks [R1:B12, R2:8].
 
 **Don't sell what the core mechanics already do.**
 - *Rule:* Generic active abilities such as "Riposte" or "Parry" (chosen buttons) aren't bought with Ability Points. The normal combat mechanics already represent them, read the right way. Passive triggers on mechanics the rules already track (such as perfect-block triggers or hold triggers) are distinct and can fit.
-  - Abilities that change how a particular set of weapons is used fit (Great Weapon Training, Dual Wielding), but they should be few and handled with care. Weapon specializations aren't meant to be a full set of abilities.
+  - Abilities that change how a particular set of weapons is used fit (Great Weapon Training; Dual Wielding was later shelved in packet 0.12.1), but they should be few and handled with care. Weapon specializations aren't meant to be a full set of abilities.
   - Where there's a choice, prefer an ability that helps broadly but helps some situations or builds more than others.
   - Simple bonuses are fine too, as a way to balance trees against each other and shape how a tree progresses.
   - Be wary of abilities that trade HP (a between-fights resource) for power inside a fight; where an HP-for-escape trade fits (Tear Free), prefer a tier-unlock slot rather than a standard combat feature. [C:2026-11-22]
@@ -467,6 +499,16 @@ Earlier form of the same goal:
 **Avoid "subclasses but more complicated" and GM-dependent builds.**
 - *Source:* "If the packages are too clearly defined or don't have much ability overlap then I've just made subclasses but more complicated." [p.1605]. On the ranger problem, and on GMs' enemy choices skewing builds [p.1605].
 - **STATED**
+
+**Three binary "tree coins" serve as a placement check, not hard boundaries.**
+- *Rule:* The four martial trees are distinguished along three binary contrasts so every pair of trees differs on at least one: **reactive vs. proactive** (Fighter/Monk vs. Barbarian/Rogue), **absorb vs. avoid** (Fighter/Barbarian vs. Rogue/Monk), and **gear vs. body** (Fighter/Rogue vs. Barbarian/Monk). Use them as a sanity check when placing or auditing abilities (for example, moving **Riposte** to Rogue Tier 1 / Monk Tier 2 for Rogue's gear orientation), never as hard boundaries.
+- *Source:* You proposed reactive vs. proactive first and asked for coins distinguishing every pair of trees; on Claude's three coins: "Nice, that's what I was looking for." Later: "I agree that these aren't hard boundaries." [C:2026-11-22]
+- **STATED / ENDORSED**
+
+**Keep an ability's defining trade-off alive across tiers.**
+- *Rule:* If a higher-tier ability removes or transcends a lower-tier ability's defining trade-off, put real tier distance between them so the trade-off isn't just a brief speed bump—and where a higher-tier feature would supersede a lower-tier one, require the lower-tier one as a prerequisite (as **Hold the Line** requires **Hard to Shake**).
+- *Source:* On keeping the shelved **Paired Blades** at Tier 3 above Tier 1 **Dual Wielding**: "I considered moving Paired Blades down to tier 2, but then the dual wielding tradeoff is just a tiny speed bump before you no longer need to make that decision." [C:2026-11-24]. On **Hold the Line**: "Maybe make Hold the Line require Hard to Shake?" [C:2026-11-24].
+- **STATED** (concrete rulings); **ENDORSED** (generalized wording, [C:2026-12-04])
 
 **Multiclassing shouldn't inflate resources, nor feel bad.**
 - *Source:* Strain as "a shared resource pool… so you don't get more total ability usage by multiclassing" [p.998]. On a main-tree-only rule: "That'd make multiclassing kinda suck more than I want it to" [p.588].
@@ -484,6 +526,7 @@ Earlier form of the same goal:
 
 **Trees grant access; attributes set how much you get from each.**
 - *Rule:* Attributes form a layer running on top of the class trees but not parallel to them. Your attribute spread decides how much you get out of each tree you open, and which parts of each tree are worth buying. A tree doesn't dictate one stat. Players mostly follow the parts of a tree they have the stats for, take the occasional off-stat ability that's especially strong or fitting, and plan their attributes to match.
+- *Qualification:* This isn't a strict ban on hard attribute prerequisites, double tax (AP plus attribute investment), or abilities that do little or nothing at Stat 0 when the payoff warrants it. "That design intent wasn't meant to be applied that strongly, and I'm not convinced that the double tax is *necessarily* bad if the ability is powerful (similarly, some abilities not being good or even not doing anything with 0 stat investment isn't necessarily bad even if given the choice I'd prefer to have some of them work like you described)." [C:2026-11-29] **STATED** (Also open: whether `1 + stat` or `stat (min 1)` is better for scaling, since `1 + stat` slightly encourages 1-Expertise dips [C:2026-11-29].)
 - *Source:* "I really like attributes as a layer running on top of but not fully parallel to the trees - how you invest in attributes determines how much you can get out of each multi-tree and how valuable each part of the tree is. That kind of layering sounds like it's the sort of thing that adds depth to a character creation system." And from 5e: "Knowing which spells work well for multiclassing w/ lower casting stats and which are worse unless you invest in the stat was one thing I remember liking in 5e." [C:2026-11-05]
 - **STATED**
 - *Related:* rushing the main stat is the failure, not maxing it. "I'm not immediately bothered by an optimal wizard eventually wanting 6 INT, though if an optimal wizard always rushed 6 INT before going into other stats then that would be a problem." [C:2026-11-05]
@@ -573,6 +616,15 @@ Earlier form of the same goal:
 - *Source:* on a stamina cap: "I still have the sense that this is layering a new core mechanic on a system that already has enough core mechanics. I liked the movement/off-turn action change because it simplified a core mechanic (two action tracks) while solving a problem. Holds are a new mechanic, but they (hopefully) don't come up every turn." The cap "might not be a bad mechanic and it might end up in the game", but not in the current version: "Whether this is because something else needs to be simplified to make room for a stamina cap or the cap itself needs to be changed, I'm not sure." [C:2026-11-17]
 - **STATED**
 
+**Abilities should extend already-tracked state rather than adding new resource piles or hidden counters.**
+- *Rule:* Prefer abilities that add a trigger, target or conversion onto things the rules already track (holds, escalation, reach, dash phases, opportunity attacks) instead of introducing new stamina piles, per-round use counters, custom debuff states or cross-turn pending flags.
+- *Evidence:*
+  - **Steady Aim** reuses existing holds instead of a new stored-aim stamina pile [C:2026-11-22].
+  - **Poised Guard** spends held stamina directly: "Moving held stamina off of a creature (but keeping it held) in order to be able to spend stamina differently was convoluted." [C:2026-11-24]
+  - **Second Wind** uses a 0-stamina action (normal escalation) instead of a custom "winded" state [C:2026-11-24]; **Interpose** uses a base-1 action instead of a per-round counter or cross-turn shield transfer [C:2026-12-01].
+  - **Ready Poise** reuses the opening dash phase instead of a new pre-fight window [C:2026-12-03]; **Tumble** tracks the rest of the current turn or dash phase instead of unbroken "move" boundaries [C:2026-12-03]; **Riposte** triggers immediately as an opportunity attack instead of tracking a cross-turn pending step [C:2026-12-01].
+- **ENDORSED** (assistant synthesis from 2026-11-22 to 2026-12-03 chats, accepted [C:2026-12-04]; confirm exact wording before canonizing)
+
 **Where the player has an obvious best choice, let them make it; don't write the order into the rules.**
 - *Source:* on what comes off when you'd go over your maximum stamina with hold tokens out: "let's say it's up to you … That will be the universal rule - if there are rules that specify you take it out of the hold pool, then maybe you can drop that since it's assumed that the players can play optimally if they choose." [C:2026-11-17]
 - **STATED**
@@ -590,6 +642,7 @@ Earlier form of the same goal:
 - *Rule:* A bonus that lives on your character sheet but changes how the *opponent's* numbers resolve (armor penetration, say) must be announced every attack, or remembered for each creature after the first. Prefer bonuses that change your own side of the resolution (your costs, your options, your dice), or that show up openly in the roll.
 - *Source:* On per-attribute armor penetration: "I'm worried this'll be a bit too much book keeping since armor penetration that comes solely from a stat sheet (as opposed to open dice rolls) needs to be communicated each attack (or communicated once per character and remembered for each relevant character after the first attack)." On an information effect: "again has a higher communication cost." [C:2026-11-05]
 - **STATED**
+- *Related — live enemy-stat comparisons:* comparing `target's Stat <= yours` (as in **Shove**) carries adjudication and stat-visibility overhead and can feel bad if many enemies out-stat you. On revealing Strength for **Shove**: "It should at least be known when (if ever) STR needs to be revealed in order to assess the power of the ability and play it at the table, which is worth noting." [C:2026-11-22] On stat-comparison abilities generally: "Are you worried that the stat comparison will be slow to adjuticate and/or feel bad if many enemies have higher in that stat?" [C:2026-11-29] **STATED**
 
 **Resolve every offensive step before any defensive step.**
 - *Rule:* The attacker does everything first: declare the target, declare stamina, roll, and add up the total. Only then do reactions such as diving for cover or declaring blocks happen.
@@ -694,7 +747,7 @@ These are earlier settled positions that the rulings changed. Each is recorded s
 
 | Position as of 2026-11-01 | Now | Ref |
 |---|---|---|
-| A spending cap of 1 + odd FIN on each OA | No cap, so no Finesse bonus to it (packet 0.9.1). Making an OA is now a placeholder: one attack step per trigger at the weapon's base cost, outside the escalation (packet 0.11.0) | Packets 0.9.1, 0.11.0; C:2026-11-16 |
+| A spending cap of 1 + odd FIN on each OA | No cap, so no Finesse bonus to it (packet 0.9.1), then a one-step placeholder outside escalation (packet 0.11.0). Packet 0.11.1 restored the 1 + odd FIN cap, with held stamina adding to it (§3.1) | Packets 0.9.1, 0.11.0, 0.11.1; C:2026-11-16, C:2026-11-17 |
 | Shots cost a flat base; aim steps are surcharged actions | A shot is an action too | Packet 0.10.0 |
 | On-turn and off-turn costs use separate tracks; off-turn movement and OAs share the off-turn one, which resets at the start of your turn | One escalation counts every action. It resets only when your turn ends. OAs are outside it | Packet 0.11.0; C:2026-11-16 |
 | Extra on-turn movement is a flat 1 stamina and isn't an action [R3:6; ledger MV-1]. An escalating dash was rejected for its chase dynamics (§4) | Bought movement is a dash, on your turn or off it: an action, 1 + your escalation. The chase concern stands and is left to later ranged-side changes (§5, item 21) | Packet 0.11.0; C:2026-11-16 |
@@ -715,6 +768,11 @@ These are deliberately out of the current rules, but they're candidate solutions
 - **H-10 Strain:** a rest-recovered pool for class cores and spells. Shelved in packet 0.12.0 because gating class cores on a nightly pool made class balance depend on GM fights-per-day pacing, added a second tracked pool in a one-pool system, and HP already carries lasting cost between fights [C:2026-11-22 to 2026-11-24].
 - **H-11 Weapon proficiencies:** per-weapon training gates (granted by class cores or bought with Expertise; lists were TODO). Shelved in packet 0.12.1 in favor of treating weapon competence as Expertise invested in relevant attributes, letting any melee weapon grant Melee Defense's weapon bonuses, and keeping Expertise for attributes only [C:2026-11-25].
 - **H-12 Dual wielding:** the universal +1 Melee Defense from carrying a second melee weapon, plus the exploratory Rogue Dual Wielding and Paired Blades candidates. Shelved in packet 0.12.1 because without general off-hand attacking rules it worked mostly as a passive shield-grade Melee Defense stat stick (enabling Monk MD 4 + Poised Guard, caster/2H/archer quick-draw MD 3, and longsword + shortsword FIN-0 OA combos while penalizing empty-off-hand single-blade concepts); reasonable chance of returning in some form [C:2026-11-26].
+- **Post-0.12.1 shelved items and candidate directions (recorded in `rules/Not in This Version.md`, no ledger H-ID):**
+  - **Covering Hold** (shelved packet 0.12.3): Fighter Tier 1 hold-triggered ally-protection OA; rarely fired under Reach-1 shields while Reach-2 shields broke chokepoints. Replaced by **Interpose** [C:2026-12-01].
+  - **Odd Intelligence core-ability discount** (shelved packet 0.12.3): helped only multiclassers and dropped a 2nd tree's strong Core to 1 AP at INT 1; worth revisiting if class trees later use subtrees or spell-school tracks [C:2026-12-01].
+  - **System Shock** (shelved packet 0.13.0): separate 0–10 Shock track and `2d12 + Will` dying roll replaced by direct-HP dying (`−Max HP`, `2d12 + Strength`, single-roll `2d12 + Intelligence` help) for a simpler baseline; kept in case a multi-step tug-of-war or Will's dying role is wanted back [C:2026-12-03].
+  - **Quiet-turn stamina recovery breather** (candidate direction, packet 0.13.0): `max(floor, current + recovery)` on a quiet round as a catch-up floor without giving safe backliners burst-and-coast cycling (explored alongside **Recovery holds** H-9) [C:2026-12-03].
 
 ---
 
@@ -758,7 +816,7 @@ These are the threads you kept returning to. Most are unresolved. Item 1 is the 
     - Packet 0.11.0's dash phase before the first turn answers a first strike from across a gap. A first strike from within free movement is unchanged. You've said the first-mover issue still needs addressing, after hard flux and tackle [C:2026-11-15; paraphrased]. Bidding for initiative is in the packet's Not in This Version.
     - Holds make a close gang-up lean harder on turn order: in a three-on-one from 3 squares, one attacker acting before the lone fighter takes it from 6% to 58% to go down in the first round. "Not necessarily a problem, but another sign that we need to revamp initiative." [C:2026-11-17]
 12. **Whether there's a KO state before 0 HP** [p.112, p.339–343, p.603–611].
-    - Below 0 HP is now settled: System Shock [R2, R4–R6].
+    - Below 0 HP now uses direct-HP dying (packet 0.13.0; System Shock shelved in `Not in This Version`).
     - Still open: an "out of the fight but alive" state above 0 HP. Your stated concern is characters only "going down" when they hit 0 HP [R1]. H-2 is the candidate.
 13. **Control effects:** procedure and defense number [p.1858–1979].
     - Now TBD, with extended contests shelved (H-4) [R2].

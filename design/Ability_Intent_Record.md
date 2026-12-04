@@ -128,6 +128,12 @@ Nothing here is a decision unless an entry says the designer made it.
   - On recovery holds: "I'm not opposed to recovery holds being a rarer choice, and also not opposed to them almost never being used during actual engagements. That actually sounds like a plus, and abilities will enable characters built to use recovery holds better." [msg]
   - Recovery holds were shelved the same day, in another chat; held stamina as a cost for abilities was explicitly left unshelved [repo: ledger H-9].
 
+- **2026-12-03 · Chat 3** · Unarmed opportunity attacks and the unarmed abilities.
+  - Claude's review of packet 0.12.4 pointed out that free-hand unarmed strikes let nearly everyone with an empty hand make opportunity attacks, so leaving their reach costs stamina [notes: this chat's review reply].
+  - *Designer said:* "Maybe say that you can only spend held stamina to make unarmed opportunity attacks so you actually need to consciously commit stamina to OA someone while unarmed? The unarmed abilities added could make unarmed OAs work like normal weapons (maybe with monk's increased OA cap from FIN giving unarmed an initial edge over daggers in certain cases prior to other abilities enhancing the playstyle)." [msg]
+  - *Designer decided:* unarmed opportunity attacks are paid only from stamina held on the creature that provoked them; Martial Artist and Brawler lift that. "Sure, go ahead and write to the branches." [msg; repo: commit 50d9114 on `rules/v0.12.4`, now on `main`]. Entries under Martial Artist and Brawler.
+- **2026-12-03 · Chat 3** · Claude's review also looked at the 0.12.4 tier abilities Battle-Ready, Stand Your Ground, Quick Hands, Ready Poise and Release the Breath, and raised nothing about them. The designer made no statement about them in this chat [notes: this chat's review reply].
+
 ## Core abilities
 
 ### Fighter: Second Wind
@@ -152,6 +158,8 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Designer decided:* it works in the opening dash phase (PR #33) [repo].
   - *Suggested status:* Mechanism (use in the opening dash phase): Locked. Other parts: no evidence from this chat.
 
+- **2026-12-03 · Chat 3** · Claude's review of `rules/ux-playtest-clarifications` (later part of 0.13.1) said that letting Opportunist be combined with dashes in one uninterrupted activation is a real power change, not a clarification: a Rogue can dash in, attack and dash out before anyone else acts. The 1 + Cunning cap counts escalation, so the dashes shrink the attack [notes: this chat's review reply]. The designer made no statement about it in this chat; the combined version is on `main` [repo].
+
 ### Barbarian: Press the Wound (replaced Reckless)
 
 - **2026-11-22 · Chat 1** · *Origin:* designer asked for it.
@@ -171,6 +179,8 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Designer decided:* drop the reach condition; it now also works against opportunity attacks (PR #33) [repo].
   - Tested, and it bore on the decision: a hold set before contact is worth about 11 points when the Monk is charged, with no standoff [notes: review §8.6].
   - *Suggested status:* Idea (an unarmored Monk turns held stamina into perfect blocks against that enemy): Locked. Defending before contact: Locked. Mechanism: Mechanism open. Numbers (2 per attack): Numbers placeholder.
+
+- **2026-12-03 · Chat 3** · The armor and shield tax (0.12.4) was decided in another chat [repo]. Claude's review here sized it: Poised Guard stays worthwhile in light armor, little in medium, almost nothing in heavy [notes: `claude/Branch_Review_v0.12.4_v0.13.0_UX_Web_2026-12-03.md`, "Poised Guard in armor"]. The designer made no statement about it in this chat.
 
 ## Candidate abilities (current names, in the order of Candidate Abilities)
 
@@ -259,11 +269,21 @@ Nothing here is a decision unless an entry says the designer made it.
 
 ### Duck and Roll (Rogue Tier 3 ability)
 
-*No entries yet.*
+- **2026-12-03 · Chat 3** · Claude's review flagged that with 0.13.0's Prone rules, dropping prone in place for one dash, plus Duck and Roll, gave +3 Ranged Defense against a shot [notes: `claude/Branch_Review_v0.12.4_v0.13.0_UX_Web_2026-12-03.md`, "Prone dive"].
+  - *Designer said* (about the Prone bonus, not Duck and Roll itself): "Having it not stack with the dive bonus also makes sense as an adjustment." [msg]
+  - *Designer decided:* Prone's +1 doesn't stack with the dive's +1 [repo: commit 6096710 on `rules/v0.13.0`, now on `main`]. Duck and Roll's text didn't change; its +1 still adds to the dive.
+  - *Chat's reading:* this chat shows nothing about Duck and Roll's intent; only its size changed, through the Prone rule.
 
 ### Martial Artist (Monk Tier 1)
 
-*No entries yet.*
+- **2026-12-03 · Chat 3** · *Origin:* not shown in this chat; it was added in 0.12.4 by another chat [repo].
+  - Claude's review said it has the same numbers as a dagger, so it mostly makes the unarmed concept work. That's in tension with the Class Trees line that an Ability Point purchase should be a real power boost [notes: this chat's review reply].
+  - *Designer said:* "The unarmed abilities added could make unarmed OAs work like normal weapons (maybe with monk's increased OA cap from FIN giving unarmed an initial edge over daggers in certain cases prior to other abilities enhancing the playstyle)." [msg] (Full message under Across abilities, 2026-12-03.)
+  - *Designer decided:* its unarmed opportunity attacks don't need held stamina; they're paid like a weapon's [msg; repo: commit 50d9114].
+  - Claude's review said it was unclear whether an ability-added unarmed damage die could crit. *Designer said:* "Good point, you can remove the no crit part." [msg] *Designer decided:* dice that abilities add to unarmed strikes can crit like any weapon die [repo: commit 275aa37].
+  - *Chat's reading:* the designer sees the every-Finesse opportunity attack cap as unarmed's early edge over daggers, with other abilities expected to build out the unarmed style later. That part was hedged ("maybe").
+  - *Suggested status:* Idea (unarmed works like a weapon, with an early edge over daggers): Exploratory. Mechanism (no held stamina needed for unarmed opportunity attacks): Mechanism open. Numbers (cap of 1 + Finesse): Numbers placeholder (marked placeholder in the rules).
+  - *Open:* whether it's a real power boost over carrying a dagger. The designer didn't respond to that point.
 
 ### Many Hands (Monk Tier 1)
 
@@ -283,7 +303,11 @@ Nothing here is a decision unless an entry says the designer made it.
 
 ### Deflect Missiles (Monk Tier 2)
 
-*No entries yet.*
+- **2026-12-03 · Chat 3** · Claude's review said its flavor contradicts the Ranged Defense note ("You can't plausibly parry an arrow") [notes: this chat's review reply; repo: Ranged Defense].
+  - *Designer said:* "Any suggestions for more ambiguous flavor wording?" [msg]
+  - Claude suggested names (Turn Aside, Slip the Shot, Read the Draw, Out of the Line) and a flavor line about watching the marked archer. Nothing was picked in this chat [notes: this chat's reply].
+  - *Chat's reading:* the designer wants to keep the mechanism and make the fiction neutral between dodging and deflecting.
+  - *Open:* name and flavor text.
 
 ### Release the Breath (Monk Tier 3 ability)
 
@@ -291,7 +315,10 @@ Nothing here is a decision unless an entry says the designer made it.
 
 ### Brawler (Barbarian Tier 1)
 
-*No entries yet.*
+- **2026-12-03 · Chat 3** · *Origin:* not shown in this chat; it was added in 0.12.4 by another chat [repo].
+  - *Designer decided:* like Martial Artist, its unarmed opportunity attacks don't need held stamina, and its damage die can crit (see Martial Artist and Across abilities, 2026-12-03) [msg; repo: commits 275aa37, 50d9114].
+  - Claude's review said it works against the Barbarian core: Press the Wound refunds the weapon's base cost, which is only 1 for fists [notes: this chat's review reply]. The designer didn't respond to that.
+  - *Suggested status:* Mechanism (no held stamina needed for unarmed opportunity attacks): Mechanism open.
 
 ### Shove (Barbarian Tier 1, Monk Tier 2)
 
@@ -408,3 +435,4 @@ See Press the Wound above.
 |---|---|---|---|---|---|
 | 1 | The ability-rounds and 0.11.5–0.12.0 cores chat (session `01TWpLZ1ZCRni5H9QyuR8MwE`) | 2026-11-20 to 2026-12-03 | All entries marked Chat 1 | [msg] verbatim from 2026-11-22 on, with some 2026-11-22 passages cut (marked …). The 2026-11-22 quotes come from this chat's own summary of the conversation: they read as verbatim but couldn't be checked against the original messages; [notes] for 2026-11-20 and 2026-11-21, which were compressed out of the conversation; [repo]; [memory] | 2026-12-03 |
 | 2 | The holds and packets 0.11.1–0.11.4 chat (session `01TWpLYwGJohpC7jZQqSzbVJ`) | 2026-11-17 to 2026-11-21 | Across abilities (only what Chat 1 hadn't recorded); Great Weapon Training; Riposte; the earlier candidates; Blade and Bow | [msg] verbatim for 2026-11-20 and 2026-11-21. The 2026-11-17 and 2026-11-18 parts were compressed: their quotes come from the repo text written in this chat from the designer's messages ([repo]), or from this chat's summary, marked unchecked. The seven strain-free designs of 2026-11-18 were lost to compression | 2026-12-03 |
+| 3 | The 0.12.4–0.13.1 branch review chat (session `01TWpLYyTr9PQ2Go2gomLJCu`) | 2026-12-03 | Across abilities (unarmed opportunity attacks; tier abilities reviewed); Opportunist; Poised Guard; Duck and Roll; Martial Artist; Deflect Missiles; Brawler | [msg] verbatim (the designer's messages and Claude's replies were all still available; only some tool output was cleared); [notes] `claude/Branch_Review_v0.12.4_v0.13.0_UX_Web_2026-12-03.md` and this chat's review replies; [repo] | 2026-12-03 |

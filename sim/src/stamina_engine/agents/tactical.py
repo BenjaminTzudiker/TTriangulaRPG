@@ -44,6 +44,7 @@ from stamina_engine.agents.decisions import (
     Commitment,
     DiveRequest,
     Draw,
+    DropProne,
     EndTurn,
     Flee,
     HoldRequest,
@@ -97,8 +98,10 @@ cites = (
     "Review F6",
 )
 
-TARGET_MODES = frozenset({"lowest_stamina", "nearest", "first", "focus"})
-HOLD_MODES = frozenset({"auto", "none"})
+TARGET_MODES = frozenset({"lowest_stamina", "nearest", "first", "focus", "smart"})
+HOLD_MODES = frozenset({"auto", "smart", "none"})
+DASH_MODES = frozenset({"retreat", "proactive"})
+PRONE_MODES = frozenset({"off", "smart"})
 
 
 @dataclass
@@ -114,7 +117,9 @@ class TacticalAgent:
     surrender_below: Fraction = Fraction(0)  # ...and surrender when engaged (0: never)
     abilities: AbilityPolicy | None = None  # None: pass every ability window
     objective: str = "kill"  # or "first" (agents/objective_play.py)
-    hold_mode: str = "auto"  # "auto" (tactical hold heuristic) or "none"
+    hold_mode: str = "auto"  # "auto", "smart" (Tier 1), or "none"
+    dash_mode: str = "retreat"  # "retreat" (v1) or "proactive" (Tier 1)
+    prone_mode: str = "off"  # "off" (v1) or "smart" (Tier 1)
     _pending: int = field(default=0, init=False)
     _plan: tuple[int, str] = field(default=(-1, ""), init=False)  # (round, stage) this turn
     _acted_round: int = field(default=-1, init=False)  # round it already attacked or shot in
@@ -124,9 +129,105 @@ class TacticalAgent:
             raise ConfigError(f"tactical target must be one of {sorted(TARGET_MODES)}")
         if self.hold_mode not in HOLD_MODES:
             raise ConfigError(f"tactical holds must be one of {sorted(HOLD_MODES)}")
+        if self.dash_mode not in DASH_MODES:
+            raise ConfigError(f"tactical dash must be one of {sorted(DASH_MODES)}")
+        if self.prone_mode not in PRONE_MODES:
+            raise ConfigError(f"tactical prone must be one of {sorted(PRONE_MODES)}")
         self.pricing = Pricing(self.rules)
 
     # --- helpers ---------------------------------------------------------------------
+
+    @staticmethod
+    def _turns_until(obs: Observation, reference: str, who: str) -> int:
+        """How many active turns happen after `reference` until `who` acts in cyclic
+        `obs.order` (1 = acts next; large if order is empty)."""
+        active = [
+            cid
+            for cid in obs.order
+            if (cid == obs.me.id and obs.me.status == "active")
+            or any(v.id == cid and v.status == "active" for v in obs.others)
+        ]
+        if reference not in active or who not in active:
+            return len(active) + 1
+        i = active.index(reference)
+        j = active.index(who)
+        diff = (j - i) % len(active)
+        return diff if diff > 0 else len(active)
+
+    @staticmethod
+    def _next_turn_after_context(obs: Observation, context: tuple[str, ...]) -> str | None:
+        """Who acts next after an off-turn dash phase, inferred from `context` + `obs.order`."""
+        active = [
+            cid
+            for cid in obs.order
+            if (cid == obs.me.id and obs.me.status == "active")
+            or any(v.id == cid and v.status == "active" for v in obs.others)
+        ]
+        if not active:
+            return None
+        for part in context:
+            if part.startswith("after "):
+                ended = part.removeprefix("after ").strip()
+                if ended in obs.order:
+                    idx = obs.order.index(ended)
+                    for step in range(1, len(obs.order) + 1):
+                        cand = obs.order[(idx + step) % len(obs.order)]
+                        if cand in active:
+                            return cand
+        return active[0]
+
+    def _acts_before_me(
+        self, obs: Observation, next_turn: str | None, enemy_id: str
+    ) -> bool:
+        """True if `enemy_id` gets a turn before `obs.me.id` starting from `next_turn`."""
+        if next_turn is None or next_turn == obs.me.id:
+            return False
+        if next_turn == enemy_id:
+            return True
+        active = [
+            cid
+            for cid in obs.order
+            if (cid == obs.me.id and obs.me.status == "active")
+            or any(v.id == cid and v.status == "active" for v in obs.others)
+        ]
+        if next_turn not in active or obs.me.id not in active or enemy_id not in active:
+            return True
+        start = active.index(next_turn)
+        n = len(active)
+        d_enemy = (active.index(enemy_id) - start) % n
+        d_me = (active.index(obs.me.id) - start) % n
+        return d_enemy < d_me
+
+    def _smart_target_key(self, board: Board, v: CombatantView) -> tuple[int, int, int, int, str]:
+        """Lower tuple = higher priority target (Tier 1): focus fire first (dogpile enemies
+        already threatened/held by allies to collapse their stamina and remove enemy turns),
+        preferring reachable targets, low stamina/HP, unengaged archers when no focus target
+        exists, and enemies acting sooner in initiative."""
+        obs, me = board.obs, board.me
+        assert me.pos is not None
+        weapon = primary_melee_weapon(me.gear)
+        reach = weapon.reach if (weapon is not None and not weapon.ranged) else 1
+        dist = distance(me.pos, v.pos, self.rules.grid) if v.pos is not None else 0
+        free = (me.free_move_left or 0) + (me.banked or 0)
+        reachable_now = dist <= reach + free + me.gear.extra_squares_per_purchase
+        allies_on = self._allies_on(board, v)
+        held_by_ally = any(
+            o.team == me.team and o.status == "active" and o.holds.get(v.id, 0) > 0
+            for o in obs.others
+        )
+        # Focus-fire enemies already engaged/held by an ally (unless out of reach) vs fresh
+        # targets. Within a tier, drain the lowest-stamina / lowest-HP foe first!
+        focus_rank = -(allies_on + int(held_by_ally)) if reachable_now else 0
+        # If no ally is engaging anyone yet, gently favor an unengaged reachable shooter
+        # or whoever acts sooner in initiative.
+        bonus = 0
+        if v.prone:
+            bonus -= 3
+        if is_shooter(v) and reachable_now and (v.pos is None or board.engagers(v.pos) == 0):
+            bonus -= 4
+        if self._turns_until(obs, me.id, v.id) <= 2:
+            bonus -= 2
+        return (focus_rank, v.stamina + bonus, v.hp, dist, v.id)
 
     def _target(self, board: Board) -> str | None:
         enemies = board.enemies()
@@ -143,6 +244,8 @@ class TacticalAgent:
             return enemies[0].id
         if self.target_mode == "focus":
             return min(enemies, key=lambda v: (-self._allies_on(board, v), v.stamina, v.hp)).id
+        if self.target_mode == "smart":
+            return min(enemies, key=lambda v: self._smart_target_key(board, v)).id
         return min(enemies, key=lambda v: (v.stamina, v.hp)).id
 
     def _allies_on(self, board: Board, enemy: CombatantView) -> int:
@@ -200,8 +303,24 @@ class TacticalAgent:
 
     def turn_command(self, request: TurnCommand) -> TurnAnswer:
         obs = request.observation
-        if obs.me.prone and request.stand_up_cost is not None and request.stand_up_cost == 0:
-            return StandUp()
+        if obs.me.prone and request.stand_up_cost is not None:
+            if request.stand_up_cost == 0:
+                return StandUp()
+            if (
+                self.prone_mode == "smart"
+                and request.stand_up_cost <= 2
+                and obs.me.stamina - request.stand_up_cost >= 2
+                and (
+                    request.targets
+                    or request.shots
+                    or (
+                        obs.field is not None
+                        and obs.me.pos is not None
+                        and Board(obs, self.rules).engagers(obs.me.pos) > 0
+                    )
+                )
+            ):
+                return StandUp()
         if self.abilities is not None and request.abilities:
             use = self.abilities.on_turn(obs, request.abilities)
             if use is not None:
@@ -369,6 +488,27 @@ class TacticalAgent:
             return min(views, key=lambda v: distance(here, v.pos, self.rules.grid)).id  # type: ignore[arg-type]
         if self.target_mode == "first":
             return views[0].id
+        if self.target_mode == "smart" and board.me.pos is not None:
+            here = board.me.pos
+
+            def _shot_key(v: CombatantView) -> tuple[int, int, int, int, str]:
+                cov = (
+                    int(board.cover_at(here, v.pos, (board.me.id, v.id)))
+                    if v.pos is not None
+                    else 0
+                )
+                allies_on = self._allies_on(board, v)
+                # Focus-fire enemies engaged by allies (or lowest stamina) while respecting cover.
+                score = v.stamina * 3 + v.hp * 2 + cov * 10 - allies_on * 12
+                if v.prone:
+                    score += 6
+                if is_shooter(v) and allies_on == 0:
+                    score -= 6
+                if self._turns_until(board.obs, board.me.id, v.id) <= 2:
+                    score -= 4
+                return (score, cov, v.stamina, v.hp, v.id)
+
+            return min(views, key=_shot_key).id
         return min(views, key=lambda v: (v.stamina, v.hp)).id
 
     def _kite(self, board: Board, moves: MoveOptions, keep: str | None) -> Move | None:
@@ -383,6 +523,7 @@ class TacticalAgent:
             return None
         weapon = me.gear.weapon
         now = board.engagers(me.pos)
+        now_shot = board.shot_exposure(me.pos)
         threatened_now = bool(board.threatening(me.pos))
         routes = board.routes(moves, free)
         best: tuple[tuple[bool, int, int, int, int], tuple[Cell, ...]] | None = None
@@ -399,9 +540,18 @@ class TacticalAgent:
                     continue
             threatened = bool(board.threatening(c))
             e = board.engagers(c, moved=True)
-            if not (e < now or (threatened_now and not threatened)):
+            se = board.shot_exposure(c)
+            peek_hide = (
+                self.target_mode == "smart"
+                and keep is None
+                and route.total == 0
+                and not threatened
+                and e <= now
+                and se < now_shot
+            )
+            if not (e < now or (threatened_now and not threatened) or peek_hide):
                 continue
-            key = (threatened, e, board.shot_exposure(c), int(route.total), len(route.path))
+            key = (threatened, e, se, int(route.total), len(route.path))
             if best is None or key < best[0]:
                 best = (key, route.path)
         return Move(best[1]) if best is not None else None
@@ -552,6 +702,8 @@ class TacticalAgent:
                 return action
         if obs.field is None:
             return Pass()
+        if self.dash_mode == "proactive":
+            return self._proactive_off_turn(request)
         board = Board(obs, self.rules)
         me = obs.me
         assert me.pos is not None
@@ -583,19 +735,207 @@ class TacticalAgent:
             return Move(best[1])
         return blade if blade is not None else Pass()
 
+    def _proactive_off_turn(self, request: OffTurnMove) -> MoveAnswer:
+        """Tier 1 off-turn dash heuristic:
+        1. Stand up from Prone if melee enemies threaten us.
+        2. Retreat when outnumbered or low stamina (preferring cover).
+        3. Ready a free melee blade if engaged with a bow out.
+        4. Duck into cover when exposed to an active enemy shooter.
+        5. Melee close-in onto kiting shooters, intercept flankers threatening allied shooters,
+           or bridge a 1-dash gap right before our turn so our turn starts in free-move reach.
+        Respects 0.13.1 bundled activations (`request.bundled`) so it never chains pointless dashes.
+        """
+        obs = request.observation
+        assert obs.field is not None
+        board = Board(obs, self.rules)
+        me = obs.me
+        assert me.pos is not None
+        engaged = board.engagers(me.pos)
+        low = me.stamina < self.low_stamina * me.max_stamina
+        blade = self._blade(request)
+
+        # 1. Stand up if Prone and melee threat is imminent (avoids +1 stam/block penalty).
+        if (
+            self.prone_mode == "smart"
+            and me.prone
+            and request.stand_up_cost is not None
+            and engaged >= 1
+            and request.stand_up_cost <= max(2, me.stamina // 3)
+        ):
+            return StandUp()
+
+        moves = request.moves
+        g = goal(obs) if self.objective == "first" else None
+        hold = g is not None and g.pursue and g.counts and g.view.kind == "hold"
+        keep = g.cells if g is not None and hold and in_goal(obs, g) else None
+
+        # 2. Defensive retreat when outnumbered or engaged at low stamina (tie-break on cover).
+        if (engaged >= self.retreat_engaged or (engaged >= 1 and low)) and moves is not None:
+            budget = Fraction(me.stamina, 2)
+            best_ret: (
+                tuple[tuple[int, int, Fraction | int, int], tuple[Cell, ...]] | None
+            ) = None
+            routes = board.routes(moves, moves.max_squares)
+            for c in sorted(moves.destinations):
+                route = routes.get(c)
+                if route is None or route.total > budget or (keep is not None and c not in keep):
+                    continue
+                e = board.engagers(c, moved=True)
+                if e >= engaged:
+                    continue
+                key_r = (e, board.shot_exposure(c), route.total, len(route.path))
+                if best_ret is None or key_r < best_ret[0]:
+                    best_ret = (key_r, route.path)
+            if best_ret is not None:
+                return Move(best_ret[1])
+
+        # 3. Free quick-draw blade if engaged with bow.
+        if engaged >= 1 and blade is not None:
+            return blade
+
+        # Don't chain multiple speculative dashes inside one 0.13.1 bundle or when escalated,
+        # and NEVER spend off-turn dash stamina + unified escalation right before our own turn!
+        esc = me.trackers.actions_this_turn if me.trackers is not None else 0
+        nxt = self._next_turn_after_context(obs, request.context)
+        if request.bundled or moves is None or esc > 0 or nxt == me.id:
+            return Pass()
+
+        # Cap proactive dashes to 1 cheap purchase (<= 2 stam and <= 1/5 ready stamina), 0 OA risk.
+        max_spend = min(2, me.stamina // 5)
+        if max_spend <= 0:
+            return Pass()
+        routes = board.routes(moves, moves.max_squares)
+        cheap = [
+            (c, r)
+            for c, r in routes.items()
+            if r.exposure == 0
+            and r.total <= max_spend
+            and (keep is None or c in keep)
+            and board.engagers(c, moved=True) <= engaged
+        ]
+        if not cheap:
+            return Pass()
+
+        enemies = board.enemies()
+        if not enemies:
+            return Pass()
+        tid = self._target(board)
+        target_pos = obs.view(tid).pos if tid is not None else None
+
+        # 4. Duck into TOTAL cover (se == 0) when exposed to an unacted shooter before our turn!
+        acting_shooters = [
+            e
+            for e in enemies
+            if is_shooter(e) and e.pos is not None and self._acts_before_me(obs, nxt, e.id)
+        ]
+        cur_shot = board.shot_exposure(me.pos)
+        if (
+            engaged == 0
+            and acting_shooters
+            and cur_shot > 0
+            and me.stamina >= (me.max_stamina * 3) // 5
+        ):
+            cur_d = distance(me.pos, target_pos, self.rules.grid) if target_pos else 0
+            best_cov: tuple[tuple[int, int, Fraction | int, int], tuple[Cell, ...]] | None = None
+            for c, r in cheap:
+                se = board.shot_exposure(c)
+                if se != 0:
+                    continue
+                d_t = distance(c, target_pos, self.rules.grid) if target_pos else 0
+                if target_pos is not None and d_t > cur_d + 1:
+                    continue
+                key_c = (se, d_t, r.total, len(r.path))
+                if best_cov is None or key_c < best_cov[0]:
+                    best_cov = (key_c, r.path)
+            if best_cov is not None:
+                return Move(best_cov[1])
+
+        # 5. Melee offensive close-in / backline intercept (only when healthy on stamina, and
+        #    only against enemies acting BEFORE our next turn!).
+        weapon = primary_melee_weapon(me.gear)
+        if (
+            is_shooter(me)
+            or weapon is None
+            or weapon.ranged
+            or engaged > 0
+            or me.stamina < (me.max_stamina * 3) // 4
+        ):
+            return Pass()
+        my_reach_now = reach_cells(obs.field, me.pos, weapon.reach, self.rules.grid)
+        if any(e.pos is not None and e.pos in my_reach_now for e in enemies):
+            return Pass()  # already threatening someone
+
+        # 5a. Close into melee reach of an enemy shooter BEFORE their turn (forces disengage / OA!).
+        if acting_shooters:
+            best_pin: tuple[tuple[int, int, Fraction | int, int], tuple[Cell, ...]] | None = None
+            for c, r in cheap:
+                c_reach = reach_cells(obs.field, c, weapon.reach, self.rules.grid)
+                if any(s.pos in c_reach for s in acting_shooters if s.pos is not None):
+                    key_p = (
+                        board.engagers(c, moved=True),
+                        board.shot_exposure(c),
+                        r.total,
+                        len(r.path),
+                    )
+                    if best_pin is None or key_p < best_pin[0]:
+                        best_pin = (key_p, r.path)
+            if best_pin is not None:
+                return Move(best_pin[1])
+
+        # 5b. Intercept an enemy melee fighter rushing our allied shooter BEFORE their turn!
+        allied_shooters = [
+            o
+            for o in obs.others
+            if o.team == me.team and o.status == "active" and o.pos is not None and is_shooter(o)
+        ]
+        if allied_shooters:
+            rushers = [
+                e
+                for e in enemies
+                if e.pos is not None
+                and not is_shooter(e)
+                and self._acts_before_me(obs, nxt, e.id)
+                and any(
+                    distance(e.pos, a.pos, self.rules.grid) <= e.gear.movement + 2
+                    for a in allied_shooters
+                    if a.pos is not None
+                )
+            ]
+            if rushers:
+                best_int: (
+                    tuple[tuple[int, int, Fraction | int, int], tuple[Cell, ...]] | None
+                ) = None
+                for c, r in cheap:
+                    c_reach = reach_cells(obs.field, c, weapon.reach, self.rules.grid)
+                    if any(ru.pos in c_reach for ru in rushers if ru.pos is not None):
+                        key_i = (
+                            board.engagers(c, moved=True),
+                            board.shot_exposure(c),
+                            r.total,
+                            len(r.path),
+                        )
+                        if best_int is None or key_i < best_int[0]:
+                            best_int = (key_i, r.path)
+                if best_int is not None:
+                    return Move(best_int[1])
+        return Pass()
+
     def holds(self, request: HoldRequest) -> Holds:
-        """Simple hold heuristic for tactical agents (Assumptions register):
-        - If a 0.12.0 Monk has Poised Guard active, hold up to 2 on the nearest enemy.
-        - Otherwise (when hold_mode == 'auto'), a melee combatant pins the most pressured
-          enemy within its melee reach (stamina <= half max or hurt), keeping at least 6
-          ready stamina after recovery, sizing the hold to unlock its 1st or 2nd OA step
-          (or 2 stamina to tax escape)."""
+        """Hold heuristic for tactical agents (Assumptions register):
+        - If a 0.12.0+ Monk has Poised Guard active, hold up to 2 blocks on the nearest enemy.
+        - Under `hold_mode == 'smart'` (Tier 1): dynamic threat-scaled stamina reserve; pins
+          shooters in reach even at full HP/stamina, pressured/prone foes, enemies near allied
+          backliners, and unarmed free-hand OAs, sizing to OA breakpoints.
+        - Under `hold_mode == 'auto'` (v1): pins the most pressured enemy in reach keeping 6
+          ready stamina after recovery."""
         if self.abilities is not None:
             poised = self.abilities.holds(request)
             if poised is not None:
                 return poised
-        if self.hold_mode != "auto" or not request.targets:
+        if self.hold_mode == "none" or not request.targets:
             return Holds()
+        if self.hold_mode == "smart":
+            return self._smart_holds(request)
         obs = request.observation
         me = obs.me
         weapon = primary_melee_weapon(me.gear)
@@ -629,6 +969,124 @@ class TacticalAgent:
         else:
             amount = min(spare, 2)
         return Holds({target.id: amount}) if amount > 0 else Holds()
+
+    def _smart_holds(self, request: HoldRequest) -> Holds:
+        """Tier 1 precision hold heuristic:
+        Holds lock up Ready stamina that can't block incoming attacks, so only hold when the
+        target actually wants to leave melee reach or shoot in melee (archers, retreating/
+        outnumbered foes, or rushers screening past us toward our backline), OR when recovery
+        would otherwise overflow Max Stamina. Never starve your own blocks against a 1v1 melee
+        opponent who is happy to stand and trade blows."""
+        obs = request.observation
+        me = obs.me
+        weapon = primary_melee_weapon(me.gear)
+        if weapon is None or weapon.ranged:
+            return Holds()
+        if obs.field is not None and me.pos is not None:
+            board = Board(obs, self.rules)
+            melee_threats = board.engagers(me.pos)
+            in_reach_cells = reach_cells(obs.field, me.pos, weapon.reach, self.rules.grid)
+            in_reach = [
+                obs.view(t)
+                for t in request.targets
+                if obs.view(t).pos is not None and obs.view(t).pos in in_reach_cells
+            ]
+        else:
+            board = None
+            melee_threats = sum(
+                1 for o in obs.others if o.team != me.team and o.status == "active"
+            )
+            in_reach = [obs.view(t) for t in request.targets]
+        if not in_reach:
+            return Holds()
+
+        allied_backline = [
+            o
+            for o in obs.others
+            if o.team == me.team
+            and o.status == "active"
+            and o.pos is not None
+            and is_shooter(o)
+        ]
+
+        # Recovery overflow: holding up to `overflow` costs 0 Ready stamina after recovery!
+        overflow = max(0, request.stamina + me.profile.recovery - me.max_stamina)
+        # Safe spare after reserving comfortable blocking stamina for incoming melee threats.
+        safe_reserve = 7 if melee_threats >= 2 else (6 if melee_threats == 1 else 4)
+        # Against an isolated shooter (0 melee threats), we can safely commit more aggressively!
+        shooter_reserve = 4 if melee_threats == 0 else (6 if melee_threats == 1 else 7)
+
+        best_pick: tuple[int, CombatantView, int] | None = None
+        for v in in_reach:
+            shooter = is_shooter(v)
+            # Only enemies with real incentive to move/disengage pay off a Hold!
+            outnumbered = board is not None and self._allies_on(board, v) >= 1
+            likely_retreat = v.stamina < (v.max_stamina // 3) or outnumbered
+            screening = (
+                obs.field is not None
+                and v.pos is not None
+                and not shooter
+                and any(
+                    distance(v.pos, a.pos, self.rules.grid) <= v.gear.movement + 2
+                    for a in allied_backline
+                    if a.pos is not None
+                )
+            )
+            if shooter:
+                avail = min(
+                    request.stamina,
+                    max(overflow, request.stamina + me.profile.recovery - shooter_reserve),
+                )
+                priority = 80
+            elif likely_retreat:
+                avail = min(
+                    request.stamina,
+                    max(overflow, request.stamina + me.profile.recovery - safe_reserve),
+                )
+                priority = 45
+            elif screening:
+                avail = min(
+                    request.stamina,
+                    max(overflow, request.stamina + me.profile.recovery - (safe_reserve + 1)),
+                )
+                priority = 30
+            else:
+                # 1v1 healthy melee bruiser standing toe-to-toe: ONLY hold with free overflow!
+                avail = min(request.stamina, overflow)
+                priority = 10
+            if avail <= 0:
+                continue
+
+            if weapon.name == "unarmed":
+                amount = min(avail, 2 if shooter else 1)
+            else:
+                cap = me.gear.oa_cap if me.gear.oa_cap is not None else 0
+                need1 = max(0, weapon.base - cap)
+                need2 = max(0, 2 * weapon.base + 1 - cap)
+                if shooter:
+                    if need1 > 0 and need1 <= avail:
+                        amount = max(need1, min(avail, 2))
+                    elif need2 > 0 and need2 <= avail and avail >= 3:
+                        amount = min(need2, 3)
+                    else:
+                        amount = min(avail, 2)
+                elif need1 > 0 and need1 <= avail:
+                    amount = need1
+                else:
+                    amount = min(avail, 2 if likely_retreat else 1)
+            if amount <= 0:
+                continue
+            cand = (priority, v, amount)
+            if best_pick is None or (cand[0], -cand[1].stamina, -cand[1].hp) > (
+                best_pick[0],
+                -best_pick[1].stamina,
+                -best_pick[1].hp,
+            ):
+                best_pick = cand
+
+        if best_pick is None:
+            return Holds()
+        return Holds({best_pick[1].id: best_pick[2]})
 
     def _blade(self, request: OffTurnMove) -> Draw | None:
         """A shooter holding its bow readies a free melee loadout (a quick-draw blade)."""
@@ -782,7 +1240,7 @@ class TacticalAgent:
             near = shooter.pos in board.attack_spots(cell)
             return (gear.melee_defense if near else gear.ranged_defense) + r.cover_bonus(level)
 
-        def score(damage: int, defense: int, stamina: int) -> Fraction:
+        def score(damage: int, defense: int, stamina: int, extra: int = 0) -> Fraction:
             return block_score(
                 damage,
                 request.crit_dice,
@@ -793,15 +1251,21 @@ class TacticalAgent:
                 self.rules,
                 self.w,
                 request.limit,
+                block_extra=extra,
             )
 
         assert me.pos is not None
+        prone_extra_now = (
+            self.rules.movement.prone_stamina_extra()
+            if (me.prone and self.rules.movement.allows_prone())
+            else 0
+        )
         stay_defense = (
             request.defense if request.defense is not None else defense_at(me.pos, request.cover)
         )
-        stay = score(request.damage, stay_defense, me.stamina)
+        stay = score(request.damage, stay_defense, me.stamina, prone_extra_now)
         routes = board.routes(request.moves, request.moves.max_squares)
-        best: tuple[Fraction, tuple[Cell, ...]] | None = None
+        best: tuple[Fraction, MoveAnswer] | None = None
         for c, level in request.cover_after.items():
             route = routes.get(c)
             if route is None or (not given and level <= request.cover):
@@ -809,11 +1273,32 @@ class TacticalAgent:
             spend = route.total
             damage = request.damage_after.get(c, request.damage)
             defense = request.defense_after.get(c, defense_at(c, level))
-            there = score(damage, defense, me.stamina - int(spend))
+            there = score(damage, defense, me.stamina - int(spend), prone_extra_now)
             gain = stay - there - Fraction(spend)
             if gain > 0 and (best is None or gain > best[0]):
-                best = (gain, route.path)
-        return Move(best[1]) if best is not None else Pass()
+                best = (gain, Move(route.path))
+        if (
+            self.prone_mode == "smart"
+            and request.can_dive_prone
+            and request.dive_prone_cost is not None
+            and request.dive_prone_cost <= me.stamina
+            and not me.prone
+        ):
+            # Dropping prone in place grants +1 RD (not stacking with dive +1), but adds
+            # Prone's +1 stamina/block penalty immediately on this shot plus a stance cost.
+            prone_def = stay_defense + self.rules.movement.prone_ranged_defense()
+            prone_blk_extra = self.rules.movement.prone_stamina_extra()
+            there_p = score(
+                request.damage,
+                prone_def,
+                me.stamina - request.dive_prone_cost,
+                prone_blk_extra,
+            )
+            stance_tax = Fraction(2) if board.engagers(me.pos) > 0 else Fraction(1, 2)
+            gain_p = stay - there_p - Fraction(request.dive_prone_cost) - stance_tax
+            if gain_p > 0 and (best is None or gain_p > best[0]):
+                best = (gain_p, DropProne())
+        return best[1] if best is not None else Pass()
 
     def react_draw(self, request: ReactDrawRequest) -> Draw | Pass:
         """Step 4 (Reactions) off-turn draw (packet 0.12.1): draw a weapon if the higher

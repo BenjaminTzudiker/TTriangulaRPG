@@ -284,11 +284,22 @@ def block_score(
     rules: RuleSet,
     w: Fraction,
     limit: int | None = None,
+    block_extra: int = 0,
 ) -> Fraction:
     """What blocking a known roll costs: stamina + w x injury, with a big penalty for going
     down (the block solver never takes an avoidable incapacitation)."""
     choice = best_block(
-        damage, crit_dice, defense, armor, max(stamina, 0), hp, rules, w, ranged=True, limit=limit
+        damage,
+        crit_dice,
+        defense,
+        armor,
+        max(stamina, 0),
+        hp,
+        rules,
+        w,
+        ranged=True,
+        limit=limit,
+        block_extra=block_extra,
     )
     return choice.score + (100 * w if choice.incapacitated else 0)
 

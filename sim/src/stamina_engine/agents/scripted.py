@@ -542,6 +542,8 @@ TACTICAL_FIELDS = {
     "profile",
     "description",
     "holds",
+    "dash",
+    "prone",
 }
 
 
@@ -549,18 +551,33 @@ def make_agent(
     spec: str | dict[str, object], rules: RuleSet, source: DiceSource | None = None
 ) -> "ScriptedAgent | TacticalAgent":
     """Build an agent from a spec: "alpha", "fixed:2", "reserve:5", "chipkill", "lookahead",
-    "never", "tactical", or a table {kind = "scripted" | "tactical", commit = "...",
-    target = "first" | "lowest_stamina" (tactical: or "nearest"), w = "3",
-    estimator = "exact" | "sampled", avoid = "worth_it" | "always" | "never",
+    "never", "tactical", "tactical_v2", or a table {kind = "scripted" | "tactical" | "npc",
+    commit = "...", target = "first" | "lowest_stamina" | "nearest" | "focus" | "smart",
+    w = "3", estimator = "exact" | "sampled", avoid = "worth_it" | "always" | "never",
     oa = "max" | "never", abilities = "none" | "use", objective = "kill" | "first"}; tactical
-    also takes
-    retreat_engaged = 2, low_stamina = "1/3", reach_spacing = true."""
+    also takes retreat_engaged = 2, low_stamina = "1/3", reach_spacing = true,
+    holds = "auto" | "smart" | "none", dash = "retreat" | "proactive",
+    prone = "off" | "smart"."""
     from stamina_engine.agents.tactical import TacticalAgent
 
     if spec == "tactical":
         spec = {"kind": "tactical"}
+    elif spec == "tactical_v2":
+        spec = {"kind": "tactical_v2"}
     table: dict[str, object] = {"commit": spec} if isinstance(spec, str) else dict(spec)
     kind = str(table.get("kind", "scripted"))
+    if kind == "tactical_v2":
+        defaults: dict[str, object] = {
+            "kind": "tactical",
+            "commit": "chipkill",
+            "target": "smart",
+            "holds": "smart",
+            "dash": "proactive",
+            "prone": "smart",
+            "abilities": "use",
+        }
+        table = {**defaults, **{k: v for k, v in table.items() if k != "kind"}}
+        kind = "tactical"
     if kind == "npc":  # an NPC profile: the tactical agent, configured from data/profiles
         from stamina_engine.agents.profiles import load_profile
 
@@ -632,6 +649,8 @@ def make_agent(
             uses,
             objective,
             str(table.get("holds", "auto")),
+            str(table.get("dash", "retreat")),
+            str(table.get("prone", "off")),
         )
     if target not in TARGETS:
         raise ConfigError(f"unknown target policy {target!r}; known: {sorted(TARGETS)}")

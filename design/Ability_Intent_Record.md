@@ -164,6 +164,25 @@ Nothing here is a decision unless an entry says the designer made it.
 
 - **2026-12-02 to 2026-12-03 · Chat 7** · Scope note: this chat focused on building the playable multiplayer web arena (`web/`, PR #42), settling dash-phase preemption, commitment, and bundled activation rules (`rules/ux-playtest-clarifications`, merged into Packet 0.13.1 as PR #41), and upgrading the tactical AI (`tactical_v2`, PRs #43–#44). The only designer rulings affecting class abilities here were bundling dash-phase actions together (touching `Second Wind`) and rewording `Opportunist` so it combines with dashes, draws, and other dash-phase actions in one uninterrupted activation rather than replacing a dash. No other class cores or candidate abilities were changed or commented on by the designer in this chat (syncing `web/` tooltips and AI policies to 0.13.1—including armored `Poised Guard`, `Press the Wound`, and `Second Wind` aim-limit/piercing checks—was implementation work without designer intent statements).
 
+- **2026-11-29 · Chat 8** · Mental-stat scaling, `1 + stat` vs. `stat (min 1)`, hard attribute prerequisites / double tax, and enemy stat comparisons.
+  - *Designer said:* "What are some examples of powerful and/or playstyle defining martial abilities that key off of mental stats?" / "Is a physical vs mental asymmetry a good or a bad thing, and which asymmetries are good and bad? Physical = primarily raw stats and mental = primarily stats from abilities but the stats are fairly simple to execute in either case? Physical = simple numbers and mental = requires more effort to manage (decisions, complex mechanics, etc)? Other asymmetries?" / "Should any of the existing candidate abilities have mental stat requirements (either hard requirements or benefit from them)?" [msg]
+  - *Designer said:* "Is it better to go 1+stat, or stat (min 1)? The former slightly encourages 1 expertise attribute dips; I'm not sure whether or not that's a good thing." [msg]
+  - *Designer said* (correcting this chat's strict reading of "trees grant access; attributes set how much you get out of each"): "That design intent wasn't meant to be applied that strongly, and I'm not convinced that the double tax is *necessarily* bad if the ability is powerful (similarly, some abilities not being good or even not doing anything with 0 stat investment isn't necessarily bad even if given the choice I'd prefer to have some of them work like you described)." [msg]
+  - *Designer said* (on `target's Stat <= yours` comparisons): "Are you worried that the stat comparison will be slow to adjuticate and/or feel bad if many enemies have higher in that stat?" [msg]
+  - *Chat's reading:* the designer doesn't treat "every ability must work at Stat 0" as a hard rule and is open to mixing scaling shapes (including hard prerequisites or zero-at-0 engines when the payoff warrants it), while sharing concern about slow or feel-bad enemy-stat comparisons.
+- **2026-12-01 · Chat 8** · Tree depth, total ability counts, tier-unlock mini-abilities, ability visibility, and odd-Intelligence core discount.
+  - *Designer said* (reacting to this chat recommending 3–4 tiers and ~15 abilities per tree): "Before you mentioned only having a small number of tiers and maybe 15ish total abilities per tree. That seemed lower on both counts than I was expecting. Are you sure about that recommendation?" [msg]
+  - *Designer said* (on high-tier progression and tier-unlock abilities): "Hopefully even aside from having no real abilities for a while, having N lower level abilities will continue to be more powerful than N-5 high tier abilities for N meaningfully greater than 5." / "They could also just allow you to take abilities that are enough better for your build that the current idea of increasing tiers working as opportuity costs like before. Not that they're purely ribbon abilities, but I do think it works best when those abilities can be much weaker than standard abilities." [msg]
+  - *Designer said:* "Are there any minor abilities that reinforce a class theme that come to mind that you might want to try to add as tier unlock mini abilities?" [msg]
+  - *Designer said* (on ability visibility): "Also, add a rule/note about an ability being revealed to the table once it's used." [msg] *Designer decided:* record that abilities are revealed once used (Packet 0.12.3, commit `46fcd20`, PR #38, now on `main`) [repo].
+  - *Designer said* (on odd Intelligence's core-ability multiclass discount): "Are there any odd INT bonuses that would be a better fit? I'm not necesarily opposed to the current one if we're doing subtrees that key off of that unlock, but for now it's an odd bonus. Can you shelve that bonus with the notes about multiclassing and subtrees?" [msg] *Designer decided:* shelve odd Intelligence's core-ability discount in Packet 0.12.3 with notes on revisiting it if subtrees or spell-school tracks are added (commit `46fcd20`, PR #38, now on `main`) [msg; repo].
+  - *Chat's reading:* the designer expects trees to be deeper and larger than 3–4 tiers / ~15 abilities over time, wants tier-unlock mini-abilities to stay noticeably weaker than full features so climbing a tier remains a real opportunity cost, and keeps branching subtrees open.
+- **2026-12-02 · Chat 8** · Unarmed support across classes and Monk's mental attribute lean.
+  - *Designer said:* "I'm debating adding unarmed support as a set of monk/barbarian (and maybe fighter but not sure) actual abilities. I don't imagine monk will require unarmed or even encourage it as much as 5e, but the fantasy is probably fun." [msg]
+  - *Designer said:* "I'm sort of torn between INT and WIL (and to a lesser degree CUN) for monk. I imagine probably including abilities keyed off of both, but how much to lean into each and which ones to use is harder to decide. Eg "ready poise" keying off of INT or WIL - my first thought was WIL to represent your willpower keeping your guard up and maybe your will playing into disciplined training, but I could see INT for reading opponents allowing better holds or also counting as training." [msg]
+  - *Chat's reading:* unarmed play is intended as an optional fantasy unlocked by specific abilities (across Monk, Barbarian, and possibly Fighter) rather than an expectation for Monks; Monk's mental-stat identity remains open between Will, Intelligence, and (less so) Cunning.
+- **2026-11-30 · Chat 8** · Scope note: this chat's 7-round artificial playtesting study (`ability_design_report.md`, `ability_playtest_log.md`) also audited the existing 0.12.2 cores and candidates (`Press the Wound`, `Many Hands`, `Drive Through`, `Hold the Line`, `Long Stride`, `Steady Aim`, `Patient Opportunist`, `Unshaken`, `Hard to Shake`, `Shove`, `Tear Free`, `Cornered`, `Sweep`, `Relentless Fury`). Aside from the abilities with entries below, the designer made no statements or decisions on those individual abilities in this chat.
+
 ## Core abilities
 
 ### Fighter: Second Wind
@@ -202,6 +221,11 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Chat's reading:* this was a general dash-phase simplicity ruling ("for now") rather than a Second Wind–specific redesign; it keeps a Fighter from being interrupted by a faster enemy between triggering Second Wind and dashing in the same dash phase.
   - *Suggested status:* Mechanism (combinable with dashes and draws in one uninterrupted dash-phase activation): Mechanism open ("for now").
 
+- **2026-12-03 · Chat 8** · Naming (`Action Surge` vs. `Second Wind`) while exploring a quiet-turn breather rule.
+  - *Designer said:* "Rename fighter core to Action Surge and maybe add an ability that increases extra recovery or loosens recovery timing (unsure if core or not) with the name Second Wind." [msg]
+  - After this chat argued that "Second Wind" already fits off-turn recovery borrowing better than "Action Surge" (which suggests an on-turn offensive burst), *Designer said:* "Sure, keep Second Wind as the core name for now." [msg]
+  - *Suggested status:* Name (`Second Wind`): Mechanism open ("for now"). Other parts: unchanged in this chat.
+
 ### Rogue: Opportunist (replaced First Move)
 
 - **2026-11-22 · Chat 1** · *Origin of First Move:* designer's idea.
@@ -230,6 +254,13 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Chat's reading:* the designer accepted the Dash + Opportunist bundling explicitly after seeing the hit-and-run trade-off, prioritizing uniform dash-phase rules over a special "instead of dashing" exclusion; escalation from prior dashes still eats into the `1 + Cunning` cap. (This is the decision Chat 3's 2026-12-03 entry noted had not been stated in Chat 3.)
   - *Suggested status:* Mechanism (combining Opportunist with dashes, draws, and other dash-phase actions in one uninterrupted activation): Mechanism open (tied to the general "for now" dash-phase bundling rule).
   - *Open:* whether the hit-and-run dash-in / Opportunist / dash-out pattern (and post-shot retreat) feels balanced in playtesting, or whether it later calls for re-separating Opportunist from dashing.
+
+- **2026-12-03 · Chat 8** · Designer's intent behind bundling Opportunist with dashes (`rules/ux-playtest-clarifications` / Packet 0.13.1).
+  - Context: while reviewing Chat 7's `rules/ux-playtest-clarifications` branch, this chat flagged that bundling Opportunist with dashes is a major mechanical buff rather than just a consistency clarification [notes: this chat's review reply, 2026-12-03].
+  - *Designer said:* "Good point, and intentional. If there are things that are listed as clarifications but are actually mechanical changes, then can you reword the changelog in that branch? I'm worried that the rogue core was missing some power compared to, say, actual stamina efficiency improvements from other cores (though this is unconfirmed), so this seems like a fair way to add more power I think. This lets rogues really get a proper, clean-to-use ability that sets them apart from the other trees." [msg]
+  - *Designer decided:* keep Opportunist bundled with dashes, draws, and other dash-phase actions, and record it in `CHANGELOG.md` as an intentional mechanical change rather than a clarification (`rules/ux-playtest-clarifications` commit `4cbd5bb`, merged into Packet 0.13.1 in PR #41, commit `476d567`, now on `main`) [msg; repo].
+  - *Chat's reading:* beyond dash-phase uniformity, the designer specifically intended the buff to give Rogue's core a clean, distinct identity and help it keep up with stamina-efficiency cores (while noting the power gap is still unconfirmed).
+  - *Suggested status:* Idea (clean-to-use dash-phase hit-and-run core that sets Rogue apart): Locked (intent); Mechanism (bundled with dashes): Mechanism open (power unconfirmed).
 
 ### Barbarian: Press the Wound (replaced Reckless)
 
@@ -266,6 +297,14 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Chat's reading:* spending held stamina directly (rather than detaching it while keeping it held/returning) is a clear simplification preference.
   - *Suggested status:* Mechanism (held stamina is spent, not kept returning): Locked.
 
+- **2026-12-02 to 2026-12-03 · Chat 8** · *Origin:* designer's idea (revising the unarmored/shieldless restriction from Chat 1).
+  - Supersedes Chat 1 (2026-11-22) on requiring the Monk to be unarmored and without a shield (this is the decision Chat 3's 2026-12-03 entry noted was made in another chat).
+  - *Designer said* (2026-12-02): "Thoughts on allowing Poised Guard with armor and/or shields, maybe with +1 to the held stamina spend cost for each tier of armor worn?" [msg]
+  - *Designer said* (2026-12-03): "Poised Guard +1 per armor tier (what would the equivalent be for shields?)." After exact arithmetic showed a shield at `+1`/block matched or beat an unarmored Monk while keeping `+1 MD`/`+1 RD`, *Designer said:* "Shields count as +2 stacking with armor." [msg]
+  - *Designer decided:* allow Poised Guard in armor and with shields at `1 + armor tier + 2 for a shield` (stacking) held stamina per perfect block, up to 2 blocks (Packet 0.12.4, commit `89db656`, PR #39, now on `main`) [msg; repo].
+  - *Chat's reading:* shifts unarmored play from a hard prohibition (which made armored Monk dips dead AP in `ability_design_report.md`) to a soft cost gradient where unarmored is cheapest while armored/shielded builds can still trigger Poised Guard if they commit larger holds.
+  - *Suggested status:* Mechanism (allowed in armor and shields with rising held-stamina cost): Mechanism open. Numbers (`+1` per armor tier, `+2` for a shield, stacking): Numbers placeholder.
+
 ## Candidate abilities (current names, in the order of Candidate Abilities)
 
 ### Great Weapon Training (Fighter Tier 1)
@@ -280,11 +319,23 @@ Nothing here is a decision unless an entry says the designer made it.
 
 ### Interpose (Fighter Tier 1)
 
-*No entries yet.* It replaced Covering Hold (see below) [repo].
+- **2026-11-30 to 2026-12-01 · Chat 8** · *Origin:* adopted with changes (this chat designed and tested `Interpose REVISED`—a shield-adjacent ally defense reaction—in Round 6 of the artificial playtesting study to replace `Covering Hold`; the designer reworked its cost, trigger, and bonus into a base-1 action lending your shield's own defense bonus).
+  - Tested, and it bore on replacing `Covering Hold`: in 300-trial `v0.12.2` runs, `Covering Hold` fired `0.00–0.26`/fight because enemies stood adjacent to the ally at distance 2 from a Reach-1 shield user, while restoring Reach-2 shields spiked bridge defender wins by `+23.3` to `+29.7` pp [notes: `ability_design_report.md`].
+  - *Designer said* (2026-12-01): "What about Interpose as an action (base cost 1) for the shield user? It would give a defense bonus on a per-attack basis declared after the attack is rolled but before the defender assigns blocks. Same STR requirement and only ally adjacency requirement you said, and only one interpose can apply per attack." [msg]
+  - *Designer said* (2026-12-01, exploring a simpler version): "For interpose, how about something simpler - just transferring your shield bonus to an ally for 1 non-action stamina?" [msg]
+  - After this chat argued that a per-attack non-action transfer had no downside to the shield user whereas a base-1 action kept a personal escalation trade-off with zero cross-turn tracking, *Designer said* (2026-12-01): "For now make it a base 1 action that gives the shield bonus to another person against that one attack until start of your turn and doesn't remove your own shield bonus." Clarifying duration, placement, and melee/ranged scope: "1. Option A" / "2. Replace, and both melee and ranged" [msg] (Option A = against that one attack, repeatable at escalating action cost; Replace = replace and shelve `Covering Hold`; melee and ranged = inherits `Shields.md` STR 1 RD / STR 2 MD and one-shield cap). Later, alongside Intercept: "Specify that for ranged attacks it happens after the dash." [msg]
+  - *Designer decided:* add Interpose at Fighter Tier 1 replacing `Covering Hold` in Packet 0.12.3—base-1 action after the attack roll (and ranged dive reactions) and before blocks, lending your shield's defense bonus (`+1 RD` at STR 1, `+1 MD` at STR 2; max one shield bonus, max one Interpose per attack) to an adjacent ally without removing your own shield bonus (commit `46fcd20`, PR #38, now on `main`) [msg; repo].
+  - *Chat's reading:* framing Interpose as lending your shield's own bonus cleanly inherited `Shields.md`'s Strength tiers and one-shield limit, while making it a base-1 action built in an escalating limit without a per-round counter.
+  - *Suggested status:* Idea (shield-user reaction lending shield defense to an adjacent ally, replacing `Covering Hold`): Locked. Mechanism (base-1 action per attack, post-roll/post-dive, doesn't remove own shield bonus): Mechanism open ("for now"). Placement (Fighter Tier 1): Mechanism open. Numbers (base cost 1): Numbers placeholder.
 
 ### Battle-Ready (Fighter Tier 2 ability)
 
-*No entries yet.*
+- **2026-12-01 to 2026-12-03 · Chat 8** · *Origin:* adopted as proposed (proposed by this chat when the designer asked for minor theme-reinforcing tier-unlock mini-abilities; the designer confirmed how it interacted with `Drawing Weapons.md` and adopted it as Fighter's Tier 2 unlock in 0.12.4).
+  - *Designer said* (2026-12-02): "Battle ready and quick hands look like they're the sort of small bonuses that make certain playstyles a lot smoother (though remind be how battle ready would interact with the existing rules?)." [msg]
+  - *Designer said* (2026-12-03): "Battle Ready as fighter tier 2 unlock" [msg]
+  - *Designer decided:* add Battle-Ready as the Fighter's Tier 2 ability in Packet 0.12.4—draw any weapon (or change grip) after attacking, shooting, or casting on your turn or outside your turn, as an action costing `weapon base + escalation` (shields still follow normal on-turn equip/remove rules) (commit `89db656`, PR #39, now on `main`) [msg; repo].
+  - *Chat's reading:* the designer singled out Battle-Ready (alongside Quick Hands) as the model for a tier-unlock mini-ability—a small, playstyle-smoothing perk rather than a full feature's power spike. (Including grip changes came from this chat's wording note and was accepted under the designer's go-ahead to build 0.12.4.)
+  - *Suggested status:* Idea (weapon-switching convenience as Fighter Tier 2 unlock): Mechanism open. Mechanism (lifts post-action/off-turn lockout for non-Quick-draw weapons while keeping action/escalation cost): Mechanism open. Placement (Fighter Tier 2 ability): Mechanism open.
 
 ### Sweep (Fighter Tier 2, Barbarian Tier 1)
 
@@ -313,7 +364,12 @@ Nothing here is a decision unless an entry says the designer made it.
 
 ### Intercept (Fighter Tier 2)
 
-*No entries yet.*
+- **2026-12-01 · Chat 8** · *Origin:* designer's idea (proposed as a higher-tier upgrade above Interpose; this chat proposed folding Interpose into the dash to avoid double action-escalation penalties in medium/heavy armor and scoping the OA ban to the current turn).
+  - *Designer said:* "Thoughts on a higher tier ability above Interpose that allows you to dash at least once if it puts you by an ally when they're targeted by an attack? I guess it should probably be after seeing the rolls so there's just one clean decision point. Should this also prevent opportunity attacks until the start of the next turn or something so you can't dash in to stop the attacker from backing out?" [msg]
+  - After this chat laid out folding Interpose into the final dash with a "no opportunity attacks for the rest of the current turn" limit and noted ranged dive timing and nested OAs, *Designer said:* "Do the part of the action no opportunity attack version for now. Specify that for ranged attacks it happens after the dash. And yes, it could trigger nested attacks, which seems ok?" [msg]
+  - *Designer decided:* add Intercept at Fighter Tier 2 (prerequisite Interpose) in Packet 0.12.3—after the attack roll (and ranged dive reactions) and before blocks, dash one or more times to end next to a targeted ally and apply Interpose as part of the final dash (normal dash costs and OAs; no opportunity attacks for the rest of the current turn or dash phase) (commit `46fcd20`, PR #38, now on `main`) [msg; repo].
+  - *Chat's reading:* the designer wanted a bodyguard dash-in upgrade with one clean post-roll decision point, deliberately preventing mid-turn dash-in pinning while accepting nested OAs during the rescue dash.
+  - *Suggested status:* Idea (dash-to-Interpose bodyguard upgrade): Mechanism open. Mechanism (folded into dash, post-roll/post-dive, no OAs for rest of turn/dash phase, nested OAs allowed): Mechanism open ("for now"). Placement (Fighter Tier 2, prerequisite Interpose): Mechanism open.
 
 ### Steady Aim (Rogue Tier 1, Fighter Tier 2)
 
@@ -324,7 +380,11 @@ Nothing here is a decision unless an entry says the designer made it.
 
 ### Stand Your Ground (Fighter Tier 3 ability)
 
-*No entries yet.*
+- **2026-12-01 to 2026-12-03 · Chat 8** · *Origin:* adopted with changes (this chat proposed **Stand Ground** at 2 stamina per square as a Fighter Tier 3 unlock; the designer renamed it **Stand Your Ground**, tried 1 stamina per square, then accepted raising it back to 2 stamina per square "for now").
+  - *Designer said* (2026-12-03): "a variant of Stand Ground (rename to Stand Your Ground) that costs 1 stamina per square you'd be moved." [msg]
+  - After this chat noted that `1` stamina per square made resisting `Shove` and blocking `Drive Through` almost automatic for Tier 3+ Fighters, *Designer said* (2026-12-03): "Sure, raise Stand Your Ground to 2 stamina per square for now." [msg]
+  - *Designer decided:* add Stand Your Ground as the Fighter's Tier 3 ability in Packet 0.12.4—spend 2 non-action stamina per square of Forced Movement to stay in your square (commit `89db656`, PR #39, now on `main`) [msg; repo].
+  - *Suggested status:* Idea (spending stamina to resist Forced Movement as Fighter Tier 3 unlock): Mechanism open. Placement (Fighter Tier 3 ability): Mechanism open. Numbers (`2` stamina per square): Numbers placeholder ("for now").
 
 ### Hold the Line (Fighter Tier 3)
 
@@ -364,6 +424,15 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Designer decided:* swap Riposte from Monk 1 / Rogue 2 to Rogue 1 / Monk 2 (PR #32) [msg; repo: commit `382a500`].
   - *Suggested status:* Placement (Rogue Tier 1, Monk Tier 2, matching Rogue's gear orientation): Mechanism open.
 
+- **2026-12-01 · Chat 8** · *Origin:* designer's idea (reworking Riposte from a delayed non-escalating step into an immediate opportunity attack).
+  - Supersedes Chat 1 (2026-11-20) on Riposte's mechanism (the delayed-next-turn non-escalating step).
+  - Context: this chat's artificial playtest study flagged low conversion (`~13%`) on the delayed-step Riposte due to an engine expiry bug and targets moving or dying before the holder's turn [notes: `ability_design_report.md`].
+  - *Designer said:* "Thoughts on making Riposte an opportunity attack that triggers immediately after the blocked attack? That was probably more of what I had in mind." [msg]
+  - After this chat confirmed the immediate-OA counterplay and proposed excluding opportunity attacks (to stop ping-pong loops), requiring melee reach, keeping "perfect blocks alone (no grazing blocks and no damage left for armor)", and asked whether held stamina should add to the Riposte OA cap, *Designer said:* "Sounds good on excluding opportunity attacks and other stuff." Later: "Allowing hold stamina sounds fine." [msg]
+  - *Designer decided:* rework Riposte in Packet 0.12.3 into an immediate opportunity attack when you stop all damage of a non-OA melee attack within your melee reach with perfect blocks alone, using the normal OA cap including held stamina (commit `46fcd20`, PR #38, now on `main`) [msg; repo].
+  - *Chat's reading:* the immediate-OA trigger matched what the designer originally pictured, dropped cross-turn tracking, and kept heavy armor from triggering Riposte via armor soak while preserving Monk/hold synergy.
+  - *Suggested status:* Idea (immediate counter-OA after stopping a melee attack with perfect blocks alone): Locked ("more of what I had in mind"). Mechanism (excludes OAs, requires reach, perfect blocks alone with no armor soak, allows held stamina in OA cap): Mechanism open. Placement (Rogue Tier 1, Monk Tier 2): unchanged from Chat 4.
+
 ### Tumble (Rogue Tier 1, Monk Tier 1)
 
 - **2026-11-22 · Chat 1** · *Origin:* adopted with changes. Claude's round 3 version applied to dashes only [notes].
@@ -375,9 +444,21 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Designer decided:* move Tumble to Rogue Tier 1 alongside Monk Tier 1 (PR #32) [msg; repo: commit `382a500`].
   - *Suggested status:* Placement (Tier 1 in both Rogue and Monk): Mechanism open.
 
+- **2026-12-03 · Chat 8** · *Origin:* designer's simplification of Tumble's duration/scope.
+  - Supersedes Chat 1 (2026-11-22) on scoping Tumble to a single "move" (which had left edge cases around whether drawing a weapon mid-bundle split a move).
+  - Context: while reviewing 0.13.1 dash-phase bundling, this chat flagged that `Candidate Abilities.md` didn't say whether drawing a weapon mid-bundle ended a Tumble "move" [notes: this chat's review reply, 2026-12-03].
+  - *Designer said:* "Maybe simplify tumble to so it applies to movement-based opportunity attack triggers for the turn (or dash phase) where the avoidance cost was paid? So you could leave reach paying 1, reenter reach, and leave reach without needing to pay a second time (and also attack and take other actions)? That makes it cleaner to use and I'm not sure if it's a super strong ability otherwise." [msg]
+  - *Designer decided:* simplify Tumble so paying an enemy to avoid a movement-triggered opportunity attack covers all movement-triggered opportunity attacks from that enemy for the rest of the current turn (or dash phase), even across re-entering reach, attacking, drawing, or taking other actions, while excluding non-movement triggers like shooting in reach (`rules/v0.12.4` commit `a66ea0c`, PR #39, merged into `main`) [msg; repo].
+  - *Chat's reading:* the designer prioritized cleaner table adjudication over tracking "move" boundaries and judged Tumble modest enough to afford the wider window.
+  - *Suggested status:* Idea: Mechanism open. Mechanism (covers all movement-triggered OAs from that enemy for the rest of the turn or dash phase): Mechanism open ("Maybe simplify…").
+
 ### Quick Hands (Rogue Tier 2 ability)
 
-*No entries yet.*
+- **2026-12-01 to 2026-12-03 · Chat 8** · *Origin:* adopted as proposed (proposed by this chat as a Rogue Tier 2 unlock mini-ability; the designer praised it alongside Battle-Ready and adopted it in 0.12.4).
+  - *Designer said* (2026-12-02): "Battle ready and quick hands look like they're the sort of small bonuses that make certain playstyles a lot smoother" [msg]
+  - *Designer said* (2026-12-03): "Quick Hands as rogue tier 2 unlock" [msg]
+  - *Designer decided:* add Quick Hands as the Rogue's Tier 2 ability in Packet 0.12.4—drawing a Quick-draw weapon (dagger or shortsword) after acting or outside your turn costs 1 flat stamina and isn't an action (no escalation or armor Strength-shortfall surcharge) (commit `89db656`, PR #39, now on `main`) [msg; repo].
+  - *Suggested status:* Idea (build-smoothing Quick-draw convenience as Rogue Tier 2 unlock): Mechanism open. Mechanism (1 flat non-action stamina): Mechanism open. Placement (Rogue Tier 2 ability): Mechanism open.
 
 ### Patient Opportunist (Rogue Tier 2)
 
@@ -398,6 +479,12 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Designer decided:* Prone's +1 doesn't stack with the dive's +1 [repo: commit 6096710 on `rules/v0.13.0`, now on `main`]. Duck and Roll's text didn't change; its +1 still adds to the dive.
   - *Chat's reading:* this chat shows nothing about Duck and Roll's intent; only its size changed, through the Prone rule.
 
+- **2026-12-01 to 2026-12-03 · Chat 8** · *Origin:* adopted with changes (this chat proposed Duck and Roll as upgrading half cover to three-quarters cover on a ranged dive; the designer changed it to upgrading no cover to half cover and placed it as Rogue's Tier 3 ability in 0.12.4, prior to Chat 3's review of its interaction with 0.13.0 Prone).
+  - *Designer said* (2026-12-03): "a variant of Duck and Roll where no cover becomes half cover on a dive for rogue tier 3 unlock." [msg]
+  - *Designer decided:* add Duck and Roll as the Rogue's Tier 3 ability in Packet 0.12.4—when you react to a ranged attack with a dash (dive) and end in no cover, you count as having half cover (+1 Ranged Defense) on top of the +1 Ranged Defense for reacting (commit `89db656`, PR #39, now on `main`) [msg; repo].
+  - *Chat's reading:* shifting from half→three-quarters cover to no→half cover made the perk useful in open terrain where unshielded Rogues are most exposed to arrows rather than depending on nearby half cover.
+  - *Suggested status:* Idea (making open-ground ranged dives safer as Rogue Tier 3 unlock): Mechanism open. Mechanism (no cover counts as half cover on a dive): Mechanism open. Placement (Rogue Tier 3 ability): Mechanism open.
+
 ### Martial Artist (Monk Tier 1)
 
 - **2026-12-03 · Chat 3** · *Origin:* not shown in this chat; it was added in 0.12.4 by another chat [repo].
@@ -408,6 +495,15 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Chat's reading:* the designer sees the every-Finesse opportunity attack cap as unarmed's early edge over daggers, with other abilities expected to build out the unarmed style later. That part was hedged ("maybe").
   - *Suggested status:* Idea (unarmed works like a weapon, with an early edge over daggers): Exploratory. Mechanism (no held stamina needed for unarmed opportunity attacks): Mechanism open. Numbers (cap of 1 + Finesse): Numbers placeholder (marked placeholder in the rules).
   - *Open:* whether it's a real power boost over carrying a dagger. The designer didn't respond to that point.
+
+- **2026-12-02 to 2026-12-03 · Chat 8** · *Origin:* designer's idea (created here for Packet 0.12.4—this is the origin Chat 3's entry noted was from another chat, before Chat 3's review dropped "never crits" and added the held-stamina-only unarmed OA rule).
+  - *Designer said* (2026-12-02): "I'm debating adding unarmed support as a set of monk/barbarian (and maybe fighter but not sure) actual abilities. I don't imagine monk will require unarmed or even encourage it as much as 5e, but the fantasy is probably fun." [msg]
+  - *Designer said* (2026-12-03): "Martial Artist tier 1 monk ability that increases unarmed to 1d4+(STR or FIN) (maybe using/allowing AGI also?) if both hands are free. Same as above for adding stuff to unarmed." [msg]
+  - After this chat pointed out that `1d4 + STR/FIN` trailed a free dagger (`1d4 + 1 + AGI/FIN`) and lacked melee-weapon Melee Defense and a bare-handed perk, *Designer said* (2026-12-03): "Oh right, yes, I knew I was forgetting something on the unarmed - they should both add FIN to MD while both hands are free. I imagine they'll each tie into other stuff too - add notes to the barbarian one for grappling tie ins (either in the ability or in the grappling rules regarding free hands themselves) and the monk one for monk ability synergy or other stuff. Maybe for the monk one, have every FIN count towards the OA limit instead of every odd FIN as a placeholder?" [msg]
+  - Confirming standard weapon Melee Defense and the 0.12.2 `+1` flat damage bonus: "Correct, both add even FIN the same as all other weapons." / "Good catch, yes, add the flat bonus too. That actually gives a nice explanation for where the base 1 damage on the untrained unarmed strike comes from." [msg]
+  - *Designer decided:* add Martial Artist at Monk Tier 1 in Packet 0.12.4—while both hands are free, unarmed strikes deal `1d4 + 1 + (STR, AGI, or FIN)`, count as wielding a melee weapon for Melee Defense (`+1` + even FIN), and (placeholder) use `1 + FIN` as the unarmed OA cap, with a TODO note for future Monk synergies (commit `89db656`, PR #39; later amended in Chat 3 by commits `275aa37` and `50d9114`, all on `main`) [msg; repo].
+  - *Chat's reading:* Martial Artist is intended as an optional bare-handed Monk enabler (not mandatory for Monks), with the `1 + FIN` OA cap explicitly chosen as a placeholder perk until future Monk unarmed synergies are written.
+  - *Suggested status:* Idea (optional unarmed Monk enabler with future synergy hooks): Mechanism open. Mechanism (both hands free, `1d4 + 1 + STR/AGI/FIN`, melee-weapon MD): Mechanism open. Numbers (`1 + FIN` OA cap): Numbers placeholder. Placement (Monk Tier 1): Mechanism open.
 
 ### Many Hands (Monk Tier 1)
 
@@ -429,7 +525,13 @@ Nothing here is a decision unless an entry says the designer made it.
 
 ### Ready Poise (Monk Tier 2 ability)
 
-*No entries yet.*
+- **2026-12-02 to 2026-12-03 · Chat 8** · *Origin:* adopted with changes (this chat proposed Ready Poise as a flat 2-stamina pre-opening-dash-phase hold when the designer asked for more Monk tier-unlock mini-abilities; the designer scaled it to `1 + WIL`, moved it into the opening dash phase in initiative order, and later confirmed dash-phase priority commitment and bundling).
+  - *Designer said* (2026-12-02, on Monk mental stats): "Eg "ready poise" keying off of INT or WIL - my first thought was WIL to represent your willpower keeping your guard up and maybe your will playing into disciplined training, but I could see INT for reading opponents allowing better holds or also counting as training." [msg]
+  - *Designer said* (2026-12-03): "Ready Poise for monk tier 2 unlock, allowing up to 1+WIL stamina to be held. Have this work during the dash phase in initiative order much like the rogue Opportunist ability except Ready Poise only applies on the first dash phase of the fight." [msg]
+  - *Designer said* (2026-12-03, answering `> Ready Poise (opening dash phase hold) is not an action. Should it satisfy priority commitment (probably yes) and bundle with dashes?`): "Yes to both." [msg]
+  - *Designer decided:* add Ready Poise as the Monk's Tier 2 ability in Packet 0.12.4—during the opening dash phase only, act in initiative order (not an action, no escalation) to hold up to `1 + Will` starting ready stamina on enemies; satisfies dash-phase priority commitment (if holding at least 1 stamina) and combines with dashes, draws, and other dash-phase actions (commits `89db656`, `a66ea0c`, PR #39, now on `main`) [msg; repo].
+  - *Chat's reading:* placing Ready Poise inside the opening dash phase reused Opportunist's timing rather than adding a pre-fight window, and keying it to Will followed the designer's willpower/discipline instinct while Monk's broader INT-vs.-WIL split stays open.
+  - *Suggested status:* Idea (setting an opening Poised Guard hold in the first dash phase): Mechanism open. Mechanism (opening dash phase in initiative order, non-action, satisfies priority commitment and bundles with dashes): Mechanism open. Numbers (`1 + Will`, and Will vs. INT/CUN): Numbers placeholder / Exploratory. Placement (Monk Tier 2 ability): Mechanism open.
 
 ### Deflect Missiles (Monk Tier 2)
 
@@ -439,9 +541,19 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Chat's reading:* the designer wants to keep the mechanism and make the fiction neutral between dodging and deflecting.
   - *Open:* name and flavor text.
 
+- **2026-12-02 to 2026-12-03 · Chat 8** · *Origin:* designer's idea combined with this chat's **Turn the Shot** mechanism (the designer asked for a 5e-style Deflect Missiles ability; this chat initially proposed **Turn the Shot** as a tier unlock extending Poised Guard to ranged attacks and later suggested an active `+1/+2 RD` reaction; the designer picked the **Turn the Shot** Poised Guard mechanism as a full Tier 2 ability named **Deflect Missiles**).
+  - *Designer said* (2026-12-02): "I like the 5e "deflect missiles" type of ability and figured one of those should probably exist. Not sure if it should be a tier prereq mini ability or a full ability. Was debating having the effect be stronger if you have more hands free, but blocking arrows with a sword might also be flavorful (not that literally blocking or catching the arrow is the only way for this to work well - just being better at moving out of the way might be a more plausible flavoring)." [msg]
+  - *Designer said* (2026-12-03): "Tier 2 monk ability Deflect Missiles that allows Poised Guard to apply to ranged attacks instead of just melee attacks." [msg]
+  - *Designer decided:* add Deflect Missiles at Monk Tier 2 in Packet 0.12.4—Poised Guard also applies to ranged attacks made against you by an enemy you hold, with the same held-stamina cost per block and 2-block limit (commit `89db656`, PR #39, now on `main`) [msg; repo].
+  - *Chat's reading:* the designer already noted on 2026-12-02 that evasive flavoring ("moving out of the way") might be more plausible than literal arrow-catching, aligning with the naming/flavor revision later raised in Chat 3.
+  - *Suggested status:* Idea (a Monk anti-ranged defense ability): Locked (idea); Exploratory (name/flavor). Mechanism (Poised Guard applies to ranged attacks from held enemies): Mechanism open. Placement (Monk Tier 2 full ability): Mechanism open.
+
 ### Release the Breath (Monk Tier 3 ability)
 
-*No entries yet.*
+- **2026-12-02 to 2026-12-03 · Chat 8** · *Origin:* adopted as proposed (proposed by this chat when the designer asked for more Monk tier-unlock mini-abilities; adopted for Monk Tier 3 "for now").
+  - *Designer said* (2026-12-03): "Release the Breath for monk tier 3 unlock for now." [msg]
+  - *Designer decided:* add Release the Breath as the Monk's Tier 3 ability in Packet 0.12.4—when an enemy you hold goes down (incapacitated or dead), stamina still held on it returns to ready stamina immediately instead of becoming returning stamina (commit `89db656`, PR #39, now on `main`) [msg; repo].
+  - *Suggested status:* Idea (immediate hold-stamina return when a held enemy goes down): Mechanism open ("for now"). Placement (Monk Tier 3 ability): Exploratory ("for now").
 
 ### Brawler (Barbarian Tier 1)
 
@@ -449,6 +561,14 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Designer decided:* like Martial Artist, its unarmed opportunity attacks don't need held stamina, and its damage die can crit (see Martial Artist and Across abilities, 2026-12-03) [msg; repo: commits 275aa37, 50d9114].
   - Claude's review said it works against the Barbarian core: Press the Wound refunds the weapon's base cost, which is only 1 for fists [notes: this chat's review reply]. The designer didn't respond to that.
   - *Suggested status:* Mechanism (no held stamina needed for unarmed opportunity attacks): Mechanism open.
+
+- **2026-12-02 to 2026-12-03 · Chat 8** · *Origin:* designer's idea (created here for Packet 0.12.4—this is the origin Chat 3's entry noted was from another chat, before Chat 3's review dropped "never crits" and added the held-stamina-only unarmed OA rule).
+  - *Designer said* (2026-12-03): "Brawler tier 1 barbarian ability that increases unarmed to 1d6+STR if both hands are free. If there are other things that should be added to unarmed, those can maybe be added here." [msg]
+  - After this chat flagged the missing Melee Defense and 0.12.2 `+1` flat damage bonus, *Designer said* (2026-12-03): "Oh right, yes, I knew I was forgetting something on the unarmed - they should both add FIN to MD while both hands are free. I imagine they'll each tie into other stuff too - add notes to the barbarian one for grappling tie ins (either in the ability or in the grappling rules regarding free hands themselves)…" / "Correct, both add even FIN the same as all other weapons." / "Good catch, yes, add the flat bonus too. That actually gives a nice explanation for where the base 1 damage on the untrained unarmed strike comes from." [msg]
+  - *Designer decided:* add Brawler at Barbarian Tier 1 in Packet 0.12.4—while both hands are free, unarmed strikes deal `1d6 + 1 + STR` and count as wielding a melee weapon for Melee Defense (`+1` + even FIN), with a TODO note for future grappling tie-ins (commit `89db656`, PR #39; later amended in Chat 3 by commits `275aa37` and `50d9114`, all on `main`) [msg; repo].
+  - *Chat's reading:* the designer expects Brawler's full identity and value to come alongside future grappling / free-hand rules.
+  - *Suggested status:* Idea (optional Barbarian unarmed/grappling enabler): Mechanism open. Mechanism (both hands free, `1d6 + 1 + STR`, melee-weapon MD): Mechanism open. Placement (Barbarian Tier 1): Mechanism open.
+  - *Open:* grappling tie-in once grappling rules exist (and Chat 3's note on `Press the Wound` refunding only 1 stamina for base-1 fists).
 
 ### Shove (Barbarian Tier 1, Monk Tier 2)
 
@@ -523,6 +643,12 @@ Nothing here is a decision unless an entry says the designer made it.
 - **2026-11-22 · Chat 1** · *Origin:* adopted with changes, from Claude's round 1 [notes].
   - *Designer said:* "Covering Hold as Tier 1 fighter (clarify that it needs an equipped shield, set it to adjacent allies for now, and if needed clarify that the enemy needs to be within your melee range)" [msg].
   - Shelved in 0.12.3, in another chat [repo].
+
+- **2026-12-01 · Chat 8** · *Origin:* shelved / replaced (replaced by `Interpose` after this chat's artificial playtest study showed it rarely triggered under 0.12's Reach-1 shield rules).
+  - Supersedes Chat 1 (2026-11-22) on keeping Covering Hold at Fighter Tier 1.
+  - Tested, and it bore on the decision: in 300-trial `v0.12.2` runs, Covering Hold triggered `0.00–0.26`/fight because attackers stood adjacent to the ally at distance 2 from a Reach-1 shield user, and re-allowing Reach-2 shields broke chokepoints (`+23.3` to `+29.7` pp) [notes: `ability_design_report.md`].
+  - *Designer said* (answering whether Interpose should sit alongside or replace Covering Hold): "2. Replace, and both melee and ranged" [msg]
+  - *Designer decided:* remove Covering Hold from `Candidate Abilities`, move it to `Earlier Candidate Abilities`, and record it as shelved in `Not in This Version` in Packet 0.12.3 (commit `46fcd20`, PR #38, now on `main`) [msg; repo].
 
 ### Quick Reflexes (shelved 0.11.6)
 
@@ -620,6 +746,29 @@ See Press the Wound above.
   - **Barbarian — Exhaustion Reckless** (starting at half max stamina or less, melee steps can go down to `−⌊recovery/2⌋`), **Momentum** (after taking an enemy's attack, first melee step costs 1 less), and **Relentless Charge** (first dash doesn't escalate melee attacks and enemy holds count as 2 smaller): designer asked "Any other ideas for the barbarian one?" [msg] after the first two, and chose Press the Wound over Exhaustion Reckless and Relentless Charge.
   - **Rogue — Exploit Opening** (first melee or aim step against an enemy in an ally's reach or with less ready stamina doesn't escalate) and an unnamed non-escalating dash core: not picked; designer chose Opportunist ("Nice, this seems closer to what I imagined." [msg]).
 
+### Interdict (proposed Fighter Tier 3 above Intercept; deferred in Chat 8)
+
+- **2026-12-01 · Chat 8** · *Origin:* designer's idea; proposed, not picked ("for now").
+  - *Designer said:* "Thoughts on an Interdict ability on top of Intercept that allows you to opportunity attack the attacker?" [msg]
+  - After this chat analyzed it as a post-attack counter-OA triggered on Interpose/Intercept, *Designer said:* "Oh I didn't necessarily mean it lets you make an OA just off of the attack, though I guess maybe there'd be another ability that lets you OA when someone attacks an ally then maybe that would work with it. I'm guessing it's weak if it just removes the OA restriction w/o giving you an OA consistently." Then: "Ignore Interdict for now." [msg]
+  - *Chat's reading:* the designer originally thought of lifting Intercept's "no OAs this turn" restriction rather than granting an attack-triggered OA on its own, suspected that removing the restriction alone was too weak without a separate ally-attack OA trigger, and set it aside.
+  - *Suggested status:* Exploratory (deferred "for now").
+
+### Recovery-breather class abilities (floated, not added in Chat 8)
+
+- **2026-12-03 · Chat 8** · *Origin:* designer's idea; floated alongside the shelved quiet-turn stamina breather exploration.
+  - *Designer said:* "Rename fighter core to Action Surge and maybe add an ability that increases extra recovery or loosens recovery timing (unsure if core or not) with the name Second Wind. Maybe a rogue ability could do one of those in a different way than the fighter to enable nimble escapes in ways that don't interfere with recovery too?" [msg]
+  - *Designer said* (later on the breather floor): "Maybe disallow dashes but make a rogue ability that allows that recovery even if you took dash actions? Maybe monk too, not sure." [msg]
+  - *Designer decided:* shelve the quiet-turn breather in `Not in This Version` as a candidate direction to explore (noting the Rogue/Monk dash-breather pairing), and keep `Second Wind` as Fighter's core name for now (Packet 0.13.0, commit `808a011`, PR #40, now on `main`) [msg; repo].
+  - *Chat's reading:* contingent on whether a quiet-turn breather rule is ever added; after further playtesting the same day, the designer noted: "I keep going back and forth on whether this is worth any new rule/tracking or even a good idea to change at all." [msg]
+
+### Proposed, not picked in Chat 8 (mental-stat examples, Round-6 prototypes, and tier-unlock mini-abilities)
+
+- **2026-11-29 to 2026-12-02 · Chat 8** · *Origin:* proposed, not picked (brainstormed or prototyped by this chat; no designer pick or rejection on individual items unless noted):
+  - *Nine mental-stat martial concepts (2026-11-29):* **Feint ("Pull the Guard")**, **Wolfpack ("Call the Opening")**, **Matador's Step ("Lure")**, **Dictate Tempo ("Check")**, **Surgical Precision ("Anatomist")**, **On My Signal ("Tactical Shift")**, **Refuse to Fall ("Last Stand")**, **Iron Presence ("Look at Me")**, and **Bastion ("Against All Odds")** [notes: this chat's reply, 2026-11-29].
+  - *Twelve 4-shape mental-stat examples & Round-6 prototypes (2026-11-29 to 2026-12-01):* **Steadfast**, **Press the Flank**, **Read the Field**, **Iron Will**, **Find the Chink**, **Call the Play**, **Avenging Hold**, **Slip Inside**, **Calculated Commitment**, **Off-Balance**, **Rattle**, **Intercepting Step**, plus Round-6 prototypes **Punish Overreach**, **Breach Swap**, **Feint Opening**, **Tactical Sight**, **Second Breath**, and **Daunt** [notes: this chat's reply of 2026-11-29; `ability_design_report.md`]. Of the Round-6 prototypes, the designer picked up and reworked **Interpose** (above) and did not comment on or adopt the others.
+  - *Unpicked tier-unlock mini-abilities (2026-12-01 to 2026-12-02):* **Opening Gambit** (Rogue T3: `+1` opening-dash-phase Opportunist cap), **Empty Hand** (Monk T2 unarmed MD/attacks—superseded by universal unarmed + `Martial Artist`/`Brawler`), **Roll With It** (Monk T2/3: choose Forced Movement square), **Body Control** (Monk T3: System Shock bonus), **Calm Center** (Monk: set holds after recovery on a 0-action turn), and **Nimble Footwork** (Monk: move diagonally past a single wall/pillar corner) [notes: this chat's replies of 2026-12-01 and 2026-12-02]. (This chat's **Turn the Shot** mechanism was picked up as **Deflect Missiles** above.)
+
 ---
 
 ## Chat log
@@ -633,3 +782,4 @@ See Press the Wound above.
 | 5 | The 0.12.1 proficiencies, dual wielding, shields, drawing, and armor chat (Antigravity / Gemini, conversation `1657a72f-421e-400a-a369-f8f3e6b67b6c`) | 2026-11-25 to 2026-11-27 | Across abilities (weapon proficiencies removed from class trees; spellcasting action/armor-surcharge exploration); Second Wind; Dual Wielding and Paired Blades | [msg] verbatim (the live context had been compacted on 2026-11-27, so every quote and reply was verified directly against this conversation's full uncompressed `transcript_full.jsonl`); [notes] this chat's replies; [repo] commits on `rules/v0.12.1` (`5bc9a3e`, `80a7f0a`, PR #36, merged into `main` as `16835e8`) | 2026-12-03 |
 | 6 | The pre-playtest system review, core arithmetic exploration, and 0.12.2 chat (Antigravity / Gemini, conversation `01465f23-48a1-4703-a5be-45007ad173a5`) | 2026-11-24 to 2026-11-28 | Across abilities (unshielded duelist-centric abilities and 1H-spell restriction; unarmored play needing a specific reason; scope note on 0.12.0 cores reviewed/tested without designer decisions here) | [msg] verbatim (the live context had been compacted on 2026-11-28, so every quote and reply was verified directly against this conversation's full uncompressed `transcript_full.jsonl`); [notes] `pre_playtest_system_review.md`, `core_arithmetic_exploration.md`, `sim/reports/exp_md_shift.md` (on `exp/md-shift`), and this chat's replies; [repo] commits on `rules/v0.12.2` (`6381739`, `6545d5d`) | 2026-12-03 |
 | 7 | The playable web arena, 0.13.1 dash-phase UX rules, and tactical AI chat (Antigravity / Gemini, conversation `3c17b645-fb68-42ab-81e5-b7a831f74ca7`) | 2026-12-02 to 2026-12-03 | Across abilities (scope note); Second Wind; Opportunist | [msg] verbatim (the live context had been compacted on 2026-12-03, so every quote and reply was verified directly against this conversation's full uncompressed `transcript_full.jsonl`); [notes] this chat's replies; [repo] commits on `rules/ux-playtest-clarifications` (`fe1ad47`, `4cbd5bb`), merged into `main` in Packet 0.13.1 (`476d567`, PR #41, `45efc73`) | 2026-12-03 |
+| 8 | The 0.12.1–0.12.2 review, mental-stat & artificial ability playtesting, 0.12.3–0.13.1 rules, and breather exploration chat (Antigravity / Gemini, conversation `9b6eb4a7-2da3-493c-a613-3d583c35f083`) | 2026-11-28 to 2026-12-03 | Across abilities (mental-stat scaling / double tax / stat comparisons; tree depth & tier-unlock mini-abilities; ability visibility; odd-INT core discount shelved; unarmed support & Monk mental stats; scope note); Second Wind; Opportunist; Poised Guard; Interpose; Battle-Ready; Intercept; Stand Your Ground; Riposte; Tumble; Quick Hands; Duck and Roll; Martial Artist; Ready Poise; Deflect Missiles; Release the Breath; Brawler; Covering Hold; Interdict; recovery-breather class abilities; unpicked mental-stat, Round-6, and tier-unlock proposals | [msg] verbatim (the live context had been compacted during this conversation, so every quote and reply was verified directly against this conversation's full uncompressed `transcript_full.jsonl`); [notes] `ability_design_report.md`, `ability_playtest_log.md`, and this chat's replies; [repo] commits on `rules/v0.12.3` (`46fcd20`, PR #38), `rules/v0.12.4` (`89db656`, `a66ea0c`, PR #39), `rules/v0.13.0` (`808a011`, PR #40), `rules/ux-playtest-clarifications` (`4cbd5bb`), and `rules/v0.13.1` (`476d567`, PR #41, all merged into `main`) | 2026-12-03 |

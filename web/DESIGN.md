@@ -58,7 +58,15 @@ The server uses Python 3.12+ stdlib `ThreadingHTTPServer` with JSON REST endpoin
 
 | Method & Path | Purpose |
 |---|---|
-| `GET /api/catalog` | Library scenarios, maps, builds, ruleset presets (`BASELINE` default), AI presets. |
+| `GET /api/catalog` | Library + custom scenarios, custom characters, maps, builds, rulesets, AI presets. |
+| `GET /api/builder/schema?ruleset=...` | Authoritative `sim/` equipment, cores, 4 class trees (27 abilities), budgets, and normalized maps. |
+| `GET/POST/PUT/DELETE /api/characters[/{id}]` | CRUD for persisted custom characters (`web/.data/characters/*.json`). |
+| `POST /api/characters/preview` | Live `sim/` EP/AP budget, tree prereq states, tactical warnings, and derived per-loadout sheets. |
+| `GET /api/characters/{id}/export?format=json\|toml` | Export character JSON or canonical `sim/` build TOML (`POST /api/characters/import` imports either). |
+| `GET/POST/PUT/DELETE /api/scenarios[/{id}]` | CRUD for persisted custom scenarios (`web/.data/scenarios/*.json`). |
+| `POST /api/scenarios/preview` & `/cover` | Live `sim/` scenario validation, derived combatant cards, and stateless cover inspection overlay. |
+| `GET /api/scenarios/{id}/export?format=json\|toml\|zip` | Export self-contained JSON (with bundled custom characters), TOML, or CLI-ready ZIP (`POST /api/scenarios/import` imports JSON/TOML). |
+| `GET /api/rooms/{id}/spec` | Export a room's normalized scenario spec for "Open in Scenario Creator". |
 | `GET /api/rooms` | Summary list of rooms. |
 | `POST /api/rooms` | Create a room from a library scenario or inline Match Spec JSON. |
 | `GET /api/rooms/{id}?player_id=P` | Full filtered room snapshot for player `P` (or spectator/GM if `?gm=1` / omitted). |
@@ -75,21 +83,22 @@ The server uses Python 3.12+ stdlib `ThreadingHTTPServer` with JSON REST endpoin
 
 ## 4. Structured Wire Protocol (`web.server.protocol`)
 
-All 11 decision kinds from `wire.py` use structured JSON answers validated through `Broker`:
+All 12 decision kinds from `wire.py` use structured JSON answers validated through `Broker`:
 
 | Kind | Structured Answer Payload |
 |---|---|
-| `turn` | `{"action": "attack", "target": id}` \| `{"action": "shoot", "target": id}` \| `{"action": "move", "path": [[x,y], ...]}` (or `"dest": [x,y]` for cheapest path) \| `{"action": "draw", "loadout": name}` \| `{"action": "ability", "name": name}` \| `{"action": "help", "target": id}` \| `{"action": "flee"}` \| `{"action": "surrender"}` \| `{"action": "end"}` |
-| `steps` | `{"steps": k}` (`0` withdraws) |
-| `aim` | `{"aims": k}` |
+| `turn` | `{"action": "attack", "target": id}` \| `{"action": "shoot", "target": id}` \| `{"action": "move", "path": [[x,y], ...], "drop_prone"?: bool}` (or `"dest": [x,y]`) \| `{"action": "drop_prone"}` \| `{"action": "stand_up"}` \| `{"action": "draw", "loadout": name}` \| `{"action": "ability", "name": name}` \| `{"action": "help", "target": id}` \| `{"action": "flee"}` \| `{"action": "surrender"}` \| `{"action": "end"}` |
+| `steps` | `{"steps": k, "sweep_cells"?: [[x,y], ...]}` (`0` withdraws) |
+| `aim` | `{"aims": k, "use_hold"?: bool}` |
 | `blocks` | `{"perfect": p, "grazing": g}` |
-| `off_turn` | `{"action": "move", "path": [...]}` (or `"dest": [x,y]`) \| `{"action": "draw", "loadout": name}` \| `{"action": "ability", "name": name}` \| `{"action": "attack", "target": id}` \| `{"action": "shoot", "target": id}` \| `{"action": "pass"}` |
-| `holds` | `{"tokens": {"enemy_id": n, ...}}` |
-| `avoid` | `{"enemies": ["enemy_id", ...]}` |
-| `take_oa` | `{"weapon": "main" \| "off_hand", "steps": k}` (`steps: 0` declines) |
-| `react` | `{"action": "move", "path": [...]}` (or `"dest": [x,y]`) \| `{"action": "pass"}` |
+| `off_turn` | `{"action": "move", "path": [...]}` (or `"dest": [x,y]`) \| `{"action": "drop_prone"}` \| `{"action": "stand_up"}` \| `{"action": "draw", "loadout": name}` \| `{"action": "ability", "name": name}` \| `{"action": "attack", "target": id}` \| `{"action": "shoot", "target": id}` \| `{"action": "hold", "tokens": {...}, "reach"?: n}` \| `{"action": "pass"}` |
+| `holds` | `{"tokens": {"enemy_id": n, ...}, "reach"?: n}` |
+| `avoid` | `{"enemies": ["enemy_id", ...], "hp_pay"?: n}` |
+| `take_oa` | `{"weapon": "main" \| "off_hand" \| "unarmed", "steps": k}` (`steps: 0` declines) |
+| `react` | `{"action": "move", "path": [...]}` (or `"dest": [x,y]`) \| `{"action": "drop_prone"}` \| `{"action": "stand_up"}` \| `{"action": "pass"}` |
 | `react_draw` | `{"action": "draw", "loadout": name}` \| `{"action": "pass"}` |
 | `ability` | `{"action": "use", "name": name}` \| `{"action": "pass"}` |
+| `force_move` | `{"action": "force_move", "dest": [x, y]}` \| `{"action": "pass"}` |
 
 ### Combatant Cards, Abilities & Rule-Accurate Tooltips
 

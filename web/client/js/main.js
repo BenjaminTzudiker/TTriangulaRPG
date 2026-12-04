@@ -6,6 +6,7 @@ import { TacticalBoard } from "./board.js";
 import { CharacterCreator } from "./character_creator.js";
 import { bindHotkeys } from "./hotkeys.js";
 import { renderCombatLog, renderCommandDeck, renderRoster, renderTopBar } from "./hud.js";
+import { ScenarioCreator } from "./scenario_creator.js";
 
 const DEFAULT_MATCH_SPEC = {
   name: "custom-chokepoint-clash",
@@ -63,6 +64,7 @@ const els = {
   navBrandHome: document.getElementById("nav-brand-home"),
   homeGotoCharacters: document.getElementById("home-goto-characters"),
   homeGotoScenarios: document.getElementById("home-goto-scenarios"),
+  homeCloneScenarioBtn: document.getElementById("home-clone-scenario-btn"),
   homeView: document.getElementById("home-view"),
   characterView: document.getElementById("character-view"),
   scenarioView: document.getElementById("scenario-view"),
@@ -113,6 +115,7 @@ const els = {
   gameoverOverlay: document.getElementById("gameover-overlay"),
   gameoverText: document.getElementById("gameover-text"),
   overUndoBtn: document.getElementById("over-undo-btn"),
+  overEditScenarioBtn: document.getElementById("over-edit-scenario-btn"),
   overExportSessionBtn: document.getElementById("over-export-session-btn"),
   overExportJsonBtn: document.getElementById("over-export-json-btn"),
   rematchBtn: document.getElementById("rematch-btn"),
@@ -841,6 +844,31 @@ async function openCharacterCreator(opts = {}, pushUrl = true) {
   await characterCreator.open(opts);
 }
 
+const scenarioCreator = new ScenarioCreator(els.scenarioView, {
+  onToast: showToast,
+  onCatalogChanged: async () => {
+    try {
+      populateCatalog(await api.catalog());
+    } catch {
+      // ignore
+    }
+  },
+  onOpenRoom: (roomId) => openRoom(roomId, true),
+  onEditCharacter: (charId) => {
+    openCharacterCreator(
+      {
+        characterId: charId,
+        returnBanner: {
+          label: "Back to Scenario",
+          onReturn: () => openScenarioCreator({}, true),
+        },
+      },
+      true
+    );
+  },
+  getIdentity: () => identity,
+});
+
 async function openScenarioCreator(opts = {}, pushUrl = true) {
   leaveActiveRoom();
   if (pushUrl) {
@@ -850,9 +878,7 @@ async function openScenarioCreator(opts = {}, pushUrl = true) {
     history.pushState({ view: "scenarios", id: opts.scenarioId || null }, "", url);
   }
   setActiveView("scenarios");
-  if (els.scenarioView && !els.scenarioView.innerHTML.trim()) {
-    els.scenarioView.innerHTML = `<div class="creator-placeholder">Scenario Creator loading...</div>`;
-  }
+  await scenarioCreator.open(opts);
 }
 
 async function refreshRooms() {
@@ -947,6 +973,25 @@ function renderScenarioMeta() {
 els.navBrandHome?.addEventListener("click", () => goHome(true));
 els.homeGotoCharacters?.addEventListener("click", () => openCharacterCreator({}, true));
 els.homeGotoScenarios?.addEventListener("click", () => openScenarioCreator({}, true));
+els.homeCloneScenarioBtn?.addEventListener("click", () => {
+  const val = els.scenarioSelect?.value || "";
+  if (!val) {
+    openScenarioCreator({}, true);
+  } else if (val.startsWith("custom:")) {
+    openScenarioCreator({ scenarioId: val.slice(7) }, true);
+  } else {
+    openScenarioCreator({ cloneBuiltin: val }, true);
+  }
+});
+els.overEditScenarioBtn?.addEventListener("click", async () => {
+  if (!currentRoomId) return;
+  try {
+    const remix = await api.getRoomSpec(currentRoomId);
+    await openScenarioCreator({ remixSpec: remix }, true);
+  } catch (err) {
+    showToast(`Could not open scenario in editor: ${err.message}`);
+  }
+});
 els.appNavTabs?.querySelectorAll("[data-nav]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const dest = btn.dataset.nav;

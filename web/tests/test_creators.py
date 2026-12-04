@@ -108,8 +108,10 @@ def test_preview_character_budgets_prereqs_warnings_and_sandbox() -> None:
     assert res["ability_states"]["sweep"]["status"] == "locked"
     assert res["ability_states"]["hold_the_line"]["status"] == "locked"
     assert "main" in res["loadouts"] and "backup" in res["loadouts"]
-    # Great Weapon Training grants greatsword reach 2!
+    # Great Weapon Training grants greatsword reach 2, plus init & oa_cap populated!
     assert res["loadouts"]["main"]["weapon_reach"] == 2
+    assert isinstance(res["loadouts"]["main"]["initiative_bonus"], int)
+    assert res["loadouts"]["main"]["oa_cap"] is not None
 
     # Over-budget + unmet prereq: still derives live stats while reporting errors!
     over = _sample_fighter_build(abilities=["hold_the_line"])

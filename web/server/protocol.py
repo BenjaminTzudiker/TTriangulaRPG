@@ -1091,6 +1091,8 @@ def combatant_card(
             "weapon_damage": str(shown_w.damage) if shown_w is not None else None,
             "weapon_ranges": list(weapon.ranges) if weapon is not None else [],
             "weapon_band_width": weapon.band_width if weapon is not None else 0,
+            "initiative_bonus": g.initiative_bonus,
+            "oa_cap": g.oa_cap,
             "off_hand": g.off_hand_weapon.name if g.off_hand_weapon is not None else None,
             "has_unarmed": g.unarmed is not None,
             "abilities": list(v.profile.abilities),

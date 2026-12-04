@@ -56,7 +56,10 @@
           <form id="create-room-form" class="form-stack">
             <div id="scenario-mode-fields">
               <div class="field">
-                <label for="scenario-select">Scenario</label>
+                <div class="label-row">
+                  <label for="scenario-select">Scenario</label>
+                  <button type="button" class="link-btn" id="home-clone-scenario-btn" title="Open or clone this scenario in Scenario Creator">Edit / Clone in Creator →</button>
+                </div>
                 <select id="scenario-select"></select>
                 <div id="scenario-meta" class="meta-strip"></div>
               </div>
@@ -212,6 +215,7 @@
               <div id="gameover-text" class="stage-banner-body"></div>
               <div class="stage-banner-actions">
                 <button id="over-undo-btn" class="btn btn-ghost btn-sm">Undo Last <kbd>Z</kbd></button>
+                <button id="over-edit-scenario-btn" class="btn btn-ghost btn-sm">Open in Scenario Creator</button>
                 <button id="over-export-session-btn" class="btn btn-ghost btn-sm">session.jsonl</button>
                 <button id="over-export-json-btn" class="btn btn-ghost btn-sm">Match JSON</button>
                 <button id="rematch-btn" class="btn btn-primary btn-sm">Rematch (New Seed)</button>

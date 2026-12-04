@@ -134,6 +134,17 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Designer decided:* unarmed opportunity attacks are paid only from stamina held on the creature that provoked them; Martial Artist and Brawler lift that. "Sure, go ahead and write to the branches." [msg; repo: commit 50d9114 on `rules/v0.12.4`, now on `main`]. Entries under Martial Artist and Brawler.
 - **2026-12-03 · Chat 3** · Claude's review also looked at the 0.12.4 tier abilities Battle-Ready, Stand Your Ground, Quick Hands, Ready Poise and Release the Breath, and raised nothing about them. The designer made no statement about them in this chat [notes: this chat's review reply].
 
+- **2026-11-23 · Chat 4** · Abilities as placeholders and strain-free feasibility.
+  - *Designer said:* "It tracks that the abilities are not in a great place right now, and I agree that it's building on shaky ground when a lot of them are using new mechanics that might change a lot in both implementation and in terms of their place within the game." [msg]
+  - *Designer said:* "how do you feel about marking the abilities - all of them, including class cores - as placeholders, but including them in the update? Really that is what they are (as well as trying to give examples of what sorts of abilities I'd (dis)like as a starting point for future discussion) - I wanted to try making abilities to see if they could exist properly without strain. It feels like they can (at least broadly)." [msg]
+  - *Designer said* (on the 0.12.0 core drafts in the handoff): "the monk one (it and the rogue one were the only ones I actually really looked at before creating the handoff document so I could actually make commits to the repo; the others were just AI generated placeholders)" [msg]
+  - *Designer decided:* mark all cores and candidate abilities as `Exploratory` placeholders with a placeholder callout in 0.11.6 and 0.12.0 [repo: commits `382a500`, `c308db2`].
+- **2026-11-23 · Chat 4** · Multiclassing without strain.
+  - *Designer said:* "Though you raise a good point about the multiclass issue coming back since before I solved that by having each one compete for strain (a much more limited resource) so it only added versaility. Do you have any ideas about that? Do you think it'll be possible to create cores that don't pull towards that? Is that even necessarily an issue since the actual abilities are weaker than they used to be to compensate for not having the same kind of usage limits on them?" [msg]
+  - *Chat's reading:* this chat proposed designing strain-free cores to compete for existing in-fight bottlenecks (held stamina, escalation, loadout/posture); the designer followed that direction when revising the 0.12.0 cores, and this chat added a note under "Multiclassing shouldn't inflate resources, nor feel bad" in `design/Design_Notes_for_Design_Bible.md` [repo: commit `c308db2`].
+- **2026-11-24 · Chat 4** · Adding exploratory 0.11.6 candidates now.
+  - *Designer said:* "I'd rather just add them in 0.11.6 while we're already thinking about them. They'll all be marked exploratory anyway." [msg]
+
 ## Core abilities
 
 ### Fighter: Second Wind
@@ -148,6 +159,16 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Chat's reading:* the designer chose simplicity and the defensive-Fighter lean over size.
   - *Suggested status:* Idea (a regen-timing Fighter core usable more than once a fight): Locked. Mechanism: Mechanism open. Placement: Locked.
 
+- **2026-11-24 · Chat 4** · *Origin:* adopted with changes (this chat proposed an off-turn "winded" revision of Chat 1's Second Wind; the designer simplified its cost to "counts as an action" and later dropped the −1 penalty after Chat 1's review).
+  - *Designer said* (reacting to Guarded Stance vs. Patched Second Wind): "In a certain sense I liked the more generic fighter ability, but I can see how it makes multiclassing an issue once we remove strain. Are there other more 'generic' options for a core fighter ability that don't have this issue?" [msg]
+  - *Designer said* (on the winded Second Wind draft): "Something like this is fine for now. I can see an argument against an extremely generic ability like this, but I think having one that's a bit forgiving is appealing in some sense." [msg]
+  - *Designer said:* "What if instead of all of that it just said that doing this costs no stamina but counts as an action for the purpose of escalating action costs? That would make it cheap to use on blocks until you wanted to do other things and expensive to use on attacks since it would increase each attack step's cost … I don't love that timing requirement and it feels like there's a better way to implement it than what I described, but I like the direction this is going for now." [msg]
+  - *Designer decided:* off-turn only, normal recovery (no −1), skipping the next end-of-turn recovery, costing 0 stamina and counting as an action (PR #34) [msg; repo: commits `c308db2`, `bc781bb`].
+  - *Chat's reading:* the designer liked having a broad, somewhat forgiving Fighter core; making it count as an action was the designer's own way to keep it simple while taxing offensive and multi-step multiclass dips.
+  - *Suggested status:* Idea (a broad, forgiving recovery-timing Fighter core): Mechanism open ("fine for now"). Mechanism (off-turn, counts as an action, no −1): Mechanism open. Placement: Locked.
+- **2026-12-03 · Chat 4** · *Designer said* (on Second Wind's status): "Yeah, Second Wind is probably the equivalent of overall mechanics locked specifics not." [msg]
+  - *Suggested status:* Idea (recovery-timing Fighter core): Locked. Mechanism (specifics): Mechanism open.
+
 ### Rogue: Opportunist (replaced First Move)
 
 - **2026-11-22 · Chat 1** · *Origin of First Move:* designer's idea.
@@ -160,6 +181,15 @@ Nothing here is a decision unless an entry says the designer made it.
 
 - **2026-12-03 · Chat 3** · Claude's review of `rules/ux-playtest-clarifications` (later part of 0.13.1) said that letting Opportunist be combined with dashes in one uninterrupted activation is a real power change, not a clarification: a Rogue can dash in, attack and dash out before anyone else acts. The 1 + Cunning cap counts escalation, so the dashes shrink the attack [notes: this chat's review reply]. The designer made no statement about it in this chat; the combined version is on `main` [repo].
 
+- **2026-11-24 · Chat 4** · *Origin:* adopted with changes (this chat proposed Opportunist as a strain-free heir to the pre-0.12.0 turn-moving Rogue core; the designer asked for a stamina limit rather than an uncapped single step, folded it into the normal dash phase, and allowed it in the opening dash phase).
+  - *Designer said* (asking for alternatives to First Move): "Any thoughts on a rogue ability closer to what it was before the 0.12.0 changes? Or a rogue ability that would be fitting that isn't similar to any of the abilities that have already been discussed?" [msg]
+  - *Designer said* (on this chat's Opportunist draft): "Nice, this seems closer to what I imagined." [msg]
+  - *Designer said:* "Allowing a single action/step of any size seems like it'd reward larger weapons. I like the simplicity of a single action step, but maybe this makes it worth limiting by stamina expenditure instead? … Similarly, bows can be pretty powerful relative to melee attacks for single steps. Stamina limits would encourage using smaller bows for quick shots, which seems fitting. … Is there any issue with just allowing this as part of the normal initiative-tiebroken dash resolution rather than being a separate phase after the dashes end?" [msg]
+  - *Designer said* (on the opening dash phase, after pasting Chat 1's review): "Yes, allow Opportunist at the very start." [msg]
+  - *Designer decided:* replace First Move with Opportunist—once between turns including the opening dash phase, resolved inside the normal initiative-ordered dash phase, melee attack or ranged shot (with aim steps) capped at `1 + Cunning` stamina including escalation (PR #34) [msg; repo: commits `c308db2`, `bc781bb`].
+  - *Chat's reading:* First Move was dropped after this chat flagged its Cunning-0 dip exploit, level-1 vs. high-Cunning cap split, and collision with a future initiative rework, and because the designer wanted something closer to the pre-0.12.0 mid-round timing Rogue. The stamina limit was specifically meant to steer away from heavy weapons and large bows toward light blades and quick shots.
+  - *Suggested status:* Idea (acting out of turn in a dash phase, favoring light weapons and quick shots): Mechanism open. Mechanism (inside the normal dash phase, including the opening dash phase; stamina-limited): Mechanism open (opening dash phase: Locked). Numbers (`1 + Cunning`): Numbers placeholder. Placement: Locked.
+
 ### Barbarian: Press the Wound (replaced Reckless)
 
 - **2026-11-22 · Chat 1** · *Origin:* designer asked for it.
@@ -167,6 +197,13 @@ Nothing here is a decision unless an entry says the designer made it.
   - Claude proposed Reckless: attack steps can take your stamina to −2 [notes: handoff §4.4]. Another chat replaced it with Press the Wound, because Reckless allowed a 4-step greatsword opener that downed a fresh sample fighter 80.4% of the time [repo; notes: review §8.1]. Claude's own test had missed that.
 - **2026-11-24 · Chat 1** · Tested: Press the Wound +15.5 points with a longsword, +6.2 with a greatsword [notes: review §8.4]. "Once on your turn" was adopted (PR #33) [repo].
   - *Open:* Press the Wound triggers on *dealing* HP damage. Did the designer's "doesn't involve HP damage" mean the Barbarian's own HP? This chat never asked.
+
+- **2026-11-23 to 2026-11-24 · Chat 4** · *Origin:* adopted as proposed (this chat proposed Press the Wound after exact arithmetic showed Reckless −2 unlocked a Turn-1 4-step heavy opener; the designer adopted it "for now" and asked about refunding the largest step).
+  - Tested, and it bore on replacing Reckless: under Reckless −2, a Turn-1 4-step attack (18 stamina from 16 max) downed a fresh sample fighter 80.4% of the time with a greatsword (18.8% dead outright) and 99.3% with a greataxe (49.4% dead outright) [exact arithmetic in this chat; repo: `design/Fix_Order_and_Dependencies.md` §13].
+  - *Designer said:* "Sure, go with this for now. Do you think it'd be too strong to refund the largest stamina step? This would scale better and still reward larger weapons since that last step represents a larger portion of the total stamina spent on the attack. If this is too strong, then maybe it belongs in an ability to upgrade the core feature. This was actually very similar to my initial barbarian core idea, except instead of only triggering on HP damage it just had a strain cost." [msg, 2026-11-24]
+  - *Designer decided:* adopt Press the Wound (weapon base cost, once on your turn, on melee HP damage) as the placeholder Barbarian core, and put the largest-step refund into a Tier-3 upgrade (`Relentless Fury`) (PR #34) [msg; repo: commits `c308db2`, `bc781bb`].
+  - *Chat's reading:* this likely answers Chat 1's open question—the designer adopted a trigger on *dealing* HP damage to an enemy and compared it to their initial Barbarian core, implying the earlier "doesn't involve HP damage" constraint was about spending or taking the Barbarian's own HP (not confirmed verbatim, so slight uncertainty remains).
+  - *Suggested status:* Idea (post-attack stamina refund on dealing melee HP damage): Exploratory ("for now"). Mechanism (weapon base cost, once on your turn): Mechanism open. Numbers: Numbers placeholder. Placement: Locked.
 
 ### Monk: Poised Guard
 
@@ -181,6 +218,12 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Suggested status:* Idea (an unarmored Monk turns held stamina into perfect blocks against that enemy): Locked. Defending before contact: Locked. Mechanism: Mechanism open. Numbers (2 per attack): Numbers placeholder.
 
 - **2026-12-03 · Chat 3** · The armor and shield tax (0.12.4) was decided in another chat [repo]. Claude's review here sized it: Poised Guard stays worthwhile in light armor, little in medium, almost nothing in heavy [notes: `claude/Branch_Review_v0.12.4_v0.13.0_UX_Web_2026-12-03.md`, "Poised Guard in armor"]. The designer made no statement about it in this chat.
+
+- **2026-11-24 · Chat 4** · *Origin:* adopted with changes (this chat changed Chat 1's Monk core so held stamina is **spent** rather than moved off the creature while staying held, and initially added a "started its turn within your reach" condition that was removed after Chat 1's follow-up check).
+  - *Designer said:* "I like the monk one, including the changes. Moving held stamina off of a creature (but keeping it held) in order to be able to spend stamina differently was convoluted." [msg]
+  - *Designer decided:* held stamina used for Poised Guard is **spent** (gone until recovered), and after pasting Chat 1's review dropped the reach condition and included opportunity attacks (PR #34) [msg; repo: commits `c308db2`, `bc781bb`].
+  - *Chat's reading:* spending held stamina directly (rather than detaching it while keeping it held/returning) is a clear simplification preference.
+  - *Suggested status:* Mechanism (held stamina is spent, not kept returning): Locked.
 
 ## Candidate abilities (current names, in the order of Candidate Abilities)
 
@@ -211,11 +254,21 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Suggested status:* Idea: Mechanism open. Numbers: Numbers placeholder.
 - **2026-11-24 · Chat 1** · *Repo:* another chat changed it in 0.11.6: +2 per extra square along one ring, up to Strength extra squares, and it hits allies. Not discussed with the designer here.
 
+- **2026-11-24 · Chat 4** · *Origin:* adopted with changes (this chat proposed raising the extra-target cost to `+2`, restricting to consecutive squares around you, and handling reach weapons; the designer confirmed hitting allies and paying empty squares, replaced this chat's 3-square cap with `Strength` extra squares, and asked to make explicit that it is part of a melee attack).
+  - *Designer said* (on `+2` per extra square): "Sure, sounds fine. Still cheaper than the heavy weapon base, which leaves it good for them." [msg]
+  - *Designer said* (on consecutive squares and reach): "Makes sense. I assume this means you go around the 8 squares adjacent to you in a (counter)clockwise fashion, including potentially hitting allies and paying even for empty squares? That seems fair if so. Try to word that clearly, and either have wording that naturally clarifies what happens with reach weapons or say explicitly how those work (or don't work)." [msg]
+  - *Designer said:* "Maybe replace the 3 square cap with extra squares equal to STR? Also just to make sure, is there more description to make it clear that this is part of an attack as opposed to just a special ability on its own? Or is that being changed?" [msg]
+  - *Designer decided:* `+2` stamina per extra square (empty or occupied), sweeping clockwise or counterclockwise through consecutive adjacent squares at the same distance from you (handling reach weapons), hitting allies as well, capped at Strength extra squares, and explicitly worded as the first step of a normal melee attack (PR #32) [msg; repo: commit `382a500`].
+  - *Suggested status:* Idea (heavy-weapon arc sweep as the first step of a melee attack): Mechanism open. Mechanism (same-distance consecutive ring, hits allies, pays empty squares): Mechanism open. Numbers (`+2` per extra square; cap of Strength extra squares): Numbers placeholder.
+
 ### Hard to Shake (Fighter Tier 2)
 
 - **2026-11-22 · Chat 1** · *Origin:* adopted with changes. It was called "Hold the Line" in Claude's placement notes [notes: `claude/Ability_Tree_Placement_2026-11-21.md`].
   - *Designer said:* "Hard to Shake as new name for the earlier Hold the Line as Tier 2 fighter (… limit to melee opportunity attacks and stamina tax for now)" [msg, cut].
   - *Suggested status:* Idea: Mechanism open. Scope (limited "for now"): Exploratory.
+
+- **2026-11-24 · Chat 4** · *Designer said:* "Maybe make Hold the Line require Hard to Shake?" [msg]
+  - *Designer decided:* Hard to Shake became the prerequisite for Hold the Line (PR #32) [msg; repo: commit `382a500`]. No change to Hard to Shake's own mechanism.
 
 ### Intercept (Fighter Tier 2)
 
@@ -238,9 +291,21 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Designer said:* "The later Hold the Line as Tier 3 fighter" [msg].
   - *Suggested status:* Exploratory. No designer comment beyond its placement.
 
+- **2026-11-24 · Chat 4** · *Origin:* revised in this chat (already in the packet from Chat 1).
+  - *Designer said:* "Maybe make Hold the Line require Hard to Shake?" [msg]
+  - *Designer said* (before deciding to shelve Quick Reflexes): "Can you clarify the wording of one or both abilities so that Quick Reflexes can draw from this universal pool as well (maybe only as long as the enemy is within melee reach)? Or will that cause balance or wording problems?" [msg]
+  - *Designer decided:* add Hard to Shake as prerequisite (PR #32) [msg; repo: commit `382a500`].
+  - *Chat's reading:* this chat flagged that Tier 3 Hold the Line otherwise made Tier 2 Hard to Shake dead weight; adding the prerequisite turned Hard to Shake into a stepping stone.
+  - *Suggested status:* Placement (requires Hard to Shake): Mechanism open.
+
 ### Unshaken (Fighter Tier 3)
 
 - **2026-11-22 · Chat 1** · Claude proposed it in round 5, in an eroding version: an attack that costs you no more HP than your Will doesn't end your holds, but each hold loses that much stamina [notes: round 5]. The designer added it in another chat; no designer statement in this one.
+
+- **2026-11-24 · Chat 4** · *Origin:* adopted as proposed (from Chat 1's handoff §3.4 eroding version; this chat reviewed it favorably as giving Will a martial role while preserving wound counterplay).
+  - *Designer said:* "I'd rather just add them in 0.11.6 while we're already thinking about them. They'll all be marked exploratory anyway." "Add Shove, Dive Through, Unshaken, and Many Hands." [msg]
+  - *Designer decided:* add Unshaken (eroding holds by HP lost when an attack costs no more HP than Will) at Fighter Tier 3 as an exploratory placeholder (PR #32) [msg; repo: commits `382a500`, `8af3d26`].
+  - *Suggested status:* Idea: Exploratory. Mechanism: Exploratory. Placement: Exploratory.
 
 ### Riposte (Rogue Tier 1, Monk Tier 2)
 
@@ -253,11 +318,21 @@ Nothing here is a decision unless an entry says the designer made it.
 
 - **2026-11-18 · Chat 2** · The designer's line that generic active abilities "like 'Riposte' or 'Parry'" won't be sold for Ability Points (Across abilities, 2026-11-18) came before this Riposte existed. It was about the earlier Riposte, an opportunity attack after a perfect block, now in Earlier Candidate Abilities [repo]. A later addition to the design notes, from another chat, separates passive triggers on mechanics the rules already track from chosen buttons [repo: design notes, 2026-11-22].
 
+- **2026-11-24 · Chat 4** · *Origin:* placement revised in this chat (this chat noted that Monk Tier 1 stacked Riposte with Monk's core on the same perfect-block shutout trigger and that the wording read more like Rogue's weapon-fencing style).
+  - *Designer said:* "Go ahead and switch them. I agree the wording sounds kinda like a weapon riposte, which fits rogue's 'gear' orientation better." [msg]
+  - *Designer decided:* swap Riposte from Monk 1 / Rogue 2 to Rogue 1 / Monk 2 (PR #32) [msg; repo: commit `382a500`].
+  - *Suggested status:* Placement (Rogue Tier 1, Monk Tier 2, matching Rogue's gear orientation): Mechanism open.
+
 ### Tumble (Rogue Tier 1, Monk Tier 1)
 
 - **2026-11-22 · Chat 1** · *Origin:* adopted with changes. Claude's round 3 version applied to dashes only [notes].
   - *Designer said:* "Tumble as Tier 1 monk and Tier 2 rogue (just apply to any movement for now)" [msg]. It was later moved to Rogue 1 in another chat [repo].
   - *Suggested status:* Idea: Mechanism open. Scope (any movement, "for now"): Exploratory.
+
+- **2026-11-24 · Chat 4** · *Origin:* placement revised in this chat (this chat suggested moving Rogue from Tier 2 to Tier 1 to match Monk).
+  - *Designer said:* "Sure, sounds fine." [msg]
+  - *Designer decided:* move Tumble to Rogue Tier 1 alongside Monk Tier 1 (PR #32) [msg; repo: commit `382a500`].
+  - *Suggested status:* Placement (Tier 1 in both Rogue and Monk): Mechanism open.
 
 ### Quick Hands (Rogue Tier 2 ability)
 
@@ -266,6 +341,14 @@ Nothing here is a decision unless an entry says the designer made it.
 ### Patient Opportunist (Rogue Tier 2)
 
 - **2026-11-24 · Chat 1** · Claude's review flagged that holding in a dash phase lets you hold freshly recovered stamina, which the end-of-turn order prevents (capped at 1 + Cunning) [notes: review §8.2]. No designer statement in this chat; the changelog later called it intentional [repo].
+
+- **2026-11-24 · Chat 4** · *Origin:* designer's idea (the designer proposed both allowing dash-phase holds as a Rogue core upgrade and splitting Opportunist stamina across dash phases; this chat named it and placed it at Rogue Tier 2).
+  - *Designer said* (asking about Opportunist): "What does aiming between turns mean? Going off of steady aim - what do you think of about allowing holds to be placed during this phase (either as part of the core or as a later upgrade to the core)?" [msg]
+  - *Designer said:* "Go ahead and create that rogue upgrade and slate it for 0.12.0. Thoughts on also having this allow you to split up stamina between 'dashes'?" [msg]
+  - *Designer decided:* add Patient Opportunist at Rogue Tier 2 in 0.12.0—split Opportunist's `1 + Cunning` limit across any number of dash phases between turns, and allow placing holds within that same limit (PR #34) [msg; repo: commit `c308db2`].
+  - *Chat's reading:* this chat suggested putting dash-phase holds in a Rogue upgrade rather than the Tier-0 core. When Chat 1's review flagged that dash-phase holds can hold freshly recovered stamina, this chat added the changelog note accepting that small `1 + Cunning` Tier-2 exception (`bc781bb`) under the designer's general go-ahead ("Otherwise, update the two branches/PRs with commits with the needed updates …" [msg]), without a separate designer statement specifically on the fresh-recovery hold bypass.
+  - *Suggested status:* Idea (upgrading Opportunist to split across dash phases and set dash-phase holds): Mechanism open. Placement (Rogue Tier 2): Exploratory. Numbers (`1 + Cunning` shared cap): Numbers placeholder.
+  - *Open:* whether holding freshly recovered stamina (within the `1 + Cunning` cap) is explicitly acceptable to the designer.
 
 ### Duck and Roll (Rogue Tier 3 ability)
 
@@ -288,6 +371,12 @@ Nothing here is a decision unless an entry says the designer made it.
 ### Many Hands (Monk Tier 1)
 
 - **2026-11-21 · Chat 1** · Claude proposed it in round 3, for the Monk [notes]. Later, by the tree coins, Claude suggested the Rogue [notes: handoff §3.4]. It was placed at Monk 1 in another chat ("designer's call") [repo]. No designer statement in this chat.
+
+- **2026-11-24 · Chat 4** · *Origin:* adopted as proposed (from Chat 1's handoff §3.4; this chat reviewed it favorably as crowd-fighting without 1v1 duel bloat, placed it at Monk Tier 1, and wrote it as paying current escalation without raising it).
+  - *Designer said:* "I'd rather just add them in 0.11.6 while we're already thinking about them. They'll all be marked exploratory anyway." "Add Shove, Dive Through, Unshaken, and Many Hands." [msg]
+  - *Designer decided:* add Many Hands at Monk Tier 1 as an exploratory placeholder (PR #32) [msg; repo: commit `382a500`].
+  - *Chat's reading:* placement at Monk Tier 1 and the "pays current escalation, doesn't add to it" wording came from this chat's draft rather than a specific designer instruction (note that Chat 1's review table read the branch changelog's "designer's call" as covering Monk 1 placement, whereas the designer gave a blanket approval to add the four exploratory abilities).
+  - *Suggested status:* Idea: Exploratory. Mechanism: Exploratory. Placement: Exploratory.
 
 ### Long Stride (Monk Tier 1, Barbarian Tier 2)
 
@@ -334,12 +423,22 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Repo:* it landed in 0.11.6 (another chat) as "its Strength no higher than yours".
   - *Suggested status:* Idea (push on a wound; the attribute example): Locked. Trees (Barbarian, and Monk with a lean to Barbarian): Locked. Tiers: Exploratory. Who can be moved (Strength comparison): Mechanism open. Numbers (1 square): Numbers placeholder.
 
+- **2026-11-24 · Chat 4** · *Origin:* adopted with changes (carrying forward Chat 1's Strength-comparison Shove without size categories; this chat recommended the simpler "Strength is no higher than yours" wording and Barbarian 1 / Monk 2 placement).
+  - *Designer said:* "I'd rather just add them in 0.11.6 while we're already thinking about them. They'll all be marked exploratory anyway." "Add Shove, Dive Through, Unshaken, and Many Hands." [msg]
+  - *Designer decided:* add Shove at Barbarian Tier 1 and Monk Tier 2 alongside Forced Movement, using "Strength is no higher than yours" (no size categories), and after Chat 1's review added the notes on monsters exceeding human Strength and when Strength is revealed (PR #32) [msg; repo: commits `382a500`, `8af3d26`].
+  - *Suggested status:* Mechanism (`Strength <= yours`, no size categories): Mechanism open. Placement (Barbarian 1, Monk 2): Exploratory.
+
 ### Tear Free (Barbarian Tier 2 ability)
 
 - **2026-11-22 · Chat 1** · *Origin:* adopted with changes, and taken warily. Claude's round 3 version cost 1 HP per 3 stamina [notes].
   - *Designer said:* "Tear Free as the barbarian's Tier 2 unlock piece, and have it so each 1HP pays for STR opportunity attack tax (a bit wary of having HP paying abilities as full abilities …)" [msg, cut].
   - *Chat's reading* (unconfirmed): each HP pays stamina equal to your Strength; it can't take you below 1 HP; it does nothing at Strength 0.
   - *Suggested status:* Placement as a tier ability rather than a full ability: Locked, by the designer's stated reason. Mechanism: Mechanism open. Numbers (Strength per HP): Numbers placeholder.
+
+- **2026-11-24 · Chat 4** · *Origin:* wording revised in this chat (this chat proposed changing "equal to your Strength" to "up to your Strength" so 1 HP covers a 1-stamina remainder at STR 2+).
+  - *Designer said:* "Go ahead and change that wording." [msg]
+  - *Designer decided:* each HP pays for **up to** your Strength in stamina (PR #32) [msg; repo: commit `382a500`].
+  - *Suggested status:* Mechanism ("up to your Strength" remainder rule): Locked.
 
 ### Cornered (Barbarian Tier 3 ability)
 
@@ -349,14 +448,32 @@ Nothing here is a decision unless an entry says the designer made it.
   - Later moved to the Barbarian's Tier 3 ability, in another chat [repo].
   - *Suggested status:* Mechanism (needs a paid step, still escalates): Locked.
 
+- **2026-11-24 · Chat 4** · *Origin:* placement revised by the designer (after this chat noted Cornered was narrow as a standalone Tier 2 feature).
+  - *Designer said:* "If it's weak or narrow, what about having this be the barbarian tier 3 unlock mini ability?" [msg]
+  - *Designer decided:* move Cornered from a Barbarian Tier 2 feature to the Barbarian's Tier 3 ability (PR #32) [msg; repo: commit `382a500`].
+  - *Chat's reading:* fits the designer's pattern of placing narrow, thematic pieces in tier unlock slots rather than standalone AP purchases.
+  - *Suggested status:* Placement (Barbarian Tier 3 ability): Mechanism open.
+
 ### Drive Through (Barbarian Tier 3)
 
 - **2026-11-22 · Chat 1** · Claude proposed it in round 5 [notes]. It was added in another chat.
 - **2026-11-24 · Chat 1** · Claude's review flagged reach weapons. "If the square it left is next to you" was adopted (PR #32) [repo]. No designer statement beyond that.
 
+- **2026-11-24 · Chat 4** · *Origin:* adopted as proposed (from Chat 1's handoff §3.4; this chat reviewed it favorably as a Tier 3 upgrade to Shove).
+  - *Designer said:* "Add Shove, Dive Through, Unshaken, and Many Hands." Then (confirming name): "Yeah use Drive Through, that was a typo on my part." [msg]
+  - *Designer decided:* add Drive Through at Barbarian Tier 3 (prerequisite Shove) as an exploratory placeholder, and after Chat 1's review add "if the square it left is next to you" for reach weapons (PR #32) [msg; repo: commits `382a500`, `8af3d26`].
+  - *Suggested status:* Idea: Exploratory. Mechanism ("if the square it left is next to you"): Mechanism open. Placement: Exploratory.
+
 ### Relentless Fury (Barbarian Tier 3)
 
 - **2026-11-24 · Chat 1** · Written in another chat. This chat sized it at +20.3 with a longsword and +9.0 with a greatsword [notes: review §8.4]. No designer statement in this chat.
+
+- **2026-11-24 · Chat 4** · *Origin:* designer's idea (the designer asked about refunding the largest stamina step on Press the Wound and suggested making it an upgrade ability if too strong for the core; this chat checked the Level-1 math, agreed it belonged as an upgrade, named it, and placed it at Barbarian Tier 3).
+  - *Designer said:* "Do you think it'd be too strong to refund the largest stamina step? This would scale better and still reward larger weapons since that last step represents a larger portion of the total stamina spent on the attack. If this is too strong, then maybe it belongs in an ability to upgrade the core feature. This was actually very similar to my initial barbarian core idea, except instead of only triggering on HP damage it just had a strain cost." [msg]
+  - *Designer said:* "Sounds good, and go ahead and make a new ability for the upgrade in 0.12.0." [msg]
+  - *Designer decided:* add Relentless Fury at Barbarian Tier 3 in 0.12.0—Press the Wound recovers the stamina cost of the attack's most expensive step (including escalation) instead of the weapon's base cost (PR #34) [msg; repo: commit `c308db2`].
+  - *Chat's reading:* this chat's Level-1 arithmetic argued that putting largest-step refund on the Tier-0 core eroded the heavy-weapon lean (a 5-step shortsword and 3-step greatsword both refunded +5) and refunded more than a full turn's recovery at Level 1; moving it to a Tier-3 upgrade kept Tier-0's heavy lean while giving late-game scaling.
+  - *Suggested status:* Idea (upgrading Press the Wound to refund the attack's largest step): Mechanism open. Placement (Barbarian Tier 3): Exploratory.
 
 ## Shelved, replaced or not picked
 
@@ -374,6 +491,11 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Designer said:* "Note that as worth considering a change for, but I agree that these aren't hard boundaries." [msg]
   - Shelved in 0.11.6, in another chat [repo].
 
+- **2026-11-24 · Chat 4** · *Origin:* shelved (after this chat argued that post-roll hold liquidation softened the main counterplay against big holds and clashed with Hold the Line).
+  - *Designer said:* "Do you think softening that tension is actually going to be bad? Should this idea just be cut/shelved?" [msg]
+  - *Designer said* (after this chat recommended shelving it): "Go ahead and shelve Quick Reflexes." [msg]
+  - *Designer decided:* remove Quick Reflexes from Candidate Abilities and move it to shelved ideas in 0.11.6 (PR #32) [msg; repo: commit `382a500`].
+
 ### Dual Wielding and Paired Blades (shelved 0.12.1)
 
 - **2026-11-21 · Chat 1** · Paired Blades was Claude's round 3 candidate, in which each hand keeps its own escalation [notes].
@@ -381,6 +503,14 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Designer said:* "Keep Option A for now. I considered moving Paired Blades down to tier 2, but then the dual wielding tradeoff is just a tiny speed bump before you no longer need to make that decision." [msg]
   - *Designer said* (how escalation works with two hands): "your attack's contribution to your escalation is always equal to the most attacks done by a hand (with the exception of attacks themselves, which have attack escalation contribution split by hand)" [msg].
   - Shelved in 0.12.1, in another chat; that chat's ledger entry H-12 records the reason [repo].
+
+- **2026-11-24 · Chat 4** · *Origin:* adopted with changes (building on Chat 1's Paired Blades; the designer split it into Dual Wielding at Rogue Tier 1 with an off-hand Melee Defense trade-off and Paired Blades at Rogue Tier 3 removing that trade-off, specified separate attacks and the exact two-hand escalation rule, kept the Tier 1 / Tier 3 split after Chat 1's review, and aligned the defense-loss window with escalation to close an Opportunist dash-phase bypass).
+  - *Designer said:* "Add Paired Blades, but rename it to dual wielding and (if it doesn't already work this way) say that attacking with the offhand negates its melee defense bonus. Add a new ability called Paired Blades as a tier 3 rogue ability that keeps the melee defense bonus even if you use the offhand." [msg]
+  - *Designer said* (confirming whether both hands make separate attacks): "Yes, separate attacks - clarify that if it's not already clear." [msg]
+  - *Designer said* (after pasting Chat 1's review): "Keep Option A for now. I considered moving Paired Blades down to tier 2, but then the dual wielding tradeoff is just a tiny speed bump before you no longer need to make that decision. Also, as far as wording goes, is it clear that if you make a 'main hand' attack for 2 steps and then an 'off hand' attack for 3 steps, that your action escalation would be 3? Then if you make another 2 step attack with your 'main' hand, it would be 4 in total. As in, your attack's contribution to your escalation is always equal to the most attacks done by a hand (with the exception of attacks themselves, which have attack escalation contribution split by hand)." [msg]
+  - *Designer said* (confirming aligning the defense-loss window with the escalation counters so Opportunist couldn't bypass it): "Do it." [msg]
+  - *Designer decided:* add Dual Wielding (Rogue 1) and Paired Blades (Rogue 3) in 0.11.6 with separate attacks, per-hand attack counters (other actions use the higher counter and raise both), and losing the second weapon's +1 Melee Defense when attacking with both hands in the escalation window until Paired Blades removes that loss (PR #32) [msg; repo: commits `382a500`, `8af3d26`, `d8f48c2`]. *(Later shelved in 0.12.1 in another chat [repo].)*
+  - *Chat's reading:* the designer wanted the offense-vs.-defense trade-off of dual wielding to persist across tiers rather than being erased immediately at Tier 2.
 
 ### First Move (Rogue core; replaced by Opportunist)
 
@@ -396,9 +526,15 @@ See Press the Wound above.
   - *Designer said:* "Are there any that you'd at least like to see put in shelved ideas?" [msg]
   - Shelved in 0.11.6, in another chat [repo].
 
+- **2026-11-24 · Chat 4** · *Origin:* shelved (this chat reviewed the handoff's §3.4 proposals and recommended holding or skipping these six; the designer shelved them together).
+  - *Designer said:* "Shelve the other ideas." [msg]
+  - *Designer decided:* shelve all six in `Not in This Version` in 0.11.6 rather than adding them to Candidate Abilities (PR #32) [msg; repo: commit `382a500`].
+
 ### Overwatch, Sustain, Blind Side (in Not in This Version)
 
 - **2026-11-22 · Chat 1** · Claude proposed shelving them as mechanisms that could return [notes: handoff §3.5]. They were added in another chat [repo].
+
+- **2026-11-24 · Chat 4** · *Origin:* shelved (added to `Not in This Version` in 0.11.6 alongside the other handoff §3.5 ideas under "Shelve the other ideas." [msg; repo: commit `382a500`]). No individual designer statement on these three in this chat.
 
 ### Not picked from rounds 1–5
 
@@ -427,6 +563,14 @@ See Press the Wound above.
   - *Designer decided:* replaced by Great Weapon Training in packet 0.11.2, and moved unchanged to Earlier Candidate Abilities [repo].
   - *Designer said:* "None of the existing abilities there actually reflected what I expect abilities to look like" [repo: design notes and ledger CP-9, copied there from the designer's message in this chat]. The generic-actives line in Across abilities (2026-11-18) gives the reason.
 
+### Proposed, not picked in 0.12.0 core redesign (Chat 4)
+
+- **2026-11-23 to 2026-11-24 · Chat 4** · *Origin:* proposed, not picked (`[notes: v0.12.0_plan_and_playtest_checklist.md]` and this chat's replies of 2026-11-24):
+  - **Fighter — Guarded Stance** (0-stamina first grazing block against a held enemy): *Designer said:* "In a certain sense I liked the more generic fighter ability, but I can see how it makes multiclassing an issue once we remove strain. Are there other more 'generic' options for a core fighter ability that don't have this issue?" [msg]
+  - **Fighter — Follow-Through** (once per turn, add one more melee step after rolling damage, paying normal escalated cost): not picked; designer chose Second Wind instead.
+  - **Barbarian — Exhaustion Reckless** (starting at half max stamina or less, melee steps can go down to `−⌊recovery/2⌋`), **Momentum** (after taking an enemy's attack, first melee step costs 1 less), and **Relentless Charge** (first dash doesn't escalate melee attacks and enemy holds count as 2 smaller): designer asked "Any other ideas for the barbarian one?" [msg] after the first two, and chose Press the Wound over Exhaustion Reckless and Relentless Charge.
+  - **Rogue — Exploit Opening** (first melee or aim step against an enemy in an ally's reach or with less ready stamina doesn't escalate) and an unnamed non-escalating dash core: not picked; designer chose Opportunist ("Nice, this seems closer to what I imagined." [msg]).
+
 ---
 
 ## Chat log
@@ -436,3 +580,4 @@ See Press the Wound above.
 | 1 | The ability-rounds and 0.11.5–0.12.0 cores chat (session `01TWpLZ1ZCRni5H9QyuR8MwE`) | 2026-11-20 to 2026-12-03 | All entries marked Chat 1 | [msg] verbatim from 2026-11-22 on, with some 2026-11-22 passages cut (marked …). The 2026-11-22 quotes come from this chat's own summary of the conversation: they read as verbatim but couldn't be checked against the original messages; [notes] for 2026-11-20 and 2026-11-21, which were compressed out of the conversation; [repo]; [memory] | 2026-12-03 |
 | 2 | The holds and packets 0.11.1–0.11.4 chat (session `01TWpLYwGJohpC7jZQqSzbVJ`) | 2026-11-17 to 2026-11-21 | Across abilities (only what Chat 1 hadn't recorded); Great Weapon Training; Riposte; the earlier candidates; Blade and Bow | [msg] verbatim for 2026-11-20 and 2026-11-21. The 2026-11-17 and 2026-11-18 parts were compressed: their quotes come from the repo text written in this chat from the designer's messages ([repo]), or from this chat's summary, marked unchecked. The seven strain-free designs of 2026-11-18 were lost to compression | 2026-12-03 |
 | 3 | The 0.12.4–0.13.1 branch review chat (session `01TWpLYyTr9PQ2Go2gomLJCu`) | 2026-12-03 | Across abilities (unarmed opportunity attacks; tier abilities reviewed); Opportunist; Poised Guard; Duck and Roll; Martial Artist; Deflect Missiles; Brawler | [msg] verbatim (the designer's messages and Claude's replies were all still available; only some tool output was cleared); [notes] `claude/Branch_Review_v0.12.4_v0.13.0_UX_Web_2026-12-03.md` and this chat's review replies; [repo] | 2026-12-03 |
+| 4 | The 0.11.5–0.12.0 redesign and stacked PRs chat (Antigravity / Gemini, conversation `cb2c256a-0211-4789-8d8e-f8ef044b233e`) | 2026-11-23 to 2026-11-24 (plus 2026-12-03 follow-up) | Across abilities (placeholders, multiclassing without strain, adding exploratory 0.11.6 candidates); Second Wind; Opportunist; Press the Wound; Poised Guard; Sweep; Hard to Shake; Hold the Line; Unshaken; Riposte; Tumble; Patient Opportunist; Many Hands; Shove; Tear Free; Cornered; Drive Through; Relentless Fury; Quick Reflexes; Dual Wielding and Paired Blades; shelved 0.11.6 candidates and mechanisms; unpicked 0.12.0 core proposals | [msg] verbatim (the live context had been compacted on 2026-12-03, so every quote and reply was verified directly against this conversation's full uncompressed `transcript_full.jsonl`); [notes] `v0.12.0_plan_and_playtest_checklist.md` and this chat's replies; [repo] commits on `rules/v0.11.6` (`382a500`, `8af3d26`, `d8f48c2`, PR #32) and `rules/v0.12.0` (`c308db2`, `bc781bb`, `8a81431`, PR #34) | 2026-12-03 |

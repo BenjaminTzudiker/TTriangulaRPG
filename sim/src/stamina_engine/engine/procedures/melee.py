@@ -20,7 +20,7 @@ from stamina_engine.model.derive import WeaponProfile
 from stamina_engine.model.state import CombatantState
 from stamina_engine.rules.block_solver import block_options
 from stamina_engine.rules.exchange import AttackRoll, Blocks, Outcome, resolve, roll_attack
-from stamina_engine.rules.pricing import Quote
+from stamina_engine.rules.pricing import Quote, Track
 
 cites = (
     "Packet: Attack Procedure",
@@ -44,15 +44,16 @@ def melee_attack(
     attacker: CombatantState,
     target: CombatantState,
     max_spend: int | None = None,
-    on_commit: Callable[[], None] | None = None,
+    on_commit: Callable[[int], None] | None = None,
 ) -> bool:
     """Step 1, declaring the target, came with the TurnCommand (or OffTurnMove for Rogue's
     Opportunist). Returns True if the attack was declared and paid, False if withdrawn."""
     weapon = primary_melee_weapon(attacker.gear)
     assert weapon is not None
     with b.context.frame(f"attack {attacker.id}->{target.id}"):
-        heavy = abilities.window(b, attacker, "declare_attack", {"target": target.id})
-        heavy_extra = 1 if heavy == "heavy_swing" else 0
+        declared_ability = abilities.window(b, attacker, "declare_attack", {"target": target.id})
+        heavy_extra = 1 if declared_ability == "heavy_swing" else 0
+        use_cornered = declared_ability == "cornered"
         prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
         many_hands_active = (
             b.state.turn_of == attacker.id
@@ -71,6 +72,7 @@ def melee_attack(
             max_spend=max_spend,
             on_commit=on_commit,
             freeze_first_step=many_hands_active,
+            use_cornered=use_cornered,
         )
         if commit_info is None:
             return False
@@ -115,11 +117,12 @@ def declare_steps(
     weapon: WeaponProfile,
     extra: int = 0,
     max_spend: int | None = None,
-    on_commit: Callable[[], None] | None = None,
+    on_commit: Callable[[int], None] | None = None,
     freeze_first_step: bool = False,
+    use_cornered: bool = False,
 ) -> tuple[int, int] | None:
     """Step 2: declare every step before rolling, and pay base + escalation each.
-    Returns (steps, max_step_cost) or None if withdrawn."""
+    Returns (total_steps, max_step_cost) or None if withdrawn."""
     limit = attacker.stamina if max_spend is None else min(attacker.stamina, max_spend)
     quotes: list[Quote] = []
     while True:
@@ -144,17 +147,21 @@ def declare_steps(
     steps = b.broker.commitment(request)
     if steps == 0:
         return None  # declaration withdrawn
-    if on_commit is not None:
-        on_commit()
     paid_quote = quotes[steps - 1]
-    b.ops.emit(AttackDeclared(attacker.id, target.id, steps))
+    if on_commit is not None:
+        on_commit(paid_quote.total)
+    total_steps = steps + (1 if use_cornered else 0)
+    b.ops.emit(AttackDeclared(attacker.id, target.id, total_steps))
     b.ops.spend(attacker, paid_quote, "attack")
+    if use_cornered:
+        b.ops.mark_cornered(attacker)
+        b.ops.spend(attacker, Quote((0,), Track.ON_TURN), "ability:cornered")
     if b.state.turn_of == attacker.id:
         b.ops.use_weapon(attacker)
         b.ops.record_steps(attacker, paid_quote.parts)
     elif b.rules.ranged.draw_rules_mode() == "v0_12_1":
         b.ops.use_weapon(attacker)
-    return steps, max(paid_quote.parts, default=0)
+    return total_steps, max(paid_quote.parts, default=0)
 
 
 def roll(b: Battle, attacker: CombatantState, weapon: WeaponProfile, steps: int) -> AttackRoll:

@@ -16,6 +16,7 @@ during the move.
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from stamina_engine.abilities.candidates_tree import effective_hold_on, spend_effective_hold
 from stamina_engine.agents.decisions import OAOption, TakeOA
 from stamina_engine.core.errors import Unaffordable
 from stamina_engine.engine.battle import Battle
@@ -142,7 +143,11 @@ def can_make_oa(
         return False
     per_square = b.rules.opportunity.per_square()
     fin = attacker.gear.attributes.FIN
-    tokens = attacker.holds.get(target.id, 0) if b.rules.opportunity.holds_on() else 0
+    tokens = (
+        effective_hold_on(b, attacker, target, in_reach=True)
+        if b.rules.opportunity.holds_on()
+        else 0
+    )
     prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
     public = b.rules.information.stamina_visibility() == "public"
     stam = attacker.stamina if public else None
@@ -178,13 +183,21 @@ def _unable_reason(
         return "no_weapon"
     per_square = b.rules.opportunity.per_square()
     fin = attacker.gear.attributes.FIN
-    tokens = attacker.holds.get(target.id, 0) if b.rules.opportunity.holds_on() else 0
+    tokens = (
+        effective_hold_on(b, attacker, target, in_reach=True)
+        if b.rules.opportunity.holds_on()
+        else 0
+    )
     prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
-    if tokens == 0 and all(_held_only(b, slot) for slot, _w in reaching):
+    if tokens == 0 and all(_held_only(b, attacker, slot) for slot, _w in reaching):
         return "needs_hold"
     for slot, w in reaching:
-        held_only = _held_only(b, slot)
-        cap = 0 if held_only else oa.available(attacker.id, _slot_cap(b, slot, fin, w), per_square)
+        held_only = _held_only(b, attacker, slot)
+        cap = (
+            0
+            if held_only
+            else oa.available(attacker.id, _slot_cap(b, attacker, slot, fin, w), per_square)
+        )
         try:
             b.pricing.opportunity_attack(
                 w.base,
@@ -207,8 +220,12 @@ def opportunity_attack(
 ) -> None:
     per_square = b.rules.opportunity.per_square()
     fin = attacker.gear.attributes.FIN
-    # Hold rule: tokens on target add to cap (held-first in <=0.13.2, choice in 0.13.3+).
-    tokens = attacker.holds.get(target.id, 0) if b.rules.opportunity.holds_on() else 0
+    # Hold rule: tokens on target (or reach_hold) add to cap (held-first <=0.13.2, choice 0.13.3+).
+    tokens = (
+        effective_hold_on(b, attacker, target, in_reach=True)
+        if b.rules.opportunity.holds_on()
+        else 0
+    )
     prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
     options = []
     caps = {}
@@ -271,7 +288,7 @@ def opportunity_attack(
         b.ops.emit(OpportunityDeclared(attacker.id, target.id, answer.weapon, answer.steps))
         used = min(tokens, quote.total) if answer.use_held is None else answer.use_held
         if used:
-            b.ops.spend_hold(attacker, target.id, used)
+            spend_effective_hold(b, attacker, target.id, used)
             if quote.total > used:
                 b.ops.spend(attacker, Quote((quote.total - used,), quote.track), "opportunity")
         else:

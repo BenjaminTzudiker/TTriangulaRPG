@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 from stamina_engine.agents.decisions import (
     AbilityRequest,
+    AimAnswer,
     AimRequest,
     Avoid,
     AvoidOA,
@@ -44,7 +45,7 @@ class Listed:
     off_turn: list[MoveAnswer] = field(default_factory=list)
     avoids: list[Avoid] = field(default_factory=list)
     oas: list[OATake] = field(default_factory=list)
-    aims: list[int] = field(default_factory=list)
+    aims: list[AimAnswer] = field(default_factory=list)
     dives: list[MoveAnswer] = field(default_factory=list)
     react_draws: list[Draw | Pass] = field(default_factory=list)
     uses: list[UseAbility | Pass] = field(default_factory=list)  # ability windows
@@ -80,7 +81,7 @@ class Listed:
         self.seen.append(" > ".join(request.context))
         return self.oas.pop(0) if self.oas else OATake()
 
-    def aim(self, request: AimRequest) -> int:
+    def aim(self, request: AimRequest) -> AimAnswer:
         self.requests.append(request)
         return self.aims.pop(0) if self.aims else 0
 

@@ -102,6 +102,8 @@ class AbilityPolicy:
             return fits(request.observation, option) and self._rogue(request)
         if window == "declare_attack" and name == "heavy_swing":
             return self._heavy_swing(request, option, pending)
+        if window == "declare_attack" and name == "cornered":
+            return True  # free final step against a holder is almost always strong
         if window == "reactions" and name == "tactical_withdrawal":
             return self._withdraw(request, option)
         return False

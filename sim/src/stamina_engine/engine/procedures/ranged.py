@@ -33,6 +33,7 @@ by choice).
 from collections.abc import Callable
 from dataclasses import replace
 
+from stamina_engine.abilities.candidates_tree import effective_hold_on, spend_effective_hold
 from stamina_engine.agents.decisions import (
     AimRequest,
     DiveRequest,
@@ -211,7 +212,7 @@ def shoot(
     shooter: CombatantState,
     target: CombatantState,
     max_spend: int | None = None,
-    on_commit: Callable[[], None] | None = None,
+    on_commit: Callable[[int], None] | None = None,
 ) -> bool:
     weapon = shooter.gear.weapon
     assert (
@@ -258,17 +259,45 @@ def shoot(
                 return False
         limit = shooter.stamina if max_spend is None else min(shooter.stamina, max_spend)
         prone_extra = b.rules.movement.prone_stamina_extra() if shooter.prone else 0
+        shot_extra = shooter.gear.armor_action_extra + prone_extra
         quotes: list[Quote] = []
         while True:
             q = b.pricing.ranged_attack(
                 weapon.base,
                 len(quotes),
                 shooter.trackers,
-                extra=shooter.gear.armor_action_extra + prone_extra,
+                extra=shot_extra,
             )
             if q.total > limit:
                 break
             quotes.append(q)
+        # Steady Aim (Rogue T1 / Fighter T2): spend held stamina on target for non-escalating aims.
+        steady_held = (
+            effective_hold_on(b, shooter, target)
+            if "steady_aim" in shooter.profile.abilities and b.rules.opportunity.holds_on()
+            else 0
+        )
+        after_shot_esc = shooter.trackers.actions_this_turn + (1 if r.shot_is_action() else 0)
+        steady_unit = b.pricing.aim_step(after_shot_esc, extra=shot_extra) if steady_held else 0
+        max_held_aims = steady_held // steady_unit if steady_unit > 0 else 0
+        steady_quotes: list[Quote] = []
+        steady_held_spent: list[int] = []
+        if max_held_aims > 0:
+            k = 0
+            while True:
+                h_aims = min(k, max_held_aims)
+                h_spent = h_aims * steady_unit
+                r_aims = k - h_aims
+                rq = b.pricing.ranged_attack(
+                    weapon.base, r_aims, shooter.trackers, extra=shot_extra
+                )
+                if rq.total > shooter.stamina:
+                    break
+                if max_spend is not None and rq.total + h_spent > max_spend:
+                    break
+                steady_quotes.append(rq)
+                steady_held_spent.append(h_spent)
+                k += 1
         request = AimRequest(
             shooter.id,
             b.observe(shooter.id),
@@ -279,12 +308,25 @@ def shoot(
             required,
             tuple(quotes),
             r.range_penalty(at_declaration, weapon.band_width),
+            steady_aim_held=steady_held if steady_quotes else 0,
+            steady_aim_unit=steady_unit if steady_quotes else 0,
+            steady_aim_quotes=tuple(steady_quotes),
+            steady_aim_held_spent=tuple(steady_held_spent),
         )
-        aims = b.broker.aim(request)
+        aim_choice = b.broker.aim(request)
+        aims = aim_choice.aims
+        if aim_choice.use_hold and steady_quotes:
+            paid_quote = steady_quotes[aims]
+            held_spent = steady_held_spent[aims]
+        else:
+            paid_quote = quotes[aims]
+            held_spent = 0
         if on_commit is not None:
-            on_commit()
+            on_commit(paid_quote.total + held_spent)
         b.ops.emit(ShotDeclared(shooter.id, target.id, aims, band, int(level)))
-        b.ops.spend(shooter, quotes[aims], "shot")
+        if held_spent:
+            spend_effective_hold(b, shooter, target.id, held_spent)
+        b.ops.spend(shooter, paid_quote, "shot")
         if b.state.turn_of == shooter.id or b.rules.ranged.draw_rules_mode() == "v0_12_1":
             b.ops.use_weapon(shooter, bow=True)
         if aims < required:

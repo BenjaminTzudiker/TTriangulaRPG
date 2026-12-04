@@ -131,8 +131,9 @@ class StateOps:
         # `damage` into returning stamina BEFORE the max-stamina clamp so the eroded tokens
         # absorb the max-stamina reduction instead of double-taxing active holds.
         wil = c.gear.attributes.WIL
+        has_active_holds = bool(c.holds) or c.reach_hold > 0
         unshaken_eroded = (
-            bool(c.holds)
+            has_active_holds
             and c.active
             and self.rules.opportunity.holds_break_on_injury()
             and from_attack
@@ -152,6 +153,14 @@ class StateOps:
                 else:
                     c.holds[target] = have - loss
                     unshaken_events.append(HoldSpent(c.id, target, loss))
+            if c.reach_hold > 0:
+                loss = min(c.reach_hold, damage)
+                c.parked += loss
+                c.reach_hold -= loss
+                if c.reach_hold == 0:
+                    unshaken_events.append(HoldEnded(c.id, "*", "injured", loss))
+                else:
+                    unshaken_events.append(HoldSpent(c.id, "*", loss))
         # Ready stamina and tokens together can't exceed the new maximum. By default the
         # excess comes off ready stamina first, then ended holds, then live ones (exp/holds:
         # an assumption); the tokens-first switch takes ended holds, live ones, then ready.
@@ -170,6 +179,10 @@ class StateOps:
                 c.holds[target] -= cut
                 over -= cut
             c.holds = {t: n for t, n in c.holds.items() if n > 0}
+            if c.reach_hold > 0 and over > 0:
+                cut = min(over, c.reach_hold)
+                c.reach_hold -= cut
+                over -= cut
             if tokens_first:
                 cut = min(over, c.stamina)
                 c.stamina -= cut
@@ -178,17 +191,24 @@ class StateOps:
             self._emit(ev)
         if (
             not unshaken_eroded
-            and c.holds
+            and (c.holds or c.reach_hold > 0)
             and c.active
             and self.rules.opportunity.holds_break_on_injury()
         ):
             for target in list(c.holds):  # a wounded holder drops its holds; tokens stay out
                 self.end_hold(c, target, "injured")
-        if not c.active and c.holds:  # a creature that goes down holds no one (assumption)
+            if c.reach_hold > 0:
+                self.end_reach_hold(c, "injured")
+        if not c.active and (c.holds or c.reach_hold > 0):
             for target in list(c.holds):
                 left = c.holds.pop(target)
                 c.parked += left
                 self._emit(HoldEnded(c.id, target, "holder_down", left))
+            if c.reach_hold > 0:
+                left = c.reach_hold
+                c.reach_hold = 0
+                c.parked += left
+                self._emit(HoldEnded(c.id, "*", "holder_down", left))
         if was_active and not c.active:
             # Packet (Release the Breath): held stamina on a downed enemy returns to ready at once.
             for holder in self.state.combatants:
@@ -244,6 +264,8 @@ class StateOps:
         c.attacked_enemies_turn = set()
         c.many_hands_used = 0
         c.tumbled_past = set()
+        for o in self.state.combatants:
+            o.cornered_used = False
         self.state.turn_of = c.id
         self.state.acted = self.state.acted | {c.id}
         self._emit(TurnStarted(c.id, self.state.round))
@@ -252,6 +274,7 @@ class StateOps:
         if self.rules.off_turn.unified():
             c.trackers = Trackers(0, 0, c.trackers.strain)
         c.opportunist_used = False
+        c.opportunist_spent = 0
         for o in self.state.combatants:
             o.tumbled_past = set()
         self.state.turn_of = None
@@ -290,9 +313,43 @@ class StateOps:
             return
         back = c.set_aside
         c.holds = {}
+        c.reach_hold = 0
         c.parked = 0
         c.stamina += back
         self._emit(HoldsReturned(c.id, back, c.stamina))
+
+    def set_reach_hold(self, c: CombatantState, tokens: int) -> None:
+        """Hold the Line (Fighter T3): hold ready stamina across your entire melee reach."""
+        if tokens <= 0:
+            return
+        if not c.active:
+            raise RulesError(f"{c.id} is {c.status.value} and can't hold")
+        if tokens > c.stamina:
+            raise Unaffordable(f"{c.id}: reach hold of {tokens}, has {c.stamina}")
+        c.stamina -= tokens
+        c.reach_hold += tokens
+        self._emit(HoldSet(c.id, "*", tokens, c.stamina))
+
+    def spend_reach_hold(self, c: CombatantState, tokens: int) -> None:
+        """Spend held stamina from a Hold the Line reach hold."""
+        if tokens <= 0:
+            return
+        if tokens > c.reach_hold:
+            raise RulesError(f"{c.id} has {c.reach_hold} reach hold, not {tokens}")
+        c.reach_hold -= tokens
+        ended = c.reach_hold == 0
+        self._emit(HoldSpent(c.id, "*", tokens))
+        if ended:
+            self._emit(HoldEnded(c.id, "*", "spent", 0))
+
+    def end_reach_hold(self, c: CombatantState, reason: str) -> None:
+        """End a Hold the Line reach hold; remaining tokens become returning stamina."""
+        left = c.reach_hold
+        if left <= 0:
+            return
+        c.reach_hold = 0
+        c.parked += left
+        self._emit(HoldEnded(c.id, "*", reason, left))
 
     def set_hold(self, c: CombatantState, target: str, tokens: int) -> None:
         """Set ready stamina aside as tokens on an enemy."""
@@ -401,6 +458,23 @@ class StateOps:
     def mark_opportunist(self, c: CombatantState) -> None:
         """0.12.0 Rogue core (Opportunist): used between turns."""
         c.opportunist_used = True
+        self._bump()
+
+    def spend_opportunist(self, c: CombatantState, amount: int) -> None:
+        """Patient Opportunist (Rogue T2): count stamina spent or held against 1 + CUN."""
+        if amount > 0:
+            c.opportunist_spent += amount
+            self._bump()
+
+    def spend_ready_poise(self, c: CombatantState, amount: int) -> None:
+        """Ready Poise (Monk T2): count stamina held in the opening dash phase against 1 + WIL."""
+        if amount > 0:
+            c.ready_poise_spent += amount
+            self._bump()
+
+    def mark_cornered(self, c: CombatantState) -> None:
+        """Cornered (Barbarian T3): used once this turn."""
+        c.cornered_used = True
         self._bump()
 
     def mark_press_wound(self, c: CombatantState) -> None:
@@ -624,8 +698,10 @@ class StateOps:
                 raise EngineError(f"{c.id}: stamina {c.stamina} outside 0..{top}")
             if c.active and c.stamina + c.set_aside > top:
                 raise EngineError(f"{c.id}: stamina {c.stamina} + {c.set_aside} set aside > {top}")
-            if c.parked < 0 or any(n <= 0 for n in c.holds.values()):
-                raise EngineError(f"{c.id}: bad holds {c.holds} / {c.parked}")
+            if c.parked < 0 or c.reach_hold < 0 or any(n <= 0 for n in c.holds.values()):
+                raise EngineError(
+                    f"{c.id}: bad holds {c.holds} / reach {c.reach_hold} / {c.parked}"
+                )
             if c.debt < 0:
                 raise EngineError(f"{c.id}: debt {c.debt} below 0")
             if self.rules.dying.uses_shock() and c.dying.in_shock and c.dying.shock <= 0:

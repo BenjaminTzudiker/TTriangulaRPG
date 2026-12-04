@@ -110,7 +110,11 @@ def known(name: str) -> Ability:
 
 
 def _load() -> None:
-    from stamina_engine.abilities import candidates, cores  # noqa: F401  (registers them)
+    from stamina_engine.abilities import (  # noqa: F401  (registers them)
+        candidates,
+        candidates_tree,
+        cores,
+    )
 
 
 def _quote(b: "Battle", c: "CombatantState", a: Ability, strain: int) -> Quote:

@@ -42,6 +42,7 @@ class CombatantView:
     trackers: Trackers | None  # only for the observer itself
     pos: Cell | None = None  # positions are public; None in the all-adjacent arena
     holds: Mapping[str, int] = field(default_factory=dict)  # tokens on enemies (public)
+    reach_hold: int = 0  # Hold the Line: stamina held across entire melee reach (public)
     parked: int = 0  # tokens whose hold has ended (public)
     free_move_left: int | None = None  # only for the observer itself
     banked: int | None = None  # only for the observer itself
@@ -221,6 +222,12 @@ class Surrender:
     pass
 
 
+@dataclass(frozen=True)
+class Holds:
+    tokens: Mapping[str, int] = field(default_factory=dict)
+    reach: int = 0  # Hold the Line: stamina held across entire reach (instead of individual)
+
+
 TurnAnswer = (
     Attack
     | Move
@@ -234,14 +241,14 @@ TurnAnswer = (
     | StandUp
     | EndTurn
 )
-MoveAnswer = Move | Draw | UseAbility | Attack | Shoot | DropProne | StandUp | Pass
+MoveAnswer = Move | Draw | UseAbility | Attack | Shoot | DropProne | StandUp | Holds | Pass
 
 
 @dataclass(frozen=True)
 class OffTurnMove:
     """In an off-turn window / dash phase: move (dash), draw another loadout, use an
-    off-turn ability, make an Opportunist attack/shot (0.12.0 Rogue core), drop prone /
-    stand up (0.13.0), or pass."""
+    off-turn ability, make an Opportunist attack/shot (0.12.0 Rogue core), set dash-phase
+    holds (Ready Poise / Patient Opportunist), drop prone / stand up (0.13.0), or pass."""
 
     who: str
     observation: Observation
@@ -256,16 +263,20 @@ class OffTurnMove:
     stand_up_cost: int | None = None  # dash stamina to spend 2 mov squares to stand up (0.13.0)
     drop_prone_cost: int | None = None  # 1-dash stamina cost to drop prone in place (0.13.0)
     bundled: bool = False  # True when continuing an uninterrupted dash-phase activation (0.13.1)
+    hold_targets: tuple[str, ...] = ()  # Ready Poise / Patient Opportunist hold targets
+    hold_limit: int = 0  # max ready stamina that can be held in this dash phase
 
     @property
     def option_count(self) -> int:
         moves = self.moves.option_count if self.moves else 0
+        hold_opts = self.hold_limit * len(self.hold_targets) if self.hold_limit > 0 else 0
         return (
             moves
             + len(self.draws)
             + len(self.abilities)
             + len(self.targets)
             + len(self.shots)
+            + hold_opts
             + int(self.can_drop_prone)
             + int(self.stand_up_cost is not None)
             + 1
@@ -290,11 +301,23 @@ class AbilityRequest:
 
 
 @dataclass(frozen=True)
+class AimChoice:
+    """Explicit aim answer (supports Steady Aim spending held stamina for non-escalating aims)."""
+
+    aims: int
+    use_hold: bool = False
+
+
+AimAnswer = int | AimChoice
+
+
+@dataclass(frozen=True)
 class AimRequest:
     """After declaring a shot: how many aim steps. quotes[k] is the price of the shot with k
     aims (from 0); fewer than `required` aims miss at this range. penalty is what linear
     range bands take off the total at the target's square now (its reaction may change
-    it)."""
+    it). With Steady Aim against a held target, steady_aim_quotes[k] gives the ready-stamina
+    quote when spending steady_aim_held_spent[k] held stamina on non-escalating aims first."""
 
     who: str
     observation: Observation
@@ -305,14 +328,22 @@ class AimRequest:
     required: int
     quotes: tuple[Quote, ...]
     penalty: int = 0
+    steady_aim_held: int = 0
+    steady_aim_unit: int = 0
+    steady_aim_quotes: tuple[Quote, ...] = ()
+    steady_aim_held_spent: tuple[int, ...] = ()
 
     @property
     def max_aims(self) -> int:
         return len(self.quotes) - 1
 
     @property
+    def max_steady_aims(self) -> int:
+        return len(self.steady_aim_quotes) - 1 if self.steady_aim_quotes else self.max_aims
+
+    @property
     def option_count(self) -> int:
-        return len(self.quotes)
+        return len(self.steady_aim_quotes) if self.steady_aim_quotes else len(self.quotes)
 
 
 @dataclass(frozen=True)
@@ -389,6 +420,8 @@ class AvoidOA:
     stamina: int
     affordable: int  # how many subsets of enemies it can pay for (F11)
     extras: tuple[int, ...] = ()  # the hold rule: tokens each enemy holds on the mover
+    tear_free_str: int = 0  # Tear Free (Barbarian T2): each 1 HP covers up to STR stamina
+    max_hp_pay: int = 0  # max HP spendable (hp - 1, cannot go below 1 HP)
 
     @property
     def option_count(self) -> int:
@@ -398,6 +431,7 @@ class AvoidOA:
 @dataclass(frozen=True)
 class Avoid:
     enemies: tuple[str, ...] = ()  # the enemies paid off, in the request's order
+    hp_pay: int = 0  # Tear Free: HP paid toward avoidance (0 = all stamina)
 
 
 @dataclass(frozen=True)
@@ -440,22 +474,19 @@ class OATake:
 class HoldRequest:
     """Experiment (the hold rule): at the end of your turn, set any of your ready stamina
     aside as tokens on the enemies in targets (within your reach, or any enemy: a switch).
-    Whether this comes before or after you recover is a switch too."""
+    With Hold the Line (Fighter T3), allow_reach_hold lets you hold your entire reach instead."""
 
     who: str
     observation: Observation
     context: tuple[str, ...]
     targets: tuple[str, ...]
     stamina: int
+    allow_reach_hold: bool = False
 
     @property
     def option_count(self) -> int:
-        return 1 + self.stamina * len(self.targets)
-
-
-@dataclass(frozen=True)
-class Holds:
-    tokens: Mapping[str, int] = field(default_factory=dict)
+        reach_opts = self.stamina if self.allow_reach_hold else 0
+        return 1 + self.stamina * len(self.targets) + reach_opts
 
 
 @dataclass(frozen=True)
@@ -519,7 +550,7 @@ class Agent(Protocol):
 
     def take_oa(self, request: TakeOA) -> OATake: ...
 
-    def aim(self, request: AimRequest) -> int: ...
+    def aim(self, request: AimRequest) -> AimAnswer: ...
 
     def dive(self, request: DiveRequest) -> MoveAnswer: ...
 

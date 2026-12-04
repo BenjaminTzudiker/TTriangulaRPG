@@ -38,6 +38,7 @@ class CombatantState:
     # Experiment (the hold rule): stamina set aside as tokens on enemies (by target id), and
     # tokens whose hold has ended. Both come back at the start of this creature's next turn.
     holds: dict[str, int] = field(default_factory=dict)
+    reach_hold: int = 0  # Hold the Line (Fighter T3): stamina held across entire melee reach
     parked: int = 0
     out: str | None = None  # "fled" or "surrendered": out of the fight without going down
     step_costs: list[int] = field(default_factory=list)  # attack steps paid this turn, unrefunded
@@ -51,6 +52,7 @@ class CombatantState:
     # Packet 0.12.0 martial class core trackers:
     skip_next_recovery: bool = False  # Fighter (Second Wind): skip next end-of-turn recovery
     opportunist_used: bool = False  # Rogue (Opportunist): used since last turn ended
+    opportunist_spent: int = 0  # Patient Opportunist (Rogue T2): stamina spent/held since turn end
     press_wound_used: bool = False  # Barbarian (Press the Wound): used this turn
     # Packet 0.13.0 conditions:
     prone: bool = False
@@ -58,6 +60,8 @@ class CombatantState:
     tumbled_past: set[str] = field(default_factory=set)  # Tumble: enemies already paid this phase
     attacked_enemies_turn: set[str] = field(default_factory=set)  # Many Hands: enemies attacked
     many_hands_used: int = 0  # Many Hands: escalation freezes used this turn (max 2)
+    ready_poise_spent: int = 0  # Ready Poise (Monk T2): stamina held in opening dash phase
+    cornered_used: bool = False  # Cornered (Barbarian T3): free step used this turn
 
     @property
     def hp(self) -> int:
@@ -84,7 +88,7 @@ class CombatantState:
     @property
     def set_aside(self) -> int:
         """Stamina out on holds: not ready, not spent."""
-        return sum(self.holds.values()) + self.parked
+        return sum(self.holds.values()) + self.reach_hold + self.parked
 
 
 OBJECTIVE_OPEN, OBJECTIVE_DONE, OBJECTIVE_FAILED = "open", "done", "failed"

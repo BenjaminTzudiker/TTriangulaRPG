@@ -7,6 +7,7 @@ from stamina_engine.agents.decisions import (
     AbilityOption,
     AbilityRequest,
     Agent,
+    AimChoice,
     AimRequest,
     Attack,
     Avoid,
@@ -154,16 +155,30 @@ class Broker:
         answer = fn(req) if fn is not None else Holds()
         if not isinstance(answer, Holds):
             raise RulesError(f"{req.who} gave {answer!r} to a HoldRequest")
-        total = 0
-        for target, n in answer.tokens.items():
-            if target not in req.targets:
-                raise RulesError(f"{req.who} can't hold {target}; options {req.targets}")
-            if not isinstance(n, int) or isinstance(n, bool) or n < 0:
-                raise RulesError(f"{req.who}: {n!r} tokens on {target}")
-            total += n
-        if total > req.stamina:
-            raise RulesError(f"{req.who} set {total} tokens with {req.stamina} stamina")
-        text = " ".join(f"{t}:{n}" for t, n in answer.tokens.items() if n) or "none"
+        if not isinstance(answer.reach, int) or isinstance(answer.reach, bool) or answer.reach < 0:
+            raise RulesError(f"{req.who}: bad reach hold {answer.reach!r}")
+        if answer.reach > 0:
+            if not req.allow_reach_hold:
+                raise RulesError(f"{req.who} can't set a reach hold (needs Hold the Line)")
+            if any(n > 0 for n in answer.tokens.values()):
+                raise RulesError(f"{req.who} can't mix a reach hold with individual holds")
+            if answer.reach > req.stamina:
+                raise RulesError(
+                    f"{req.who} set {answer.reach} reach hold with {req.stamina} stamina"
+                )
+            total = answer.reach
+            text = f"reach:{answer.reach}"
+        else:
+            total = 0
+            for target, n in answer.tokens.items():
+                if target not in req.targets:
+                    raise RulesError(f"{req.who} can't hold {target}; options {req.targets}")
+                if not isinstance(n, int) or isinstance(n, bool) or n < 0:
+                    raise RulesError(f"{req.who}: {n!r} tokens on {target}")
+                total += n
+            if total > req.stamina:
+                raise RulesError(f"{req.who} set {total} tokens with {req.stamina} stamina")
+            text = " ".join(f"{t}:{n}" for t, n in answer.tokens.items() if n) or "none"
         self._record(
             req.observation.round,
             req.who,
@@ -263,6 +278,26 @@ class Broker:
                     f"{req.who} can't opportunist-shoot {answer.target}; options {req.shots}"
                 )
             text, acted = f"shoot {answer.target}", True
+        elif isinstance(answer, Holds):
+            if req.hold_limit <= 0:
+                raise RulesError(f"{req.who} can't set holds in this dash phase")
+            if answer.reach > 0:
+                raise RulesError(f"{req.who} can't set a reach hold in a dash phase")
+            total = 0
+            for target, n in answer.tokens.items():
+                if target not in req.hold_targets:
+                    raise RulesError(
+                        f"{req.who} can't dash-hold {target}; options {req.hold_targets}"
+                    )
+                if not isinstance(n, int) or isinstance(n, bool) or n < 0:
+                    raise RulesError(f"{req.who}: {n!r} tokens on {target}")
+                total += n
+            if total <= 0 or total > req.hold_limit:
+                raise RulesError(
+                    f"{req.who} dash-held {total} tokens; limit 1..{req.hold_limit}"
+                )
+            text = "hold " + " ".join(f"{t}:{n}" for t, n in answer.tokens.items() if n)
+            acted = True
         elif isinstance(answer, Pass):
             text, acted = "pass", False
         else:
@@ -283,6 +318,12 @@ class Broker:
         answer = self.agents[req.who].avoid(req)
         if not isinstance(answer, Avoid) or not isinstance(answer.enemies, tuple):
             raise RulesError(f"{req.who} gave {answer!r} to an avoid request")
+        if (
+            not isinstance(answer.hp_pay, int)
+            or isinstance(answer.hp_pay, bool)
+            or answer.hp_pay < 0
+        ):
+            raise RulesError(f"{req.who} gave bad hp_pay {answer.hp_pay!r}")
         if len(set(answer.enemies)) != len(answer.enemies) or not set(answer.enemies) <= set(
             req.enemies
         ):
@@ -290,6 +331,14 @@ class Broker:
         ordered = tuple(e for e in req.enemies if e in answer.enemies)
         if ordered != answer.enemies:
             raise RulesError(f"{req.who}: list enemies in the request's order, {req.enemies}")
+        if answer.hp_pay > 0:
+            if not answer.enemies:
+                raise RulesError(f"{req.who} paid HP without avoiding any enemy")
+            if req.tear_free_str <= 0 or answer.hp_pay > req.max_hp_pay:
+                raise RulesError(
+                    f"{req.who} can't pay {answer.hp_pay} HP with Tear Free "
+                    f"(max {req.max_hp_pay}, STR {req.tear_free_str})"
+                )
         if answer.enemies:
             caps = [req.caps[req.enemies.index(e)] for e in answer.enemies]
             extras = (
@@ -298,15 +347,24 @@ class Broker:
             quote = self.pricing.avoid_opportunity(
                 len(caps), caps=caps, trackers=req.trackers, on_turn=req.on_turn, extras=extras
             )
-            if quote.total > req.stamina and not self.pricing.rules.opportunity.allows_debt():
-                raise RulesError(f"{req.who} can't pay {quote.total} to avoid; has {req.stamina}")
+            if answer.hp_pay > 0 and (answer.hp_pay - 1) * req.tear_free_str >= quote.total:
+                raise RulesError(
+                    f"{req.who} overpaid {answer.hp_pay} HP for {quote.total} avoidance "
+                    f"(STR {req.tear_free_str})"
+                )
+            stamina_due = max(0, quote.total - answer.hp_pay * req.tear_free_str)
+            if stamina_due > req.stamina and not self.pricing.rules.opportunity.allows_debt():
+                raise RulesError(
+                    f"{req.who} can't pay {stamina_due} stamina to avoid; has {req.stamina}"
+                )
+        hp_tag = f" ({answer.hp_pay}hp)" if answer.hp_pay else ""
         self._record(
             req.observation.round,
             req.who,
             "avoid",
             req.option_count,
             None,
-            "avoid " + ",".join(answer.enemies) if answer.enemies else "avoid none",
+            ("avoid " + ",".join(answer.enemies) + hp_tag) if answer.enemies else "avoid none",
             bool(answer.enemies),
             req.context,
         )
@@ -400,21 +458,48 @@ class Broker:
         )
         return answer
 
-    def aim(self, req: AimRequest) -> int:
-        aims = self.agents[req.who].aim(req)
-        if not isinstance(aims, int) or isinstance(aims, bool) or not 0 <= aims <= req.max_aims:
-            raise RulesError(f"{req.who} aimed {aims!r}; options 0..{req.max_aims}")
+    def aim(self, req: AimRequest) -> AimChoice:
+        raw = self.agents[req.who].aim(req)
+        if isinstance(raw, AimChoice):
+            if (
+                not isinstance(raw.aims, int)
+                or isinstance(raw.aims, bool)
+                or raw.aims < 0
+            ):
+                raise RulesError(f"{req.who} aimed {raw!r}")
+            if raw.use_hold:
+                if not req.steady_aim_quotes:
+                    raise RulesError(f"{req.who} can't use Steady Aim here")
+                if raw.aims > req.max_steady_aims:
+                    raise RulesError(
+                        f"{req.who} aimed {raw.aims} with Steady Aim; "
+                        f"options 0..{req.max_steady_aims}"
+                    )
+            elif raw.aims > req.max_aims:
+                raise RulesError(f"{req.who} aimed {raw.aims}; options 0..{req.max_aims}")
+            choice = raw
+        elif isinstance(raw, int) and not isinstance(raw, bool):
+            if 0 <= raw <= req.max_aims:
+                choice = AimChoice(raw, use_hold=False)
+            elif req.steady_aim_quotes and 0 <= raw <= req.max_steady_aims:
+                choice = AimChoice(raw, use_hold=True)
+            else:
+                hi = req.max_steady_aims if req.steady_aim_quotes else req.max_aims
+                raise RulesError(f"{req.who} aimed {raw!r}; options 0..{hi}")
+        else:
+            raise RulesError(f"{req.who} aimed {raw!r}; options 0..{req.max_aims}")
+        text = f"{choice.aims}+hold" if choice.use_hold and choice.aims else str(choice.aims)
         self._record(
             req.observation.round,
             req.who,
             "aim",
             req.option_count,
             None,
-            str(aims),
+            text,
             True,
             req.context,
         )
-        return aims
+        return choice
 
     def dive(self, req: DiveRequest) -> MoveAnswer:
         answer = self.agents[req.who].dive(req)

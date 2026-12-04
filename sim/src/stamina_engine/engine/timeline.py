@@ -182,16 +182,29 @@ def set_holds(b: Battle, c: CombatantState) -> None:
             )
         )
     )
-    if not targets_:
+    allow_reach = (
+        "hold_the_line" in c.profile.abilities and primary_melee_weapon(c.gear) is not None
+    )
+    if not targets_ and not allow_reach:
         return
     limit = rule.hold_limit(c.stamina)
     if limit <= 0:
         return
     answer = b.broker.holds(
-        HoldRequest(c.id, b.observe(c.id), b.context.path(), targets_, limit)
+        HoldRequest(
+            c.id,
+            b.observe(c.id),
+            b.context.path(),
+            targets_,
+            limit,
+            allow_reach_hold=allow_reach,
+        )
     )
-    for target, n in answer.tokens.items():
-        b.ops.set_hold(c, target, n)
+    if answer.reach > 0:
+        b.ops.set_reach_hold(c, answer.reach)
+    else:
+        for target, n in answer.tokens.items():
+            b.ops.set_hold(c, target, n)
 
 
 def help_dying_targets(b: Battle, c: CombatantState) -> tuple[str, ...]:

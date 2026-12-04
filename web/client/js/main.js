@@ -35,6 +35,7 @@ const ui = {
   hoveredRosterUnit: null,
   hoverPreview: null, // { who, stamCost, hpLoss }
   draftPath: [],
+  dropProneAfterMove: false,
   draftHolds: {},
   draftAvoid: [],
   draftBlock: null,
@@ -137,6 +138,7 @@ function resetDraftsForPrompt(snap) {
   promptStartedAt = performance.now();
   ui.hoverPreview = null;
   ui.draftPath = [];
+  ui.dropProneAfterMove = false;
   ui.draftHolds = {};
   ui.draftAvoid = [];
   ui.showManualBlocks = false;
@@ -377,11 +379,19 @@ const actions = {
 
   confirmDraftPath() {
     if (!ui.draftPath.length) return;
-    this.submit({ action: "move", path: ui.draftPath });
+    const ans = { action: "move", path: ui.draftPath };
+    if (ui.dropProneAfterMove) ans.drop_prone = true;
+    this.submit(ans);
   },
 
   clearDraftPath() {
     ui.draftPath = [];
+    ui.dropProneAfterMove = false;
+    redraw();
+  },
+
+  toggleDropProneAfterMove() {
+    ui.dropProneAfterMove = !ui.dropProneAfterMove;
     redraw();
   },
 
@@ -537,8 +547,11 @@ const board = new TacticalBoard(els.canvas, els.canvasTooltip, {
     }
     if (moves.destinations && key in moves.destinations) {
       const cheapest = req.hints?.cheapest_paths?.[key];
-      if (cheapest) actions.submit({ action: "move", path: cheapest });
-      else actions.submit({ action: "move", dest: cell });
+      const ans = cheapest
+        ? { action: "move", path: cheapest }
+        : { action: "move", dest: cell };
+      if (ui.dropProneAfterMove) ans.drop_prone = true;
+      actions.submit(ans);
     }
   },
 });
@@ -713,11 +726,7 @@ function populateCatalog(cat) {
     .join("");
   els.rulesetSelect.innerHTML = cat.rulesets
     .map((r) => {
-      const tag = r.baseline
-        ? " (baseline)"
-        : r.name === "exp-dash-phase"
-        ? " (unreleased bundled dash)"
-        : "";
+      const tag = r.baseline ? " (baseline)" : "";
       return `<option value="${r.name}" ${r.baseline ? "selected" : ""}>${r.name}${tag} · ${r.digest.slice(0, 7)}</option>`;
     })
     .join("");

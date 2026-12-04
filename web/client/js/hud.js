@@ -264,7 +264,7 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
 
       const tags = [
         { text: `MD ${u.melee_defense}`, tip: "melee_defense" },
-        { text: `RD ${u.ranged_defense}`, tip: "ranged_defense" },
+        { text: `RD ${u.ranged_defense}${u.prone ? "+1" : ""}`, tip: "ranged_defense" },
         { text: `ARM ${u.armor}`, tip: "armor" },
         { text: `MOV ${u.movement}`, tip: "movement" },
         { text: `REC +${u.recovery}`, tip: "recovery" },
@@ -272,16 +272,28 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
       if (u.weapon) {
         const wInfo = `${u.weapon}${u.weapon_reach > 1 ? ` R${u.weapon_reach}` : ""}${u.weapon_damage ? ` (${u.weapon_damage})` : ""}`;
         tags.push({ text: wInfo, tip: "weapon" });
+      } else if (u.has_unarmed) {
+        tags.push({
+          text: `unarmed${u.weapon_damage ? ` (${u.weapon_damage})` : ""}`,
+          tip: "weapon",
+        });
       }
       if (u.off_hand) tags.push({ text: `off: ${u.off_hand}`, tip: "off_hand" });
       if (u.shield) tags.push({ text: u.shield, tip: "shield" });
+      if (u.prone) {
+        tags.push({ text: "PRONE", tip: "prone" });
+      }
       if (u.counters?.actions_this_turn) {
         tags.push({ text: `Escalation +${u.counters.actions_this_turn}`, tip: "escalation" });
       }
       if (u.counters?.off_turn_costs) {
         tags.push({ text: `OffTurn +${u.counters.off_turn_costs}`, tip: "escalation" });
       }
-      if (u.shock) tags.push({ text: `Shock ${u.shock}`, tip: "hp" });
+      if (u.uses_shock && u.shock) {
+        tags.push({ text: `Shock ${u.shock}`, tip: "hp" });
+      } else if (!u.uses_shock && u.status === "incapacitated") {
+        tags.push({ text: `Dying (dead at ${u.hp_death})`, tip: "hp" });
+      }
 
       const abilityCards = u.ability_cards || [];
       const abilityTags = abilityCards
@@ -643,6 +655,23 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
       `<button class="btn btn-sm btn-teal" data-act="help" data-target="${esc(tid)}" data-preview-stam="${hints.help_cost ?? 2}">Help ${esc(tid)} (${hints.help_cost ?? 2}s) <kbd>H</kbd></button>`
   );
 
+  const stanceButtons = [];
+  if (f.can_drop_prone) {
+    stanceButtons.push(
+      `<button class="btn btn-sm" data-act="drop_prone" data-preview-stam="0" title="Drop prone for free on your turn (+1 RD, +1 stam on attacks/blocks, 2-sq crawl)">Drop Prone (0s) <kbd>P</kbd></button>`
+    );
+    if (f.moves) {
+      stanceButtons.push(
+        `<button class="btn btn-sm ${ui.dropProneAfterMove ? "btn-teal" : "btn-ghost"}" id="deck-toggle-move-prone" title="Toggle dropping prone for free at the end of your next move">${ui.dropProneAfterMove ? "✓ End Move Prone" : "End Move Prone"}</button>`
+      );
+    }
+  }
+  if (f.stand_up_cost != null) {
+    stanceButtons.push(
+      `<button class="btn btn-sm btn-teal" data-act="stand_up" data-preview-stam="${f.stand_up_cost}" title="Spend 2 movement squares to stand up from Prone">Stand Up (${f.stand_up_cost}s) <kbd>G</kbd></button>`
+    );
+  }
+
   const pathCost =
     ui.draftPath?.length && f.moves?.price_by_length
       ? f.moves.price_by_length[ui.draftPath.length] ?? 0
@@ -650,7 +679,7 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
   const pathBar =
     ui.draftPath?.length > 0
       ? `<div class="deck-group">
-          <span class="deck-group-label">Custom Path (${ui.draftPath.length} sq · ${pathCost}s)</span>
+          <span class="deck-group-label">Custom Path (${ui.draftPath.length} sq · ${pathCost}s${ui.dropProneAfterMove ? " · end prone" : ""})</span>
           <button class="btn btn-sm btn-primary" id="deck-confirm-path" data-preview-stam="${pathCost}">Move <kbd>Space</kbd></button>
           <button class="btn btn-sm btn-ghost" id="deck-clear-path">Clear <kbd>Esc</kbd></button>
         </div>`
@@ -662,6 +691,7 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
         <span>${esc(req.who)}'s Turn</span>
         <span class="badge badge-teal">Stam ${me.stamina}/${me.stamina_max}</span>
         <span class="badge">HP ${me.hp}/${me.hp_max}</span>
+        ${me.prone ? `<span class="badge badge-danger">PRONE</span>` : ""}
       </div>
       <div class="deck-sub">${esc(movesInfo)} · Click tile to move, Shift+Click for waypoints</div>
     </div>
@@ -672,6 +702,7 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
       ${drawButtons.join("")}
       ${abilButtons.join("")}
       ${helpButtons.join("")}
+      ${stanceButtons.join("")}
       ${f.can_flee ? `<button class="btn btn-sm btn-teal" data-act="flee">Flee Map</button>` : ""}
       ${f.can_surrender ? `<button class="btn btn-sm btn-ghost" data-act="surrender">Surrender</button>` : ""}
       <button class="btn btn-sm btn-primary" data-act="end">End Turn <kbd>Space</kbd></button>
@@ -680,6 +711,9 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
 
   deck.querySelector("#deck-confirm-path")?.addEventListener("click", () => actions.confirmDraftPath());
   deck.querySelector("#deck-clear-path")?.addEventListener("click", () => actions.clearDraftPath());
+  deck
+    .querySelector("#deck-toggle-move-prone")
+    ?.addEventListener("click", () => actions.toggleDropProneAfterMove());
   deck.querySelectorAll("[data-act]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const act = btn.dataset.act;
@@ -688,6 +722,8 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
       else if (act === "draw") actions.submit({ action: "draw", loadout: btn.dataset.loadout });
       else if (act === "ability") actions.submit({ action: "ability", name: btn.dataset.name });
       else if (act === "help") actions.submit({ action: "help", target: btn.dataset.target });
+      else if (act === "drop_prone") actions.submit({ action: "drop_prone" });
+      else if (act === "stand_up") actions.submit({ action: "stand_up" });
       else if (act === "flee") actions.submit({ action: "flee" });
       else if (act === "surrender") actions.submit({ action: "surrender" });
       else if (act === "end") actions.submit({ action: "end" });
@@ -973,6 +1009,23 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
       (t) =>
         `<button class="btn btn-sm btn-primary" data-dash-act="shoot" data-target="${esc(t)}">Opportunist Shoot ${esc(t)}</button>`
     );
+    const stanceBtns = [];
+    if (f.can_drop_prone) {
+      const dpCost = f.drop_prone_cost ?? 0;
+      stanceBtns.push(
+        `<button class="btn btn-sm" data-dash-act="drop_prone" data-preview-stam="${dpCost}" title="Dash in place to drop prone (${dpCost}s)">Drop Prone (${dpCost}s) <kbd>P</kbd></button>`
+      );
+      if (f.moves) {
+        stanceBtns.push(
+          `<button class="btn btn-sm ${ui.dropProneAfterMove ? "btn-teal" : "btn-ghost"}" id="deck-toggle-move-prone" title="Drop prone at the end of your dash">${ui.dropProneAfterMove ? "✓ End Dash Prone" : "End Dash Prone"}</button>`
+        );
+      }
+    }
+    if (f.stand_up_cost != null) {
+      stanceBtns.push(
+        `<button class="btn btn-sm btn-teal" data-dash-act="stand_up" data-preview-stam="${f.stand_up_cost}" title="Dash 2 movement squares to stand up from Prone">Stand Up (${f.stand_up_cost}s) <kbd>G</kbd></button>`
+      );
+    }
     const showBack = dp.mode === "act" && !mustAct && (dp.my_units || []).length >= 1;
     const stateBadge = isBundled
       ? `<span class="badge badge-teal">Continuing activation (uninterruptible)</span>`
@@ -1011,6 +1064,7 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
         ${abils.join("")}
         ${atks.join("")}
         ${shots.join("")}
+        ${stanceBtns.join("")}
         ${passBtn}
         ${
           showBack
@@ -1026,6 +1080,9 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
 
     deck.querySelector("#deck-confirm-path")?.addEventListener("click", () => actions.confirmDraftPath());
     deck.querySelector("#deck-clear-path")?.addEventListener("click", () => actions.clearDraftPath());
+    deck
+      .querySelector("#deck-toggle-move-prone")
+      ?.addEventListener("click", () => actions.toggleDropProneAfterMove());
     deck.querySelector("#dash-pass-one")?.addEventListener("click", () => actions.dashPass(req.who));
     deck.querySelector("#dash-back")?.addEventListener("click", () => actions.dashUnclaim());
     deck.querySelector("#deck-autopass-now")?.addEventListener("click", () =>
@@ -1041,6 +1098,8 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
           actions.dashAct(req.who, { action: "attack", target: btn.dataset.target });
         else if (act === "shoot")
           actions.dashAct(req.who, { action: "shoot", target: btn.dataset.target });
+        else if (act === "drop_prone") actions.dashAct(req.who, { action: "drop_prone" });
+        else if (act === "stand_up") actions.dashAct(req.who, { action: "stand_up" });
       });
     });
     return;
@@ -1419,21 +1478,49 @@ function _renderDiveDeck(deck, req, f, ui, actions) {
          <button class="btn btn-sm btn-ghost" id="deck-clear-path">Clear <kbd>Esc</kbd></button>`
       : "";
 
+  const diveBtns = [];
+  if (f.can_dive_prone) {
+    const dpCost = f.dive_prone_cost ?? 0;
+    diveBtns.push(
+      `<button class="btn btn-sm btn-teal" id="dive-prone-place" data-preview-stam="${dpCost}" title="Spend 1 dash to drop prone in place (+1 RD; does not stack with dive +1 RD)">Dive Prone (${dpCost}s) <kbd>P</kbd></button>`
+    );
+    if (f.moves) {
+      diveBtns.push(
+        `<button class="btn btn-sm ${ui.dropProneAfterMove ? "btn-teal" : "btn-ghost"}" id="deck-toggle-move-prone" title="Drop prone at the end of your dive move">${ui.dropProneAfterMove ? "✓ End Dive Prone" : "End Dive Prone"}</button>`
+      );
+    }
+  }
+  if (f.stand_up_cost != null) {
+    diveBtns.push(
+      `<button class="btn btn-sm" id="dive-stand-up" data-preview-stam="${f.stand_up_cost}" title="Spend 2 movement squares via dashes to stand up">Stand Up (${f.stand_up_cost}s) <kbd>G</kbd></button>`
+    );
+  }
+
   deck.innerHTML = `
     <div class="deck-header">
       <div class="deck-title">
         <span>React / Dive · ${esc(f.shooter)} rolled ${f.damage}${f.crit_dice ? ` (${f.crit_dice} crit!)` : ""}</span>
         <span class="badge">${esc(staying)}</span>
       </div>
-      <div class="deck-sub">Click a highlighted tile on the map (cyan = better cover) or Space to stay</div>
+      <div class="deck-sub">Click a highlighted tile on the map (cyan = better cover), Dive Prone (P), or Space to stay</div>
     </div>
     <div class="deck-row">
       ${pathBar}
+      ${diveBtns.join("")}
       <button class="btn btn-sm btn-primary" id="dive-stay">Stay <kbd>Space</kbd></button>
     </div>`;
 
   deck.querySelector("#deck-confirm-path")?.addEventListener("click", () => actions.confirmDraftPath());
   deck.querySelector("#deck-clear-path")?.addEventListener("click", () => actions.clearDraftPath());
+  deck
+    .querySelector("#deck-toggle-move-prone")
+    ?.addEventListener("click", () => actions.toggleDropProneAfterMove());
+  deck
+    .querySelector("#dive-prone-place")
+    ?.addEventListener("click", () => actions.submit({ action: "drop_prone" }));
+  deck
+    .querySelector("#dive-stand-up")
+    ?.addEventListener("click", () => actions.submit({ action: "stand_up" }));
   deck.querySelector("#dive-stay")?.addEventListener("click", () => actions.submit({ action: "pass" }));
 }
 

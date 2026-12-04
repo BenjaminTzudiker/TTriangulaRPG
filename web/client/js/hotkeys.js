@@ -177,6 +177,17 @@ export function bindHotkeys(getContext, actions) {
           actions.dashAct(areq.who, { action: "shoot", target: af.shots[0] });
           return;
         }
+        if (low === "p" && af.can_drop_prone) {
+          e.preventDefault();
+          if (ui.draftPath?.length) actions.toggleDropProneAfterMove();
+          else actions.dashAct(areq.who, { action: "drop_prone" });
+          return;
+        }
+        if (low === "g" && af.stand_up_cost != null) {
+          e.preventDefault();
+          actions.dashAct(areq.who, { action: "stand_up" });
+          return;
+        }
         return;
       }
       // waiting_other / spectating
@@ -378,6 +389,25 @@ export function bindHotkeys(getContext, actions) {
     if (low === "h" && kind === "turn" && f.help_targets?.length === 1) {
       e.preventDefault();
       actions.submit({ action: "help", target: f.help_targets[0] });
+      return;
+    }
+    if (low === "p") {
+      if ((kind === "turn" || kind === "off_turn") && f.can_drop_prone) {
+        e.preventDefault();
+        if (ui.draftPath?.length) actions.toggleDropProneAfterMove();
+        else actions.submit({ action: "drop_prone" });
+        return;
+      }
+      if (kind === "react" && f.can_dive_prone) {
+        e.preventDefault();
+        if (ui.draftPath?.length) actions.toggleDropProneAfterMove();
+        else actions.submit({ action: "drop_prone" });
+        return;
+      }
+    }
+    if (low === "g" && (kind === "turn" || kind === "off_turn" || kind === "react") && f.stand_up_cost != null) {
+      e.preventDefault();
+      actions.submit({ action: "stand_up" });
       return;
     }
 

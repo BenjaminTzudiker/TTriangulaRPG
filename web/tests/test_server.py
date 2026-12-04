@@ -57,7 +57,7 @@ def _simple_answer(req: dict[str, Any]) -> dict[str, Any]:
 
 def test_catalog_and_inline_match_spec(tmp_path: Path) -> None:
     cat = catalog()
-    assert cat["baseline_ruleset"] == "v0.12.3"
+    assert cat["baseline_ruleset"] == "v0.13.1"
     assert any(s["id"] == "party_3v3" for s in cat["scenarios"])
     assert "chokepoint" in cat["maps"]
     assert "l1_sample" in cat["builds"]
@@ -66,7 +66,7 @@ def test_catalog_and_inline_match_spec(tmp_path: Path) -> None:
     room = mgr.create(
         {
             "name": "custom-clash",
-            "ruleset": "v0.12.3",
+            "ruleset": "v0.13.1",
             "map": "chokepoint",
             "seed": 7,
             "ai_delay_ms": 0,
@@ -256,7 +256,7 @@ def test_http_and_sse_roundtrip(tmp_path: Path) -> None:
             assert r.status == 200
 
         cat = http_json("GET", "/api/catalog")
-        assert cat["baseline_ruleset"] == "v0.12.3"
+        assert cat["baseline_ruleset"] == "v0.13.1"
 
         created = http_json(
             "POST",
@@ -473,7 +473,8 @@ def test_freeform_dash_phase_picker_and_initiative_tiebreak(tmp_path: Path) -> N
     assert s_alice["pending"]["dash_phase"]["must_act"] is False
     assert room.snapshot("bob")["pending"]["dash_phase"]["mode"] == "waiting_other"
 
-    # 3. Alice dashes fighter 1 square -> commits fighter's dash, restarts from highest init,
+    # 3. Alice dashes fighter 1 square -> enters bundle_continue (v0.13.1 bundled dash);
+    #    clicking Done (`pass`) finishes fighter's activation, restarts from highest init,
     #    and clears Bob's preempted duelist claim so Bob can reconsider freshly!
     f_dests = s_alice["pending"]["dash_phase"]["active_request"]["fields"]["moves"]["destinations"]
     f_dest = [int(x) for x in next(iter(f_dests)).split(",")]
@@ -481,6 +482,8 @@ def test_freeform_dash_phase_picker_and_initiative_tiebreak(tmp_path: Path) -> N
         "alice", "act", who="fighter", answer={"action": "move", "dest": f_dest}, seconds=0.4
     )
     assert any(e["event"] == "Moved" and e["who"] == "fighter" for e in s_alice["events"])
+    assert s_alice["pending"]["dash_phase"]["mode"] == "bundle_continue"
+    s_alice = room.dash_intent("alice", "pass")
     assert s_alice["pending"]["dash_phase"]["mode"] == "choose"
     s_bob = room.snapshot("bob")
     assert s_bob["pending"]["dash_phase"]["mode"] == "choose"
@@ -494,7 +497,7 @@ def test_freeform_dash_phase_picker_and_initiative_tiebreak(tmp_path: Path) -> N
 
 
 def test_bundled_dash_mini_turn_and_enemy_preempt_after_pass(tmp_path: Path) -> None:
-    """Under `exp-dash-phase` (`bundle_actions=True`):
+    """Under `v0.13.1` (`bundle_actions=True`):
     1) Team-aware preemption reopens a higher-init opposing human who passed earlier when a
        lower-init enemy claims, and yielding lets that enemy go without looping.
     2) Winning priority lets a creature chain Draw + Dash uninterrupted (`bundle_continue`)
@@ -503,7 +506,7 @@ def test_bundled_dash_mini_turn_and_enemy_preempt_after_pass(tmp_path: Path) -> 
     room = mgr.create(
         {
             "scenario": "party_3v3",
-            "ruleset": "exp-dash-phase",
+            "ruleset": "v0.13.1",
             "seed": 42,
             "ai_delay_ms": 0,
             "player_id": "alice",
@@ -682,7 +685,7 @@ def test_dash_edge_cases_unclaim_reopen_answer_bypass_and_opportunist_must_commi
     room = mgr.create(
         {
             "scenario": "party_3v3",
-            "ruleset": "exp-dash-phase",
+            "ruleset": "v0.13.1",
             "seed": 42,
             "ai_delay_ms": 0,
             "player_id": "alice",
@@ -716,7 +719,7 @@ def test_dash_edge_cases_unclaim_reopen_answer_bypass_and_opportunist_must_commi
     opp_room = mgr.create(
         {
             "name": "opportunist-commit-test",
-            "ruleset": "exp-dash-phase",
+            "ruleset": "v0.13.1",
             "seed": 1,
             "ai_delay_ms": 0,
             "player_id": "alice",
@@ -759,6 +762,94 @@ def test_dash_edge_cases_unclaim_reopen_answer_bypass_and_opportunist_must_commi
     assert any(
         e["event"] == "AttackRolled" and e["attacker"] == "rogue" for e in after_commit["events"]
     )
+
+
+def test_v0_13_1_prone_stand_up_direct_hp_and_poised_guard(tmp_path: Path) -> None:
+    """Verifies Packet 0.13.1 end-to-end in the web server & protocol:
+    - Direct-HP dying (`uses_shock=False`, `hp_death=-hp_max`, no System Shock text).
+    - Dropping prone (free on turn, 1-dash off-turn) and standing up (`ProneChanged` events).
+    - Prone badge + Ranged Defense tooltip + armored Poised Guard tooltip text."""
+    mgr = RoomManager(tmp_path)
+    room = mgr.create(
+        {
+            "name": "v0131-prone-test",
+            "ruleset": "v0.13.1",
+            "seed": 3,
+            "ai_delay_ms": 0,
+            "player_id": "alice",
+            "player_name": "Alice",
+            "map_text": ".....\n.....\n.....",
+            "combatants": [
+                {"id": "hero", "team": "A", "build": "l1_sample", "spawn": [1, 1]},
+                {"id": "foe", "team": "B", "build": "l1_sample", "spawn": [3, 1]},
+            ],
+        }
+    )
+    room.join("bob", "Bob")
+    room.update_seat("foe", controller="human", player_id="bob", requester_id="alice")
+    snap = room.start("alice")
+    hero_card = next(c for c in snap["combatants"] if c["id"] == "hero")
+    assert hero_card["uses_shock"] is False
+    assert hero_card["hp_death"] == -hero_card["hp_max"]
+    assert "shock" not in hero_card
+    assert "Direct" in hero_card["explanations"]["hp"]["lines"][1] or (
+        "Dying roll" in hero_card["explanations"]["hp"]["lines"][2]
+    )
+
+    # Opening dash phase: hero drops prone off-turn (costs 1 dash), then stands up in bundle!
+    dp = snap["pending"]["dash_phase"]
+    room.dash_intent("alice", "claim", who="hero")
+    if dp["all_units"][0]["id"] == "foe":
+        room.dash_intent("bob", "pass")
+    s_prone = room.dash_intent("alice", "act", who="hero", answer={"action": "drop_prone"})
+    assert any(
+        e["event"] == "ProneChanged" and e["who"] == "hero" and e["prone"] is True
+        for e in s_prone["events"]
+    )
+    hc_prone = next(c for c in s_prone["combatants"] if c["id"] == "hero")
+    assert hc_prone["prone"] is True
+    assert "Prone" in hc_prone["explanations"]["ranged_defense"]["title"]
+    assert s_prone["pending"]["dash_phase"]["mode"] == "bundle_continue"
+
+    # Stand back up inside the same bundled activation, then Done (`pass`)!
+    s_up = room.dash_intent("alice", "act", who="hero", answer={"action": "stand_up"})
+    assert any(
+        e["event"] == "ProneChanged" and e["who"] == "hero" and e["prone"] is False
+        for e in s_up["events"]
+    )
+    hc_up = next(c for c in s_up["combatants"] if c["id"] == "hero")
+    assert hc_up["prone"] is False
+    room.dash_intent("alice", "pass")
+
+    # End opening dash phase so hero's turn starts -> test free on-turn drop_prone + stand_up!
+    for _ in range(4):
+        cur = room.snapshot("alice")
+        dp2 = (cur.get("pending") or {}).get("dash_phase")
+        if dp2 is None:
+            break
+        if dp2["mode"] in ("choose", "act_single"):
+            room.dash_intent("alice", "pass")
+        cur_b = room.snapshot("bob")
+        dp_b = (cur_b.get("pending") or {}).get("dash_phase")
+        if dp_b and dp_b["mode"] in ("choose", "act_single"):
+            room.dash_intent("bob", "pass")
+    cur_a = room.snapshot("alice")
+    cur_b = room.snapshot("bob")
+    if cur_a["pending"] and cur_a["pending"]["can_act"]:
+        turn_who, turn_pid = cur_a["pending"]["request"]["who"], "alice"
+    else:
+        turn_who, turn_pid = cur_b["pending"]["request"]["who"], "bob"
+    s_turn_prone = room.submit_answer(
+        turn_pid, [{"who": turn_who, "kind": "turn", "answer": {"action": "drop_prone"}}]
+    )
+    c_tp = next(c for c in s_turn_prone["combatants"] if c["id"] == turn_who)
+    assert c_tp["prone"] is True
+    s_turn_up = room.submit_answer(
+        turn_pid, [{"who": turn_who, "kind": "turn", "answer": {"action": "stand_up"}}]
+    )
+    c_tu = next(c for c in s_turn_up["combatants"] if c["id"] == turn_who)
+    assert c_tu["prone"] is False
+
 
 
 

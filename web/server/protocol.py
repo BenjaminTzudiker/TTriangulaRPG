@@ -23,6 +23,7 @@ from stamina_engine.agents.decisions import (
     Commitment,
     DiveRequest,
     Draw,
+    DropProne,
     EndTurn,
     Flee,
     HelpDying,
@@ -36,6 +37,7 @@ from stamina_engine.agents.decisions import (
     Pass,
     ReactDrawRequest,
     Shoot,
+    StandUp,
     Surrender,
     TakeOA,
     TurnCommand,
@@ -54,10 +56,11 @@ from stamina_engine.core.errors import RulesError, Unaffordable
 from stamina_engine.core.mathx import even_count, odd_count, round_half_up
 from stamina_engine.grid.battlefield import Battlefield, Cell
 from stamina_engine.grid.geometry import distance
-from stamina_engine.grid.threat import threatened_by
+from stamina_engine.grid.threat import primary_melee_weapon, threatened_by
 from stamina_engine.model.derive import LoadoutProfile, WeaponProfile, equipment_for
 from stamina_engine.model.equipment import EquipmentTable, load_table
 from stamina_engine.rules.components.defenses import V09Defenses
+from stamina_engine.rules.components.dying import DirectHPDying
 from stamina_engine.rules.components.movement import V09Movement
 from stamina_engine.rules.components.resources import V09Resources
 from stamina_engine.rules.exchange import Blocks, resolve
@@ -310,25 +313,48 @@ def _ability_details(
                 )
         elif raw == "monk_core":
             if mode == "in_fight":
-                unarmored = g.armor == 0 and g.shield is None
-                lines = [
-                    "Requirement: unarmored (0 armor) and carrying no shield"
-                    + (" — MET." if unarmored else " — NOT MET with current gear."),
-                    "Window: before declaring blocks against a melee attack (including an OA) "
-                    "from an enemy you hold.",
-                    "Effect: spend up to 2 held stamina on that attacker; each point pays for "
-                    "1 perfect block without escalating your remaining perfect blocks.",
-                ]
+                unit = rules.resources.poised_guard_block_cost(g.armor, g.shield is not None)
+                prone_extra = rules.movement.prone_stamina_extra() if v.prone else 0
+                if unit is None:
+                    lines = [
+                        "Requirement: unarmored (0 armor) and carrying no shield — "
+                        "NOT MET with current gear.",
+                        "Window: before declaring blocks against a melee attack (including an OA) "
+                        "from an enemy you hold.",
+                        "Effect: spend held stamina on that attacker for up to 2 non-escalating "
+                        "perfect blocks.",
+                    ]
+                    status_note: str | None = "needs unarmored"
+                    spent_flag = True
+                else:
+                    eff_unit = unit + prone_extra
+                    cost_parts = ["1 base"]
+                    if g.armor > 0:
+                        cost_parts.append(f"+{g.armor} {g.armor_name} armor")
+                    if g.shield is not None:
+                        cost_parts.append("+2 shield")
+                    if prone_extra:
+                        cost_parts.append(f"+{prone_extra} prone")
+                    lines = [
+                        f"Current cost: {eff_unit} held stamina per perfect block "
+                        f"({' '.join(cost_parts)}).",
+                        "Window: before declaring blocks against a melee attack (including an OA) "
+                        "from an enemy you hold.",
+                        "Effect: spend held stamina on that attacker for up to 2 perfect blocks "
+                        "without escalating your remaining perfect blocks.",
+                    ]
+                    status_note = f"{eff_unit} held/blk" if eff_unit > 1 else None
+                    spent_flag = False
                 out.append(
                     {
                         "id": raw,
                         "name": "Poised Guard",
                         "kind": "core",
                         "active": True,
-                        "spent": not unarmored,
-                        "status_note": None if unarmored else "needs unarmored",
+                        "spent": spent_flag,
+                        "status_note": status_note,
                         "title": "Poised Guard (Monk Core)",
-                        "summary": "Spend held stamina for flat 1-for-1 perfect blocks.",
+                        "summary": "Spend held stamina for non-escalating perfect blocks.",
                         "lines": lines,
                     }
                 )
@@ -504,7 +530,12 @@ def combatant_explanations(
             + (" (0 when AGI < 0)" if attrs.AGI < 0 else "")
         )
         if weapon is None:
-            md_lines.append("Weapon (unarmed): +0")
+            if g.unarmed is not None:
+                md_lines.append(
+                    f"Weapon (unarmed free hand, {g.unarmed.damage} dmg): +0 Melee Defense"
+                )
+            else:
+                md_lines.append("Weapon (unarmed): +0")
         elif weapon.ranged:
             md_lines.append(f"Weapon ({weapon.name}, ranged): +0")
         elif has_melee:
@@ -581,11 +612,26 @@ def combatant_explanations(
             rd_lines.append(f"Agility ({g.armor_name} armor): {_fmt_signed(agi_rd)}")
     else:
         rd_lines.append(f"Derived Ranged Defense: {g.ranged_defense}")
+    prone_rd = mv_rule.prone_ranged_defense() if (v.prone and mv_rule.allows_prone()) else 0
+    if prone_rd:
+        rd_lines.append(
+            f"Prone condition: {_fmt_signed(prone_rd)} RD "
+            "(does not stack with a dive reaction's +1 RD)"
+        )
     rx_bonus = rules.ranged.reaction_defense()
     if rx_bonus:
+        note = (
+            " (does not stack with Prone's +1 RD)"
+            if mv_rule.allows_prone()
+            else " (only against a shot you dash in reaction to)"
+        )
         rd_potential.append(
-            f"Reacting / diving to a shot: +{_fmt_signed(rx_bonus).lstrip('+')} RD "
-            "(only against a shot you dash in reaction to)"
+            f"Reacting / diving to a shot: +{_fmt_signed(rx_bonus).lstrip('+')} RD{note}"
+        )
+    if mv_rule.allows_prone() and not v.prone:
+        rd_potential.append(
+            f"Prone: +{mv_rule.prone_ranged_defense()} RD (free on your turn, or 1 dash off-turn "
+            "/ dive prone in place; does not stack with dive +1 RD)"
         )
     rd_potential.append("Cover: +1 RD (half cover) or +2 RD (3/4 cover, or diving behind cover)")
     if g.melee_defense != g.ranged_defense:
@@ -634,6 +680,18 @@ def combatant_explanations(
         f"Off-turn dash: {g.squares_per_purchase} sq/purchase "
         f"(base {dash_base} stam + escalation)",
     ]
+    if mv_rule.allows_prone():
+        if v.prone:
+            mov_lines.append(
+                f"Prone: crawling costs {mv_rule.prone_move_multiplier()} movement squares per "
+                f"grid square; standing up costs {mv_rule.prone_stand_squares()} movement squares"
+            )
+        else:
+            mov_potential.append(
+                f"Prone: drop prone free on your turn (or 1 dash off-turn); crawling costs "
+                f"{mv_rule.prone_move_multiplier()} sq/grid square, standing costs "
+                f"{mv_rule.prone_stand_squares()} movement squares"
+            )
 
     # --- HP & Stamina & Recovery ---
     hp_lines: list[str] = []
@@ -650,8 +708,26 @@ def combatant_explanations(
             )
     else:
         hp_lines.append(f"Max HP: {v.profile.hp_max}")
-    hp_lines.append("At 0 HP: Incapacitated (System Shock); at −10 HP or 10 Shock: Dead")
-    hp_lines.append("Each HP lost reduces Max Stamina by 1")
+    dying_rule = rules.dying
+    if isinstance(dying_rule, DirectHPDying):
+        hp_lines.append(
+            f"At 0 HP or below: Incapacitated & Dying; at −{v.profile.hp_max} HP (−Max HP): Dead"
+        )
+        hp_lines.append(
+            f"Dying roll (end of turn): {dying_rule.roll_count}d{dying_rule.roll_size} + STR "
+            f"(lose 1 HP below {dying_rule.bleed_below} + (−HP); stabilize at "
+            f"{dying_rule.stabilize_at} + (−HP)+)"
+        )
+        if dying_rule.help_enabled:
+            hp_lines.append(
+                f"Help (adjacent): {dying_rule.roll_count}d{dying_rule.roll_size} + INT "
+                f">= {dying_rule.help_at} + (−HP) to stabilize"
+            )
+    elif dying_rule.uses_shock():
+        hp_lines.append("At 0 HP: Incapacitated (System Shock); at −10 HP or 10 Shock: Dead")
+    else:
+        hp_lines.append("At 0 HP or below: out of the fight")
+    hp_lines.append("Each HP lost reduces Max Stamina by 1 (floored at 0 HP)")
 
     stam_lines: list[str] = []
     lost_cap = max(0, v.profile.stamina_max - v.max_stamina)
@@ -667,6 +743,11 @@ def combatant_explanations(
     if lost_cap:
         stam_lines.append(
             f"Wounds reduce cap by −{lost_cap} (healthy max {v.profile.stamina_max})"
+        )
+    if v.prone and mv_rule.allows_prone():
+        stam_lines.append(
+            f"Prone penalty: +{mv_rule.prone_stamina_extra()} stamina on melee attacks, OAs, "
+            "shots, aims, and paid blocks"
         )
     held_total = sum(v.holds.values())
     stam_lines.append(
@@ -686,6 +767,19 @@ def combatant_explanations(
 
     # --- Weapon ---
     def _weapon_tip(wp: WeaponProfile) -> dict[str, Any]:
+        if wp.name == "unarmed":
+            lines = [
+                f"Grip: free hand · Base cost: {wp.base} stam/step",
+                f"Damage: {wp.damage} (1 + STR per step; flat damage)",
+                f"Reach: {wp.reach} square",
+                "Does not grant melee-weapon Melee Defense (+0 MD).",
+                "Unarmed opportunity attacks are paid only from held stamina.",
+            ]
+            return {
+                "title": "Unarmed Strike (melee)",
+                "summary": "Free-hand melee strike (Packet 0.12.4+).",
+                "lines": lines,
+            }
         spec = eq.weapon(wp.name)
         raw_expr = str(spec.damage(wp.grip))
         lines = [
@@ -819,7 +913,12 @@ def combatant_explanations(
             "potential": md_potential,
         },
         "ranged_defense": {
-            "title": f"Ranged Defense — {g.ranged_defense}",
+            "title": (
+                f"Ranged Defense — {g.ranged_defense + prone_rd} "
+                f"({g.ranged_defense} + {prone_rd} Prone)"
+                if prone_rd
+                else f"Ranged Defense — {g.ranged_defense}"
+            ),
             "summary": "Current baseline defense per block against ranged shots.",
             "lines": rd_lines,
             "potential": rd_potential,
@@ -855,6 +954,20 @@ def combatant_explanations(
                 "Unspent held stamina returns to Ready at the end of your next turn.",
             ],
         },
+        "prone": {
+            "title": "Prone Condition",
+            "summary": "Lying on the ground (Packet 0.13.0+).",
+            "lines": [
+                f"+{mv_rule.prone_ranged_defense()} Ranged Defense (does not stack with a dive "
+                "reaction's +1 RD).",
+                f"+{mv_rule.prone_stamina_extra()} stamina on melee attacks, OAs, shots, aims, "
+                "and paid blocks.",
+                f"Crawling costs {mv_rule.prone_move_multiplier()} movement squares per grid "
+                "square.",
+                f"Standing up costs {mv_rule.prone_stand_squares()} movement squares "
+                "(not doubled).",
+            ],
+        },
     }
     for ab in abilities_info:
         explanations[f"ability:{ab['id']}"] = {
@@ -864,6 +977,8 @@ def combatant_explanations(
         }
     if weapon is not None:
         explanations["weapon"] = _weapon_tip(weapon)
+    elif g.unarmed is not None:
+        explanations["weapon"] = _weapon_tip(g.unarmed)
     if off is not None:
         explanations["off_hand"] = _weapon_tip(off)
     if shield_spec is not None:
@@ -905,23 +1020,33 @@ def combatant_card(
     out = wire_view(v)
     g = v.gear
     weapon = g.weapon
+    melee_w = primary_melee_weapon(g)
+    shown_w = weapon or melee_w
     out.update(
         {
             "build": v.profile.build,
             "level": v.profile.level,
             "recovery": v.profile.recovery,
             "stamina_max_full": v.profile.stamina_max,
+            "prone": v.prone,
+            "uses_shock": rules.dying.uses_shock() if rules is not None else True,
+            "hp_death": (
+                -v.profile.hp_max
+                if (rules is not None and isinstance(rules.dying, DirectHPDying))
+                else -10
+            ),
             "loadout": g.name,
             "loadouts": [lo.name for lo in v.profile.loadouts],
             "armor_name": g.armor_name,
             "shield": g.shield,
             "weapon_ranged": bool(weapon.ranged) if weapon is not None else False,
-            "weapon_reach": weapon.reach if weapon is not None else 0,
-            "weapon_base": weapon.base if weapon is not None else 0,
-            "weapon_damage": str(weapon.damage) if weapon is not None else None,
+            "weapon_reach": shown_w.reach if shown_w is not None else 0,
+            "weapon_base": shown_w.base if shown_w is not None else 0,
+            "weapon_damage": str(shown_w.damage) if shown_w is not None else None,
             "weapon_ranges": list(weapon.ranges) if weapon is not None else [],
             "weapon_band_width": weapon.band_width if weapon is not None else 0,
             "off_hand": g.off_hand_weapon.name if g.off_hand_weapon is not None else None,
+            "has_unarmed": g.unarmed is not None,
             "abilities": list(v.profile.abilities),
             "attributes": {
                 "STR": g.attributes.STR,
@@ -980,6 +1105,7 @@ def block_frontier(req: BlocksRequest, rules: RuleSet) -> list[dict[str, Any]]:
                 req.ranged,
                 req.flat_perfect,
                 req.free_perfect,
+                extra=req.block_extra,
             )
         except Unaffordable:
             break
@@ -994,6 +1120,7 @@ def block_frontier(req: BlocksRequest, rules: RuleSet) -> list[dict[str, Any]]:
                     req.ranged,
                     req.flat_perfect,
                     req.free_perfect,
+                    extra=req.block_extra,
                 ).total
             except Unaffordable:
                 break
@@ -1076,11 +1203,16 @@ def _attack_quotes_hint(
     *,
     max_spend: int | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
-    weapon = obs.me.gear.weapon
+    weapon = primary_melee_weapon(obs.me.gear)
     trackers = obs.me.trackers
     if not targets or weapon is None or weapon.ranged or trackers is None:
         return {}
     pricing = Pricing(rules)
+    prone_extra = (
+        rules.movement.prone_stamina_extra()
+        if (obs.me.prone and rules.movement.allows_prone())
+        else 0
+    )
     limit = obs.me.stamina if max_spend is None else min(obs.me.stamina, max_spend)
     quotes: list[dict[str, Any]] = []
     while True:
@@ -1090,7 +1222,7 @@ def _attack_quotes_hint(
             steps,
             trackers,
             light=weapon.light,
-            extra=obs.me.gear.armor_action_extra,
+            extra=obs.me.gear.armor_action_extra + prone_extra,
         )
         if q.total > limit:
             break
@@ -1126,6 +1258,11 @@ def _shot_previews_hint(
         return {}
     pricing = Pricing(rules)
     board = Board(obs, rules)
+    prone_extra = (
+        rules.movement.prone_stamina_extra()
+        if (obs.me.prone and rules.movement.allows_prone())
+        else 0
+    )
     limit = obs.me.stamina if max_spend is None else min(obs.me.stamina, max_spend)
     finesse = obs.me.gear.attributes.FIN
     aim_base_quotes: list[tuple[int, list[int], int]] = []
@@ -1135,7 +1272,7 @@ def _shot_previews_hint(
             weapon.base,
             aims,
             trackers,
-            extra=obs.me.gear.armor_action_extra,
+            extra=obs.me.gear.armor_action_extra + prone_extra,
         )
         if q.total > limit:
             break
@@ -1236,7 +1373,7 @@ def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
     elif isinstance(req, DiveRequest):
         hints["cheapest_paths"] = _paths_hint(obs, req.moves, rules)
     elif isinstance(req, Commitment):
-        weapon = obs.me.gear.weapon
+        weapon = primary_melee_weapon(obs.me.gear)
         if weapon is not None and not weapon.ranged:
             hints["weapon_formula"] = str(weapon.damage)
             hints["step_damage"] = [
@@ -1263,7 +1400,11 @@ def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
     elif isinstance(req, TakeOA):
         oa_dmg: dict[str, list[dict[str, Any]]] = {}
         gear = obs.me.gear
-        weapons_by_slot = {"main": gear.weapon, "off_hand": gear.off_hand_weapon}
+        weapons_by_slot = {
+            "main": gear.weapon,
+            "off_hand": gear.off_hand_weapon,
+            "unarmed": gear.unarmed,
+        }
         for opt in req.options:
             w = weapons_by_slot.get(opt.weapon)
             if w is not None:
@@ -1295,7 +1436,14 @@ def encode_answer(kind: str, answer: object) -> dict[str, Any]:
         if isinstance(answer, Shoot):
             return {"action": "shoot", "target": answer.target}
         if isinstance(answer, Move):
-            return {"action": "move", "path": [[x, y] for x, y in answer.path]}
+            out_mv: dict[str, Any] = {"action": "move", "path": [[x, y] for x, y in answer.path]}
+            if answer.drop_prone:
+                out_mv["drop_prone"] = True
+            return out_mv
+        if isinstance(answer, DropProne):
+            return {"action": "drop_prone"}
+        if isinstance(answer, StandUp):
+            return {"action": "stand_up"}
         if isinstance(answer, Draw):
             return {"action": "draw", "loadout": answer.loadout}
         if isinstance(answer, UseAbility):
@@ -1361,11 +1509,12 @@ def _decode_move(
 ) -> Move:
     if moves is None:
         raise RulesError("movement is not available right now")
+    drop_prone = bool(payload.get("drop_prone", False))
     if "path" in payload and payload["path"] is not None:
         raw = payload["path"]
         if not isinstance(raw, list) or not raw:
             raise RulesError("move path must be a non-empty list of [x, y] squares")
-        return Move(tuple(_cell(c, "path") for c in raw))
+        return Move(tuple(_cell(c, "path") for c in raw), drop_prone=drop_prone)
     if "dest" in payload and payload["dest"] is not None:
         dest = _cell(payload["dest"], "dest")
         if dest not in moves.destinations:
@@ -1373,7 +1522,7 @@ def _decode_move(
         route = Board(obs, rules).route(moves, [dest], moves.max_squares)
         if route is None:
             raise RulesError(f"no legal path to {dest}")
-        return Move(route.path)
+        return Move(route.path, drop_prone=drop_prone)
     raise RulesError("move answer needs either 'path' or 'dest'")
 
 
@@ -1389,6 +1538,10 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
             return Shoot(_str(payload.get("target"), "target"))
         if action == "move":
             return _decode_move(req.observation, req.moves, payload, rules)
+        if action == "drop_prone":
+            return DropProne()
+        if action == "stand_up":
+            return StandUp()
         if action == "draw":
             return Draw(_str(payload.get("loadout"), "loadout"))
         if action == "ability":
@@ -1419,6 +1572,10 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
         action = _str(payload.get("action"), "action")
         if action == "move":
             return _decode_move(req.observation, req.moves, payload, rules)
+        if action == "drop_prone":
+            return DropProne()
+        if action == "stand_up":
+            return StandUp()
         if action == "draw":
             return Draw(_str(payload.get("loadout"), "loadout"))
         if action == "ability":
@@ -1460,6 +1617,10 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
         action = _str(payload.get("action"), "action")
         if action == "move":
             return _decode_move(req.observation, req.moves, payload, rules)
+        if action == "drop_prone":
+            return DropProne()
+        if action == "stand_up":
+            return StandUp()
         if action == "pass":
             return Pass()
         raise RulesError(f"unknown react action {action!r}")

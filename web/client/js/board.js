@@ -581,8 +581,9 @@ export class TacticalBoard {
       const u = (this.snapshot?.combatants || []).find((x) => x.id === this.hoverUnitId);
       if (u) {
         const stam = u.stamina_exact ? `${u.stamina}/${u.stamina_max}` : `~${u.stamina}/${u.stamina_max}`;
-        lines.push(`${u.id} (${u.build}) · HP ${u.hp}/${u.hp_max} · Stam ${stam}`);
-        lines.push(`MD ${u.melee_defense} · RD ${u.ranged_defense} · Arm ${u.armor} · ${u.weapon || "unarmed"}`);
+        const cond = u.prone ? " · PRONE" : "";
+        lines.push(`${u.id} (${u.build})${cond} · HP ${u.hp}/${u.hp_max} · Stam ${stam}`);
+        lines.push(`MD ${u.melee_defense} · RD ${u.ranged_defense}${u.prone ? "+1" : ""} · Arm ${u.armor} · ${u.weapon || "unarmed"}`);
       }
     }
 
@@ -1228,6 +1229,24 @@ export class TacticalBoard {
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(badgeTxt, bx, by + 0.5);
+      }
+
+      // Prone condition badge at top-left of token
+      if (active && u.prone && this.tile >= 24) {
+        const px = c.x - r * 0.72;
+        const py = c.y - r * 0.72;
+        ctx.fillStyle = "#c77d1a";
+        ctx.strokeStyle = "#0c1016";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(px - 15, py - 7, 30, 14, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#fff7e2";
+        ctx.font = "700 8px monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("PRN", px, py + 0.5);
       }
 
       // Miniature HP + 3-state Stamina bars directly below active tokens

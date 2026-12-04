@@ -55,8 +55,10 @@ AI_PRESETS: list[dict[str, Any]] = [
 
 # Highlighted presets at the top of the selector; all PRESETS remain selectable.
 PREFERRED_RULESETS: tuple[str, ...] = (
-    "exp-dash-phase",
     BASELINE,
+    "v0.13.0",
+    "v0.12.4",
+    "v0.12.3",
     "v0.12.2",
     "v0.12.1",
     "v0.12.0",

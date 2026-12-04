@@ -280,15 +280,15 @@ def _validate_answer(who: str, method: str, req: object, answer: object, pricing
     getattr(Broker({who: stub}, pricing), method)(req)  # type: ignore[dict-item]
 
 
-def format_event(e: Event) -> dict[str, Any]:
+def format_event(e: Event, *, uses_shock: bool = True) -> dict[str, Any]:
     """Serialize an Event to JSON plus a crisp human-readable summary for the combat log."""
     raw: dict[str, Any] = json.loads(e.to_json())
     kind = str(raw.get("event", ""))
-    summary = _event_summary(kind, raw)
+    summary = _event_summary(kind, raw, uses_shock=uses_shock)
     return {**raw, "summary": summary}
 
 
-def _event_summary(kind: str, d: Mapping[str, Any]) -> str:
+def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) -> str:
     if kind == "BattleStarted":
         return f"Battle started ({d['ruleset']}, seed {d['seed']})."
     if kind == "MapLoaded":
@@ -369,7 +369,11 @@ def _event_summary(kind: str, d: Mapping[str, Any]) -> str:
         return f"{d['who']} switches loadout to {d['loadout']} ({d['cost']} stam)."
     if kind == "AbilityUsed":
         return f"{d['who']} uses {d['ability']} ({d['window']})."
+    if kind == "ProneChanged":
+        return f"{d['who']} drops prone." if d.get("prone") else f"{d['who']} stands up."
     if kind == "DyingRolled":
+        if not uses_shock:
+            return f"{d['who']} dying roll {d['total']} -> {d['status_after']}."
         return (
             f"{d['who']} System Shock roll {d['total']} -> "
             f"shock {d['shock_after']} ({d['status_after']})."
@@ -1092,7 +1096,7 @@ class Room:
             cards.append(
                 combatant_card(
                     view,
-                    shock=c.dying.shock,
+                    shock=c.dying.shock if battle.rules.dying.uses_shock() else None,
                     rules=battle.rules,
                     table=eq_table,
                     skip_next_recovery=c.skip_next_recovery,
@@ -1830,6 +1834,9 @@ class Room:
                     "draws": [d.loadout for d in draws],
                     "abilities": [a.name for a in abils],
                     "opportunist": bool(opp_t or opp_s),
+                    "can_drop_prone": bool(getattr(req, "can_drop_prone", False)),
+                    "drop_prone_cost": getattr(req, "drop_prone_cost", None),
+                    "stand_up_cost": getattr(req, "stand_up_cost", None),
                     "blocked_by": higher_other,
                 }
             )
@@ -1986,7 +1993,9 @@ class Room:
                 "objectives": objectives,
                 "combatants": self._combatants_view_locked(battle, player_id, gm=gm),
                 "all_threats": self._all_threats_locked(battle),
-                "events": [format_event(e) for e in battle.log],
+                "events": [
+                    format_event(e, uses_shock=battle.rules.dying.uses_shock()) for e in battle.log
+                ],
                 "pending": pending_wire,
                 "result": result_wire,
             }
@@ -2016,7 +2025,10 @@ class Room:
                         "hp_max": c.profile.hp_max,
                         "stamina": c.stamina,
                         "status": c.status.value,
-                        "shock": c.dying.shock,
+                        "prone": c.prone,
+                        "shock": (
+                            c.dying.shock if self.scenario.rules.dying.uses_shock() else None
+                        ),
                         "pos": list(c.pos) if c.pos is not None else None,
                     }
                     for c in battle.state.combatants

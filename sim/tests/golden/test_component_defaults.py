@@ -45,6 +45,7 @@ PRESET_DIGESTS = {
     "v0.12.4": "a60a9f6a9723",  # 0.12.4 PG armor tax; free-hand unarmed (OAs held-only)
     "v0.13.0": "4badaec77898",  # 0.13.0 direct_hp dying, prone_enabled, reaction_dive_prone
     "v0.13.1": "e73fb415ebca",  # 0.13.1 off_turn.bundle_actions = true
+    "v0.13.2": "1dc9e6f154d2",  # 0.13.2 ranged.range_measured = declaration, reaction_purchases = 1
     "review-candidate": "d99bdcba96f4",
     "review-sim": "4179c8ac37bc",
 }

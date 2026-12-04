@@ -15,9 +15,9 @@ Ranged combat follows the same structure as melee wherever it can.
    - You block these with whatever you're holding. If you draw a weapon to block them, you give up the shot (see [[Drawing Weapons]]).
 2. **Pay for the shot, or cancel it.** A shot is an action: it costs the weapon's shot cost + your escalation (see [[Actions and Escalation]] and the [[Weapons#Weapon Table|Weapon Table]]). Every shot comes with one free aim die (see [[Aim]]). If you cancel, you pay nothing, and it isn't an action.
 3. **Buy any number of aim steps.**
-4. **Roll and total** the weapon's damage, the free aim die and every aim step. Note any critical dice.
-5. **The target may react** with a dash: dive for cover, close in on you, or back away (see [[Cover]]).
-6. **Apply the range penalty** for the distance after the target's reaction (see [[Range Bands]]). Then the target blocks, with Ranged Defense (see [[Ranged Defense]]) or, if you're now within its reach, with Melee Defense. Cover applies either way.
+4. **Roll and total** the weapon's damage, the free aim die and every aim step, then apply the **range penalty** for the distance to the target (see [[Range Bands]]). Note any critical dice.
+5. **The target may react** with up to one dash: dive for cover, hit the dirt, or close in on you (see [[Cover]]).
+6. **The target blocks,** with Ranged Defense (see [[Ranged Defense]]) or, if you're now within its reach, with Melee Defense. Cover applies either way.
 7. **Resolve:**
    - armor reduces what's left (Piercing and critical dice ignore some of it);
    - the aim limit caps the HP lost at the weapon's damage roll (see [[Aim]]);

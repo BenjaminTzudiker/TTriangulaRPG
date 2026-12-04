@@ -57,7 +57,7 @@ def _simple_answer(req: dict[str, Any]) -> dict[str, Any]:
 
 def test_catalog_and_inline_match_spec(tmp_path: Path) -> None:
     cat = catalog()
-    assert cat["baseline_ruleset"] == "v0.13.1"
+    assert cat["baseline_ruleset"] == "v0.13.2"
     assert any(s["id"] == "party_3v3" for s in cat["scenarios"])
     assert "chokepoint" in cat["maps"]
     assert "l1_sample" in cat["builds"]
@@ -256,7 +256,7 @@ def test_http_and_sse_roundtrip(tmp_path: Path) -> None:
             assert r.status == 200
 
         cat = http_json("GET", "/api/catalog")
-        assert cat["baseline_ruleset"] == "v0.13.1"
+        assert cat["baseline_ruleset"] == "v0.13.2"
 
         created = http_json(
             "POST",
@@ -887,6 +887,72 @@ def test_web_catalog_and_room_support_tactical_v2_ai(tmp_path: Path) -> None:
         snap = room_1v1.step_ai_once("alice")
     assert snap["room"]["phase"] == "over"
     assert snap["result"]["winner"] is not None
+
+
+def test_cover_from_cell_and_dying_vs_stabilized_flags(tmp_path: Path) -> None:
+    """Verifies `/cover` terrain & creature cover (no difference between allies and enemies)
+    and that `combatant_card` exposes distinct `dying` vs `stabilized` booleans."""
+    mgr = RoomManager(tmp_path)
+    room = mgr.create(
+        {
+            "name": "cover-and-dying-test",
+            "ruleset": "v0.13.2",
+            "seed": 5,
+            "ai_delay_ms": 0,
+            "player_id": "alice",
+            "player_name": "Alice",
+            "map_text": "..#....\n..#....\n..#....\n.......\n.......",
+            "combatants": [
+                {"id": "shooter", "team": "A", "build": "l1_archer", "spawn": [0, 3]},
+                {"id": "ally", "team": "A", "build": "l1_sample", "spawn": [2, 3]},
+                {"id": "enemy", "team": "B", "build": "l1_sample", "spawn": [2, 4]},
+            ],
+        }
+    )
+    # Works in lobby before start: 3-tile wall at x=2 (y=0..2) blocks (4, 1) totally;
+    # ally at (2, 3) and enemy at (2, 4) both give half cover (terrain=0).
+    cov_wall = room.cover_from_cell(0, 1)
+    assert cov_wall["origin"] == [0, 1]
+    assert cov_wall["cells"]["4,1"]["cover"] == 3  # total cover behind wall
+    assert cov_wall["cells"]["4,1"]["terrain"] == 3
+
+    cov_creatures = room.cover_from_cell(0, 3)
+    assert cov_creatures["cells"]["4,3"] == {"cover": 1, "terrain": 0}  # ally -> half cover
+    cov_enemy = room.cover_from_cell(0, 4)
+    assert cov_enemy["cells"]["4,4"] == {"cover": 1, "terrain": 0}  # enemy -> same half cover
+
+    with pytest.raises(RoomError) as exc_wall:
+        room.cover_from_cell(2, 1)  # wall is not walkable
+    assert exc_wall.value.status == 400
+
+    # Active battle: verify `dying` vs `stabilized` flags via combatant_card / battle state.
+    room.start("alice")
+    assert room._battle is not None
+    b = room._battle
+    from dataclasses import replace
+
+    ally_s = b.state.get("ally")
+    enemy_s = b.state.get("enemy")
+    # 0 HP incapacitated (not dying -> stabilized=True, dying=False)
+    ally_s.dying = replace(ally_s.dying, hp=0, in_shock=False, dead=False)
+    # -3 HP dying (dying=True, stabilized=False)
+    enemy_s.dying = replace(enemy_s.dying, hp=-3, in_shock=True, dead=False)
+    cards = {c["id"]: c for c in room._combatants_view_locked(b, "alice")}
+    assert cards["ally"]["status"] == "incapacitated"
+    assert cards["ally"]["dying"] is False and cards["ally"]["stabilized"] is True
+    assert cards["enemy"]["status"] == "incapacitated"
+    assert cards["enemy"]["dying"] is True and cards["enemy"]["stabilized"] is False
+
+    # Stabilize enemy at -3 HP -> dying=False, stabilized=True!
+    enemy_s.dying = b.rules.dying.stabilize(enemy_s.dying)
+    shooter_s = b.state.get("shooter")
+    shooter_s.skip_next_recovery = True
+    cards2 = {c["id"]: c for c in room._combatants_view_locked(b, "alice")}
+    assert cards2["enemy"]["status"] == "incapacitated"
+    assert cards2["enemy"]["dying"] is False and cards2["enemy"]["stabilized"] is True
+    assert cards2["shooter"]["skip_next_recovery"] is True
+    assert cards2["ally"]["skip_next_recovery"] is False
+    assert "skip_recovery" in cards2["shooter"]["explanations"]
 
 
 

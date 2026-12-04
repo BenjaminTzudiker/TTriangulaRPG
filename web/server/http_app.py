@@ -188,6 +188,15 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 if len(parts) == 2 and parts[1] == "stream":
                     self._serve_sse(room_id, player_id, gm)
                     return
+                if len(parts) == 2 and parts[1] == "cover":
+                    room = self.server.manager.get(room_id)
+                    try:
+                        cx = int(qs["x"])
+                        cy = int(qs["y"])
+                    except (KeyError, ValueError) as exc:
+                        raise RoomError("x and y integer query params are required", 400) from exc
+                    self._send_json(room.cover_from_cell(cx, cy))
+                    return
                 if len(parts) == 2 and parts[1] == "result":
                     room = self.server.manager.get(room_id)
                     if qs.get("format") == "session":

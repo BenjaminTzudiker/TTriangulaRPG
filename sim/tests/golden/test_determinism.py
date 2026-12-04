@@ -78,36 +78,36 @@ def test_pinned_log_hashes(
 
 
 GRID_PINNED = [
-    ("archer_wall.toml", 2, "c0076a5dbf936c556590fcefd9fb7f8e2d564c33e63c5641851ce5735d484a6b"),
+    ("archer_wall.toml", 2, "1c015b95ad29ac73aba92f9ed535ee9183029d4014226155ab0acbbd6acf4127"),
     (
         "one_v_three_corridor.toml",
         0,
-        "1c4942a0f6f2d1de18a333f66e61efef734718af184f0a3e2d77e514bb770225",
+        "f11a1135ddf18b947aea217aee8fdd4f15e7a97e609c8beae86ade981c3187c5",
     ),
     (
         "reach_chokepoint.toml",
         3,
-        "b2e33d6e41af9a6edad5dfa40d805dbac1a5bf7f0d4a7e8de93907a0a308702d",
+        "c31cf39952e9c2a74edc8832dbf526179a421ef5b4bae14f5215310f1684c48b",
     ),
     (
         "extraction_3v3.toml",  # objectives (O1)
         0,
-        "b74d6ba1aea8bdcc2d8e24714716dc7c74c619885186db98726f0552f0412546",
+        "91a548e2bfca4b517178728dcce70e887504032b669a8632ba7a97ac4f10ed57",
     ),
     (
         "breakthrough_3v3.toml",  # objectives (O1)
         0,
-        "60e332e6a90571d8fa9a34b89053999c8f680f23263b5d343c2628df40e68394",
+        "ca03d7f3a5cee499f964f8da72da58e5e83a46e5a004a5a4cbf905b8f0a5ba23",
     ),
     (
         "hold_hill_3v3.toml",  # objectives (O1)
         0,
-        "6d3f7d59bc2f3626a2a4b349aa599c1aeea465bb60637af504c353f1baee6ae7",
+        "9526fe015988d6a6db124821586321b16a68a97dd221082cdd9d45ac112b553a",
     ),
     (
         "hold_the_door_1v3.toml",  # objectives (O1)
         0,
-        "d76fa8de95a64904876498675a1c6a63b2fd5d59441a1ce8af3c81e2d2700084",
+        "c863d04b8c592fa0d0d674304c2362bf4c37a4899e79332267d37cb1aa84f43b",
     ),
 ]
 
@@ -115,8 +115,8 @@ GRID_PINNED = [
 @pytest.mark.parametrize(("scenario", "trial", "expected"), GRID_PINNED)
 def test_pinned_grid_log_hashes(scenario: str, trial: int, expected: str) -> None:
     """Grid battles (tactical and scripted agents, OAs, holds and dash phases), under each
-    scenario's own ruleset: the baseline (now v0.13.1). The hashes moved with v0.13.1's
-    changes (BattleStarted ruleset digest and bundled off-turn dash phases)."""
+    scenario's own ruleset: the baseline (now v0.13.2). The hashes moved with v0.13.2's
+    changes (BattleStarted ruleset digest, range measured at declaration, and 1-dash dive cap)."""
     from pathlib import Path
 
     from stamina_engine.experiments.runner import run_trial

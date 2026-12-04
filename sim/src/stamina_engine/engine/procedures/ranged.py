@@ -317,7 +317,11 @@ def shoot(
                 react_draw(b, shooter, target, attack, ranged=True)
                 if r.uses_band_width():
                     assert target.pos is not None
-                    d = distance(origin, target.pos, grid)
+                    d = (
+                        distance(origin, target.pos, grid)
+                        if r.measures_after_reaction()
+                        else at_declaration
+                    )
                     b.ops.emit(
                         RangePenalized(
                             shooter.id,

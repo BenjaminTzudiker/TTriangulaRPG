@@ -8,7 +8,7 @@ import { renderCombatLog, renderCommandDeck, renderRoster, renderTopBar } from "
 
 const DEFAULT_MATCH_SPEC = {
   name: "custom-chokepoint-clash",
-  ruleset: "v0.12.3",
+  ruleset: "v0.13.2",
   map: "chokepoint",
   seed: 42,
   combatants: [
@@ -27,10 +27,14 @@ let lastPromptKey = null;
 let lastAudioEventCount = 0;
 let toastTimer = null;
 let aiWatchdogTimer = null;
+const coverCache = new Map(); // `${roomId}:${rev}:${x},${y}` -> cover payload
+let coverFetchSeq = 0;
 
 const ui = {
   mode: localStorage.getItem("tt_ui_mode") || "tactical", // tactical | tabletop
   showThreats: false,
+  showCover: false,
+  coverData: null,
   altHeld: false,
   hoveredRosterUnit: null,
   hoverPreview: null, // { who, stamCost, hpLoss }
@@ -71,6 +75,7 @@ const els = {
   contextBreadcrumb: document.getElementById("context-breadcrumb"),
   modeToggleBtn: document.getElementById("mode-toggle-btn"),
   threatsToggleBtn: document.getElementById("threats-toggle-btn"),
+  coverToggleBtn: document.getElementById("cover-toggle-btn"),
   undoBtn: document.getElementById("undo-btn"),
   inviteBtn: document.getElementById("invite-btn"),
   exportBtn: document.getElementById("export-btn"),
@@ -491,6 +496,17 @@ const actions = {
     redraw();
   },
 
+  toggleCover() {
+    ui.showCover = !ui.showCover;
+    if (!ui.showCover) {
+      ui.coverData = null;
+      redraw();
+      return;
+    }
+    redraw();
+    refreshCoverOverlay(board.hoverCell);
+  },
+
   setAltHeld(v) {
     if (ui.altHeld !== v) {
       ui.altHeld = v;
@@ -504,8 +520,62 @@ const actions = {
   },
 };
 
+function defaultCoverOrigin(snap) {
+  if (!snap?.map) return null;
+  const req = getActiveRequest(snap);
+  const focusId = req?.who || snap.turn_of || snap.next_turn_of;
+  const units = snap.combatants || [];
+  const focus =
+    units.find((u) => u.id === focusId && u.pos) ||
+    units.find((u) => u.status === "active" && u.pos) ||
+    units.find((u) => u.pos);
+  return focus ? focus.pos : null;
+}
+
+function isWalkableCell(snap, cell) {
+  if (!snap?.map || !cell) return false;
+  const [x, y] = cell;
+  if (x < 0 || y < 0 || x >= snap.map.width || y >= snap.map.height) return false;
+  const ter = snap.map.terrain?.[y]?.[x];
+  return ter === "floor" || ter === "exit";
+}
+
+async function refreshCoverOverlay(hoverCell = null) {
+  if (!ui.showCover || !currentRoomId || !snapshot?.map) return;
+  const origin = isWalkableCell(snapshot, hoverCell) ? hoverCell : defaultCoverOrigin(snapshot);
+  if (!origin || !isWalkableCell(snapshot, origin)) {
+    ui.coverData = null;
+    board.setState(snapshot, ui);
+    return;
+  }
+  const [x, y] = origin;
+  const rev = snapshot.room.revision;
+  const roomId = currentRoomId;
+  const key = `${roomId}:${rev}:${x},${y}`;
+  if (coverCache.has(key)) {
+    ui.coverData = coverCache.get(key);
+    board.setState(snapshot, ui);
+    return;
+  }
+  const seq = ++coverFetchSeq;
+  try {
+    const data = await api.getCover(roomId, x, y);
+    if (coverCache.size > 400) coverCache.clear();
+    coverCache.set(key, data);
+    if (seq === coverFetchSeq && ui.showCover && currentRoomId === roomId) {
+      ui.coverData = data;
+      board.setState(snapshot, ui);
+    }
+  } catch {
+    // Non-walkable or stale room; ignore silently.
+  }
+}
+
 const board = new TacticalBoard(els.canvas, els.canvasTooltip, {
   onHoverPreview: (preview) => actions.setHoverPreview(preview),
+  onHoverCell: (cell) => {
+    if (ui.showCover) refreshCoverOverlay(cell);
+  },
   onClickDashUnit: (cid) => actions.dashClaim(cid),
   onClickAttackTarget: (tid) => actions.submit({ action: "attack", target: tid }),
   onClickShootTarget: (tid) => actions.submit({ action: "shoot", target: tid }),
@@ -569,6 +639,9 @@ function applySnapshot(next) {
   playEventAudio(next);
   syncAiWatchdog(next);
   redraw();
+  if (ui.showCover) {
+    refreshCoverOverlay(board.hoverCell);
+  }
 }
 
 const rosterHandlers = {
@@ -649,6 +722,8 @@ async function openRoom(roomId, pushUrl = true) {
   currentRoomId = roomId;
   lastPromptKey = null;
   lastAudioEventCount = 0;
+  ui.coverData = null;
+  coverCache.clear();
 
   if (pushUrl) {
     history.pushState({ roomId }, "", `/room/${encodeURIComponent(roomId)}`);
@@ -681,6 +756,8 @@ async function goHome(pushUrl = true) {
   }
   currentRoomId = null;
   snapshot = null;
+  ui.coverData = null;
+  coverCache.clear();
   hideSheetTooltip();
   if (pushUrl) {
     history.pushState({}, "", "/");
@@ -853,6 +930,7 @@ els.modeToggleBtn.addEventListener("click", () => {
 });
 
 els.threatsToggleBtn.addEventListener("click", () => actions.toggleThreats());
+els.coverToggleBtn?.addEventListener("click", () => actions.toggleCover());
 
 els.inviteBtn.addEventListener("click", async () => {
   const url = `${window.location.origin}${window.location.pathname}`;

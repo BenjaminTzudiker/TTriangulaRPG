@@ -25,7 +25,7 @@ A **dash** is movement you pay for. It's an **action** (see [[Actions and Escala
 - Every dash makes what you do before your next turn ends pricier, that turn's attacks included.
 - Leaving a threatened square can still provoke opportunity attacks.
 
-**How many:** on your turn or when reacting to a ranged attack, you can buy any number of dashes, including none. In a dash phase, winning priority commits you to taking at least one dash-phase action (see [[#The Dash Phase]]). Each dash is a separate action.
+**How many:** on your turn, you can buy any number of dashes, including none. In a dash phase, winning priority commits you to taking at least one dash-phase action, and you may bundle any number of dashes (see [[#The Dash Phase]]). When reacting to a ranged attack, you can buy **at most one dash** (see [[Cover]]). Each dash is a separate action.
 
 ## The Dash Phase
 

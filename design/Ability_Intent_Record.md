@@ -145,6 +145,14 @@ Nothing here is a decision unless an entry says the designer made it.
 - **2026-11-24 · Chat 4** · Adding exploratory 0.11.6 candidates now.
   - *Designer said:* "I'd rather just add them in 0.11.6 while we're already thinking about them. They'll all be marked exploratory anyway." [msg]
 
+- **2026-11-25 · Chat 5** · Weapon proficiencies removed from class trees (Ledger H-11).
+  - *Designer said:* "Thoughts on shelving the idea of weapon proficiencies (as in, removing all references to weapon proficiencies, eg now the weapon melee defense bonus just comes from holding any weapon) and just treating being "proficient" with a weapon as a combination of investing expertise in the relevant attributes?" Then: "Start by shelving as is in a new 0.12.1 version." [msg]
+  - *Designer decided:* drop weapon proficiencies from `Class Trees.md` (core abilities and treeless features no longer grant proficiencies) and shelve weapon proficiencies in `Not in This Version` (PR #36, commit `5bc9a3e`, Ledger H-11, now on `main`) [msg; repo].
+- **2026-11-26 · Chat 5** · Spellcasting abilities (action pattern and armor-surcharge exploration in `Magic.md`).
+  - *Designer said:* "Still need to figure out the expected spellcasting pattern as far as actions go. If lots of spells are a single high cost action then things like the action tax for removing shields won't matter much. Ideally spells would usually either involve multiple actions or be weak effects to match melee attacks and ranged aiming." [msg]
+  - *Designer said* (exploring armor penalties on spells instead of a hard ban): "Maybe adding 1, 2, or 3 (light, medium, and heavy respectively) stamina per ability tier of the spell to the cost so more "complex" spells are hit even harder? Dunno if that'd work well because it might make armor not very penalizing at low levels … and I removed "tiers" as their own separate thing so maybe it'd be annoying to word this based on the "tier unlock ability" that unlocks it." [msg]
+  - *Designer decided:* record one-handed vs. two-handed spells, multi-action spellcasting, and armor-surcharge candidates under `Direction Being Explored` in `Magic.md` without changing live casting-in-armor rules (PR #36, commit `5bc9a3e`, now on `main`) [msg; repo].
+
 ## Core abilities
 
 ### Fighter: Second Wind
@@ -168,6 +176,13 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Suggested status:* Idea (a broad, forgiving recovery-timing Fighter core): Mechanism open ("fine for now"). Mechanism (off-turn, counts as an action, no −1): Mechanism open. Placement: Locked.
 - **2026-12-03 · Chat 4** · *Designer said* (on Second Wind's status): "Yeah, Second Wind is probably the equivalent of overall mechanics locked specifics not." [msg]
   - *Suggested status:* Idea (recovery-timing Fighter core): Locked. Mechanism (specifics): Mechanism open.
+
+- **2026-11-27 · Chat 5** · Interaction with escalation and armor Strength-shortfall tax (wording clarification matching `abilities/framework.py`).
+  - The designer pasted another chat's review noting wording tension between 0.12.1's armor Strength-shortfall rule ("every action costs +1 stamina per point of Strength short") and Second Wind ("costs no stamina, but counts as an action"), while observing `framework.py` kept Second Wind at 0 stamina [msg].
+  - This chat verified `framework.py` keeps Second Wind at 0 stamina under both escalation and armor Strength shortfall (while still raising escalation by 1 for later actions) and proposed clarifying `Core Abilities.md` and `Armor.md` [notes: this chat's reply].
+  - *Designer said:* "Yes" [msg].
+  - *Designer decided:* clarify in `Core Abilities.md` and `Armor.md` that Second Wind costs no stamina—neither escalation nor armor Strength-shortfall penalties add to it—while still counting as an action (PR #36, commit `80a7f0a`, now on `main`) [msg; repo].
+  - *Suggested status:* Mechanism (0 stamina unaffected by escalation or armor Strength-shortfall penalties, still adding +1 escalation): Locked (for the current 0-stamina mechanism).
 
 ### Rogue: Opportunist (replaced First Move)
 
@@ -512,6 +527,14 @@ Nothing here is a decision unless an entry says the designer made it.
   - *Designer decided:* add Dual Wielding (Rogue 1) and Paired Blades (Rogue 3) in 0.11.6 with separate attacks, per-hand attack counters (other actions use the higher counter and raise both), and losing the second weapon's +1 Melee Defense when attacking with both hands in the escalation window until Paired Blades removes that loss (PR #32) [msg; repo: commits `382a500`, `8af3d26`, `d8f48c2`]. *(Later shelved in 0.12.1 in another chat [repo].)*
   - *Chat's reading:* the designer wanted the offense-vs.-defense trade-off of dual wielding to persist across tiers rather than being erased immediately at Tier 2.
 
+- **2026-11-26 · Chat 5** · *Origin:* shelved (this is the 0.12.1 chat referenced by Chat 1 and Chat 4).
+  - *Designer said:* "What about a finesse requirement for dual wielding AC (or similar mechanics)?" Later: "What even are the offhand rules currently in the system (besides the dual wielding ability)? Do you think the concept is adding much to the game right now?" [msg]
+  - This chat reported that outside Dual Wielding and Paired Blades, off-hand rules were only a passive +1 Melee Defense with no general off-hand attacking rules, creating five exploits/distortions after 0.10.0 lowered shields to +1/+1 (Monk Poised Guard loophole, caster quick-draw loophole, 2H/archer quick-draw loophole, Longsword + Shortsword FIN 0 OA stat-stick, and single-blade penalty) [notes: this chat's reply].
+  - *Designer said:* "Can you shelve dual wielding (and shelve the ability) in 0.12.1?" Then: "If you haven't already, add all the exploits to the dual wielding shelved entry, but say that dual wielding actually has a reasonable chance of being re-added in some form (even if it's maybe in a different form)." [msg]
+  - *Designer decided:* move Dual Wielding (Rogue Tier 1) and Paired Blades (Rogue Tier 3) from `Candidate Abilities` to `Earlier Candidate Abilities` alongside shelving the universal second-weapon +1 Melee Defense in `Not in This Version`, documenting all five exploits/distortions and noting that dual wielding has a reasonable chance of returning in some form (PR #36, commit `5bc9a3e`, Ledger H-12, now on `main`) [msg; repo].
+  - *Chat's reading:* shelving both abilities followed from shelving the universal second-weapon +1 Melee Defense rather than rejecting dual wielding as a concept; the designer explicitly kept the door open for a future (possibly quite different) dual-wielding design.
+  - *Suggested status:* Shelved (open to returning in a different form).
+
 ### First Move (Rogue core; replaced by Opportunist)
 
 See Opportunist above.
@@ -581,3 +604,4 @@ See Press the Wound above.
 | 2 | The holds and packets 0.11.1–0.11.4 chat (session `01TWpLYwGJohpC7jZQqSzbVJ`) | 2026-11-17 to 2026-11-21 | Across abilities (only what Chat 1 hadn't recorded); Great Weapon Training; Riposte; the earlier candidates; Blade and Bow | [msg] verbatim for 2026-11-20 and 2026-11-21. The 2026-11-17 and 2026-11-18 parts were compressed: their quotes come from the repo text written in this chat from the designer's messages ([repo]), or from this chat's summary, marked unchecked. The seven strain-free designs of 2026-11-18 were lost to compression | 2026-12-03 |
 | 3 | The 0.12.4–0.13.1 branch review chat (session `01TWpLYyTr9PQ2Go2gomLJCu`) | 2026-12-03 | Across abilities (unarmed opportunity attacks; tier abilities reviewed); Opportunist; Poised Guard; Duck and Roll; Martial Artist; Deflect Missiles; Brawler | [msg] verbatim (the designer's messages and Claude's replies were all still available; only some tool output was cleared); [notes] `claude/Branch_Review_v0.12.4_v0.13.0_UX_Web_2026-12-03.md` and this chat's review replies; [repo] | 2026-12-03 |
 | 4 | The 0.11.5–0.12.0 redesign and stacked PRs chat (Antigravity / Gemini, conversation `cb2c256a-0211-4789-8d8e-f8ef044b233e`) | 2026-11-23 to 2026-11-24 (plus 2026-12-03 follow-up) | Across abilities (placeholders, multiclassing without strain, adding exploratory 0.11.6 candidates); Second Wind; Opportunist; Press the Wound; Poised Guard; Sweep; Hard to Shake; Hold the Line; Unshaken; Riposte; Tumble; Patient Opportunist; Many Hands; Shove; Tear Free; Cornered; Drive Through; Relentless Fury; Quick Reflexes; Dual Wielding and Paired Blades; shelved 0.11.6 candidates and mechanisms; unpicked 0.12.0 core proposals | [msg] verbatim (the live context had been compacted on 2026-12-03, so every quote and reply was verified directly against this conversation's full uncompressed `transcript_full.jsonl`); [notes] `v0.12.0_plan_and_playtest_checklist.md` and this chat's replies; [repo] commits on `rules/v0.11.6` (`382a500`, `8af3d26`, `d8f48c2`, PR #32) and `rules/v0.12.0` (`c308db2`, `bc781bb`, `8a81431`, PR #34) | 2026-12-03 |
+| 5 | The 0.12.1 proficiencies, dual wielding, shields, drawing, and armor chat (Antigravity / Gemini, conversation `1657a72f-421e-400a-a369-f8f3e6b67b6c`) | 2026-11-25 to 2026-11-27 | Across abilities (weapon proficiencies removed from class trees; spellcasting action/armor-surcharge exploration); Second Wind; Dual Wielding and Paired Blades | [msg] verbatim (the live context had been compacted on 2026-11-27, so every quote and reply was verified directly against this conversation's full uncompressed `transcript_full.jsonl`); [notes] this chat's replies; [repo] commits on `rules/v0.12.1` (`5bc9a3e`, `80a7f0a`, PR #36, merged into `main` as `16835e8`) | 2026-12-03 |

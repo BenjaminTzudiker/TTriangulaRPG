@@ -31,10 +31,13 @@ A **dash** is movement you pay for. It's an **action** (see [[Actions and Escala
 
 Before every turn starts, including the first turn of the fight, anyone may take dash-phase actions (dashing, drawing a weapon, or using dash-phase abilities such as Second Wind or Opportunist; see [[Drawing Weapons]] and [[Core Abilities]]).
 - Anyone may declare that they want to act in the dash phase, at any time before the phase ends. They don't say what they'll do or where they'll go, and they can't interrupt an activation that's already under way.
-- A higher-initiative creature that hasn't spoken up yet may still declare in response to a lower-initiative creature's declaration, before that creature begins acting.
+- A higher-initiative creature may still declare in response to a lower-initiative creature's declaration before that creature begins acting—including an enemy that already passed while nobody else was declaring (once it passes on that declaration, it has yielded to it).
 - Of those who have declared, the one **highest in initiative** goes and must take **at least one** dash-phase action. It may combine any number of dash-phase actions together (dashes, weapon draws, and dash-phase abilities) in any order without being interrupted by other creatures' dash-phase activations (normal opportunity attacks, blocks, and attack reactions still resolve as each action happens).
 - Once it finishes, all remaining declarations clear and anyone may declare again—including the creature that just acted, or any lower-initiative creature that was preempted (which is no longer committed to acting after seeing what the faster creature did).
 - The phase ends when nobody wants to act. Then the turn starts.
+
+> [!note] Intent
+> The commitment to take at least one dash-phase action is meant to stop creatures from fishing for information or stalling the table with false, zero-cost dash-phase declarations. Edge-case loopholes (such as declaring an attack or shot and withdrawing or cancelling it) should be closed if they actually come up in play or in the engine, rather than over-specified up front.
 
 > [!example] Example: Dashing
 > Three enemies stand 7 squares from you and will all act before you. In the dash phase before the first of their turns you dash away twice: 1, then 2 stamina.

@@ -9,7 +9,7 @@ Each ranged weapon lists a **band width** in squares (see the [[Weapons#Weapon T
 
 - **No penalty** out to one band width from you.
 - **−2 to the shot's total for each further band,** full or partial. The total can't go below 0.
-- **Measure the distance** after the target's reaction (see [[Ranged Attacks#Procedure|Procedure]]).
+- **Measure the distance** before the target's reaction (see [[Ranged Attacks#Procedure|Procedure]]).
 - **No maximum range.** The penalty is the only limit.
 
 **Your band width** is the weapon's, adjusted by:

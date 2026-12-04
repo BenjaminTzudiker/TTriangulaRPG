@@ -638,7 +638,23 @@ def v0_13_1() -> RuleSet:
     )
 
 
-BASELINE = "v0.13.1"
+def v0_13_2() -> RuleSet:
+    """Packet 0.13.2 (in progress): 0.13.1 with range penalties measured before the target's
+    reaction (ranged.range_measured = 'declaration': backing away during a dive no longer
+    increases the shot's range penalty; cover and closing into Melee Defense remain judged
+    after the reaction) and ranged dive reactions capped at 1 dash
+    (ranged.reaction_purchases = 1)."""
+    base = v0_13_1()
+    assert isinstance(base.ranged, V09Ranged)
+    return base.with_(
+        name="v0.13.2",
+        ranged=dataclasses.replace(
+            base.ranged, range_measured="declaration", reaction_purchases=1
+        ),
+    )
+
+
+BASELINE = "v0.13.2"
 """The preset the engine's scenarios, suites and defaults use: the current packet. Moving the
 baseline to a new packet version is this one line (and the pinned hashes it moves)."""
 
@@ -666,6 +682,7 @@ PRESETS: dict[str, Callable[[], RuleSet]] = {
     "v0.12.4": v0_12_4,
     "v0.13.0": v0_13_0,
     "v0.13.1": v0_13_1,
+    "v0.13.2": v0_13_2,
     "review-candidate": review_candidate,
     "review-sim": review_sim,
     "exp-0.11.0": exp_0_11_0,

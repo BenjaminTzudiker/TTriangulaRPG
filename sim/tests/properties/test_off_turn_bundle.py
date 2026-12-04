@@ -106,7 +106,7 @@ def test_bundle_actions_prevents_mid_activation_interruption(
     its shortsword and dashing is NOT interrupted between draw and dash by a higher-initiative foe,
     whereas under `v0.13.0` (`bundle_actions=False`) the higher-initiative foe is prompted right
     after the draw."""
-    assert BASELINE == "v0.13.1"
+    assert BASELINE == "v0.13.2"
     rules = preset(preset_name)
     field = _open_field()
     trace: list[tuple[str, bool]] = []

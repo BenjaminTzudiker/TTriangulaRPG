@@ -1009,6 +1009,8 @@ def combatant_card(
     v: CombatantView,
     *,
     shock: int | None = None,
+    dying: bool = False,
+    stabilized: bool = False,
     rules: RuleSet | None = None,
     table: EquipmentTable | None = None,
     skip_next_recovery: bool = False,
@@ -1029,6 +1031,8 @@ def combatant_card(
             "recovery": v.profile.recovery,
             "stamina_max_full": v.profile.stamina_max,
             "prone": v.prone,
+            "dying": dying,
+            "stabilized": stabilized,
             "uses_shock": rules.dying.uses_shock() if rules is not None else True,
             "hp_death": (
                 -v.profile.hp_max

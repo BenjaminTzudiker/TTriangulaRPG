@@ -140,6 +140,9 @@ export function renderTopBar(snap, ui, els, onHoverUnit = null) {
   els.modeToggleBtn.textContent = ui.mode === "tabletop" ? "Mode: Tabletop" : "Mode: Tactical";
   els.modeToggleBtn.classList.toggle("btn-active", ui.mode === "tabletop");
   els.threatsToggleBtn.classList.toggle("btn-active", ui.showThreats || ui.altHeld);
+  if (els.coverToggleBtn) {
+    els.coverToggleBtn.classList.toggle("btn-active", Boolean(ui.showCover));
+  }
   els.undoBtn.disabled = !r.can_undo;
 }
 
@@ -231,22 +234,23 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
       const hpText = hpLoss > 0 ? `${u.hp}→${u.hp - hpLoss}` : `${u.hp}/${u.hp_max}`;
 
       // Scale Stamina bar against full-HP max stamina so injured capacity stays visually red-hatched!
+      // When at 0 HP or lower, mark the entire stamina bar as injured capacity.
       const sFull = Math.max(1, u.stamina_max_full || u.stamina_max);
       const sCurMax = Math.max(0, Math.min(sFull, u.stamina_max));
-      const lostCap = Math.max(0, sFull - sCurMax);
+      const downByHp = u.hp <= 0;
+      const lostCap = downByHp ? sFull : Math.max(0, sFull - sCurMax);
       const heldTotal = Object.values(u.holds || {}).reduce((a, b) => a + b, 0);
       const retTotal = u.returning || 0;
 
-      const readyRem = Math.max(0, u.stamina - stamSpend);
-      const spendShown = Math.min(Math.max(0, u.stamina), stamSpend);
-      const readyPct = Math.max(0, Math.min(100, (readyRem / sFull) * 100));
-      const spendPct = Math.max(0, Math.min(100 - readyPct, (spendShown / sFull) * 100));
-      const heldPct = Math.max(0, Math.min(100 - readyPct - spendPct, (heldTotal / sFull) * 100));
-      const retPct = Math.max(
-        0,
-        Math.min(100 - readyPct - spendPct - heldPct, (retTotal / sFull) * 100)
-      );
-      const lostCapPct = Math.max(0, Math.min(100, (lostCap / sFull) * 100));
+      const readyRem = downByHp ? 0 : Math.max(0, u.stamina - stamSpend);
+      const spendShown = downByHp ? 0 : Math.min(Math.max(0, u.stamina), stamSpend);
+      const readyPct = downByHp ? 0 : Math.max(0, Math.min(100, (readyRem / sFull) * 100));
+      const spendPct = downByHp ? 0 : Math.max(0, Math.min(100 - readyPct, (spendShown / sFull) * 100));
+      const heldPct = downByHp ? 0 : Math.max(0, Math.min(100 - readyPct - spendPct, (heldTotal / sFull) * 100));
+      const retPct = downByHp
+        ? 0
+        : Math.max(0, Math.min(100 - readyPct - spendPct - heldPct, (retTotal / sFull) * 100));
+      const lostCapPct = downByHp ? 100 : Math.max(0, Math.min(100, (lostCap / sFull) * 100));
 
       const stamText =
         stamSpend > 0
@@ -289,10 +293,22 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
       if (u.counters?.off_turn_costs) {
         tags.push({ text: `OffTurn +${u.counters.off_turn_costs}`, tip: "escalation" });
       }
-      if (u.uses_shock && u.shock) {
-        tags.push({ text: `Shock ${u.shock}`, tip: "hp" });
-      } else if (!u.uses_shock && u.status === "incapacitated") {
-        tags.push({ text: `Dying (dead at ${u.hp_death})`, tip: "hp" });
+      if (u.uses_shock) {
+        if (u.dying && u.shock) {
+          tags.push({ text: `Shock ${u.shock} (Dying)`, tip: "hp" });
+        } else if (u.shock) {
+          tags.push({ text: `Shock ${u.shock}`, tip: "hp" });
+        } else if (u.status === "incapacitated" && u.stabilized) {
+          tags.push({ text: "Stabilized", tip: "hp" });
+        }
+      } else if (u.status === "incapacitated") {
+        if (u.dying) {
+          tags.push({ text: `Dying (dead at ${u.hp_death})`, tip: "hp" });
+        } else if (u.hp < 0) {
+          tags.push({ text: "Stabilized (incapacitated)", tip: "hp" });
+        } else {
+          tags.push({ text: "Incapacitated (0 HP, not dying)", tip: "hp" });
+        }
       }
 
       const abilityCards = u.ability_cards || [];
@@ -361,7 +377,13 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
 
       const isTurn = snap.turn_of === u.id && snap.room.phase === "active";
       const statusBadge =
-        u.status !== "active"
+        u.status === "dead"
+          ? `<span class="badge badge-danger">DEAD</span>`
+          : u.dying
+          ? `<span class="badge badge-danger">DYING</span>`
+          : u.status === "incapacitated"
+          ? `<span class="badge badge-stable">${u.hp < 0 ? "STABILIZED" : "INCAP"}</span>`
+          : u.status !== "active"
           ? `<span class="badge badge-danger">${esc(u.status)}</span>`
           : isTurn && !isPriority
           ? `<span class="badge badge-teal">TURN</span>`
@@ -1502,7 +1524,7 @@ function _renderDiveDeck(deck, req, f, ui, actions) {
         <span>React / Dive · ${esc(f.shooter)} rolled ${f.damage}${f.crit_dice ? ` (${f.crit_dice} crit!)` : ""}</span>
         <span class="badge">${esc(staying)}</span>
       </div>
-      <div class="deck-sub">Click a highlighted tile on the map (cyan = better cover), Dive Prone (P), or Space to stay</div>
+      <div class="deck-sub">Click a highlighted tile on the map${f.moves?.max_squares ? ` (up to ${f.moves.max_squares} sq)` : ""} (cyan = better cover), Dive Prone (P), or Space to stay</div>
     </div>
     <div class="deck-row">
       ${pathBar}

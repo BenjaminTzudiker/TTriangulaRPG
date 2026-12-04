@@ -62,7 +62,10 @@ export class TacticalBoard {
     // Animation state
     this.visualPos = new Map(); // id -> {x, y} in grid coords
     this.effects = []; // {kind, t0, dur, ...}
+    this.floatQueues = new Map(); // unitId -> Array<{text, color, pos}>
+    this.floatNextAt = new Map(); // unitId -> timestamp (ms)
     this.lastEventCount = 0;
+    this._lastHoverCellKey = null;
 
     this._bindEvents();
     this._resizeObserver = new ResizeObserver(() => this._resize());
@@ -90,6 +93,8 @@ export class TacticalBoard {
       this.hasFitted = false;
       this.visualPos.clear();
       this.effects = [];
+      this.floatQueues.clear();
+      this.floatNextAt.clear();
       this.lastEventCount = 0;
     }
 
@@ -218,6 +223,43 @@ export class TacticalBoard {
     return null;
   }
 
+  _enqueueFloat(unitId, pos, text, color) {
+    if (!unitId || !text) return;
+    let q = this.floatQueues.get(unitId);
+    if (!q) {
+      q = [];
+      this.floatQueues.set(unitId, q);
+    }
+    if (q.length >= 10) q.shift();
+    q.push({ unitId, pos: { x: pos.x, y: pos.y }, text, color });
+  }
+
+  _drainFloatQueues(now) {
+    const byId = new Map((this.snapshot?.combatants || []).map((u) => [u.id, u]));
+    for (const [uid, q] of this.floatQueues.entries()) {
+      if (!q.length) continue;
+      const readyAt = this.floatNextAt.get(uid) || 0;
+      if (now < readyAt) continue;
+      const item = q.shift();
+      const backlog = q.length;
+      // Slight delay between queued popups; speeds up smoothly when several are queued.
+      const gap = Math.max(115, Math.round(320 / (1 + backlog * 0.45)));
+      const dur = Math.max(680, Math.round(1120 / (1 + backlog * 0.22)));
+      const u = byId.get(uid);
+      const vp = this.visualPos.get(uid) || (u ? this._unitPos(u) : item.pos);
+      this.effects.push({
+        kind: "float",
+        unitId: uid,
+        pos: { x: vp.x, y: vp.y },
+        text: item.text,
+        color: item.color,
+        t0: now,
+        dur,
+      });
+      this.floatNextAt.set(uid, now + gap);
+    }
+  }
+
   _spawnEventEffects(prevSnap, nextSnap) {
     const events = nextSnap.events || [];
     if (!prevSnap || events.length <= this.lastEventCount) {
@@ -229,6 +271,12 @@ export class TacticalBoard {
     const now = performance.now();
     const byId = new Map((nextSnap.combatants || []).map((u) => [u.id, u]));
 
+    const prettyAbility = (name) =>
+      String(name || "ability")
+        .replace(/^poised_guard_(\d+)$/, "POISED GUARD ×$1")
+        .replace(/_/g, " ")
+        .toUpperCase();
+
     for (const ev of fresh) {
       const k = ev.event;
       if (k === "AttackDeclared" || k === "OpportunityDeclared" || k === "ShotDeclared") {
@@ -238,84 +286,157 @@ export class TacticalBoard {
         const b = byId.get(toId);
         if (a && b) {
           this.effects.push({
-            kind: k === "ShotDeclared" ? "shot" : "slash",
+            kind: k === "ShotDeclared" ? "shot" : k === "OpportunityDeclared" ? "oa" : "slash",
             from: this._unitPos(a),
             to: this._unitPos(b),
+            label:
+              k === "ShotDeclared"
+                ? ev.aims > 0
+                  ? `➶ +${ev.aims}`
+                  : "➶"
+                : k === "OpportunityDeclared"
+                ? `⚡ OA ×${ev.steps}`
+                : `⚔ ×${ev.steps}`,
             t0: now,
-            dur: 520,
+            dur: k === "OpportunityDeclared" ? 950 : 850,
           });
         }
-      } else if (k === "AttackRolled" && ev.crit_dice > 0) {
+        if (a) {
+          if (k === "AttackDeclared") {
+            this._enqueueFloat(fromId, this._unitPos(a), `⚔ ATK ×${ev.steps}`, "#ff9482");
+          } else if (k === "OpportunityDeclared") {
+            this._enqueueFloat(fromId, this._unitPos(a), `⚡ OA ×${ev.steps}`, "#ff9b54");
+          } else if (k === "ShotDeclared") {
+            const txt = ev.aims > 0 ? `➶ SHOT +${ev.aims} AIM` : "➶ SHOT";
+            this._enqueueFloat(fromId, this._unitPos(a), txt, "#ffd56b");
+          }
+        }
+      } else if (k === "ShotCancelled") {
+        const a = byId.get(ev.shooter);
+        if (a) this._enqueueFloat(ev.shooter, this._unitPos(a), "CANCELLED", "#b8c4d4");
+      } else if (k === "ShotMissed") {
+        const a = byId.get(ev.shooter);
+        if (a) this._enqueueFloat(ev.shooter, this._unitPos(a), "MISS", "#b8c4d4");
+      } else if (k === "AttackRolled") {
         const a = byId.get(ev.attacker);
         if (a) {
-          this.effects.push({
-            kind: "float",
-            pos: this._unitPos(a),
-            text: `CRIT ×${ev.crit_dice}!`,
-            color: "#ffd56b",
-            t0: now,
-            dur: 1050,
-          });
+          const txt =
+            ev.crit_dice > 0 ? `ROLL ${ev.total} · CRIT×${ev.crit_dice}!` : `ROLL ${ev.total}`;
+          this._enqueueFloat(
+            ev.attacker,
+            this._unitPos(a),
+            txt,
+            ev.crit_dice > 0 ? "#ffd56b" : "#dce8f8"
+          );
         }
-      } else if (k === "Injured" && ev.damage > 0) {
-        const u = byId.get(ev.who);
+      } else if (k === "RangePenalized" && ev.penalty > 0) {
+        const u = byId.get(ev.target);
+        if (u) this._enqueueFloat(ev.target, this._unitPos(u), `RANGE -${ev.penalty}`, "#8cc8ff");
+      } else if (k === "Dived") {
+        const u = byId.get(ev.target);
         if (u) {
-          this.effects.push({
-            kind: "float",
-            pos: this._unitPos(u),
-            text: `-${ev.damage} HP`,
-            color: "#ff6b6b",
-            t0: now,
-            dur: 1100,
-          });
+          const covTag = ev.cover >= 2 ? " ¾" : ev.cover === 1 ? " ½" : "";
+          this._enqueueFloat(ev.target, this._unitPos(u), `DIVE${covTag}`, "#6ff3df");
         }
       } else if (k === "BlocksDeclared" && (ev.perfect > 0 || ev.grazing > 0)) {
         const u = byId.get(ev.defender);
         if (u) {
-          this.effects.push({
-            kind: "float",
-            pos: this._unitPos(u),
-            text: `${ev.perfect}P ${ev.grazing}G`,
-            color: "#6ff3df",
-            t0: now,
-            dur: 900,
-          });
+          this._enqueueFloat(
+            ev.defender,
+            this._unitPos(u),
+            `${ev.perfect}P ${ev.grazing}G`,
+            "#6ff3df"
+          );
+        }
+      } else if (k === "AttackResolved" && ev.injury === 0) {
+        const u = byId.get(ev.target);
+        if (u) this._enqueueFloat(ev.target, this._unitPos(u), "STOPPED!", "#5ad47b");
+      } else if (k === "Injured" && ev.damage > 0) {
+        const u = byId.get(ev.who);
+        if (u) {
+          const p = this._unitPos(u);
+          this._enqueueFloat(ev.who, p, `-${ev.damage} HP`, "#ff6b6b");
+          if (ev.status_after === "dead") {
+            this._enqueueFloat(ev.who, p, "DEAD!", "#ff4757");
+          } else if (ev.status_after === "incapacitated") {
+            this._enqueueFloat(ev.who, p, "DOWN!", "#ff7f50");
+          }
         }
       } else if (k === "Recovered" && ev.amount > 0) {
         const u = byId.get(ev.who);
-        if (u) {
-          this.effects.push({
-            kind: "float",
-            pos: this._unitPos(u),
-            text: `+${ev.amount} STAM`,
-            color: "#4de8ce",
-            t0: now,
-            dur: 850,
-          });
+        if (u) this._enqueueFloat(ev.who, this._unitPos(u), `+${ev.amount} STAM`, "#4de8ce");
+      } else if (k === "Spent" && (ev.category === "off_turn_move" || ev.category === "extra_move")) {
+        const u = byId.get(ev.who);
+        if (u && ev.amount > 0) {
+          this._enqueueFloat(ev.who, this._unitPos(u), `DASH -${ev.amount}`, "#f5c35e");
         }
       } else if (k === "OpportunityProvoked") {
         const u = byId.get(ev.mover);
-        if (u) {
-          this.effects.push({
-            kind: "float",
-            pos: this._unitPos(u),
-            text: "OA!",
-            color: "#ff9b54",
-            t0: now,
-            dur: 850,
-          });
-        }
+        if (u) this._enqueueFloat(ev.mover, this._unitPos(u), "OA!", "#ff9b54");
+      } else if (k === "OpportunityAvoided" && (ev.enemies || []).length > 0) {
+        const u = byId.get(ev.mover);
+        if (u) this._enqueueFloat(ev.mover, this._unitPos(u), "AVOIDED OA", "#72e8d4");
       } else if (k === "HoldSet" && ev.tokens > 0) {
         const u = byId.get(ev.target);
+        if (u) this._enqueueFloat(ev.target, this._unitPos(u), `HELD ${ev.tokens}`, "#f5c35e");
+      } else if (k === "Drew") {
+        const u = byId.get(ev.who);
         if (u) {
+          this._enqueueFloat(ev.who, this._unitPos(u), `DRAW ${ev.loadout}`, "#9bc4ff");
+        }
+      } else if (k === "AbilityUsed") {
+        const u = byId.get(ev.who);
+        if (u) {
+          this._enqueueFloat(
+            ev.who,
+            this._unitPos(u),
+            `✦ ${prettyAbility(ev.ability)}`,
+            "#e4b8ff"
+          );
+        }
+      } else if (k === "ProneChanged") {
+        const u = byId.get(ev.who);
+        if (u) {
+          this._enqueueFloat(
+            ev.who,
+            this._unitPos(u),
+            ev.prone ? "PRONE" : "STOOD UP",
+            "#f5b856"
+          );
+        }
+      } else if (k === "DyingRolled") {
+        const u = byId.get(ev.who);
+        if (u) {
+          const st = ev.status_after;
+          const txt =
+            st === "stabilized"
+              ? "STABILIZED!"
+              : st === "dead"
+              ? "DEAD!"
+              : `DYING ${ev.total}`;
+          const col = st === "stabilized" ? "#5ad47b" : st === "dead" ? "#ff4757" : "#ff7f50";
+          this._enqueueFloat(ev.who, this._unitPos(u), txt, col);
+        }
+      } else if (k === "DyingHelped") {
+        const h = byId.get(ev.helper);
+        const t = byId.get(ev.target);
+        if (h && t) {
           this.effects.push({
-            kind: "float",
-            pos: this._unitPos(u),
-            text: `HELD ${ev.tokens}`,
-            color: "#f5c35e",
+            kind: "help",
+            from: this._unitPos(h),
+            to: this._unitPos(t),
+            label: ev.succeeded ? "+ STABLE" : "+ HELP",
             t0: now,
-            dur: 900,
+            dur: 950,
           });
+        }
+        if (t) {
+          this._enqueueFloat(
+            ev.target,
+            this._unitPos(t),
+            ev.succeeded ? "STABILIZED!" : `HELP FAIL (${ev.total})`,
+            ev.succeeded ? "#5ad47b" : "#ff9b54"
+          );
         }
       }
     }
@@ -376,11 +497,20 @@ export class TacticalBoard {
       if (!inCanvas) {
         this.hoverCell = null;
         this.hoverUnitId = null;
+        if (this._lastHoverCellKey !== null) {
+          this._lastHoverCellKey = null;
+          this.cb.onHoverCell?.(null);
+        }
         this.cb.onHoverPreview?.(null);
         this._hideTooltip();
         return;
       }
       this.hoverCell = this._pxToCell(pos.x, pos.y);
+      const cellKey = this.hoverCell ? keyOf(this.hoverCell[0], this.hoverCell[1]) : null;
+      if (cellKey !== this._lastHoverCellKey) {
+        this._lastHoverCellKey = cellKey;
+        this.cb.onHoverCell?.(this.hoverCell);
+      }
       const unit = this._unitAtPx(pos.x, pos.y);
       this.hoverUnitId = unit ? unit.id : null;
       this._updateCursorAndTooltip();
@@ -581,9 +711,43 @@ export class TacticalBoard {
       const u = (this.snapshot?.combatants || []).find((x) => x.id === this.hoverUnitId);
       if (u) {
         const stam = u.stamina_exact ? `${u.stamina}/${u.stamina_max}` : `~${u.stamina}/${u.stamina_max}`;
-        const cond = u.prone ? " · PRONE" : "";
+        const cond =
+          u.status === "dead"
+            ? " · DEAD"
+            : u.dying
+            ? ` · DYING (dead at ${u.hp_death})`
+            : u.status === "incapacitated"
+            ? u.hp < 0
+              ? " · STABILIZED"
+              : " · INCAP (0 HP)"
+            : u.prone
+            ? " · PRONE"
+            : "";
         lines.push(`${u.id} (${u.build})${cond} · HP ${u.hp}/${u.hp_max} · Stam ${stam}`);
         lines.push(`MD ${u.melee_defense} · RD ${u.ranged_defense}${u.prone ? "+1" : ""} · Arm ${u.armor} · ${u.weapon || "unarmed"}`);
+      }
+    }
+
+    if (ui.showCover && ui.coverData && this.hoverCell) {
+      const orig = ui.coverData.origin;
+      const hk = keyOf(this.hoverCell[0], this.hoverCell[1]);
+      if (orig && orig[0] === this.hoverCell[0] && orig[1] === this.hoverCell[1]) {
+        lines.push(`Cover view from (${orig[0]},${orig[1]}) — showing cover at all other squares`);
+      } else if (orig) {
+        const info = ui.coverData.cells?.[hk];
+        const lvl = info ? info.cover : 0;
+        const terr = info ? info.terrain : 0;
+        const label =
+          lvl === 0
+            ? "No cover"
+            : lvl === 1
+            ? terr === 0
+              ? "Half cover (+1, creature)"
+              : "Half cover (+1)"
+            : lvl === 2
+            ? "3/4 cover (+2)"
+            : "Total cover (no LOS)";
+        lines.push(`Cover from (${orig[0]},${orig[1]}) → (${this.hoverCell[0]},${this.hoverCell[1]}): ${label}`);
       }
     }
 
@@ -675,6 +839,7 @@ export class TacticalBoard {
 
     if (snap.map) {
       this._drawGrid(ctx, snap.map, snap.objectives || []);
+      this._drawCoverOverlay(ctx, snap.map, ui);
       this._drawRangeBands(ctx, snap, req, ui);
       this._drawThreats(ctx, snap, req, ui, tactical);
       this._drawMoveOverlay(ctx, req, ui, tactical);
@@ -683,10 +848,12 @@ export class TacticalBoard {
       this._drawDuelRing(ctx);
     }
 
+    this._drainFloatQueues(now);
     this._drawHoldTethers(ctx, snap, ui);
-    this._drawShotPreview(ctx, snap, req);
+    this._drawContextConnectors(ctx, snap, req, ui, now);
     this._drawUnits(ctx, snap, teams, req, ui, now);
     this._drawEffects(ctx, now);
+    this._drawCoverLegend(ctx, snap.map, ui);
     this._drawChipTray(ctx, req, ui);
 
     ctx.restore();
@@ -799,6 +966,117 @@ export class TacticalBoard {
     ctx.font = "11px monospace";
     ctx.textAlign = "center";
     ctx.fillText("ALL-ADJACENT ARENA", this.offsetX, this.offsetY - this.tile * 3.45);
+    ctx.restore();
+  }
+
+  _drawCoverOverlay(ctx, map, ui) {
+    if (!ui?.showCover || !ui.coverData || !map) return;
+    const data = ui.coverData;
+    const orig = data.origin;
+    if (!orig) return;
+    const cells = data.cells || {};
+    const t = this.tile;
+    const ox = this.offsetX;
+    const oy = this.offsetY;
+
+    ctx.save();
+    for (let y = 0; y < map.height; y++) {
+      for (let x = 0; x < map.width; x++) {
+        const ter = map.terrain[y][x];
+        if (ter !== "floor" && ter !== "exit") continue;
+        const px = ox + x * t;
+        const py = oy + y * t;
+        if (x === orig[0] && y === orig[1]) {
+          // Highlight the inspected origin square with a crisp cyan crosshair frame.
+          ctx.fillStyle = "rgba(56, 182, 255, 0.22)";
+          ctx.fillRect(px + 1, py + 1, t - 2, t - 2);
+          ctx.strokeStyle = "#56ccf2";
+          ctx.lineWidth = 2.2;
+          ctx.strokeRect(px + 2, py + 2, t - 4, t - 4);
+          continue;
+        }
+        const info = cells[keyOf(x, y)];
+        if (!info || !info.cover) continue;
+        const lvl = info.cover;
+        const fromCreatureOnly = lvl === 1 && info.terrain === 0;
+        if (lvl === 1) {
+          ctx.fillStyle = fromCreatureOnly
+            ? "rgba(245, 195, 94, 0.19)"
+            : "rgba(245, 195, 94, 0.25)";
+          ctx.fillRect(px + 1, py + 1, t - 2, t - 2);
+          ctx.strokeStyle = "rgba(245, 195, 94, 0.65)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px + 1.5, py + 1.5, t - 3, t - 3);
+        } else if (lvl === 2) {
+          ctx.fillStyle = "rgba(56, 217, 192, 0.28)";
+          ctx.fillRect(px + 1, py + 1, t - 2, t - 2);
+          ctx.strokeStyle = "rgba(56, 217, 192, 0.78)";
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(px + 1.5, py + 1.5, t - 3, t - 3);
+        } else {
+          // Total cover (no LOS)
+          ctx.fillStyle = "rgba(116, 78, 172, 0.34)";
+          ctx.fillRect(px + 1, py + 1, t - 2, t - 2);
+          ctx.strokeStyle = "rgba(164, 128, 224, 0.45)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(px + 4, py + t - 4);
+          ctx.lineTo(px + t - 4, py + 4);
+          ctx.stroke();
+        }
+        if (t >= 22) {
+          ctx.font = `700 ${Math.max(9, Math.min(11, Math.floor(t * 0.26)))}px monospace`;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          ctx.fillStyle =
+            lvl === 1 ? "#ffe099" : lvl === 2 ? "#8bf3e3" : "rgba(210, 186, 250, 0.85)";
+          const sym = lvl === 1 ? (fromCreatureOnly ? "½·" : "½") : lvl === 2 ? "¾" : "✕";
+          ctx.fillText(sym, px + 3, py + 2);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  _drawCoverLegend(ctx, map, ui) {
+    if (!ui?.showCover || !map) return;
+    const orig = ui.coverData?.origin;
+    const title = orig ? `COVER FROM (${orig[0]},${orig[1]})` : "COVER VIEW — HOVER A SQUARE";
+    const items = [
+      { color: "#f5c35e", text: "½ Half (+1)" },
+      { color: "#38d9c0", text: "¾ 3/4 (+2)" },
+      { color: "#a480e0", text: "✕ Total" },
+    ];
+    ctx.save();
+    ctx.font = "700 10px monospace";
+    const padX = 10;
+    let w = ctx.measureText(title).width + 16;
+    for (const it of items) w += ctx.measureText(it.text).width + 22;
+    const x = 12;
+    const y = 12;
+    const h = 24;
+    ctx.fillStyle = "rgba(12, 18, 28, 0.90)";
+    ctx.strokeStyle = "rgba(86, 204, 242, 0.55)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, Math.min(this.cssW - 24, w + padX), h, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    let cx = x + padX;
+    ctx.fillStyle = "#8ce0ff";
+    ctx.fillText(title, cx, y + h / 2 + 0.5);
+    cx += ctx.measureText(title).width + 14;
+    for (const it of items) {
+      ctx.fillStyle = it.color;
+      ctx.fillRect(cx, y + 7, 8, 10);
+      cx += 12;
+      ctx.fillStyle = "#dbe6f5";
+      ctx.fillText(it.text, cx, y + h / 2 + 0.5);
+      cx += ctx.measureText(it.text).width + 10;
+    }
     ctx.restore();
   }
 
@@ -1079,25 +1357,248 @@ export class TacticalBoard {
     }
   }
 
-  _drawShotPreview(ctx, snap, req) {
-    if (!req || !this.hoverUnitId) return;
-    const shots = req.fields?.shots || [];
-    if (!shots.includes(this.hoverUnitId)) return;
-    const units = snap.combatants || [];
-    const me = units.find((u) => u.id === req.who);
-    const target = units.find((u) => u.id === this.hoverUnitId);
-    if (!me || !target) return;
-    const c1 = this._cellCenterPx(this._unitPos(me).x, this._unitPos(me).y);
-    const c2 = this._cellCenterPx(this._unitPos(target).x, this._unitPos(target).y);
+  _drawDirectedArc(ctx, fromPos, toPos, opts = {}) {
+    const c1 = this._cellCenterPx(fromPos.x, fromPos.y);
+    const c2 = this._cellCenterPx(toPos.x, toPos.y);
+    const dx = c2.x - c1.x;
+    const dy = c2.y - c1.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 4) return;
+
+    const r = Math.max(12, Math.min(24, this.tile * 0.34));
+    const ux = dx / dist;
+    const uy = dy / dist;
+    const sx = c1.x + ux * Math.min(r * 0.85, dist * 0.3);
+    const sy = c1.y + uy * Math.min(r * 0.85, dist * 0.3);
+    const ex = c2.x - ux * Math.min(r + 5, dist * 0.35);
+    const ey = c2.y - uy * Math.min(r + 5, dist * 0.35);
+
+    const curve = opts.curve ?? 0;
+    const nx = -uy;
+    const ny = ux;
+    const mx = (sx + ex) / 2 + nx * curve;
+    const my = (sy + ey) / 2 + ny * curve;
+
     ctx.save();
+    if (opts.alpha != null) ctx.globalAlpha = opts.alpha;
     ctx.beginPath();
-    ctx.moveTo(c1.x, c1.y);
-    ctx.lineTo(c2.x, c2.y);
-    ctx.setLineDash([6, 4]);
-    ctx.strokeStyle = "rgba(255, 190, 85, 0.85)";
-    ctx.lineWidth = 2;
+    ctx.moveTo(sx, sy);
+    if (curve) ctx.quadraticCurveTo(mx, my, ex, ey);
+    else ctx.lineTo(ex, ey);
+    if (opts.dash) ctx.setLineDash(opts.dash);
+    ctx.strokeStyle = opts.color || "#ff6b6b";
+    ctx.lineWidth = opts.width || 2.4;
+    ctx.lineCap = "round";
     ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Directional arrowhead at target edge
+    const tangX = curve ? ex - mx : ex - sx;
+    const tangY = curve ? ey - my : ey - sy;
+    const ang = Math.atan2(tangY, tangX);
+    const headLen = opts.headLen || 9;
+    ctx.beginPath();
+    ctx.moveTo(ex, ey);
+    ctx.lineTo(ex - headLen * Math.cos(ang - 0.44), ey - headLen * Math.sin(ang - 0.44));
+    ctx.lineTo(ex - headLen * Math.cos(ang + 0.44), ey - headLen * Math.sin(ang + 0.44));
+    ctx.closePath();
+    ctx.fillStyle = opts.color || "#ff6b6b";
+    ctx.fill();
+
+    // Optional midpoint pill badge
+    if (opts.label) {
+      const bx = curve ? 0.25 * sx + 0.5 * mx + 0.25 * ex : (sx + ex) / 2;
+      const by = curve ? 0.25 * sy + 0.5 * my + 0.25 * ey : (sy + ey) / 2;
+      ctx.font = "700 10px monospace";
+      const tw = ctx.measureText(opts.label).width + 10;
+      const th = 16;
+      ctx.fillStyle = opts.badgeBg || "rgba(14, 19, 28, 0.92)";
+      ctx.strokeStyle = opts.color || "#ff6b6b";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(bx - tw / 2, by - th / 2, tw, th, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = opts.badgeText || "#fff4e6";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(opts.label, bx, by + 0.5);
+    }
     ctx.restore();
+  }
+
+  _drawContextConnectors(ctx, snap, req, ui, now) {
+    const units = snap.combatants || [];
+    const byId = new Map(units.map((u) => [u.id, u]));
+    const posOf = (id) => {
+      const u = byId.get(id);
+      return u ? this.visualPos.get(u.id) || this._unitPos(u) : null;
+    };
+    const pulse = 0.72 + 0.28 * Math.sin(now / 220);
+
+    // Inspect pending decision (even when waiting on another player/AI, so everyone sees
+    // who is attacking/shooting/provoking whom!).
+    const pendingReq = req || snap.pending?.request || null;
+    const cons = snap.pending?.consolidated_defense || null;
+    const activeDefReq = cons?.blocks_request || pendingReq;
+
+    if (activeDefReq) {
+      const f = activeDefReq.fields || {};
+      const ctxStr = (activeDefReq.context || []).join(" ").toLowerCase();
+      const isOA = ctxStr.includes("opportunity") || ctxStr.includes("oa");
+
+      if (activeDefReq.kind === "blocks") {
+        const pFrom = posOf(f.attacker);
+        const pTo = posOf(activeDefReq.who);
+        if (pFrom && pTo) {
+          const isRanged = Boolean(f.ranged);
+          const col = isOA ? "#ff9b54" : isRanged ? "#ffd56b" : "#ff6b6b";
+          const icon = isOA ? "⚡ OA" : isRanged ? "➶" : "⚔";
+          this._drawDirectedArc(ctx, pFrom, pTo, {
+            color: col,
+            width: 3,
+            dash: isOA ? [7, 4] : null,
+            curve: 16,
+            alpha: pulse,
+            label: `${icon} ${f.damage}`,
+            badgeBg: isRanged ? "rgba(38, 28, 12, 0.94)" : "rgba(42, 14, 18, 0.94)",
+          });
+        }
+      } else if (activeDefReq.kind === "react") {
+        // DiveRequest against incoming ranged shot
+        const pFrom = posOf(f.shooter);
+        const pTo = posOf(activeDefReq.who);
+        if (pFrom && pTo) {
+          this._drawDirectedArc(ctx, pFrom, pTo, {
+            color: "#ffd56b",
+            width: 2.8,
+            dash: [7, 4],
+            curve: 14,
+            alpha: pulse,
+            label: `➶ ${f.damage}`,
+            badgeBg: "rgba(38, 28, 12, 0.94)",
+          });
+        }
+      } else if (activeDefReq.kind === "react_draw") {
+        const pFrom = posOf(f.attacker);
+        const pTo = posOf(activeDefReq.who);
+        if (pFrom && pTo) {
+          const isRanged = Boolean(f.ranged);
+          this._drawDirectedArc(ctx, pFrom, pTo, {
+            color: isRanged ? "#ffd56b" : "#ff6b6b",
+            width: 2.6,
+            dash: [6, 4],
+            curve: 14,
+            alpha: pulse,
+            label: isRanged ? `➶ ${f.damage}` : `⚔ ${f.damage}`,
+          });
+        }
+      } else if (activeDefReq.kind === "avoid") {
+        // Opportunity attack avoidance: draw lines from EVERY threatening enemy -> mover!
+        const pTo = posOf(activeDefReq.who);
+        const enemies = f.enemies || [];
+        const extras = f.extras || [];
+        const basePrice = f.price ?? 1;
+        const draftPaid = new Set(ui?.draftAvoid || []);
+        if (pTo) {
+          enemies.forEach((eid, idx) => {
+            const pFrom = posOf(eid);
+            if (!pFrom) return;
+            const paid = draftPaid.has(eid);
+            const holdExtra = extras[idx] || 0;
+            const totalCost = basePrice + holdExtra;
+            const side = idx % 2 === 0 ? 18 : -18;
+            this._drawDirectedArc(ctx, pFrom, pTo, {
+              color: paid ? "#38d9c0" : "#ff8547",
+              width: paid ? 2.2 : 2.8,
+              dash: [6, 4],
+              curve: side,
+              alpha: paid ? 0.85 : pulse,
+              label: paid ? `PAID ${totalCost} ✓` : `⚠ OA · Pay ${totalCost}`,
+              badgeBg: paid ? "rgba(12, 36, 34, 0.94)" : "rgba(46, 20, 10, 0.95)",
+              badgeText: paid ? "#8bf3e3" : "#ffd8b8",
+            });
+          });
+        }
+      } else if (activeDefReq.kind === "take_oa") {
+        const pFrom = posOf(activeDefReq.who);
+        const pTo = posOf(f.target);
+        if (pFrom && pTo) {
+          this._drawDirectedArc(ctx, pFrom, pTo, {
+            color: "#ff9b54",
+            width: 3,
+            dash: [6, 4],
+            curve: 16,
+            alpha: pulse,
+            label: "⚡ OA?",
+            badgeBg: "rgba(46, 22, 10, 0.94)",
+          });
+        }
+      } else if (activeDefReq.kind === "commit") {
+        const pFrom = posOf(activeDefReq.who);
+        const pTo = posOf(f.target);
+        if (pFrom && pTo) {
+          this._drawDirectedArc(ctx, pFrom, pTo, {
+            color: "#ff6b6b",
+            width: 2.8,
+            curve: 14,
+            alpha: 0.9,
+            label: "⚔ ATK",
+            badgeBg: "rgba(42, 14, 18, 0.92)",
+          });
+        }
+      } else if (activeDefReq.kind === "aim") {
+        const pFrom = posOf(activeDefReq.who);
+        const pTo = posOf(f.target);
+        if (pFrom && pTo) {
+          this._drawDirectedArc(ctx, pFrom, pTo, {
+            color: "#ffd56b",
+            width: 2.6,
+            dash: [7, 4],
+            curve: 12,
+            alpha: 0.9,
+            label: "➶ AIM",
+            badgeBg: "rgba(38, 28, 12, 0.92)",
+          });
+        }
+      }
+    }
+
+    // Hover target previews during TurnCommand / OffTurnMove
+    if (!req || !this.hoverUnitId) return;
+    const f = req.fields || {};
+    const pFrom = posOf(req.who);
+    const pTo = posOf(this.hoverUnitId);
+    if (!pFrom || !pTo) return;
+    if ((f.shots || []).includes(this.hoverUnitId)) {
+      this._drawDirectedArc(ctx, pFrom, pTo, {
+        color: "#ffd56b",
+        width: 2.2,
+        dash: [6, 4],
+        alpha: 0.88,
+        label: "➶",
+        badgeBg: "rgba(38, 28, 12, 0.9)",
+      });
+    } else if ((f.targets || []).includes(this.hoverUnitId) && req.kind !== "holds") {
+      this._drawDirectedArc(ctx, pFrom, pTo, {
+        color: "#ff6b6b",
+        width: 2.4,
+        curve: 12,
+        alpha: 0.88,
+        label: "⚔",
+        badgeBg: "rgba(42, 14, 18, 0.9)",
+      });
+    } else if ((f.help_targets || []).includes(this.hoverUnitId)) {
+      this._drawDirectedArc(ctx, pFrom, pTo, {
+        color: "#5ad47b",
+        width: 2.2,
+        dash: [5, 4],
+        curve: 12,
+        alpha: 0.9,
+        label: "+ HELP",
+        badgeBg: "rgba(14, 38, 24, 0.92)",
+      });
+    }
   }
 
   _drawUnits(ctx, snap, teams, req, ui, now) {
@@ -1187,11 +1688,35 @@ export class TacticalBoard {
       // Main token body
       ctx.beginPath();
       ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = active ? "#16202e" : "#1c171b";
+      ctx.fillStyle = active ? "#16202e" : u.dying ? "#261419" : "#181d22";
       ctx.fill();
-      ctx.strokeStyle = active ? col : "#7a4c4c";
+      ctx.strokeStyle = active
+        ? col
+        : u.status === "dead"
+        ? "#6b3838"
+        : u.dying
+        ? "#e85454"
+        : "#5cb8a8";
       ctx.lineWidth = u.shield ? 3.5 : 2.2;
       ctx.stroke();
+
+      // Downed Dying vs Stabilized ring
+      if (!active && u.status === "incapacitated") {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r + 3.5, 0, Math.PI * 2);
+        if (u.dying) {
+          const p = 0.5 + 0.5 * Math.sin(now / 260);
+          ctx.strokeStyle = `rgba(232, 84, 84, ${0.45 + 0.5 * p})`;
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = "rgba(92, 184, 168, 0.72)";
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([3, 3]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
 
       // Label inside token
       const label = shortLabel(u.id);
@@ -1231,11 +1756,19 @@ export class TacticalBoard {
         ctx.fillText(badgeTxt, bx, by + 0.5);
       }
 
-      // Prone condition badge at top-left of token
-      if (active && u.prone && this.tile >= 24) {
+      // Prone or Downed condition badge at top-left of token
+      if (this.tile >= 24 && ((active && u.prone) || u.status === "incapacitated")) {
         const px = c.x - r * 0.72;
         const py = c.y - r * 0.72;
-        ctx.fillStyle = "#c77d1a";
+        const badgeText = active
+          ? "PRN"
+          : u.dying
+          ? "DYN"
+          : u.hp < 0
+          ? "STB"
+          : "INC";
+        const badgeFill = active ? "#c77d1a" : u.dying ? "#c0392b" : "#2c7a7b";
+        ctx.fillStyle = badgeFill;
         ctx.strokeStyle = "#0c1016";
         ctx.lineWidth = 1.4;
         ctx.beginPath();
@@ -1246,11 +1779,11 @@ export class TacticalBoard {
         ctx.font = "700 8px monospace";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText("PRN", px, py + 0.5);
+        ctx.fillText(badgeText, px, py + 0.5);
       }
 
-      // Miniature HP + 3-state Stamina bars directly below active tokens
-      if (active && this.tile >= 24) {
+      // Miniature HP + 3-state Stamina bars directly below active or incapacitated tokens
+      if ((active || u.status === "incapacitated") && this.tile >= 24) {
         const bw = Math.max(24, this.tile * 0.8);
         const bx = c.x - bw / 2;
         const by = c.y + r + 3;
@@ -1264,7 +1797,7 @@ export class TacticalBoard {
         const hpMax = Math.max(1, u.hp_max);
         const hpRem = Math.max(0, u.hp - hpLoss);
         const hpRemW = bw * Math.max(0, Math.min(1, hpRem / hpMax));
-        const hpLossW = bw * Math.max(0, Math.min(1 - hpRem / hpMax, Math.min(u.hp, hpLoss) / hpMax));
+        const hpLossW = bw * Math.max(0, Math.min(1 - hpRem / hpMax, Math.min(Math.max(0, u.hp), hpLoss) / hpMax));
         ctx.fillStyle = "#e85454";
         ctx.fillRect(bx, by, hpRemW, 4);
         if (hpLossW > 0) {
@@ -1272,40 +1805,49 @@ export class TacticalBoard {
           ctx.fillRect(bx + hpRemW, by, hpLossW, 4);
         }
 
-        // Stamina bar scaled to full-HP max stamina, with spend preview & injured-cap zone
+        // Stamina bar scaled to full-HP max stamina, with spend preview & injured-cap zone.
+        // At 0 HP or lower, mark the entire stamina bar as injured capacity.
         const sy = by + 5;
         ctx.fillStyle = "rgba(0,0,0,0.8)";
         ctx.fillRect(bx, sy, bw, 4);
         const sFull = Math.max(1, u.stamina_max_full || u.stamina_max);
         const sCurMax = Math.max(0, Math.min(sFull, u.stamina_max));
-        const heldTotal = Object.values(u.holds || {}).reduce((a, b) => a + b, 0);
-        const retTotal = u.returning || 0;
-        const readyRem = Math.max(0, u.stamina - stamSpend);
-        const spendShown = Math.min(u.stamina, stamSpend);
-        const wReady = bw * Math.max(0, Math.min(1, readyRem / sFull));
-        const wSpend = bw * Math.max(0, Math.min(1 - readyRem / sFull, spendShown / sFull));
-        const wHeld = bw * Math.max(0, Math.min(1 - u.stamina / sFull, heldTotal / sFull));
-        const wRet = bw * Math.max(0, Math.min(1 - (u.stamina + heldTotal) / sFull, retTotal / sFull));
+        const downByHp = u.hp <= 0;
+        if (downByHp) {
+          ctx.fillStyle = "#7a1f2b";
+          ctx.fillRect(bx, sy, bw, 4);
+          ctx.fillStyle = "rgba(255, 110, 110, 0.72)";
+          ctx.fillRect(bx, sy, 1, 4);
+        } else {
+          const heldTotal = Object.values(u.holds || {}).reduce((a, b) => a + b, 0);
+          const retTotal = u.returning || 0;
+          const readyRem = Math.max(0, u.stamina - stamSpend);
+          const spendShown = Math.min(u.stamina, stamSpend);
+          const wReady = bw * Math.max(0, Math.min(1, readyRem / sFull));
+          const wSpend = bw * Math.max(0, Math.min(1 - readyRem / sFull, spendShown / sFull));
+          const wHeld = bw * Math.max(0, Math.min(1 - u.stamina / sFull, heldTotal / sFull));
+          const wRet = bw * Math.max(0, Math.min(1 - (u.stamina + heldTotal) / sFull, retTotal / sFull));
 
-        ctx.fillStyle = "#38d9c0";
-        ctx.fillRect(bx, sy, wReady, 4);
-        if (wSpend > 0) {
-          ctx.fillStyle = `rgba(255, 159, 67, ${pulse})`;
-          ctx.fillRect(bx + wReady, sy, wSpend, 4);
-        }
-        ctx.fillStyle = "#f0b443";
-        ctx.fillRect(bx + wReady + wSpend, sy, wHeld, 4);
-        ctx.fillStyle = "#9580e8";
-        ctx.fillRect(bx + wReady + wSpend + wHeld, sy, wRet, 4);
+          ctx.fillStyle = "#38d9c0";
+          ctx.fillRect(bx, sy, wReady, 4);
+          if (wSpend > 0) {
+            ctx.fillStyle = `rgba(255, 159, 67, ${pulse})`;
+            ctx.fillRect(bx + wReady, sy, wSpend, 4);
+          }
+          ctx.fillStyle = "#f0b443";
+          ctx.fillRect(bx + wReady + wSpend, sy, wHeld, 4);
+          ctx.fillStyle = "#9580e8";
+          ctx.fillRect(bx + wReady + wSpend + wHeld, sy, wRet, 4);
 
-        // Injured lost max-stamina capacity at the right end of the bar
-        const lostCap = Math.max(0, sFull - sCurMax);
-        if (lostCap > 0) {
-          const wLost = bw * (lostCap / sFull);
-          ctx.fillStyle = "#6c1f29";
-          ctx.fillRect(bx + bw - wLost, sy, wLost, 4);
-          ctx.fillStyle = "rgba(255, 110, 110, 0.7)";
-          ctx.fillRect(bx + bw - wLost, sy, 1, 4);
+          // Injured lost max-stamina capacity at the right end of the bar
+          const lostCap = Math.max(0, sFull - sCurMax);
+          if (lostCap > 0) {
+            const wLost = bw * (lostCap / sFull);
+            ctx.fillStyle = "#6c1f29";
+            ctx.fillRect(bx + bw - wLost, sy, wLost, 4);
+            ctx.fillStyle = "rgba(255, 110, 110, 0.7)";
+            ctx.fillRect(bx + bw - wLost, sy, 1, 4);
+          }
         }
       }
 
@@ -1320,25 +1862,37 @@ export class TacticalBoard {
       if (p >= 1) continue;
       alive.push(ef);
       ctx.save();
-      if (ef.kind === "slash" || ef.kind === "shot") {
-        const c1 = this._cellCenterPx(ef.from.x, ef.from.y);
-        const c2 = this._cellCenterPx(ef.to.x, ef.to.y);
-        ctx.globalAlpha = 1 - p;
-        ctx.beginPath();
-        ctx.moveTo(c1.x, c1.y);
-        ctx.lineTo(c2.x, c2.y);
-        ctx.strokeStyle = ef.kind === "shot" ? "#ffd56b" : "#ff6b6b";
-        ctx.lineWidth = ef.kind === "shot" ? 2.5 : 4;
-        ctx.stroke();
+      if (ef.kind === "slash" || ef.kind === "shot" || ef.kind === "oa" || ef.kind === "help") {
+        const color =
+          ef.kind === "shot"
+            ? "#ffd56b"
+            : ef.kind === "oa"
+            ? "#ff9b54"
+            : ef.kind === "help"
+            ? "#5ad47b"
+            : "#ff6b6b";
+        this._drawDirectedArc(ctx, ef.from, ef.to, {
+          color,
+          width: ef.kind === "shot" ? 2.6 : 3.4,
+          dash: ef.kind === "oa" || ef.kind === "help" ? [6, 4] : null,
+          curve: ef.kind === "shot" ? 0 : 14,
+          alpha: Math.max(0, 1 - p * p),
+          label: ef.label || null,
+        });
       } else if (ef.kind === "float") {
         const c = this._cellCenterPx(ef.pos.x, ef.pos.y);
-        ctx.globalAlpha = 1 - p * p;
-        ctx.font = "700 13px monospace";
+        const fy = c.y - 24 - p * 30;
+        ctx.globalAlpha = Math.max(0, 1 - p * p);
+        ctx.font = "700 12px monospace";
         ctx.textAlign = "center";
-        ctx.fillStyle = "#000";
-        ctx.fillText(ef.text, c.x + 1, c.y - 22 - p * 26 + 1);
+        ctx.textBaseline = "middle";
+        const tw = ctx.measureText(ef.text).width + 10;
+        ctx.fillStyle = "rgba(9, 13, 20, 0.82)";
+        ctx.beginPath();
+        ctx.roundRect(c.x - tw / 2, fy - 9, tw, 18, 5);
+        ctx.fill();
         ctx.fillStyle = ef.color;
-        ctx.fillText(ef.text, c.x, c.y - 22 - p * 26);
+        ctx.fillText(ef.text, c.x, fy + 0.5);
       }
       ctx.restore();
     }

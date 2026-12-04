@@ -69,6 +69,11 @@ export function bindHotkeys(getContext, actions) {
       actions.toggleThreats();
       return;
     }
+    if (low === "c") {
+      e.preventDefault();
+      actions.toggleCover();
+      return;
+    }
     if (low === "z") {
       e.preventDefault();
       actions.undo();

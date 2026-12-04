@@ -121,6 +121,57 @@ def test_cover_only_package() -> None:
     assert r.reaction_defense() == 1 and r.cover_bonus(2) == 2
 
 
+def test_v0_13_2_range_measured_at_declaration() -> None:
+    """v0.13.2 measures range penalty at declaration while keeping defense_timing after reaction
+    (backing away no longer increases range penalty; closing into Melee Defense still works)
+    and caps ranged dive reactions at 1 dash."""
+    from stamina_engine.engine.events import RangePenalized
+    from stamina_engine.rules.ruleset import BASELINE
+
+    assert BASELINE == "v0.13.2"
+    v132 = preset("v0.13.2")
+    v131 = preset("v0.13.1")
+    assert not v132.ranged.measures_after_reaction()
+    assert v132.ranged.defense_after_reaction()
+    assert v132.ranged.reaction_purchase_cap() == 1
+    assert v131.ranged.measures_after_reaction()
+    assert v131.ranged.reaction_purchase_cap() is None
+
+    def run_shot(
+        rules: RuleSet, shooter_at: Cell, target_at: Cell, dive: tuple[Cell, ...]
+    ) -> tuple[BlocksRequest, DiveRequest, BattleResult]:
+        t = Listed(dives=[Move(dive)])
+        res = fight(
+            rules,
+            [
+                ("A", "red", derive(archer(), rules), shooter_at, Listed(turns=[Shoot("T")])),
+                ("T", "blue", derive(load_build("l1_sample"), rules), target_at, t),
+            ],
+            {"A": [6, 5]},
+        )
+        (blk,) = of(t, BlocksRequest)
+        (dv,) = of(t, DiveRequest)
+        return blk, dv, res
+
+    # Shooter at (0, 2) with longbow (band width 4 at FIN 1); target starts at (4, 2) (band 1,
+    # penalty 0) and backs away to (6, 2) (band 2, would be penalty 2 under v0.13.1).
+    blk_132, dv_132, res_132 = run_shot(v132, (0, 2), (4, 2), ((5, 2), (6, 2)))
+    blk_131, dv_131, _ = run_shot(v131, (0, 2), (4, 2), ((5, 2), (6, 2)))
+    assert blk_132.damage == blk_131.damage + 2  # no extra -2 penalty from backing away
+    # Sample fighter (AGI 1 -> 2 sq/dash) is capped at 1 dash = 2 squares in v0.13.2 vs unlimited.
+    assert dv_132.moves.max_squares == 2
+    assert dv_131.moves.max_squares > 2
+
+    # RangePenalized event records the declaration distance (4, band 1, penalty 0), not 6.
+    rp = [e for e in res_132.log if isinstance(e, RangePenalized)]
+    assert len(rp) == 1
+    assert rp[0].distance == 4 and rp[0].penalty == 0
+
+    # Closing into Melee Defense still applies after reaction under v0.13.2.
+    blk_close, _, _ = run_shot(v132, (0, 2), (3, 2), ((2, 2), (1, 2)))
+    assert blk_close.defense == blk_close.observation.me.gear.melee_defense
+
+
 # --- reaction_purchases and swap_single_purchase -----------------------------------------
 
 

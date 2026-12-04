@@ -26,6 +26,7 @@ from stamina_engine.engine.timeline import place_everyone
 from stamina_engine.experiments.metrics import attack_rows, decision_rows
 from stamina_engine.experiments.runner import battle_for
 from stamina_engine.experiments.scenario import Scenario
+from stamina_engine.grid.los import cover, terrain_cover
 from stamina_engine.grid.threat import body, threatened_by
 from stamina_engine.model.equipment import load_table
 from stamina_engine.model.state import Status
@@ -1111,6 +1112,8 @@ class Room:
                 combatant_card(
                     view,
                     shock=c.dying.shock if battle.rules.dying.uses_shock() else None,
+                    dying=c.dying.in_shock,
+                    stabilized=not c.dying.dead and c.hp <= 0 and not c.dying.in_shock,
                     rules=battle.rules,
                     table=eq_table,
                     skip_next_recovery=c.skip_next_recovery,
@@ -2012,6 +2015,41 @@ class Room:
                 ],
                 "pending": pending_wire,
                 "result": result_wire,
+            }
+
+    def cover_from_cell(self, x: int, y: int) -> dict[str, Any]:
+        """Compute canonical `sim/` cover from `(x, y)` to every walkable square on the map,
+        including current creature positions (all creatures in the way provide half cover)."""
+        with self.lock:
+            battle = self._battle
+            field = battle.field if battle is not None else self.scenario.battlefield
+            rules = battle.rules if battle is not None else self.scenario.rules
+            if field is None:
+                raise RoomError("this arena has no grid map", 400)
+            origin = (x, y)
+            if not field.in_bounds(origin):
+                raise RoomError(f"cell {origin} is out of bounds", 400)
+            if not field.walkable(origin):
+                raise RoomError(f"cell {origin} is not walkable", 400)
+            if battle is not None:
+                creatures = [c.pos for c in battle.state.combatants if c.pos is not None]
+            else:
+                creatures = [c.pos for c in self.scenario.combatants if c.pos is not None]
+            cells: dict[str, dict[str, int]] = {}
+            for ty in range(field.height):
+                for tx in range(field.width):
+                    target = (tx, ty)
+                    if target == origin or not field.walkable(target):
+                        continue
+                    lvl = int(cover(field, rules.grid, origin, target, creatures))
+                    if lvl > 0:
+                        terr = int(min(terrain_cover(field, origin, target)))
+                        cells[f"{tx},{ty}"] = {"cover": lvl, "terrain": terr}
+            return {
+                "revision": self.revision,
+                "origin": [x, y],
+                "creature_cover_mode": rules.grid.creature_cover_mode(),
+                "cells": cells,
             }
 
     def export_result(self) -> dict[str, Any]:

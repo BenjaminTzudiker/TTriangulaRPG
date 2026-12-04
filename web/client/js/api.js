@@ -51,6 +51,8 @@ export const api = {
   createRoom: (payload) => req("POST", "/api/rooms", payload),
   getRoom: (roomId, playerId) =>
     req("GET", `/api/rooms/${encodeURIComponent(roomId)}?player_id=${encodeURIComponent(playerId)}`),
+  getCover: (roomId, x, y) =>
+    req("GET", `/api/rooms/${encodeURIComponent(roomId)}/cover?x=${encodeURIComponent(x)}&y=${encodeURIComponent(y)}`),
   joinRoom: (roomId, playerId, name) =>
     req("POST", `/api/rooms/${encodeURIComponent(roomId)}/join`, { player_id: playerId, name }),
   updateSeat: (roomId, payload) =>

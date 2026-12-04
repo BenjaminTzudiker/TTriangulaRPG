@@ -27,6 +27,11 @@ A commit that only fixes typos can skip the entry by putting `[no changelog]` in
 
 ## Unreleased
 
+### Rules
+
+- [[Ranged Attacks]], [[Range Bands]], [[Cover]], [[Quick Reference]]: **range penalty** is now measured from the distance **before the target's reaction** (at declaration) instead of after the target's reaction. Backing away during a dive no longer increases the shot's range penalty (though moving still grants the +1 Ranged Defense for diving and can reach cover); closing in to use Melee Defense and cover remain judged after the reaction. Why: so the attacker can calculate the shot's full damage (including range penalty) all at once before passing decision-making over to the defender. Source: playtest UX / design chat, 2026-12-04. *Engine:* preset `v0.13.2` (`ranged.range_measured = "declaration"`; `v0.10.0`–`v0.13.1` keep `"after_reaction"`).
+- [[Cover]], [[Dash]], [[Ranged Attacks]], [[Conditions and Control Effects]]: reacting to a ranged attack (**diving**) is now capped at **at most one dash** (previously unlimited dashes; an Agility 0 creature, getting 1 square per dash, therefore can't stand up from Prone during a ranged reaction). Why: testing a 1-dash dive limit (previously an open switch) to bound how far a target can react to a single shot. Source: playtest UX / design chat, 2026-12-04. *Engine:* preset `v0.13.2` (`ranged.reaction_purchases = 1`; `v0.10.0`–`v0.13.1` keep `0` / unlimited).
+
 ### Status
 
 - [[Core Abilities]]: Exploratory → Varies by ability, with per-ability `*Status:*` lines and `> [!note] Intent` notes compiled from `archive/design/Ability_Intent_Record.md` and the 2026-12-04 review (**Second Wind** overall mechanic locked / specifics open; **Opportunist** intent and mechanism locked / `1 + Cunning` numbers placeholder; **Press the Wound** placement locked / overall shape and trigger exploratory; **Poised Guard** core idea, preemptive use and direct spend locked / armor-and-shield gradient open / numbers placeholder; **Spellcasting** remains **TODO**). Why: each core ability has distinct settled intent and open questions that a single top-level `Exploratory` marker hid. Source: `archive/design/Ability_Intent_Record.md` (Chats 1–8) and designer's review, 2026-12-03 to 2026-12-04.

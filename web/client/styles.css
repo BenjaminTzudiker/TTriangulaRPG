@@ -496,6 +496,12 @@ kbd {
   color: #ff9c9c;
 }
 
+.badge-stable {
+  background: rgba(56, 217, 192, 0.14);
+  border-color: rgba(229, 169, 60, 0.55);
+  color: #b7f5e8;
+}
+
 .initiative-strip {
   display: flex;
   align-items: center;

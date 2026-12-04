@@ -22,8 +22,33 @@ from stamina_engine.rules.ruleset import BASELINE, PRESETS, RuleSet, preset
 
 AI_PRESETS: list[dict[str, Any]] = [
     {
+        "id": "tactical_v2",
+        "label": "Tactical v2 (Smart Holds, Dashes, Prone, Abilities)",
+        "spec": {
+            "kind": "tactical",
+            "commit": "chipkill",
+            "target": "smart",
+            "holds": "smart",
+            "dash": "proactive",
+            "prone": "smart",
+            "abilities": "use",
+        },
+    },
+    {
+        "id": "npc_disciplined_v2",
+        "label": "NPC: Disciplined v2 (Smart Holds & Dashes)",
+        "spec": {
+            "kind": "npc",
+            "profile": "disciplined_2step",
+            "holds": "smart",
+            "dash": "proactive",
+            "prone": "smart",
+            "abilities": "use",
+        },
+    },
+    {
         "id": "tactical_chipkill",
-        "label": "Tactical (Chip-Kill)",
+        "label": "Tactical v1 (Chip-Kill)",
         "spec": {"kind": "tactical", "commit": "chipkill"},
     },
     {

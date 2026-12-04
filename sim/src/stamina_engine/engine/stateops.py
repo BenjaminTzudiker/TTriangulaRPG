@@ -568,7 +568,8 @@ class StateOps:
                     continue
                 if not self.field.walkable(c.pos):
                     raise EngineError(f"{c.id} stands on {self.field.terrain(c.pos).name}")
-                shared = c.pos in seen and self.state.moving not in (c.id, seen[c.pos])
-                if shared and sum(1 for o in self.state.at(c.pos) if o.active) > 1:
+                if not c.active:
+                    continue
+                if c.pos in seen and self.state.moving not in (c.id, seen[c.pos]):
                     raise EngineError(f"{c.id} and {seen[c.pos]} share {c.pos}")
                 seen[c.pos] = c.id

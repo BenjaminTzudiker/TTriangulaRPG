@@ -463,14 +463,28 @@ class Room:
         self._defense_cache: tuple[int, str, str, dict[str, Any] | None] | None = None
 
         # Default seat layout: first team is human (claimed by creator if provided),
-        # remaining teams start as their scenario AI.
+        # remaining teams start as their scenario AI (or room-level `ai_agent` override).
         first_team = scenario.combatants[0].team if scenario.combatants else ""
         seat_overrides = spec.get("seats") if isinstance(spec.get("seats"), Mapping) else {}
+        room_ai_raw = spec.get("ai_agent")
+        room_ai: str | dict[str, Any] | None = None
+        if isinstance(room_ai_raw, str) and room_ai_raw:
+            room_ai = room_ai_raw
+        elif isinstance(room_ai_raw, Mapping):
+            room_ai = dict(room_ai_raw)
+        if room_ai is not None:
+            make_agent(
+                dict(room_ai) if not isinstance(room_ai, str) else room_ai,
+                scenario.rules,
+            )
         self.seats: dict[str, Seat] = {}
         for c in scenario.combatants:
-            default_ai: str | dict[str, Any] = (
-                c.agent if isinstance(c.agent, str) else dict(c.agent)
-            )
+            if room_ai is not None:
+                default_ai: str | dict[str, Any] = (
+                    room_ai if isinstance(room_ai, str) else dict(room_ai)
+                )
+            else:
+                default_ai = c.agent if isinstance(c.agent, str) else dict(c.agent)
             ov = seat_overrides.get(c.id) if isinstance(seat_overrides, Mapping) else None
             if isinstance(ov, Mapping):
                 controller = str(ov.get("controller", "human" if c.team == first_team else "ai"))

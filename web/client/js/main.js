@@ -57,6 +57,7 @@ const els = {
   seedInput: document.getElementById("seed-input"),
   specJson: document.getElementById("spec-json"),
   roomTitleInput: document.getElementById("room-title-input"),
+  aiPresetSelect: document.getElementById("ai-preset-select"),
   aiDelaySelect: document.getElementById("ai-delay-select"),
   createRoomForm: document.getElementById("create-room-form"),
   createError: document.getElementById("create-error"),
@@ -730,6 +731,14 @@ function populateCatalog(cat) {
       return `<option value="${r.name}" ${r.baseline ? "selected" : ""}>${r.name}${tag} · ${r.digest.slice(0, 7)}</option>`;
     })
     .join("");
+  if (els.aiPresetSelect) {
+    els.aiPresetSelect.innerHTML = [
+      ...(cat.ai_presets || []).map(
+        (p, idx) => `<option value="${p.id}" ${idx === 0 ? "selected" : ""}>${p.label}</option>`
+      ),
+      `<option value="__scenario__">Scenario Default</option>`,
+    ].join("");
+  }
   els.specJson.value = JSON.stringify(
     { ...DEFAULT_MATCH_SPEC, ruleset: catalog.baseline_ruleset || DEFAULT_MATCH_SPEC.ruleset },
     null,
@@ -806,6 +815,11 @@ els.createRoomForm.addEventListener("submit", async (e) => {
       };
       if (els.seedInput.value.trim() !== "") {
         payload.seed = Number(els.seedInput.value);
+      }
+      const aiPresetId = els.aiPresetSelect?.value;
+      if (aiPresetId && aiPresetId !== "__scenario__") {
+        const found = (catalog?.ai_presets || []).find((p) => p.id === aiPresetId);
+        if (found) payload.ai_agent = found.spec;
       }
     } else {
       payload = JSON.parse(els.specJson.value);

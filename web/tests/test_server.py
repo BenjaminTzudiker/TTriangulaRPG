@@ -851,6 +851,45 @@ def test_v0_13_1_prone_stand_up_direct_hp_and_poised_guard(tmp_path: Path) -> No
     assert c_tu["prone"] is False
 
 
+def test_web_catalog_and_room_support_tactical_v2_ai(tmp_path: Path) -> None:
+    """Tier 1 AI (`tactical_v2`) is listed first in AI_PRESETS and runs cleanly as room AI."""
+    cat = catalog()
+    assert cat["ai_presets"][0]["id"] == "tactical_v2"
+    mgr = RoomManager(tmp_path)
+    room = mgr.create(
+        {
+            "scenario": "party_3v3",
+            "seed": 42,
+            "ai_delay_ms": 0,
+            "ai_agent": cat["ai_presets"][0]["spec"],
+            "player_id": "alice",
+            "player_name": "Alice",
+        }
+    )
+    assert room.seats["npc0"].ai_agent == cat["ai_presets"][0]["spec"]
+    # Run an all-AI v2 fight (archer_cover: 1v1 melee vs archer) to completion cleanly!
+    room_1v1 = mgr.create(
+        {
+            "scenario": "archer_cover",
+            "seed": 42,
+            "ai_delay_ms": 0,
+            "ai_agent": cat["ai_presets"][0]["spec"],
+            "player_id": "alice",
+            "player_name": "Alice",
+        }
+    )
+    for cid in list(room_1v1.seats):
+        room_1v1.update_seat(cid, controller="ai", requester_id="alice")
+    snap = room_1v1.start("alice")
+    for _ in range(4):
+        if snap["room"]["phase"] == "over":
+            break
+        snap = room_1v1.step_ai_once("alice")
+    assert snap["room"]["phase"] == "over"
+    assert snap["result"]["winner"] is not None
+
+
+
 
 
 

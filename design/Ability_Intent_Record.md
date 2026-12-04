@@ -1,0 +1,377 @@
+# Ability intent record
+
+*A working record, not rules. Started 2026-12-03, when `main` was packet 0.13.1.*
+
+## What this is for
+
+The designer wants to give each class ability its own status and intent, because, in their words, "some of them are more than purely exploratory" [msg, 2026-12-03].
+
+To get there, the designer is going through their design chats in the order they happened. Each chat adds what its own conversation shows about the abilities, as dated entries. When every chat has added its part, the designer will turn the entries into per-ability status and intent text in `rules/09 Characters/`, with a chat's help.
+
+Nothing here is a decision unless an entry says the designer made it.
+
+## How to add to this record (instructions for each chat)
+
+**Your job.**
+- Add dated entries for every ability your conversation with the designer touched: what the designer said, decided, asked for, liked or doubted, and how settled each part seems.
+- Use only your own conversation, plus notes or files written during it.
+- Don't reconstruct other chats' conversations, and don't re-judge earlier entries.
+
+**Before you start.**
+1. Get the current record: `design/Ability_Intent_Record.md` on the branch `design/ability-intent-record`. Fetch it with git if you can; otherwise ask the designer to paste it.
+2. Read this whole file, including the chat log at the end, so you know what earlier chats recorded.
+3. Match names against the current rules: `rules/09 Characters/Candidate Abilities.md`, `Core Abilities.md` and `Earlier Candidate Abilities.md`, and `rules/Not in This Version.md`. Use `main`, or the newest `rules/v…` branch if the designer says it's current. Abilities get renamed: file entries under the current name and give the old name in the entry.
+4. Look back through your whole conversation, including any summaries of earlier parts and any notes you wrote then. If parts were compressed, say so in your chat-log row.
+
+**Rules.**
+- **Append only.** Never edit, reorder or delete another chat's entry. If your conversation changed or contradicted an earlier entry, add a new entry starting "Supersedes Chat N (date):" and say what changed.
+- **Keep the designer's words apart from yours.**
+  - Use quotation marks only for the designer's exact words, and only if you have them. Mark gaps with "…". Never complete a quote from memory.
+  - Otherwise write *Paraphrase:* and stay close to what was said.
+  - Your own interpretation goes under *Chat's reading*, never under *Designer said* or *Designer decided*.
+- **Tag every line with its source:**
+  - [msg]: the designer's own message, verbatim;
+  - [notes]: notes or docs written during your conversation (name them);
+  - [repo]: the repo's text, changelog or history;
+  - [memory]: an assistant's saved memory about the designer. This is a paraphrase; say if you're unsure which chat it came from.
+- **Date each entry** with the date of the conversation it reports, not today's date.
+- **Include shelved, replaced and rejected abilities.** Why something was dropped is part of the intent.
+- **Don't argue for or against abilities here**, and don't propose new ones. A tested size or finding goes in only if it bore on a decision: one line, with its source.
+- **Say when you're unsure** an entry is right.
+- **New abilities:** add a section under the right heading, in the order of the rules note, or at the end of the section.
+
+**Entry format.** Use only the lines you have evidence for.
+
+```
+- **YYYY-MM-DD · Chat N** · *Origin:* <label>
+  - *Designer said:* "exact words" [msg]  — or —  *Paraphrase:* … [notes]
+  - *Designer decided:* … [msg / repo]
+  - *Chat's reading:* …
+  - *Suggested status:* Idea: …; Mechanism: …; Placement: …; Numbers: …
+  - *Open:* …
+```
+
+**Origin labels**: how the ability came about and how the designer took to it. Put the evidence beside the label.
+
+| Label | Meaning |
+|---|---|
+| Designer's idea | The designer proposed it |
+| Designer asked for it | The designer said what it should do or avoid, and an assistant designed it |
+| Adopted with changes | An assistant proposed it; the designer adopted it and changed it |
+| Adopted as proposed | An assistant proposed it; the designer adopted it unchanged |
+| Filler | The designer treated it as a simple placeholder where nothing more fitting exists |
+| Wary | The designer took it with stated reservations |
+| Proposed, not picked | An assistant proposed it; the designer didn't take it up |
+| Shelved / replaced | Later removed |
+
+**Suggested statuses.**
+- Use the packet's own markers (`rules/Playtest Packet.md`, "Reading the status markers"):
+  - **Locked**: a deliberate current choice;
+  - **Numbers placeholder**: shape decided, values may change;
+  - **Mechanism open**: the goal is decided, this procedure is the version to test;
+  - **Exploratory**: even the shape is open;
+  - **TODO**.
+- Give one per part, where your conversation shows something about that part: **Idea** (what the ability is for), **Mechanism** (trigger and procedure), **Placement** (tree and tier), **Numbers** (amounts and costs).
+- When the designer says "for now", that part isn't Locked.
+- These are suggestions from your conversation's evidence only; the designer decides.
+
+**When you're done.**
+1. Add your row to the chat log. Chat numbers are labels in the order chats added entries; dates give the order of the conversations.
+2. Hand the file back:
+   - If you can push and the designer has said you may, commit to `design/ability-intent-record` ("Ability intent record: Chat N entries").
+   - Otherwise give the designer a patch (`git format-patch`), or the whole updated file if you can't run git.
+3. In your reply, list the abilities you added entries for, and any questions your entries raise.
+
+**Kickoff message the designer can paste into the next chat:**
+
+> Please add this chat's entries to the ability intent record: `design/Ability_Intent_Record.md` on the branch `design/ability-intent-record`. Follow the instructions at the top of that file, and use only our conversation in this chat.
+
+---
+
+## Across abilities
+
+- **2026-11-20 · Chat 1** · *Paraphrase:* the designer likes an ability whose mechanics lend themselves to its vibe, so the mechanic itself favors the builds it's themed for. They asked for this to be highlighted, and for mechanics that lean the other way to be checked [memory; notes: `claude/Ability_Candidates_Round2_2026-11-20.md`].
+- **2026-11-20 · Chat 1** · *Paraphrase:* the designer wants their own ability ideas verified independently, not assumed correct [memory].
+- **2026-11-21 · Chat 1** · *Paraphrase:*
+  - The designer wants tier advancements to be able to carry small "mini abilities" open to anyone who gets far enough in a tree.
+  - They're thinking about how to handle semi-abilities too weak to stand alone: which suit tier advancements, which to combine into multi-part abilities, and how to place abilities into tiers.
+  - [memory; probably said in this chat]
+- **2026-11-21 · Chat 1** · *Paraphrase:* the designer floated held stamina as an extra balancing knob for abilities, alongside strain [memory; notes: `claude/Held_Stamina_As_Core_2026-11-21.md`].
+- **2026-11-22 · Chat 1** · *Designer said:* "I'd like a barbarian core ability that doesn't involve HP damage and a fighter one that isn't limited to once per fight (but something related to stamina regen is ok)." [msg]
+- **2026-11-22 · Chat 1** · *Designer said* (about Tear Free): "a bit wary of having HP paying abilities as full abilities …" [msg, cut]. *Paraphrase:* trading HP, a between-fights resource, for power in a fight makes them nervous [notes: handoff §1.3].
+- **2026-11-22 · Chat 1** · *Paraphrase:* the designer is fine with a sprinkling of generic abilities that fit a tree's vibe (e.g. +1 movement) where no more synergistic ability fits [notes: handoff §1.3].
+- **2026-11-22 · Chat 1** · Tree identities.
+  - *Designer said:* "Thoughts on what would distinguish Fighters from Barbarians and Rogues from Monks? Do you think I should consolidate any of the trees or add new trees with new themes?" [msg]
+  - *Paraphrase:* the designer's own first "coin" was that Fighter and Monk are reactive, Barbarian and Rogue proactive. They asked for more binary coins so that every pair of trees differs in at least one [notes: `claude/Tree_Coins_and_Shove_Strength_2026-11-22.md`].
+  - *Designer said* (on Claude's three coins, reactive/proactive, absorb/avoid, gear/body): "Nice, that's what I was looking for." [msg] Later: "I agree that these aren't hard boundaries." [msg]
+  - *Designer decided:* use the three coins as a check on placement, not hard rules [notes: handoff §3.6].
+- **2026-11-22 · Chat 1** · *Paraphrase:* attributes form a layer on top of the trees, setting how much you get from an ability. Shove was meant as the example of an ability modified by an attribute [notes: handoff §1.3, §3.1].
+- **2026-11-22 · Chat 1** · *Chat's reading* (the designer hasn't confirmed it), from the designer's picks and changes [notes: `claude/Ability_Candidates_Round5_2026-11-22.md` §1]:
+  - reuse what the rules already track (holds, escalation, reach) and add a trigger, a target or a conversion;
+  - no new piles of stamina;
+  - keep escalation, with narrow exemptions;
+  - start narrow ("for now") and widen later;
+  - gates that read in the fiction.
+  - Proposals that needed a new pile, hid information or moved turn order between allies weren't picked; the designer didn't say why.
+- **2026-12-03 · Chat 1** · *Designer said:* "I'd like to start separating the mechanical lock statuses and intents recorded for each candidate ability, since some of them are more than purely exploratory." [msg]
+
+## Core abilities
+
+### Fighter: Second Wind
+
+- **2026-11-22 · Chat 1** · *Origin:* designer asked for it.
+  - *Designer said:* "a fighter one that isn't limited to once per fight (but something related to stamina regen is ok)" [msg].
+  - Claude proposed Second Wind: any time, recover your recovery amount minus 1 now, then skip your next recovery [notes: `claude/Core_Abilities_Review_2026-11-22.md`, handoff §4.4].
+- **2026-11-24 · Chat 1** · *Repo:* the 0.12.0 branch, written in another chat, had it as off-turn only, recovery − 1, and counting as an action [repo]. Claude's review found it priced twice (+1.3 to +2.5 points) [notes: `claude/Branch_Review_v0.11.6_v0.12.0_2026-11-24.md` §8.2].
+  - *Designer said:* "What about removing the -1 to the recovery and just keeping the action escalation? It's just taking your recovery early if you're purely on the defensive, otherwise it's a meaningful cost once your next turn comes around. Less complicated too. Is that enough of a bump?" [msg]
+  - *Designer decided:* that version (no −1; keeps "counts as an action"; any time it isn't your turn). It was merged in PR #33 [repo].
+  - Tested, and it bore on the decision: +7.8 for the sample fighter against +3.8 for a shortsword duelist, so the action rule tilts the ability toward the sword-and-shield Fighter. The smallest of the four cores in duels [notes: review §8.6–8.7].
+  - *Chat's reading:* the designer chose simplicity and the defensive-Fighter lean over size.
+  - *Suggested status:* Idea (a regen-timing Fighter core usable more than once a fight): Locked. Mechanism: Mechanism open. Placement: Locked.
+
+### Rogue: Opportunist (replaced First Move)
+
+- **2026-11-22 · Chat 1** · *Origin of First Move:* designer's idea.
+  - *Designer said:* "Rogue gets First Move, tiebroken by initiative roll, and limited to spending/holding CUN stamina on that turn." [msg]
+  - First Move was replaced by Opportunist in another chat [repo]. This chat didn't discuss why; see that chat.
+- **2026-11-24 · Chat 1** · Claude's review asked whether Opportunist works in the opening dash phase [notes: review §8.2].
+  - *Designer said:* "Yes, allow Opportunist at the very start." [msg]
+  - *Designer decided:* it works in the opening dash phase (PR #33) [repo].
+  - *Suggested status:* Mechanism (use in the opening dash phase): Locked. Other parts: no evidence from this chat.
+
+### Barbarian: Press the Wound (replaced Reckless)
+
+- **2026-11-22 · Chat 1** · *Origin:* designer asked for it.
+  - *Designer said:* "I'd like a barbarian core ability that doesn't involve HP damage" [msg].
+  - Claude proposed Reckless: attack steps can take your stamina to −2 [notes: handoff §4.4]. Another chat replaced it with Press the Wound, because Reckless allowed a 4-step greatsword opener that downed a fresh sample fighter 80.4% of the time [repo; notes: review §8.1]. Claude's own test had missed that.
+- **2026-11-24 · Chat 1** · Tested: Press the Wound +15.5 points with a longsword, +6.2 with a greatsword [notes: review §8.4]. "Once on your turn" was adopted (PR #33) [repo].
+  - *Open:* Press the Wound triggers on *dealing* HP damage. Did the designer's "doesn't involve HP damage" mean the Barbarian's own HP? This chat never asked.
+
+### Monk: Poised Guard
+
+- **2026-11-22 · Chat 1** · *Origin:* designer's idea.
+  - *Designer said:* "Monk gets an ability where if unarmored you can use N stamina of hold …" [msg, cut].
+  - *Paraphrase:* if unarmored, stamina held on an attacker makes that many perfect blocks against it cost 1 without escalating [memory].
+  - The designer described the drawn stamina as staying held "the way spending it on opportunity attacks works" [notes: handoff §4.4, quoted there].
+- **2026-11-24 · Chat 1** · *Repo:* another chat wrote Poised Guard as spending up to 2 held stamina, each paying for a whole perfect block, only against an enemy that started its turn in your reach [repo].
+  - *Designer said:* "Hmm, is this really bad? I'm tempted to say that the monk should be able to preemptively defend against enemies who they think will enter. If they're wrong and the enemy doesn't close, then they lose the use of that stamina for a round." [msg]
+  - *Designer decided:* drop the reach condition; it now also works against opportunity attacks (PR #33) [repo].
+  - Tested, and it bore on the decision: a hold set before contact is worth about 11 points when the Monk is charged, with no standoff [notes: review §8.6].
+  - *Suggested status:* Idea (an unarmored Monk turns held stamina into perfect blocks against that enemy): Locked. Defending before contact: Locked. Mechanism: Mechanism open. Numbers (2 per attack): Numbers placeholder.
+
+## Candidate abilities (current names, in the order of Candidate Abilities)
+
+### Great Weapon Training (Fighter Tier 1)
+
+- **2026-11-22 · Chat 1** · Already in the packet before this chat (since 0.11.2, from an earlier chat). This chat only kept it at Fighter Tier 1 [repo].
+
+### Interpose (Fighter Tier 1)
+
+*No entries yet.* It replaced Covering Hold (see below) [repo].
+
+### Battle-Ready (Fighter Tier 2 ability)
+
+*No entries yet.*
+
+### Sweep (Fighter Tier 2, Barbarian Tier 1)
+
+- **2026-11-22 · Chat 1** · *Origin:* adopted with changes. It was Claude's round 1 candidate [notes: `claude/Ability_Candidates_2026-11-20.md`].
+  - *Designer said:* "Sweep as Tier 2 fighter and Tier 1 barbarian (1 stamina per extra target … contiguous …)" [msg, cut].
+  - *Paraphrase:* enemies chosen, so allies aren't hit; targets contiguous [notes: handoff §2.2].
+  - Claude flagged +1 per target as the first number to move: 3.9 stamina forced per stamina spent [notes].
+  - *Suggested status:* Idea: Mechanism open. Numbers: Numbers placeholder.
+- **2026-11-24 · Chat 1** · *Repo:* another chat changed it in 0.11.6: +2 per extra square along one ring, up to Strength extra squares, and it hits allies. Not discussed with the designer here.
+
+### Hard to Shake (Fighter Tier 2)
+
+- **2026-11-22 · Chat 1** · *Origin:* adopted with changes. It was called "Hold the Line" in Claude's placement notes [notes: `claude/Ability_Tree_Placement_2026-11-21.md`].
+  - *Designer said:* "Hard to Shake as new name for the earlier Hold the Line as Tier 2 fighter (… limit to melee opportunity attacks and stamina tax for now)" [msg, cut].
+  - *Suggested status:* Idea: Mechanism open. Scope (limited "for now"): Exploratory.
+
+### Intercept (Fighter Tier 2)
+
+*No entries yet.*
+
+### Steady Aim (Rogue Tier 1, Fighter Tier 2)
+
+- **2026-11-22 · Chat 1** · *Origin:* adopted with changes. In Claude's round 3 it set stamina aside in a new pile [notes: `claude/Ability_Candidates_Round3_2026-11-21.md`].
+  - *Designer said:* "Steady Aim as Tier 1 rogue and Tier 2 fighter (…)" [msg, cut].
+  - *Designer decided:* use the holds you already have, not a new pile; steps paid fully by the hold don't escalate [notes: round 5 §1].
+  - *Suggested status:* Mechanism (uses existing holds): Locked. Rest: Mechanism open.
+
+### Stand Your Ground (Fighter Tier 3 ability)
+
+*No entries yet.*
+
+### Hold the Line (Fighter Tier 3)
+
+- **2026-11-22 · Chat 1** · *Origin:* adopted as proposed: Claude's round 3 version, one hold on your whole reach.
+  - *Designer said:* "The later Hold the Line as Tier 3 fighter" [msg].
+  - *Suggested status:* Exploratory. No designer comment beyond its placement.
+
+### Unshaken (Fighter Tier 3)
+
+- **2026-11-22 · Chat 1** · Claude proposed it in round 5, in an eroding version: an attack that costs you no more HP than your Will doesn't end your holds, but each hold loses that much stamina [notes: round 5]. The designer added it in another chat; no designer statement in this one.
+
+### Riposte (Rogue Tier 1, Monk Tier 2)
+
+- **2026-11-20 · Chat 1** · *Origin:* designer's idea.
+  - The designer's text, as quoted in round 2: "When you perfect block all damage from an enemy's melee attack, until the start of your next turn, your first melee attack step against that enemy doesn't count as an action for the sake of cost escalation." [notes: `claude/Ability_Candidates_Round2_2026-11-20.md` §1, quoted there]
+  - *Paraphrase:* expected to suit high-defense, low-armor, lighter-weapon characters, and wanted it verified independently [memory].
+  - Claude confirmed the lean, found it weak in duels, and read the timing as "until the end of your next turn" [notes].
+- **2026-11-22 · Chat 1** · *Designer said:* "Riposte as Tier 2 rogue and Tier 1 monk" [msg]. It was later moved to Rogue 1 / Monk 2 in another chat [repo].
+  - *Suggested status:* Idea: Mechanism open. Placement: Exploratory.
+
+### Tumble (Rogue Tier 1, Monk Tier 1)
+
+- **2026-11-22 · Chat 1** · *Origin:* adopted with changes. Claude's round 3 version applied to dashes only [notes].
+  - *Designer said:* "Tumble as Tier 1 monk and Tier 2 rogue (just apply to any movement for now)" [msg]. It was later moved to Rogue 1 in another chat [repo].
+  - *Suggested status:* Idea: Mechanism open. Scope (any movement, "for now"): Exploratory.
+
+### Quick Hands (Rogue Tier 2 ability)
+
+*No entries yet.*
+
+### Patient Opportunist (Rogue Tier 2)
+
+- **2026-11-24 · Chat 1** · Claude's review flagged that holding in a dash phase lets you hold freshly recovered stamina, which the end-of-turn order prevents (capped at 1 + Cunning) [notes: review §8.2]. No designer statement in this chat; the changelog later called it intentional [repo].
+
+### Duck and Roll (Rogue Tier 3 ability)
+
+*No entries yet.*
+
+### Martial Artist (Monk Tier 1)
+
+*No entries yet.*
+
+### Many Hands (Monk Tier 1)
+
+- **2026-11-21 · Chat 1** · Claude proposed it in round 3, for the Monk [notes]. Later, by the tree coins, Claude suggested the Rogue [notes: handoff §3.4]. It was placed at Monk 1 in another chat ("designer's call") [repo]. No designer statement in this chat.
+
+### Long Stride (Monk Tier 1, Barbarian Tier 2)
+
+- **2026-11-22 · Chat 1** · *Origin:* designer's idea; filler.
+  - *Designer said:* "New ability (pick a name) Tier 1 monk and Tier 2 barbarian that gives +1 square of on-turn movement …" [msg, cut]. Claude named it.
+  - *Paraphrase:* a generic ability fitting the tree's vibe, where no more synergistic ability fits [notes: handoff §1.3].
+  - *Suggested status:* Idea: Exploratory (filler, replaceable). Numbers: Numbers placeholder.
+  - *Open:* can it take Movement past 8? Claude read yes; unconfirmed.
+
+### Ready Poise (Monk Tier 2 ability)
+
+*No entries yet.*
+
+### Deflect Missiles (Monk Tier 2)
+
+*No entries yet.*
+
+### Release the Breath (Monk Tier 3 ability)
+
+*No entries yet.*
+
+### Brawler (Barbarian Tier 1)
+
+*No entries yet.*
+
+### Shove (Barbarian Tier 1, Monk Tier 2)
+
+- **2026-11-22 · Chat 1** · *Origin:* designer's idea, a variant of Throw.
+  - *Designer said:* "I'm considering adding a variant of Throw to Barbarian and Monk in an 0.11.6 …" [msg, cut].
+  - The designer's first text: "When you deal HP damage to a medium or smaller target, you can move that target 1 square. You can move a large or smaller creature if your STR is at least 3 and huge or smaller if your STR is at least 5." [notes: round 5 §2, handoff §3.1, quoted there]
+  - *Paraphrase:* it's the example of an ability modified by an attribute; it should be viable for some Monk builds but lean toward the Barbarian, who is more likely to invest in Strength [notes: handoff §3.1].
+- **2026-11-22 · Chat 1** · *Designer said:* "Maybe an alternative to the hard STR cutoffs is just saying that your STR needs to be at least as high as theirs? …" [msg, cut].
+  - *Paraphrase:* the designer also floated "HP dealt at least their Strength" and "your Strength plus HP dealt against theirs". They expected some of these to be annoying to compare live, "but maybe it's a better direction" [notes: handoff §3.1, partly quoted].
+  - *Designer said* (size categories): "Agreed, remove adding that from the handoff doc in 0.11.6, but keep a mention that it was considered" [msg].
+  - *Designer said* (monsters with Strength above the human scale): "I agree they should be able to." [msg]
+  - *Designer said* (revealing Strength): "Maybe, but not necessarily. It should at least be known when (if ever) STR needs to be revealed in order to assess the power of the ability and play it at the table, which is worth noting." [msg]
+  - *Repo:* it landed in 0.11.6 (another chat) as "its Strength no higher than yours".
+  - *Suggested status:* Idea (push on a wound; the attribute example): Locked. Trees (Barbarian, and Monk with a lean to Barbarian): Locked. Tiers: Exploratory. Who can be moved (Strength comparison): Mechanism open. Numbers (1 square): Numbers placeholder.
+
+### Tear Free (Barbarian Tier 2 ability)
+
+- **2026-11-22 · Chat 1** · *Origin:* adopted with changes, and taken warily. Claude's round 3 version cost 1 HP per 3 stamina [notes].
+  - *Designer said:* "Tear Free as the barbarian's Tier 2 unlock piece, and have it so each 1HP pays for STR opportunity attack tax (a bit wary of having HP paying abilities as full abilities …)" [msg, cut].
+  - *Chat's reading* (unconfirmed): each HP pays stamina equal to your Strength; it can't take you below 1 HP; it does nothing at Strength 0.
+  - *Suggested status:* Placement as a tier ability rather than a full ability: Locked, by the designer's stated reason. Mechanism: Mechanism open. Numbers (Strength per HP): Numbers placeholder.
+
+### Cornered (Barbarian Tier 3 ability)
+
+- **2026-11-22 · Chat 1** · *Origin:* adopted with changes, from Claude's round 3.
+  - *Designer said:* "Cornered as Tier 2 barbarian (…)" [msg, cut].
+  - *Paraphrase:* the free step needs a paid step and still escalates [notes: round 5 §1].
+  - Later moved to the Barbarian's Tier 3 ability, in another chat [repo].
+  - *Suggested status:* Mechanism (needs a paid step, still escalates): Locked.
+
+### Drive Through (Barbarian Tier 3)
+
+- **2026-11-22 · Chat 1** · Claude proposed it in round 5 [notes]. It was added in another chat.
+- **2026-11-24 · Chat 1** · Claude's review flagged reach weapons. "If the square it left is next to you" was adopted (PR #32) [repo]. No designer statement beyond that.
+
+### Relentless Fury (Barbarian Tier 3)
+
+- **2026-11-24 · Chat 1** · Written in another chat. This chat sized it at +20.3 with a longsword and +9.0 with a greatsword [notes: review §8.4]. No designer statement in this chat.
+
+## Shelved, replaced or not picked
+
+### Covering Hold (shelved 0.12.3; replaced by Interpose)
+
+- **2026-11-22 · Chat 1** · *Origin:* adopted with changes, from Claude's round 1 [notes].
+  - *Designer said:* "Covering Hold as Tier 1 fighter (clarify that it needs an equipped shield, set it to adjacent allies for now, and if needed clarify that the enemy needs to be within your melee range)" [msg].
+  - Shelved in 0.12.3, in another chat [repo].
+
+### Quick Reflexes (shelved 0.11.6)
+
+- **2026-11-22 · Chat 1** · *Origin:* designer's idea.
+  - *Designer said:* "New ability Quick Reflexes Tier 3 fighter and Tier 2 rogue …" [msg, cut]. It takes 2 off a hold to give 1 back now [notes].
+  - Claude flagged that it softens the gamble of a big hold, and that its placement is off the tree coins [notes: handoff Q15–Q16].
+  - *Designer said:* "Note that as worth considering a change for, but I agree that these aren't hard boundaries." [msg]
+  - Shelved in 0.11.6, in another chat [repo].
+
+### Dual Wielding and Paired Blades (shelved 0.12.1)
+
+- **2026-11-21 · Chat 1** · Paired Blades was Claude's round 3 candidate, in which each hand keeps its own escalation [notes].
+- **2026-11-24 · Chat 1** · Another chat split it into Dual Wielding (Rogue Tier 1) and Paired Blades (Rogue Tier 3) [repo]. Claude's review found Tier 1 much weaker than the version tested [notes].
+  - *Designer said:* "Keep Option A for now. I considered moving Paired Blades down to tier 2, but then the dual wielding tradeoff is just a tiny speed bump before you no longer need to make that decision." [msg]
+  - *Designer said* (how escalation works with two hands): "your attack's contribution to your escalation is always equal to the most attacks done by a hand (with the exception of attacks themselves, which have attack escalation contribution split by hand)" [msg].
+  - Shelved in 0.12.1, in another chat; that chat's ledger entry H-12 records the reason [repo].
+
+### First Move (Rogue core; replaced by Opportunist)
+
+See Opportunist above.
+
+### Reckless (Barbarian core proposal; replaced by Press the Wound)
+
+See Press the Wound above.
+
+### Monk Throw, Brace, Watchful, Sticky Hands, Hamstring, Second Beat (shelved 0.11.6)
+
+- **2026-11-22 · Chat 1** · Claude's proposals from rounds 4–5 and the handoff [notes].
+  - *Designer said:* "Are there any that you'd at least like to see put in shelved ideas?" [msg]
+  - Shelved in 0.11.6, in another chat [repo].
+
+### Overwatch, Sustain, Blind Side (in Not in This Version)
+
+- **2026-11-22 · Chat 1** · Claude proposed shelving them as mechanisms that could return [notes: handoff §3.5]. They were added in another chat [repo].
+
+### Not picked from rounds 1–5
+
+- **2026-11-20 to 2026-11-22 · Chat 1** · *Origin:* proposed, not picked: Ward, Counter, Bulwark, Slip Past, Overreach, Blood Up, Blood in the Water, Call the Play, Poker Face, Thousand Hands, Charge (pursuit), Poised. The designer didn't say why [notes: round 5 §1].
+  - **Blade and Bow** came from the designer's own idea. *Paraphrase:* "an ability to shoot a bow (maybe more broadly do two-handed things) while one required hand holds a light weapon", unsure it's worth a full ability [memory, 2026-11-21].
+  - Now listed in Earlier Candidate Abilities [repo].
+
+### Rejected by Claude's analysis (no designer statement)
+
+- **2026-11-21 to 2026-11-22 · Chat 1** · Claude's notes recorded these as rejected, with their numbers. The designer didn't comment [notes: handoff §3.5].
+  - Centered and Guard reserve: burst defense paid with held stamina.
+  - Overswing: your dearest step comes back as held stamina.
+  - An always-on escalation waiver.
+  - Blood Up without "once per fight".
+  - Unbroken.
+  - Wounds not lowering maximum stamina.
+
+---
+
+## Chat log
+
+| # | Chat | Conversation dates | Abilities with entries | Sources | Entries added |
+|---|---|---|---|---|---|
+| 1 | The ability-rounds and 0.11.5–0.12.0 cores chat (session `01TWpLZ1ZCRni5H9QyuR8MwE`) | 2026-11-20 to 2026-12-03 | All entries marked Chat 1 | [msg] verbatim from 2026-11-22 on, with some 2026-11-22 passages cut (marked …). The 2026-11-22 quotes come from this chat's own summary of the conversation: they read as verbatim but couldn't be checked against the original messages; [notes] for 2026-11-20 and 2026-11-21, which were compressed out of the conversation; [repo]; [memory] | 2026-12-03 |

@@ -624,7 +624,21 @@ def v0_13_0() -> RuleSet:
     )
 
 
-BASELINE = "v0.13.0"
+def v0_13_1() -> RuleSet:
+    """Packet 0.13.1: 0.13.0 with bundled uninterrupted dash-phase activations
+    (off_turn.bundle_actions = true: winning a dash phase commits you to at least one
+    dash-phase action and lets you combine dashes, weapon draws, Second Wind, Opportunist,
+    and prone/stand-up dashes uninterrupted before anyone else's dash-phase activation can
+    interrupt)."""
+    base = v0_13_0()
+    assert isinstance(base.off_turn, Escalation)
+    return base.with_(
+        name="v0.13.1",
+        off_turn=dataclasses.replace(base.off_turn, bundle_actions=True),
+    )
+
+
+BASELINE = "v0.13.1"
 """The preset the engine's scenarios, suites and defaults use: the current packet. Moving the
 baseline to a new packet version is this one line (and the pinned hashes it moves)."""
 
@@ -651,6 +665,7 @@ PRESETS: dict[str, Callable[[], RuleSet]] = {
     "v0.12.3": v0_12_3,
     "v0.12.4": v0_12_4,
     "v0.13.0": v0_13_0,
+    "v0.13.1": v0_13_1,
     "review-candidate": review_candidate,
     "review-sim": review_sim,
     "exp-0.11.0": exp_0_11_0,

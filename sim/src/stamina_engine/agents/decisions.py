@@ -255,6 +255,7 @@ class OffTurnMove:
     can_drop_prone: bool = False  # can dash to drop prone in place or during a dash (0.13.0)
     stand_up_cost: int | None = None  # dash stamina to spend 2 mov squares to stand up (0.13.0)
     drop_prone_cost: int | None = None  # 1-dash stamina cost to drop prone in place (0.13.0)
+    bundled: bool = False  # True when continuing an uninterrupted dash-phase activation (0.13.1)
 
     @property
     def option_count(self) -> int:

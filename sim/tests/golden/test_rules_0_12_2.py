@@ -51,7 +51,7 @@ def profile(build: str | Build, rules: RuleSet = RULES) -> CombatProfile:
 
 def test_baseline_equipment_and_sample_character_v0_12_2() -> None:
     """Matches Packet 0.12.2: Sample Character and automatic equipment selection."""
-    assert BASELINE == "v0.13.0"
+    assert BASELINE == "v0.13.1"
     assert equipment_for(RULES) == "v0_12_2"
     assert equipment_for(RULES_12_1) == "v0_12_1"
     assert equipment_for(RULES_12_0) == "v0_12"

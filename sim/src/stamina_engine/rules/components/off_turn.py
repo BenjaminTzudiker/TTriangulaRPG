@@ -51,6 +51,12 @@ class OffTurnRule(Component):
         """A window before the first turn of the fight (0.11.0)."""
         return False
 
+    def bundles_actions(self) -> bool:
+        """Winning a dash phase lets the acting creature combine any number of dash-phase
+        actions (dashes, draws, Second Wind, Opportunist) in one uninterrupted activation
+        before anyone else's dash-phase activation can interrupt."""
+        return False
+
 
 @register("off_turn", "escalation")
 @dataclass(frozen=True)
@@ -71,6 +77,7 @@ class Escalation(OffTurnRule):
     track: str = "own"
     restart: bool = False
     opening: bool = False
+    bundle_actions: bool = False
 
     def cost(self, base: int, earlier_costs: int) -> int:
         return base + self.slope * earlier_costs
@@ -98,3 +105,6 @@ class Escalation(OffTurnRule):
 
     def opens_fight(self) -> bool:
         return self.opening
+
+    def bundles_actions(self) -> bool:
+        return self.bundle_actions

@@ -24,7 +24,7 @@ next: "[[Open Questions]]"
 | Returning stamina | Unspent stamina left over from a hold that ended (or a target that went down). No longer attached to any hold and can't be used, but counts toward your maximum and returns at the end of your next turn. | [[Holds]] |
 | Forced movement | Moving a creature against its will (1 square, empty, not closer to the mover, wall corners apply). Doesn't provoke opportunity attacks or trigger/end holds. | [[Forced Movement]] |
 | Dash | Movement you buy: on your turn, in a dash phase, or when targeted by a ranged attack. It's an action. | [[Dash]] |
-| Dash phase | The moment before each turn starts, when anyone may dash. | [[Dash]] |
+| Dash phase | The moment before each turn starts, when anyone may take dash-phase actions (dashing, drawing a weapon, or dash-phase abilities). | [[Dash]] |
 | Cover | Half +1, three-quarters +2, to the defense used against a ranged attack. | [[Cover]] |
 | Incapacitated | Condition at 0 HP or below: can't move, act, block, spend or recover stamina, hold, or make opportunity attacks; active holds end; doesn't threaten or block squares; max stamina's HP term floors at 0. | [[Conditions and Control Effects]] |
 | Dying | Condition entered below 0 HP (includes Incapacitated): roll 2d12 + STR each turn (lose 1 HP below 10 + (−HP); stabilize at 17 + (−HP)); die at −Max HP. | [[Dying and Death]] |

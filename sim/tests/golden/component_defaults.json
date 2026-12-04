@@ -97,6 +97,7 @@
     "purchase_base_squares": 1
   },
   "off_turn/escalation": {
+    "bundle_actions": false,
     "enabled": true,
     "movement_base": 1,
     "opening": false,

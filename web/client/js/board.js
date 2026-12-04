@@ -637,6 +637,14 @@ export class TacticalBoard {
       }
     }
 
+    if (req && cell && req.kind === "force_move") {
+      const dests = req.fields?.destinations || [];
+      if (dests.some((d) => d[0] === cell[0] && d[1] === cell[1])) {
+        this.cb.onClickForceMoveDest?.(cell);
+        return;
+      }
+    }
+
     if (req && cell && req.fields?.moves) {
       this.cb.onClickTile?.(cell, shiftKey);
       return;
@@ -691,6 +699,14 @@ export class TacticalBoard {
         } else {
           lines.push(`Shoot ${this.hoverUnitId}`);
         }
+      }
+    }
+
+    if (req && this.hoverCell && req.kind === "force_move") {
+      const dests = req.fields?.destinations || [];
+      if (dests.some((d) => d[0] === this.hoverCell[0] && d[1] === this.hoverCell[1])) {
+        interactive = true;
+        lines.push(`Push ${req.fields.target} to (${this.hoverCell[0]}, ${this.hoverCell[1]})`);
       }
     }
 
@@ -1250,9 +1266,47 @@ export class TacticalBoard {
   }
 
   _drawMoveOverlay(ctx, req, ui, tactical) {
-    if (!req || !req.fields?.moves) return;
-    const moves = req.fields.moves;
+    if (!req) return;
     const t = this.tile;
+
+    // Shove / ForcedMove destination squares
+    if (req.kind === "force_move" && req.fields?.destinations?.length) {
+      for (const [x, y] of req.fields.destinations) {
+        const px = this.offsetX + x * t;
+        const py = this.offsetY + y * t;
+        ctx.fillStyle = "rgba(56, 217, 192, 0.25)";
+        ctx.fillRect(px + 2, py + 2, t - 4, t - 4);
+        ctx.strokeStyle = "rgba(56, 217, 192, 0.9)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px + 2.5, py + 2.5, t - 5, t - 5);
+        if (t >= 26) {
+          ctx.fillStyle = "#8bf3e3";
+          ctx.font = "700 10px monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("PUSH", px + t / 2, py + t / 2);
+        }
+      }
+    }
+
+    // Selected Sweep arc cells preview
+    if (req.kind === "steps" && typeof ui?.draftSweepIdx === "number" && ui.draftSweepIdx >= 0) {
+      const arc = req.fields?.sweep_arcs?.[ui.draftSweepIdx];
+      if (arc?.cells?.length) {
+        for (const [x, y] of arc.cells) {
+          const px = this.offsetX + x * t;
+          const py = this.offsetY + y * t;
+          ctx.fillStyle = "rgba(232, 84, 84, 0.24)";
+          ctx.fillRect(px + 2, py + 2, t - 4, t - 4);
+          ctx.strokeStyle = "rgba(245, 195, 94, 0.95)";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(px + 2.5, py + 2.5, t - 5, t - 5);
+        }
+      }
+    }
+
+    if (!req.fields?.moves) return;
+    const moves = req.fields.moves;
     const prices = moves.price_by_length || [];
     const coverAfter = req.fields.cover_after || {};
     const baseCover = req.fields.cover ?? 0;
@@ -1393,6 +1447,22 @@ export class TacticalBoard {
         if (!target) continue;
         const hi = this.hoverUnitId === u.id || this.hoverUnitId === tid;
         drawArc(u, target, n, hi);
+      }
+      if ((u.reach_hold || 0) > 0) {
+        const p = this.visualPos.get(u.id) || this._unitPos(u);
+        if (p) {
+          const c = this._cellCenterPx(p.x, p.y);
+          const rad = Math.max(18, this.tile * 0.48);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, rad, 0, Math.PI * 2);
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = "rgba(245, 195, 94, 0.85)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
       }
     }
 

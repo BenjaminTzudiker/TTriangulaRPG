@@ -12,20 +12,25 @@ from collections.abc import Mapping
 from fractions import Fraction
 from typing import Any
 
+from stamina_engine.abilities.tree import TREE_ABILITIES
 from stamina_engine.agents.decisions import (
     AbilityRequest,
+    AimChoice,
     AimRequest,
     Attack,
     Avoid,
     AvoidOA,
     BlocksRequest,
     CombatantView,
+    CommitChoice,
     Commitment,
     DiveRequest,
     Draw,
     DropProne,
     EndTurn,
     Flee,
+    ForcedMoveRequest,
+    ForceMove,
     HelpDying,
     HoldRequest,
     Holds,
@@ -57,7 +62,7 @@ from stamina_engine.core.mathx import even_count, odd_count, round_half_up
 from stamina_engine.grid.battlefield import Battlefield, Cell
 from stamina_engine.grid.geometry import distance
 from stamina_engine.grid.threat import primary_melee_weapon, threatened_by
-from stamina_engine.model.derive import LoadoutProfile, WeaponProfile, equipment_for
+from stamina_engine.model.derive import CombatProfile, LoadoutProfile, WeaponProfile, equipment_for
 from stamina_engine.model.equipment import EquipmentTable, load_table
 from stamina_engine.rules.components.defenses import V09Defenses
 from stamina_engine.rules.components.dying import DirectHPDying
@@ -389,6 +394,26 @@ def _ability_details(
                         "lines": ["Class core abilities are turned off under this ruleset preset."],
                     }
                 )
+        elif raw in TREE_ABILITIES and (raw != "riposte" or mode == "in_fight"):
+            spec = TREE_ABILITIES[raw]
+            tree_tags = ", ".join(
+                f"{t.capitalize()} T{r}"
+                + (" unlock" if spec.unlocks_tier is not None else "")
+                for t, r in spec.trees
+            )
+            out.append(
+                {
+                    "id": raw,
+                    "name": spec.name,
+                    "kind": "ability",
+                    "active": True,
+                    "spent": False,
+                    "status_note": None,
+                    "title": f"{spec.name} ({tree_tags})",
+                    "summary": spec.summary,
+                    "lines": list(spec.details),
+                }
+            )
         elif raw == "heavy_swing":
             out.append(
                 {
@@ -1046,6 +1071,7 @@ def combatant_card(
             "recovery": v.profile.recovery,
             "stamina_max_full": v.profile.stamina_max,
             "prone": v.prone,
+            "reach_hold": v.reach_hold,
             "skip_next_recovery": skip_next_recovery,
             "dying": dying,
             "stabilized": stabilized,
@@ -1108,6 +1134,39 @@ def combatant_card(
             press_wound_used=press_wound_used,
         )
     return out
+
+
+def preview_combatant_card(
+    profile: CombatProfile,
+    rules: RuleSet,
+    table: EquipmentTable | None = None,
+    *,
+    loadout_name: str = "",
+    cid: str | None = None,
+) -> dict[str, Any]:
+    """Build a full-HP, fresh-stamina combatant card + explanations from a derived profile
+    (used by the Character Creator live preview without duplicating any combat math)."""
+    lo = profile.loadout(loadout_name) if loadout_name else profile.main
+    view = CombatantView(
+        id=cid or profile.build,
+        team="preview",
+        profile=profile,
+        gear=lo,
+        hp=profile.hp_max,
+        max_stamina=profile.stamina_max,
+        stamina=profile.start_stamina,
+        stamina_exact=True,
+        status="active",
+        trackers=FRESH,
+        pos=None,
+        holds={},
+        reach_hold=0,
+        parked=0,
+        free_move_left=lo.movement,
+        banked=0,
+        prone=False,
+    )
+    return combatant_card(view, rules=rules, table=table)
 
 
 def block_frontier(req: BlocksRequest, rules: RuleSet) -> list[dict[str, Any]]:
@@ -1405,6 +1464,7 @@ def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
         if weapon is not None and weapon.ranged:
             hints["weapon_formula"] = str(weapon.damage)
             fin = obs.me.gear.attributes.FIN
+            max_k = max(len(req.quotes), len(req.steady_aim_quotes))
             hints["aim_damage"] = [
                 (
                     _damage_summary(
@@ -1415,7 +1475,7 @@ def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
                     if k >= req.required
                     else None
                 )
-                for k in range(len(req.quotes))
+                for k in range(max_k)
             ]
     elif isinstance(req, TakeOA):
         oa_dmg: dict[str, list[dict[str, Any]]] = {}
@@ -1470,6 +1530,14 @@ def encode_answer(kind: str, answer: object) -> dict[str, Any]:
             return {"action": "ability", "name": answer.name}
         if isinstance(answer, HelpDying):
             return {"action": "help", "target": answer.target}
+        if isinstance(answer, Holds):
+            out_oh: dict[str, Any] = {
+                "action": "hold",
+                "tokens": {str(k): int(v) for k, v in answer.tokens.items() if v},
+            }
+            if answer.reach > 0:
+                out_oh["reach"] = answer.reach
+            return out_oh
         if isinstance(answer, Flee):
             return {"action": "flee"}
         if isinstance(answer, Surrender):
@@ -1478,16 +1546,36 @@ def encode_answer(kind: str, answer: object) -> dict[str, Any]:
             return {"action": "end"}
         if isinstance(answer, Pass):
             return {"action": "pass"}
-    elif kind == "steps" and isinstance(answer, int) and not isinstance(answer, bool):
-        return {"steps": answer}
-    elif kind == "aim" and isinstance(answer, int) and not isinstance(answer, bool):
-        return {"aims": answer}
+    elif kind == "steps":
+        if isinstance(answer, CommitChoice):
+            out_c: dict[str, Any] = {"steps": answer.steps}
+            if answer.sweep_cells:
+                out_c["sweep_cells"] = [[x, y] for x, y in answer.sweep_cells]
+            return out_c
+        if isinstance(answer, int) and not isinstance(answer, bool):
+            return {"steps": answer}
+    elif kind == "aim":
+        if isinstance(answer, AimChoice):
+            out_a: dict[str, Any] = {"aims": answer.aims}
+            if answer.use_hold:
+                out_a["use_hold"] = True
+            return out_a
+        if isinstance(answer, int) and not isinstance(answer, bool):
+            return {"aims": answer}
     elif kind == "blocks" and isinstance(answer, Blocks):
         return {"perfect": answer.perfect, "grazing": answer.grazing}
     elif kind == "holds" and isinstance(answer, Holds):
-        return {"tokens": {str(k): int(v) for k, v in answer.tokens.items() if v}}
+        out_h: dict[str, Any] = {
+            "tokens": {str(k): int(v) for k, v in answer.tokens.items() if v}
+        }
+        if answer.reach > 0:
+            out_h["reach"] = answer.reach
+        return out_h
     elif kind == "avoid" and isinstance(answer, Avoid):
-        return {"enemies": list(answer.enemies)}
+        out_av: dict[str, Any] = {"enemies": list(answer.enemies)}
+        if answer.hp_pay > 0:
+            out_av["hp_pay"] = answer.hp_pay
+        return out_av
     elif kind == "take_oa" and isinstance(answer, OATake):
         out_oa: dict[str, Any] = {"weapon": answer.weapon, "steps": answer.steps}
         if answer.use_held is not None:
@@ -1501,6 +1589,11 @@ def encode_answer(kind: str, answer: object) -> dict[str, Any]:
     elif kind == "ability":
         if isinstance(answer, UseAbility):
             return {"action": "use", "name": answer.name}
+        if isinstance(answer, Pass):
+            return {"action": "pass"}
+    elif kind == "force_move":
+        if isinstance(answer, ForceMove):
+            return {"action": "force_move", "dest": [answer.dest[0], answer.dest[1]]}
         if isinstance(answer, Pass):
             return {"action": "pass"}
     raise RulesError(f"cannot encode {answer!r} for decision kind {kind!r}")
@@ -1580,10 +1673,19 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
         raise RulesError(f"unknown turn action {action!r}")
 
     if isinstance(req, Commitment):
-        return _int(payload.get("steps"), "steps")
+        steps = _int(payload.get("steps"), "steps")
+        raw_sweep = payload.get("sweep_cells")
+        if raw_sweep:
+            if not isinstance(raw_sweep, list):
+                raise RulesError("sweep_cells must be a list of [x, y] squares")
+            cells = tuple(_cell(c, "sweep_cells") for c in raw_sweep)
+            return CommitChoice(steps, cells)
+        return steps
 
     if isinstance(req, AimRequest):
-        return _int(payload.get("aims"), "aims")
+        aims = _int(payload.get("aims"), "aims")
+        use_hold = bool(payload.get("use_hold", False))
+        return AimChoice(aims, use_hold=True) if use_hold else aims
 
     if isinstance(req, BlocksRequest):
         return Blocks(
@@ -1607,16 +1709,24 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
             return Attack(_str(payload.get("target"), "target"))
         if action == "shoot":
             return Shoot(_str(payload.get("target"), "target"))
+        if action in ("hold", "holds"):
+            raw_tok = payload.get("tokens", {})
+            if not isinstance(raw_tok, Mapping):
+                raise RulesError("holds 'tokens' must be a map of enemy id -> integer")
+            tokens = {str(k): _int(v, f"tokens[{k!r}]") for k, v in raw_tok.items()}
+            reach = _int(payload.get("reach", 0), "reach") if "reach" in payload else 0
+            return Holds({k: v for k, v in tokens.items() if v != 0}, reach=reach)
         if action == "pass":
             return Pass()
         raise RulesError(f"unknown off-turn action {action!r}")
 
     if isinstance(req, HoldRequest):
+        reach = _int(payload.get("reach", 0), "reach")
         raw = payload.get("tokens", {})
         if not isinstance(raw, Mapping):
             raise RulesError("holds 'tokens' must be a map of enemy id -> integer")
         tokens = {str(k): _int(v, f"tokens[{k!r}]") for k, v in raw.items()}
-        return Holds({k: v for k, v in tokens.items() if v != 0})
+        return Holds({k: v for k, v in tokens.items() if v != 0}, reach=reach)
 
     if isinstance(req, AvoidOA):
         raw = payload.get("enemies", [])
@@ -1626,7 +1736,8 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
         # Normalize to request order while still catching invalid ids via Broker.
         unknown = [str(e) for e in raw if str(e) not in req.enemies]
         ordered = tuple(e for e in req.enemies if e in chosen) + tuple(unknown)
-        return Avoid(ordered)
+        hp_pay = _int(payload.get("hp_pay", 0), "hp_pay")
+        return Avoid(ordered, hp_pay=hp_pay)
 
     if isinstance(req, TakeOA):
         steps = _int(payload.get("steps", 0), "steps")
@@ -1665,5 +1776,13 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
         if action == "pass":
             return Pass()
         raise RulesError(f"unknown ability action {action!r}")
+
+    if isinstance(req, ForcedMoveRequest):
+        action = _str(payload.get("action"), "action")
+        if action == "force_move":
+            return ForceMove(_cell(payload.get("dest"), "dest"))
+        if action == "pass":
+            return Pass()
+        raise RulesError(f"unknown force_move action {action!r}")
 
     raise RulesError(f"unsupported request type {type(req).__name__}")

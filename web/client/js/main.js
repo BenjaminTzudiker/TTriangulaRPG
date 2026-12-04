@@ -42,8 +42,14 @@ const ui = {
   draftPath: [],
   dropProneAfterMove: false,
   draftHolds: {},
+  draftReachHold: 0,
+  draftDashHolds: {},
+  draftDashReachHold: 0,
+  draftSweepIdx: -1,
+  draftSteadyAim: true,
   draftAvoid: [],
   draftOaHeldCap: null,
+  draftTearFreeHp: 0,
   draftBlock: null,
   showManualBlocks: false,
   helpOpen: false,
@@ -148,8 +154,14 @@ function resetDraftsForPrompt(snap) {
   ui.draftPath = [];
   ui.dropProneAfterMove = false;
   ui.draftHolds = {};
+  ui.draftReachHold = 0;
+  ui.draftDashHolds = {};
+  ui.draftDashReachHold = 0;
+  ui.draftSweepIdx = -1;
+  ui.draftSteadyAim = true;
   ui.draftAvoid = [];
   ui.draftOaHeldCap = null;
+  ui.draftTearFreeHp = 0;
   ui.showManualBlocks = false;
   ui.draftBlock =
     effReq?.kind === "blocks" ? { perfect: effReq.fields.free_perfect || 0, grazing: 0 } : null;
@@ -587,6 +599,7 @@ const board = new TacticalBoard(els.canvas, els.canvasTooltip, {
   onClickAttackTarget: (tid) => actions.submit({ action: "attack", target: tid }),
   onClickShootTarget: (tid) => actions.submit({ action: "shoot", target: tid }),
   onClickHelpTarget: (tid) => actions.submit({ action: "help", target: tid }),
+  onClickForceMoveDest: (dest) => actions.submit({ action: "force_move", dest }),
   onClickHoldTarget: (tid) => actions.adjustHold(tid, 1),
   onDropHoldChip: (tid) => actions.adjustHold(tid, 1),
   onRightClickUnit: (tid) => {

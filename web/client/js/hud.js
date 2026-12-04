@@ -6,6 +6,14 @@ const TEAM_COLORS = ["#38b6ff", "#ef6461", "#5ad47b", "#e5a93c"];
 const ABILITY_NOTES = {
   second_wind: "recover now, skip next turn's recovery",
   poised_guard: "hold stamina for prepaid perfect blocks",
+  poised_guard_1: "1 prepaid perfect block from held stamina",
+  poised_guard_2: "2 prepaid perfect blocks from held stamina",
+  press_the_wound: "recover stamina on melee wound",
+  cornered: "+1 free final step vs holder (+1 esc)",
+  interpose: "lend shield bonus to adjacent ally",
+  intercept: "dash adjacent to ally and Interpose",
+  stand_your_ground: "spend 2 stam/sq to resist Forced Movement",
+  drive_through: "step freely into shoved target's square",
   heavy_swing: "+1 stam/step, ignore 2 armor",
   tactical_withdrawal: "step back out of reach before blocking",
   riposte: "counter-attack after stopping with perfect blocks",
@@ -797,9 +805,9 @@ export function renderCommandDeck(snap, ui, els, actions) {
   if (kind === "turn") {
     _renderTurnDeck(deck, req, f, hints, me, ui, actions);
   } else if (kind === "steps") {
-    _renderStepsDeck(deck, req, f, hints, actions, Boolean(pending.must_commit));
+    _renderStepsDeck(deck, req, f, hints, ui, actions, Boolean(pending.must_commit));
   } else if (kind === "aim") {
-    _renderAimDeck(deck, req, f, hints, actions);
+    _renderAimDeck(deck, req, f, hints, ui, actions);
   } else if (kind === "blocks") {
     _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions, null);
   } else if (kind === "off_turn") {
@@ -816,6 +824,8 @@ export function renderCommandDeck(snap, ui, els, actions) {
     _renderReactDrawDeck(deck, req, f, actions);
   } else if (kind === "ability") {
     _renderAbilityDeck(deck, req, f, actions);
+  } else if (kind === "force_move") {
+    _renderForceMoveDeck(deck, req, f, actions);
   } else {
     deck.innerHTML = `<div class="deck-sub">Unsupported prompt kind: ${esc(kind)}</div>`;
   }
@@ -970,10 +980,29 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
   });
 }
 
-function _renderStepsDeck(deck, req, f, hints, actions, mustCommit = false) {
+function _renderStepsDeck(deck, req, f, hints, ui, actions, mustCommit = false) {
   const quotes = f.quotes || [];
   const stepDmg = hints.step_damage || [];
   const formula = hints.weapon_formula ? ` · ${hints.weapon_formula} / step` : "";
+  const sweepArcs = f.sweep_arcs || [];
+  const selSweepIdx = typeof ui.draftSweepIdx === "number" ? ui.draftSweepIdx : -1;
+  const activeArc = selSweepIdx >= 0 && selSweepIdx < sweepArcs.length ? sweepArcs[selSweepIdx] : null;
+  const sweepExtra = activeArc ? activeArc.extra_cost : 0;
+  const maxStam = f.stamina || 0;
+
+  let sweepHtml = "";
+  if (sweepArcs.length) {
+    const pills = [
+      `<button class="btn btn-sm ${activeArc ? "btn-ghost" : "btn-teal"}" data-sweep-idx="-1">Single Target</button>`,
+      ...sweepArcs.map((arc, idx) => {
+        const hitList = arc.targets?.length ? `hits ${arc.targets.join(", ")}` : "empty sq";
+        const sel = idx === selSweepIdx;
+        return `<button class="btn btn-sm ${sel ? "btn-teal" : "btn-ghost"}" data-sweep-idx="${idx}" title="Sweep ${arc.cells.map((c) => `(${c[0]},${c[1]})`).join(" -> ")}">Sweep +${arc.cells.length}sq (${hitList} · +${arc.extra_cost}s)</button>`;
+      }),
+    ];
+    sweepHtml = `<div class="preblock-strip"><span class="preblock-label">Sweep step 1:</span>${pills.join("")}</div>`;
+  }
+
   const cards = [
     ...(mustCommit
       ? []
@@ -981,36 +1010,64 @@ function _renderStepsDeck(deck, req, f, hints, actions, mustCommit = false) {
           `<button class="option-card" data-steps="0" data-preview-stam="0"><span class="opt-main">0 · Withdraw <kbd>Space</kbd></span><span class="opt-sub">0 stam</span></button>`,
         ]),
     ...quotes.map((q, i) => {
+      const total = q.total + sweepExtra;
+      if (activeArc && maxStam > 0 && total > maxStam) return "";
       const dmg = stepDmg[i];
-      return `<button class="option-card" data-steps="${i + 1}" data-preview-stam="${q.total}">
+      const swTxt = sweepExtra ? ` + ${sweepExtra} sweep` : "";
+      return `<button class="option-card" data-steps="${i + 1}" data-preview-stam="${total}">
         <span class="opt-main">${i + 1} step${i ? "s" : ""} <kbd>${i + 1}</kbd></span>
-        <span class="opt-sub">${q.total} stam (${q.parts.join(" + ")})</span>
+        <span class="opt-sub">${total} stam (${q.parts.join(" + ")}${swTxt})</span>
         ${dmg ? `<span class="opt-dmg">${esc(fmtDmg(dmg))}</span>` : ""}
       </button>`;
     }),
-  ];
+  ].filter(Boolean);
   deck.innerHTML = `
     <div class="deck-header">
       <div class="deck-title">Attack Commitment · ${esc(req.who)} → ${esc(f.target)}${esc(formula)}</div>
       <div class="deck-sub">Keys 1–${quotes.length} to commit, 0 or Space to withdraw</div>
     </div>
+    ${sweepHtml}
     <div class="deck-row">${cards.join("")}</div>`;
+  deck.querySelectorAll("[data-sweep-idx]").forEach((el) => {
+    el.addEventListener("click", () => {
+      ui.draftSweepIdx = Number(el.dataset.sweepIdx);
+      actions.rerender?.();
+    });
+  });
   deck.querySelectorAll("[data-steps]").forEach((el) => {
-    el.addEventListener("click", () => actions.submit({ steps: Number(el.dataset.steps) }));
+    el.addEventListener("click", () => {
+      const steps = Number(el.dataset.steps);
+      if (steps > 0 && activeArc) {
+        actions.submit({ steps, sweep_cells: activeArc.cells });
+      } else {
+        actions.submit({ steps });
+      }
+    });
   });
 }
 
-function _renderAimDeck(deck, req, f, hints, actions) {
-  const quotes = f.quotes || [];
+function _renderAimDeck(deck, req, f, hints, ui, actions) {
+  const hasSteady = (f.steady_aim_quotes || []).length > 0 && (f.steady_aim_held || 0) > 0;
+  const useHold = hasSteady && ui.draftSteadyAim !== false;
+  const quotes = useHold ? f.steady_aim_quotes : f.quotes || [];
+  const heldSpent = useHold ? f.steady_aim_held_spent || [] : [];
   const aimDmg = hints.aim_damage || [];
   const cov = ["no cover", "half cover", "3/4 cover"][f.cover] || `cover ${f.cover}`;
   const pen = f.penalty ? ` · -${f.penalty} range penalty` : "";
+  const steadyHtml = hasSteady
+    ? `<div class="preblock-strip">
+        <span class="preblock-label">Steady Aim (${f.steady_aim_held} held · ${f.steady_aim_unit}s/aim, 0 esc):</span>
+        <button class="btn btn-sm ${useHold ? "btn-teal" : "btn-ghost"}" id="toggle-steady-aim">${useHold ? "✓ Spend Held Stamina" : "Use Ready Stamina Only"}</button>
+      </div>`
+    : "";
   const cards = quotes.map((q, k) => {
     const miss = k < (f.required || 0);
     const dmg = aimDmg[k];
+    const hs = heldSpent[k] || 0;
+    const costLabel = hs > 0 ? `${q.total} ready + ${hs} held` : `${q.total} stam (${q.parts.join(" + ")})`;
     return `<button class="option-card ${miss ? "danger" : ""}" data-aims="${k}" data-preview-stam="${q.total}">
       <span class="opt-main">${k} aim${k === 1 ? "" : "s"} <kbd>${k}</kbd>${miss ? " (MISS)" : ""}</span>
-      <span class="opt-sub">${q.total} stam (${q.parts.join(" + ")})</span>
+      <span class="opt-sub">${esc(costLabel)}</span>
       ${dmg ? `<span class="opt-dmg">${esc(fmtDmg(dmg))}</span>` : ""}
     </button>`;
   });
@@ -1019,9 +1076,18 @@ function _renderAimDeck(deck, req, f, hints, actions) {
       <div class="deck-title">Aim Shot · ${esc(req.who)} → ${esc(f.target)} (${esc(f.band)}, ${esc(cov)}${esc(pen)})</div>
       <div class="deck-sub">Requires ≥ ${f.required || 0} aim(s) to hit · Keys 0–${quotes.length - 1}</div>
     </div>
+    ${steadyHtml}
     <div class="deck-row">${cards.join("")}</div>`;
+  deck.querySelector("#toggle-steady-aim")?.addEventListener("click", () => {
+    ui.draftSteadyAim = !useHold;
+    actions.rerender?.();
+  });
   deck.querySelectorAll("[data-aims]").forEach((el) => {
-    el.addEventListener("click", () => actions.submit({ aims: Number(el.dataset.aims) }));
+    el.addEventListener("click", () => {
+      const payload = { aims: Number(el.dataset.aims) };
+      if (useHold) payload.use_hold = true;
+      actions.submit(payload);
+    });
   });
 }
 
@@ -1149,6 +1215,94 @@ function _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions, consolida
   deck.querySelector("#blk-confirm")?.addEventListener("click", () =>
     submitBlock(manual.perfect, manual.grazing)
   );
+}
+
+function _buildDashHoldControls(f, ui) {
+  const limit = f.hold_limit || 0;
+  const targets = f.hold_targets || [];
+  if (limit <= 0 || (!targets.length && !f.allow_reach_hold)) return "";
+  const draft = ui.draftDashHolds || {};
+  const reachVal = f.allow_reach_hold ? Math.min(limit, ui.draftDashReachHold || 0) : 0;
+  const indivUsed = Object.values(draft).reduce((a, b) => a + b, 0);
+  const used = reachVal > 0 ? reachVal : indivUsed;
+  const rem = Math.max(0, limit - used);
+  const parts = [];
+  if (f.allow_reach_hold) {
+    parts.push(
+      `<div class="stepper-box">
+        <span>Reach:</span>
+        <button class="btn btn-sm" id="dash-hold-reach-dec" ${reachVal <= 0 ? "disabled" : ""}>−</button>
+        <strong>${reachVal}</strong>
+        <button class="btn btn-sm" id="dash-hold-reach-inc" ${reachVal >= limit ? "disabled" : ""}>+</button>
+      </div>`
+    );
+  }
+  for (const tid of targets) {
+    const n = reachVal > 0 ? 0 : draft[tid] || 0;
+    parts.push(
+      `<div class="stepper-box">
+        <span>${esc(tid)}:</span>
+        <button class="btn btn-sm" data-dh-dec="${esc(tid)}" ${n <= 0 ? "disabled" : ""}>−</button>
+        <strong>${n}</strong>
+        <button class="btn btn-sm" data-dh-inc="${esc(tid)}" ${rem <= 0 && reachVal === 0 ? "disabled" : ""}>+</button>
+      </div>`
+    );
+  }
+  const btnDisabled = used <= 0 ? "disabled" : "";
+  return `<div class="preblock-strip">
+    <span class="preblock-label">Dash Hold (max ${limit}):</span>
+    ${parts.join("")}
+    <button class="btn btn-sm btn-teal" id="dash-hold-commit" ${btnDisabled} data-preview-stam="${used}">Hold (${used}s)</button>
+  </div>`;
+}
+
+function _wireDashHoldControls(deck, f, ui, actions, submitHold) {
+  const limit = f.hold_limit || 0;
+  if (limit <= 0) return;
+  deck.querySelector("#dash-hold-reach-inc")?.addEventListener("click", () => {
+    ui.draftDashHolds = {};
+    ui.draftDashReachHold = Math.min(limit, (ui.draftDashReachHold || 0) + 1);
+    actions.rerender?.();
+  });
+  deck.querySelector("#dash-hold-reach-dec")?.addEventListener("click", () => {
+    ui.draftDashReachHold = Math.max(0, (ui.draftDashReachHold || 0) - 1);
+    actions.rerender?.();
+  });
+  deck.querySelectorAll("[data-dh-inc]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const tid = b.dataset.dhInc;
+      ui.draftDashReachHold = 0;
+      const draft = ui.draftDashHolds || {};
+      const used = Object.values(draft).reduce((a, v) => a + v, 0);
+      if (used < limit) {
+        ui.draftDashHolds = { ...draft, [tid]: (draft[tid] || 0) + 1 };
+        actions.rerender?.();
+      }
+    })
+  );
+  deck.querySelectorAll("[data-dh-dec]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const tid = b.dataset.dhDec;
+      const draft = { ...(ui.draftDashHolds || {}) };
+      const cur = draft[tid] || 0;
+      if (cur <= 1) delete draft[tid];
+      else draft[tid] = cur - 1;
+      ui.draftDashHolds = draft;
+      actions.rerender?.();
+    })
+  );
+  deck.querySelector("#dash-hold-commit")?.addEventListener("click", () => {
+    const reachVal = f.allow_reach_hold ? Math.min(limit, ui.draftDashReachHold || 0) : 0;
+    if (reachVal > 0) {
+      submitHold({ action: "hold", tokens: {}, reach: reachVal });
+    } else {
+      const tokens = {};
+      for (const [k, v] of Object.entries(ui.draftDashHolds || {})) {
+        if (v > 0) tokens[k] = v;
+      }
+      if (Object.keys(tokens).length) submitHold({ action: "hold", tokens });
+    }
+  });
 }
 
 function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
@@ -1281,6 +1435,7 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
         <div class="deck-sub">${esc(subTxt)}</div>
         ${statusChips}
       </div>
+      ${_buildDashHoldControls(f, ui)}
       <div class="deck-row">
         ${pathBar}
         ${draws.join("")}
@@ -1325,6 +1480,7 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
         else if (act === "stand_up") actions.dashAct(req.who, { action: "stand_up" });
       });
     });
+    _wireDashHoldControls(deck, f, ui, actions, (payload) => actions.dashAct(req.who, payload));
     return;
   }
 
@@ -1512,6 +1668,7 @@ function _renderOffTurnDeck(deck, req, f, hints, ui, squad, actions) {
       </div>
       <div class="deck-sub">${f.moves ? `Click tile to dash (up to ${f.moves.max_squares} sq) or Space to pass` : "Pass or react"}</div>
     </div>
+    ${_buildDashHoldControls(f, ui)}
     <div class="deck-row">
       ${pathBar}
       ${draws.join("")}
@@ -1558,24 +1715,40 @@ function _renderOffTurnDeck(deck, req, f, hints, ui, squad, actions) {
       else if (act === "shoot") actions.submit({ action: "shoot", target: btn.dataset.target });
     });
   });
+  _wireDashHoldControls(deck, f, ui, actions, (payload) => actions.submit(payload));
 }
 
 function _renderHoldsDeck(deck, req, f, ui, tactical, actions) {
   const draft = ui.draftHolds || {};
   const maxStam = f.stamina || 0;
-  const used = Object.values(draft).reduce((a, b) => a + b, 0);
+  const reachVal = f.allow_reach_hold ? Math.min(maxStam, ui.draftReachHold || 0) : 0;
+  const indivUsed = Object.values(draft).reduce((a, b) => a + b, 0);
+  const used = reachVal > 0 ? reachVal : indivUsed;
   const rem = maxStam - used;
+  const reachStepper = f.allow_reach_hold
+    ? `<div class="stepper-box" title="Hold the Line: cover every enemy in your entire reach instead of individual targets">
+        <span><strong>Entire Reach</strong>:</span>
+        <button class="btn btn-sm" id="hold-reach-dec" ${reachVal <= 0 ? "disabled" : ""}>−</button>
+        <strong>${reachVal}</strong>
+        <button class="btn btn-sm" id="hold-reach-inc" ${reachVal >= maxStam ? "disabled" : ""}>+</button>
+      </div>`
+    : "";
   const steppers = (f.targets || []).map((tid) => {
-    const n = draft[tid] || 0;
+    const n = reachVal > 0 ? 0 : draft[tid] || 0;
     return `<div class="stepper-box">
       <span>${esc(tid)}:</span>
       <button class="btn btn-sm" data-hold-dec="${esc(tid)}" ${n <= 0 ? "disabled" : ""}>−</button>
       <strong>${n}</strong>
-      <button class="btn btn-sm" data-hold-inc="${esc(tid)}" ${rem <= 0 ? "disabled" : ""}>+</button>
+      <button class="btn btn-sm" data-hold-inc="${esc(tid)}" ${rem <= 0 && reachVal === 0 ? "disabled" : ""}>+</button>
     </div>`;
   });
 
-  const primaryLabel = used > 0 ? `Confirm Holds (${used})` : "Hold None";
+  const primaryLabel =
+    reachVal > 0
+      ? `Hold Entire Reach (${reachVal})`
+      : used > 0
+      ? `Confirm Holds (${used})`
+      : "Hold None";
   deck.innerHTML = `
     <div class="deck-header">
       <div class="deck-title">
@@ -1585,21 +1758,38 @@ function _renderHoldsDeck(deck, req, f, ui, tactical, actions) {
       <div class="deck-sub">${tactical ? "Click enemies on board or adjust below, then press Space" : "Tabletop Mode: drag Ready chips onto enemy tokens, then press Space"}</div>
     </div>
     <div class="deck-row">
+      ${reachStepper}
       ${steppers.join("")}
       <button class="btn btn-sm btn-primary" id="holds-confirm" data-preview-stam="${used}">${primaryLabel} <kbd>Space</kbd></button>
       ${used > 0 ? `<button class="btn btn-sm btn-ghost" id="holds-clear">Clear <kbd>Esc</kbd></button>` : ""}
     </div>`;
 
+  deck.querySelector("#hold-reach-inc")?.addEventListener("click", () => {
+    ui.draftHolds = {};
+    ui.draftReachHold = Math.min(maxStam, (ui.draftReachHold || 0) + 1);
+    actions.rerender?.();
+  });
+  deck.querySelector("#hold-reach-dec")?.addEventListener("click", () => {
+    ui.draftReachHold = Math.max(0, (ui.draftReachHold || 0) - 1);
+    actions.rerender?.();
+  });
   deck.querySelectorAll("[data-hold-inc]").forEach((b) =>
-    b.addEventListener("click", () => actions.adjustHold(b.dataset.holdInc, 1))
+    b.addEventListener("click", () => {
+      ui.draftReachHold = 0;
+      actions.adjustHold(b.dataset.holdInc, 1);
+    })
   );
   deck.querySelectorAll("[data-hold-dec]").forEach((b) =>
     b.addEventListener("click", () => actions.adjustHold(b.dataset.holdDec, -1))
   );
-  deck.querySelector("#holds-confirm")?.addEventListener("click", () =>
-    actions.submit({ tokens: draft })
-  );
-  deck.querySelector("#holds-clear")?.addEventListener("click", () => actions.clearHolds());
+  deck.querySelector("#holds-confirm")?.addEventListener("click", () => {
+    if (reachVal > 0) actions.submit({ tokens: {}, reach: reachVal });
+    else actions.submit({ tokens: draft });
+  });
+  deck.querySelector("#holds-clear")?.addEventListener("click", () => {
+    ui.draftReachHold = 0;
+    actions.clearHolds();
+  });
 }
 
 function _renderAvoidDeck(deck, req, f, hints, ui, actions) {
@@ -1607,6 +1797,12 @@ function _renderAvoidDeck(deck, req, f, hints, ui, actions) {
   const per = hints.avoid_costs?.per_enemy || {};
   let selectedCost = 0;
   for (const eid of chosen) selectedCost += per[eid]?.total || 0;
+  const tfStr = f.tear_free_str || 0;
+  const maxHp = f.max_hp_pay || 0;
+  const maxUsefulHp =
+    tfStr > 0 && selectedCost > 0 ? Math.min(maxHp, Math.ceil(selectedCost / tfStr)) : 0;
+  const hpPay = Math.min(maxUsefulHp, ui.draftTearFreeHp || 0);
+  const stamDue = Math.max(0, selectedCost - hpPay * tfStr);
 
   const chips = (f.enemies || []).map((eid) => {
     const info = per[eid];
@@ -1622,7 +1818,22 @@ function _renderAvoidDeck(deck, req, f, hints, ui, actions) {
     </button>`;
   });
 
-  const primaryLabel = chosen.size > 0 ? `Pay Selected (${selectedCost}s)` : "Pay None";
+  const tfHtml =
+    tfStr > 0 && maxHp > 0
+      ? `<div class="stepper-box" title="Tear Free: each 1 HP covers up to ${tfStr} stamina (ends your holds; min 1 HP)">
+          <span>Tear Free HP (1HP=${tfStr}s):</span>
+          <button class="btn btn-sm" id="tf-hp-dec" ${hpPay <= 0 ? "disabled" : ""}>−</button>
+          <strong>${hpPay}</strong>
+          <button class="btn btn-sm" id="tf-hp-inc" ${hpPay >= maxUsefulHp ? "disabled" : ""}>+</button>
+        </div>`
+      : "";
+
+  const primaryLabel =
+    chosen.size > 0
+      ? hpPay > 0
+        ? `Pay Selected (${hpPay} HP + ${stamDue}s)`
+        : `Pay Selected (${selectedCost}s)`
+      : "Pay None";
   deck.innerHTML = `
     <div class="deck-header">
       <div class="deck-title">
@@ -1633,16 +1844,27 @@ function _renderAvoidDeck(deck, req, f, hints, ui, actions) {
     </div>
     <div class="deck-row">
       ${chips.join("")}
-      <button class="btn btn-sm btn-primary" id="avoid-confirm" data-preview-stam="${selectedCost}">${primaryLabel} <kbd>Space</kbd></button>
+      ${tfHtml}
+      <button class="btn btn-sm btn-primary" id="avoid-confirm" data-preview-stam="${stamDue}">${primaryLabel} <kbd>Space</kbd></button>
       <button class="btn btn-sm" id="avoid-all" data-preview-stam="${hints.avoid_costs?.all_total ?? 0}">Pay All (${hints.avoid_costs?.all_total ?? "?"}s) <kbd>A</kbd></button>
     </div>`;
 
   deck.querySelectorAll("[data-avoid-toggle]").forEach((b) =>
     b.addEventListener("click", () => actions.toggleAvoid(b.dataset.avoidToggle))
   );
-  deck.querySelector("#avoid-confirm")?.addEventListener("click", () =>
-    actions.submit({ enemies: [...chosen] })
-  );
+  deck.querySelector("#tf-hp-inc")?.addEventListener("click", () => {
+    ui.draftTearFreeHp = Math.min(maxUsefulHp, hpPay + 1);
+    actions.rerender?.();
+  });
+  deck.querySelector("#tf-hp-dec")?.addEventListener("click", () => {
+    ui.draftTearFreeHp = Math.max(0, hpPay - 1);
+    actions.rerender?.();
+  });
+  deck.querySelector("#avoid-confirm")?.addEventListener("click", () => {
+    const payload = { enemies: [...chosen] };
+    if (hpPay > 0) payload.hp_pay = hpPay;
+    actions.submit(payload);
+  });
   deck.querySelector("#avoid-all")?.addEventListener("click", () =>
     actions.submit({ enemies: [...(f.enemies || [])] })
   );
@@ -1795,18 +2017,25 @@ function _renderDiveDeck(deck, req, f, ui, actions) {
     );
   }
 
+  const titleTxt = f.intercept_target
+    ? `Intercept for ${f.intercept_target} · ${f.shooter} rolled ${f.damage}${f.crit_dice ? ` (${f.crit_dice} crit!)` : ""}`
+    : `React / Dive · ${f.shooter} rolled ${f.damage}${f.crit_dice ? ` (${f.crit_dice} crit!)` : ""}`;
+  const subTxt = f.intercept_target
+    ? `Click a highlighted square adjacent to ${f.intercept_target} to dash & lend your shield bonus, or Space to pass`
+    : `Click a highlighted tile on the map${f.moves?.max_squares ? ` (up to ${f.moves.max_squares} sq)` : ""} (cyan = better cover), Dive Prone (P), or Space to stay`;
+
   deck.innerHTML = `
     <div class="deck-header">
       <div class="deck-title">
-        <span>React / Dive · ${esc(f.shooter)} rolled ${f.damage}${f.crit_dice ? ` (${f.crit_dice} crit!)` : ""}</span>
+        <span>${esc(titleTxt)}</span>
         <span class="badge">${esc(staying)}</span>
       </div>
-      <div class="deck-sub">Click a highlighted tile on the map${f.moves?.max_squares ? ` (up to ${f.moves.max_squares} sq)` : ""} (cyan = better cover), Dive Prone (P), or Space to stay</div>
+      <div class="deck-sub">${esc(subTxt)}</div>
     </div>
     <div class="deck-row">
       ${pathBar}
       ${diveBtns.join("")}
-      <button class="btn btn-sm btn-primary" id="dive-stay">Stay <kbd>Space</kbd></button>
+      <button class="btn btn-sm btn-primary" id="dive-stay">${f.intercept_target ? "Decline Intercept" : "Stay"} <kbd>Space</kbd></button>
     </div>`;
 
   deck.querySelector("#deck-confirm-path")?.addEventListener("click", () => actions.confirmDraftPath());
@@ -1870,4 +2099,34 @@ function _renderAbilityDeck(deck, req, f, actions) {
     b.addEventListener("click", () => actions.submit({ action: "use", name: b.dataset.abil }))
   );
   deck.querySelector("#abil-pass")?.addEventListener("click", () => actions.submit({ action: "pass" }));
+}
+
+function _renderForceMoveDeck(deck, req, f, actions) {
+  const dests = f.destinations || [];
+  const label = abilLabel(f.ability || "shove");
+  const btns = dests.map(
+    (d, i) =>
+      `<button class="option-card" data-fm-x="${d[0]}" data-fm-y="${d[1]}">
+        <span class="opt-main">Push to (${d[0]}, ${d[1]}) ${i < 9 ? `<kbd>${i + 1}</kbd>` : ""}</span>
+        <span class="opt-sub">1 square</span>
+      </button>`
+  );
+  deck.innerHTML = `
+    <div class="deck-header">
+      <div class="deck-title">${esc(label)} · ${esc(req.who)} → push ${esc(f.target)}</div>
+      <div class="deck-sub">Choose a destination square (click on board or below), or Space to decline</div>
+    </div>
+    <div class="deck-row">
+      ${btns.join("")}
+      <button class="btn btn-sm btn-primary" id="fm-pass">Decline <kbd>Space</kbd></button>
+    </div>`;
+  deck.querySelectorAll("[data-fm-x]").forEach((b) =>
+    b.addEventListener("click", () =>
+      actions.submit({
+        action: "force_move",
+        dest: [Number(b.dataset.fmX), Number(b.dataset.fmY)],
+      })
+    )
+  );
+  deck.querySelector("#fm-pass")?.addEventListener("click", () => actions.submit({ action: "pass" }));
 }

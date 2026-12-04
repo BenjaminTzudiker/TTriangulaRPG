@@ -57,6 +57,7 @@ _AGENT_METHODS = frozenset(
         "react_draw",
         "ability",
         "holds",
+        "forced_move",
     }
 )
 
@@ -374,14 +375,17 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
     if kind == "OpportunityAvoided":
         return f"{d['mover']} pays off {', '.join(d['enemies'])}."
     if kind == "HoldSet":
+        tgt = "entire reach" if d["target"] == "*" else d["target"]
         return (
-            f"{d['who']} holds {d['tokens']} stamina on {d['target']} "
+            f"{d['who']} holds {d['tokens']} stamina on {tgt} "
             f"(ready {d['stamina_after']})."
         )
     if kind == "HoldEnded":
-        return f"{d['who']}'s hold on {d['target']} ends ({d['reason']})."
+        tgt = "entire reach" if d["target"] == "*" else d["target"]
+        return f"{d['who']}'s hold on {tgt} ends ({d['reason']})."
     if kind == "HoldSpent":
-        return f"{d['who']} spends {d['tokens']} held stamina on {d['target']}."
+        tgt = "entire reach" if d["target"] == "*" else d["target"]
+        return f"{d['who']} spends {d['tokens']} held stamina on {tgt}."
     if kind == "HoldsReturned":
         return f"{d['who']} regains {d['tokens']} returning stamina -> {d['stamina_after']}."
     if kind == "Drew":
@@ -661,12 +665,12 @@ class Room:
     @staticmethod
     def _is_silent_ai(kind: str, encoded: Mapping[str, Any]) -> bool:
         """True for invisible AI bookkeeping/no-ops that shouldn't burn an animation beat."""
-        if kind in ("off_turn", "react", "react_draw", "ability"):
+        if kind in ("off_turn", "react", "react_draw", "ability", "force_move"):
             return encoded.get("action") == "pass"
         if kind == "turn":
             return encoded.get("action") == "end"
         if kind == "holds":
-            return not encoded.get("tokens")
+            return not encoded.get("tokens") and not int(encoded.get("reach", 0))
         if kind == "avoid":
             return not encoded.get("enemies")
         if kind == "take_oa":
@@ -678,7 +682,7 @@ class Room:
         if fn is None:
             if pending.kind == "holds":
                 return {"tokens": {}}
-            if pending.kind == "react_draw":
+            if pending.kind in ("react_draw", "force_move"):
                 return {"action": "pass"}
             raise RulesError(f"AI agent lacks handler {pending.method!r}")
         try:

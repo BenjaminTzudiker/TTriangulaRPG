@@ -6,17 +6,33 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from stamina_engine.abilities.tree import TREE_ABILITIES
 from stamina_engine.agents.broker import Broker
 from stamina_engine.agents.decisions import (
     Agent,
+    AimChoice,
+    AimRequest,
+    Avoid,
     AvoidOA,
     BlocksRequest,
+    CommitChoice,
+    Commitment,
+    ForcedMoveRequest,
+    ForceMove,
+    HoldRequest,
+    Holds,
+    OffTurnMove,
+    Pass,
     TurnCommand,
 )
 from stamina_engine.core.errors import RulesError
 from stamina_engine.experiments.runner import battle_for, trial_seed
 from stamina_engine.experiments.scenario import load_scenario
-from stamina_engine.rules.pricing import Pricing
+from stamina_engine.model.build import Attributes, Build, Loadout
+from stamina_engine.model.derive import derive, equipment_for
+from stamina_engine.model.equipment import load_table
+from stamina_engine.rules.pricing import FRESH, Pricing
+from stamina_engine.rules.ruleset import BASELINE, preset
 
 from web.server.protocol import (
     battlefield_wire,
@@ -26,6 +42,7 @@ from web.server.protocol import (
     decode_answer,
     encode_answer,
     full_request,
+    preview_combatant_card,
     request_kind,
 )
 
@@ -256,3 +273,115 @@ def _dummy_view(cid: str, prof: Any) -> Any:
         free_move_left=prof.loadouts[0].movement,
         banked=0,
     )
+
+
+def test_candidate_abilities_wire_and_preview_cards() -> None:
+    # All 27 Packet candidate abilities render cleanly in preview_combatant_card().
+    rules = preset(BASELINE)
+    table = load_table(equipment_for(rules))
+    all_ids = tuple(TREE_ABILITIES.keys())
+    build = Build(
+        name="all_candidates",
+        level=20,
+        attributes=Attributes(STR=4, AGI=4, FIN=4, INT=2, WIL=2, CUN=2),
+        loadouts=(
+            (
+                "main",
+                Loadout(
+                    weapon="greatsword",
+                    grip="two",
+                    armor="medium",
+                ),
+            ),
+        ),
+        abilities=all_ids,
+        budget="ignore",
+    )
+    profile = derive(build, rules, table)
+    card = preview_combatant_card(profile, rules, table)
+    json.dumps(card)
+    card_ab_ids = {ab["id"] for ab in card["ability_cards"]}
+    for aid in all_ids:
+        assert aid in card_ab_ids, f"missing ability card for {aid}"
+        assert f"ability:{aid}" in card["explanations"]
+
+    # Round-trip encoding/decoding of every new candidate-ability answer payload.
+    scenario = load_scenario(SCENARIOS / "party_3v3.toml")
+    seed = trial_seed(scenario.seed, scenario.name, 0)
+    battle = battle_for(scenario, seed, check=True)
+    obs = battle.observe(scenario.combatants[0].id)
+
+    c_req = Commitment(who="a", observation=obs, context=(), target="b", quotes=(), stamina=10)
+    sweep_ans = CommitChoice(steps=2, sweep_cells=((1, 2), (2, 2)))
+    enc_sweep = encode_answer("steps", sweep_ans)
+    assert enc_sweep == {"steps": 2, "sweep_cells": [[1, 2], [2, 2]]}
+    assert decode_answer(c_req, enc_sweep, rules) == sweep_ans
+
+    aim_req = AimRequest(
+        who="a",
+        observation=obs,
+        context=(),
+        target="b",
+        band="short",
+        cover=0,
+        required=0,
+        quotes=(),
+    )
+    steady_ans = AimChoice(aims=2, use_hold=True)
+    enc_steady = encode_answer("aim", steady_ans)
+    assert enc_steady == {"aims": 2, "use_hold": True}
+    assert decode_answer(aim_req, enc_steady, rules) == steady_ans
+
+    h_req = HoldRequest(
+        who="a", observation=obs, context=(), targets=("b",), stamina=5, allow_reach_hold=True
+    )
+    reach_ans = Holds(tokens={}, reach=3)
+    enc_reach = encode_answer("holds", reach_ans)
+    assert enc_reach == {"tokens": {}, "reach": 3}
+    assert decode_answer(h_req, enc_reach, rules) == reach_ans
+
+    av_req = AvoidOA(
+        who="a",
+        observation=obs,
+        context=(),
+        leaving=(0, 0),
+        enemies=("b",),
+        caps=(None,),
+        on_turn=True,
+        trackers=FRESH,
+        stamina=5,
+        affordable=2,
+        extras=(1,),
+        tear_free_str=3,
+        max_hp_pay=8,
+    )
+    tf_ans = Avoid(enemies=("b",), hp_pay=1)
+    enc_tf = encode_answer("avoid", tf_ans)
+    assert enc_tf == {"enemies": ["b"], "hp_pay": 1}
+    assert decode_answer(av_req, enc_tf, rules) == tf_ans
+
+    ot_req = OffTurnMove(
+        who="a", observation=obs, context=(), moves=None, hold_targets=("b",), hold_limit=3
+    )
+    dh_ans = Holds(tokens={"b": 2})
+    enc_dh = encode_answer("off_turn", dh_ans)
+    assert enc_dh == {"action": "hold", "tokens": {"b": 2}}
+    assert decode_answer(ot_req, enc_dh, rules) == dh_ans
+
+    fm_req = ForcedMoveRequest(
+        who="a",
+        observation=obs,
+        context=(),
+        target="b",
+        origin=(3, 2),
+        destinations=((3, 3), (3, 4)),
+        ability="shove",
+    )
+    assert request_kind(fm_req) == "force_move"
+    push_ans = ForceMove(dest=(3, 4))
+    enc_push = encode_answer("force_move", push_ans)
+    assert enc_push == {"action": "force_move", "dest": [3, 4]}
+    assert decode_answer(fm_req, enc_push, rules) == push_ans
+    assert decode_answer(fm_req, encode_answer("force_move", Pass()), rules) == Pass()
+
+>>>>>>> 3ad34a9 (web: sync arena protocol, server, and UI for 27 candidate abilities)

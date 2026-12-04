@@ -1,6 +1,6 @@
 # Ability intent record
 
-*A working record, not rules. Started 2026-12-03, when `main` was packet 0.13.1.*
+*A working record, not rules. Started 2026-12-03, when `main` was packet 0.13.1. Transferred into `rules/09 Characters/Core Abilities.md`, `rules/09 Characters/Candidate Abilities.md`, and `design/Design_Notes_for_Design_Bible.md` on 2026-12-04; kept as a frozen source record.*
 
 ## What this is for
 

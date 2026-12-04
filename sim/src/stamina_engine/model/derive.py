@@ -1,6 +1,6 @@
 """derive(build, ruleset) -> CombatProfile. Armor penalties first, then every formula."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from stamina_engine.core.dice import Dice
 from stamina_engine.core.errors import ConfigError
@@ -16,6 +16,7 @@ cites = (
     "Packet: Weapon Table",
     "Packet: Weapon Properties",
     "Packet: Range Bands",
+    "Packet: Candidate Abilities",
     "Ledger EQ-1",
     "Ledger EQ-2",
     "Ledger EQ-5",
@@ -88,6 +89,8 @@ class LoadoutProfile:
     armor_action_extra: int = 0  # +1 stamina per action per STR below armor req (Packet 0.12.1)
     armor_dash_extra: int = 0  # extra stamina per dash from armor (0.12.2: med +1, heavy +2)
     unarmed: WeaponProfile | None = None  # free-hand unarmed strike (Packet 0.12.4)
+    unarmed_oa_free: bool = False  # Martial Artist / Brawler: unarmed OAs don't require hold
+    unarmed_oa_cap: int | None = None  # Martial Artist: 1 + FIN unarmed OA cap (when capped)
 
 
 @dataclass(frozen=True)
@@ -218,6 +221,14 @@ def _loadout_profile(
         if lo.weapon is not None
         else None
     )
+    abilities = build.abilities
+    if (
+        main is not None
+        and not main.ranged
+        and main.base == 3
+        and "great_weapon_training" in abilities
+    ):
+        main = replace(main, reach=main.reach + 1)
     shield = table.shield(lo.off_hand) if lo.off_hand and table.is_shield(lo.off_hand) else None
     off = (
         _weapon_profile(table.weapon(lo.off_hand), "one", attrs, proficient, rules, table)
@@ -225,13 +236,46 @@ def _loadout_profile(
         else None
     )
     req_prof = rules.defenses.requires_proficiency()
-    proficient_melee = main is not None and (not req_prof or main.proficient) and not main.ranged
+    both_hands_free = lo.weapon is None and lo.off_hand is None
+    has_ma = "martial_artist" in abilities
+    has_brawler = "brawler" in abilities
+    unarmed_trained = both_hands_free and (has_ma or has_brawler)
+    proficient_melee = (
+        main is not None and (not req_prof or main.proficient) and not main.ranged
+    ) or unarmed_trained
     second = off is not None and (not req_prof or off.proficient) and not off.ranged
     shield_md = shield.melee if (shield and shield.melee_strength <= attrs.STR) else 0
     shield_rd = shield.ranged if (shield and shield.ranged_strength <= attrs.STR) else 0
     has_free_hand = not (main is not None and main.grip == "two") and not (
         main is not None and (shield is not None or off is not None)
     )
+    unarmed_damage: Damage | None = None
+    if unarmed_trained:
+        choices: list[Damage] = []
+        if has_brawler:
+            choices.append(
+                resolve_damage(
+                    DamageExpr.parse("1d6 + 1 + STR"), attrs, table.step_floor, table.str_cap
+                )
+            )
+        if has_ma:
+            choices.append(
+                resolve_damage(
+                    DamageExpr.parse("1d4 + 1 + max(STR, AGI, FIN)"),
+                    attrs,
+                    table.step_floor,
+                    table.str_cap,
+                )
+            )
+        unarmed_damage = max(choices, key=lambda dm: dm.mean_x2)
+    elif rules.defenses.has_free_hand_unarmed() and has_free_hand:
+        unarmed_damage = Damage(
+            dice=(),
+            flat=1 + attrs.STR,
+            chosen=("STR",),
+            step_floor=table.step_floor,
+            limit_flat=1 + attrs.STR,
+        )
     unarmed = (
         WeaponProfile(
             name="unarmed",
@@ -240,21 +284,22 @@ def _loadout_profile(
             reach=1,
             ranged=False,
             quick_draw=False,
-            proficient=False,
-            damage=Damage(
-                dice=(),
-                flat=1 + attrs.STR,
-                chosen=("STR",),
-                step_floor=table.step_floor,
-                limit_flat=1 + attrs.STR,
-            ),
+            proficient=unarmed_trained,
+            damage=unarmed_damage,
             crit_widen=rules.crit.widen(attrs.FIN),
             light=True,
         )
-        if rules.defenses.has_free_hand_unarmed() and has_free_hand
+        if unarmed_damage is not None
         else None
     )
     oa_base = main.base if main is not None else (unarmed.base if unarmed is not None else 0)
+    base_oa_cap = rules.opportunity.cap(attrs.FIN, oa_base)
+    unarmed_oa_cap = (
+        1 + attrs.FIN
+        if (both_hands_free and has_ma and base_oa_cap is not None)
+        else None
+    )
+    oa_cap = unarmed_oa_cap if (main is None and unarmed_oa_cap is not None) else base_oa_cap
     d, mv = rules.defenses, rules.movement
     return LoadoutProfile(
         name=name,
@@ -281,14 +326,16 @@ def _loadout_profile(
         dodge_defense=d.dodge(
             attrs.AGI, armor.agility_step, armor_name=armor.name, strength=attrs.STR
         ),
-        movement=mv.free_movement(attrs.AGI),
+        movement=mv.free_movement(attrs.AGI) + (1 if "long_stride" in abilities else 0),
         squares_per_purchase=mv.squares_per_purchase(attrs.AGI),
         initiative_bonus=rules.turn_order.initiative_bonus(attrs.AGI, attrs.CUN),
-        oa_cap=rules.opportunity.cap(attrs.FIN, oa_base),
+        oa_cap=oa_cap,
         extra_squares_per_purchase=mv.extra_squares_per_purchase(attrs.AGI),
         armor_action_extra=armor_action_extra,
         armor_dash_extra=armor_dash_extra,
         unarmed=unarmed,
+        unarmed_oa_free=unarmed_trained,
+        unarmed_oa_cap=unarmed_oa_cap,
     )
 
 

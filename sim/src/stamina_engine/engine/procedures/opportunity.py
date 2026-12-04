@@ -96,14 +96,24 @@ def _reaching(b: Battle, attacker: CombatantState, square: Cell) -> list[tuple[s
     ]
 
 
-def _held_only(b: Battle, slot: str) -> bool:
-    """Packet 0.12.4 (Unarmed Strikes): an unarmed OA is paid entirely from held stamina."""
+def _held_only(b: Battle, attacker: CombatantState, slot: str) -> bool:
+    """Packet 0.12.4 (Unarmed Strikes): an unarmed OA is paid entirely from held stamina,
+    unless Martial Artist or Brawler frees both-hands-free unarmed OAs."""
+    if slot == "unarmed" and attacker.gear.unarmed_oa_free:
+        return False
     return slot == "unarmed" and b.rules.defenses.unarmed_oa_needs_hold()
 
 
-def _slot_cap(b: Battle, slot: str, fin: int, w: WeaponProfile) -> int | None:
-    """The cap for one weapon slot before held stamina: 0 for a held-only unarmed OA."""
-    return 0 if _held_only(b, slot) else b.pricing.oa_cap(fin, w.base)
+def _slot_cap(
+    b: Battle, attacker: CombatantState, slot: str, fin: int, w: WeaponProfile
+) -> int | None:
+    """The cap for one weapon slot before held stamina: 0 for a held-only unarmed OA,
+    1 + FIN for Martial Artist unarmed OAs."""
+    if _held_only(b, attacker, slot):
+        return 0
+    if slot == "unarmed" and attacker.gear.unarmed_oa_cap is not None:
+        return attacker.gear.unarmed_oa_cap
+    return b.pricing.oa_cap(fin, w.base)
 
 
 def reach_cap(b: Battle, attacker: CombatantState, square: Cell) -> int | None:
@@ -112,7 +122,7 @@ def reach_cap(b: Battle, attacker: CombatantState, square: Cell) -> int | None:
     fin = attacker.gear.attributes.FIN
     if b.rules.opportunity.cap(fin) is None:
         return None
-    caps = [_slot_cap(b, slot, fin, w) for slot, w in _reaching(b, attacker, square)]
+    caps = [_slot_cap(b, attacker, slot, fin, w) for slot, w in _reaching(b, attacker, square)]
     return max((c for c in caps if c is not None), default=0)
 
 
@@ -137,8 +147,12 @@ def can_make_oa(
     public = b.rules.information.stamina_visibility() == "public"
     stam = attacker.stamina if public else None
     for slot, w in _reaching(b, attacker, square):
-        held_only = _held_only(b, slot)
-        cap = 0 if held_only else oa.available(attacker.id, _slot_cap(b, slot, fin, w), per_square)
+        held_only = _held_only(b, attacker, slot)
+        cap = (
+            0
+            if held_only
+            else oa.available(attacker.id, _slot_cap(b, attacker, slot, fin, w), per_square)
+        )
         try:
             b.pricing.opportunity_attack(
                 w.base,
@@ -199,8 +213,12 @@ def opportunity_attack(
     options = []
     caps = {}
     for slot, w in _reaching(b, attacker, square):
-        held_only = _held_only(b, slot)
-        cap = 0 if held_only else oa.available(attacker.id, _slot_cap(b, slot, fin, w), per_square)
+        held_only = _held_only(b, attacker, slot)
+        cap = (
+            0
+            if held_only
+            else oa.available(attacker.id, _slot_cap(b, attacker, slot, fin, w), per_square)
+        )
         quotes = []
         k = 1
         while True:

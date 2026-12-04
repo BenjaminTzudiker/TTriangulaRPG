@@ -78,36 +78,36 @@ def test_pinned_log_hashes(
 
 
 GRID_PINNED = [
-    ("archer_wall.toml", 2, "5aecd547f495ea59ba52983524322340859c29001fad62a63158034f5c518c5a"),
+    ("archer_wall.toml", 2, "c0076a5dbf936c556590fcefd9fb7f8e2d564c33e63c5641851ce5735d484a6b"),
     (
         "one_v_three_corridor.toml",
         0,
-        "9d69db9ee079f25d3bbc017cca2f1d72e3fb44b489f75be299304976b23d4b02",
+        "1c4942a0f6f2d1de18a333f66e61efef734718af184f0a3e2d77e514bb770225",
     ),
     (
         "reach_chokepoint.toml",
         3,
-        "a345287da9f083051887c261212e9101f7d32625bcb95cefa2beb980fea92dfd",
+        "b2e33d6e41af9a6edad5dfa40d805dbac1a5bf7f0d4a7e8de93907a0a308702d",
     ),
     (
         "extraction_3v3.toml",  # objectives (O1)
         0,
-        "03e6a9bf1dc03d12be86b24d810d22287c64fa690f0cb25efa854d7c7950de82",
+        "b74d6ba1aea8bdcc2d8e24714716dc7c74c619885186db98726f0552f0412546",
     ),
     (
         "breakthrough_3v3.toml",  # objectives (O1)
         0,
-        "c4651a4ffe2690f08ac6b6ec48790afba39e443f5a02764fac1775de6f870541",
+        "60e332e6a90571d8fa9a34b89053999c8f680f23263b5d343c2628df40e68394",
     ),
     (
         "hold_hill_3v3.toml",  # objectives (O1)
         0,
-        "94c47baa1a76e8d576c59b677d9856fe8a2568edb1e31309d21eb347b745a078",
+        "6d3f7d59bc2f3626a2a4b349aa599c1aeea465bb60637af504c353f1baee6ae7",
     ),
     (
         "hold_the_door_1v3.toml",  # objectives (O1)
         0,
-        "0adac09e073958eb97e0e5e66066f283f2f8457f1a47574039d776ce7ed80df6",
+        "d76fa8de95a64904876498675a1c6a63b2fd5d59441a1ce8af3c81e2d2700084",
     ),
 ]
 
@@ -115,8 +115,8 @@ GRID_PINNED = [
 @pytest.mark.parametrize(("scenario", "trial", "expected"), GRID_PINNED)
 def test_pinned_grid_log_hashes(scenario: str, trial: int, expected: str) -> None:
     """Grid battles (tactical and scripted agents, OAs, holds and dash phases), under each
-    scenario's own ruleset: the baseline (now v0.13.0). The hashes moved with v0.13.0's
-    changes (BattleStarted ruleset digest, direct-HP dying, Prone, and dive-prone)."""
+    scenario's own ruleset: the baseline (now v0.13.1). The hashes moved with v0.13.1's
+    changes (BattleStarted ruleset digest and bundled off-turn dash phases)."""
     from pathlib import Path
 
     from stamina_engine.experiments.runner import run_trial

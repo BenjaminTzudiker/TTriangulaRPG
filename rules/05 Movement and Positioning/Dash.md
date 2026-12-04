@@ -25,15 +25,19 @@ A **dash** is movement you pay for. It's an **action** (see [[Actions and Escala
 - Every dash makes what you do before your next turn ends pricier, that turn's attacks included.
 - Leaving a threatened square can still provoke opportunity attacks.
 
-**How many:** each time you're allowed to dash, you can buy any number of dashes, including none. Each one is a separate action.
+**How many:** on your turn or when reacting to a ranged attack, you can buy any number of dashes, including none. In a dash phase, winning priority commits you to taking at least one dash-phase action (see [[#The Dash Phase]]). Each dash is a separate action.
 
 ## The Dash Phase
 
-Before every turn starts, including the first turn of the fight, anyone may dash.
-- Anyone may say they want to dash, at any time before the phase ends. They don't say where, and they can't interrupt a dash that's under way.
-- Of those who have said so, the one **highest in initiative** goes: it buys any number of dashes, including none.
-- Then anyone may say so again, including a creature that has just dashed.
-- The phase ends when nobody wants to dash. Then the turn starts.
+Before every turn starts, including the first turn of the fight, anyone may take dash-phase actions (dashing, drawing a weapon, or using dash-phase abilities such as Second Wind or Opportunist; see [[Drawing Weapons]] and [[Core Abilities]]).
+- Anyone may declare that they want to act in the dash phase, at any time before the phase ends. They don't say what they'll do or where they'll go, and they can't interrupt an activation that's already under way.
+- A higher-initiative creature may still declare in response to a lower-initiative creature's declaration before that creature begins acting—including an enemy that already passed while nobody else was declaring (once it passes on that declaration, it has yielded to it).
+- Of those who have declared, the one **highest in initiative** goes and must take **at least one** dash-phase action. It may combine any number of dash-phase actions together (dashes, weapon draws, and dash-phase abilities) in any order without being interrupted by other creatures' dash-phase activations (normal opportunity attacks, blocks, and attack reactions still resolve as each action happens).
+- Once it finishes, all remaining declarations clear and anyone may declare again—including the creature that just acted, or any lower-initiative creature that was preempted (which is no longer committed to acting after seeing what the faster creature did).
+- The phase ends when nobody wants to act. Then the turn starts.
+
+> [!note] Intent
+> The commitment to take at least one dash-phase action is meant to stop creatures from fishing for information or stalling the table with false, zero-cost dash-phase declarations. Edge-case loopholes (such as declaring an attack or shot and withdrawing or cancelling it) should be closed if they actually come up in play or in the engine, rather than over-specified up front.
 
 > [!example] Example: Dashing
 > Three enemies stand 7 squares from you and will all act before you. In the dash phase before the first of their turns you dash away twice: 1, then 2 stamina.

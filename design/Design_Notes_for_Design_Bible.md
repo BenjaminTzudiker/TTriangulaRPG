@@ -304,6 +304,7 @@ Earlier form of the same goal:
   - Anyone may say they want to dash, without saying where. Of those, the highest in initiative goes. Then anyone may say so again, until nobody wants to.
   - Nobody is handed the last move: "There's no need to deal with preferring to go last, since that's handled by the tension of whether you want to declare a move at all knowing that others could move after you" [C:2026-11-16].
   - A dash is an action, so each one comes out of what you can do on your next turn (§3.1, "Don't punish aggression with unrelated costs").
+  - *Priority commitment and bundling (packet 0.13.1, 2026-12-03):* a higher-initiative creature may preempt a lower-initiative declaration before it starts acting (including an enemy that already passed while nobody else was declaring); the winner must take at least one dash-phase action and may bundle any number of dash-phase actions uninterrupted before declarations clear. *Intent:* stop players from fishing for information or slowing the game with zero-cost "false" dash-phase declarations; edge-case loopholes should be closed if they come up in real play or the engine, without over-specifying them ahead of time [C:2026-12-03].
 - *History:* off-turn movement after another creature's turn (packet v0.8) → after any creature's turn, your own included [R1:B3] → a dash phase before every turn, which adds the first turn of a fight (packet 0.11.0).
 
 **Giving ground should buy time, without kiting or the charge taking over.**

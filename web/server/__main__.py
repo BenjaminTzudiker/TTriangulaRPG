@@ -6,6 +6,8 @@ import argparse
 import sys
 from pathlib import Path
 
+DEFAULT_DATA_DIR = Path(__file__).resolve().parents[1] / ".data"
+
 
 def main(argv: list[str] | None = None) -> None:
     sim_src = Path(__file__).resolve().parents[2] / "sim" / "src"
@@ -24,18 +26,26 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--data-dir",
         type=Path,
-        default=None,
-        help="Optional directory to persist room JSON files across restarts",
+        default=DEFAULT_DATA_DIR,
+        help="Directory to persist custom characters, scenarios, and rooms (default: web/.data/)",
+    )
+    parser.add_argument(
+        "--ephemeral",
+        action="store_true",
+        help="Run purely in-memory without reading or writing disk persistence",
     )
     parser.add_argument("--quiet", action="store_true", help="Suppress HTTP request logs")
     args = parser.parse_args(argv)
 
-    manager = RoomManager(args.data_dir)
+    data_dir: Path | None = None if args.ephemeral else args.data_dir
+    manager = RoomManager(data_dir)
     server = ArenaHTTPServer((args.host, args.port), manager, quiet=args.quiet)
     url = f"http://{args.host}:{args.port}"
     print(f"TTriangulaRPG Web Arena listening on {url}")
-    if args.data_dir:
-        print(f"Persisting rooms to {args.data_dir.resolve()}")
+    if data_dir is not None:
+        print(f"Persisting data to {data_dir.resolve()}")
+    else:
+        print("Running in ephemeral in-memory mode (--ephemeral)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

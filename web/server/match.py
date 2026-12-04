@@ -34,7 +34,12 @@ from stamina_engine.provenance import collect
 from stamina_engine.rules.pricing import Pricing
 from stamina_engine.rules.ruleset import RuleSet
 
-from web.server.catalog import scenario_from_match_spec
+from web.server.catalog import (
+    _normalized_map_text,
+    resolve_match_spec,
+    scenario_from_match_spec,
+)
+from web.server.library import CustomLibrary
 from web.server.protocol import (
     battlefield_wire,
     combatant_card,
@@ -2116,6 +2121,79 @@ class Room:
                 "events": [json.loads(e.to_json()) for e in battle.log],
             }
 
+    def export_editor_spec(self) -> dict[str, Any]:
+        """Return an editor-ready normalized scenario spec for 'Open in Scenario Creator'."""
+        with self.lock:
+            sc = self.scenario
+            first_team = sc.combatants[0].team if sc.combatants else ""
+            raw_combs_obj = self.spec.get("combatants")
+            raw_combs: list[Any] = raw_combs_obj if isinstance(raw_combs_obj, list) else []
+            raw_by_id = {
+                str(e.get("id")): e
+                for e in raw_combs
+                if isinstance(e, Mapping) and e.get("id")
+            }
+            combs: list[dict[str, Any]] = []
+            for c in sc.combatants:
+                raw_e = raw_by_id.get(c.id, {})
+                b_ref: Any = raw_e.get("build") if isinstance(raw_e, Mapping) else None
+                if b_ref is None:
+                    b_ref = c.build.name
+                seat = self.seats.get(c.id)
+                combs.append(
+                    {
+                        "id": c.id,
+                        "team": c.team,
+                        "build": b_ref,
+                        "loadout": c.loadout or c.build.loadouts[0][0],
+                        "spawn": list(c.pos) if c.pos is not None else None,
+                        "default_controller": (
+                            seat.controller
+                            if seat is not None
+                            else ("human" if c.team == first_team else "ai")
+                        ),
+                        "agent": (
+                            seat.ai_agent
+                            if seat is not None
+                            else (c.agent if isinstance(c.agent, str) else dict(c.agent))
+                        ),
+                    }
+                )
+            spec_out: dict[str, Any] = {
+                "name": f"{sc.name} (Remix)",
+                "ruleset": sc.rules.name,
+                "round_cap": sc.round_cap,
+                "seed": self.seed,
+                "arena": sc.arena,
+                "combatants": combs,
+                "zones": [
+                    {"id": z.id, "cells": [list(cell) for cell in z.cells]} for z in sc.zones
+                ],
+                "objectives": [
+                    {
+                        "id": o.id,
+                        "kind": o.kind,
+                        "team": o.team,
+                        "who": list(o.who),
+                        "zone": o.zone.id if o.zone is not None else None,
+                        "deadline": o.deadline,
+                        "count": o.count,
+                        "control": o.control,
+                        "score": o.score,
+                        "rounds": o.rounds,
+                    }
+                    for o in sc.objectives
+                ],
+            }
+            if sc.battlefield is not None:
+                spec_out["map_name"] = sc.battlefield.name
+                spec_out["map_text"] = _normalized_map_text(sc.battlefield)
+            return {
+                "name": spec_out["name"],
+                "notes": f"Remixed from room {self.room_id}",
+                "spec": spec_out,
+            }
+
     def export_session_jsonl(self) -> str:
         """Export a `session.jsonl` file directly readable by `se load --session`."""
         with self.lock:
@@ -2170,10 +2248,11 @@ class Room:
 
 
 class RoomManager:
-    """In-memory + optional JSON-on-disk registry of active multiplayer rooms."""
+    """In-memory + optional JSON-on-disk registry of active multiplayer rooms and custom library."""
 
     def __init__(self, data_dir: Path | None = None) -> None:
         self.data_dir = data_dir
+        self.library = CustomLibrary(data_dir)
         self._lock = threading.RLock()
         self._rooms: dict[str, Room] = {}
         if data_dir is not None and data_dir.exists():
@@ -2204,18 +2283,19 @@ class RoomManager:
 
     def create(self, payload: Mapping[str, Any]) -> Room:
         try:
-            scenario, seed = scenario_from_match_spec(payload)
+            resolved_spec = resolve_match_spec(payload, self.library)
+            scenario, seed = scenario_from_match_spec(resolved_spec, self.library)
         except ConfigError as exc:
             raise RoomError(str(exc), 400) from exc
         room_id = secrets.token_hex(3)
-        title = str(payload.get("title") or scenario.name)
+        title = str(payload.get("title") or resolved_spec.get("title") or scenario.name)
         ai_delay_ms = int(payload.get("ai_delay_ms", 450))
         creator_id = str(payload["player_id"]) if payload.get("player_id") else None
         creator_name = str(payload["player_name"]) if payload.get("player_name") else None
         room = Room(
             room_id=room_id,
             title=title,
-            spec=dict(payload),
+            spec=resolved_spec,
             scenario=scenario,
             seed=seed,
             ai_delay_ms=ai_delay_ms,

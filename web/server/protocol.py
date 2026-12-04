@@ -1143,13 +1143,14 @@ def preview_combatant_card(
     *,
     loadout_name: str = "",
     cid: str | None = None,
+    team: str = "preview",
 ) -> dict[str, Any]:
     """Build a full-HP, fresh-stamina combatant card + explanations from a derived profile
     (used by the Character Creator live preview without duplicating any combat math)."""
     lo = profile.loadout(loadout_name) if loadout_name else profile.main
     view = CombatantView(
         id=cid or profile.build,
-        team="preview",
+        team=team,
         profile=profile,
         gear=lo,
         hp=profile.hp_max,

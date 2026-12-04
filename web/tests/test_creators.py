@@ -1,0 +1,405 @@
+"""Tests for Character Creator & Scenario Creator backend: persistence, validation,
+JSON/TOML/ZIP import & export, live previews, cover overlay, frozen room snapshots, and HTTP API."""
+
+from __future__ import annotations
+
+import io
+import json
+import threading
+import urllib.error
+import urllib.request
+import zipfile
+from pathlib import Path
+from typing import Any
+
+import pytest
+from stamina_engine.abilities.tree import TREE_ABILITIES
+from stamina_engine.core.errors import ConfigError
+from stamina_engine.experiments.scenario import load_scenario
+from stamina_engine.model.build import Build
+
+from web.server.builder import (
+    builder_schema,
+    preview_character,
+    preview_cover,
+    preview_scenario,
+)
+from web.server.catalog import (
+    catalog,
+    get_builtin_build,
+    get_builtin_scenario_spec,
+    scenario_from_match_spec,
+)
+from web.server.http_app import ArenaHTTPServer
+from web.server.library import (
+    CustomLibrary,
+    export_character_json,
+    export_character_toml,
+    export_scenario_json,
+    export_scenario_zip,
+    parse_imported_character,
+    parse_imported_scenario,
+    validate_slug,
+)
+from web.server.match import Room, RoomManager
+
+
+def _sample_fighter_build(
+    *, budget: str = "check", abilities: list[str] | None = None
+) -> dict[str, Any]:
+    return {
+        "level": 6,
+        "attributes": {"STR": 2, "AGI": 2, "FIN": 1, "INT": 0, "WIL": 0, "CUN": 0},
+        "cores": ["fighter"],
+        "abilities": abilities if abilities is not None else ["great_weapon_training"],
+        "budget": budget,
+        "loadouts": {
+            "main": {"weapon": "greatsword", "grip": "two", "armor": "medium"},
+            "backup": {"weapon": "dagger", "grip": "one", "armor": "medium"},
+        },
+    }
+
+
+def _sample_map_text() -> str:
+    return "\n".join(
+        [
+            "########",
+            "#......#",
+            "#..==..#",
+            "#......#",
+            "########",
+        ]
+    )
+
+
+def test_builder_schema_and_builtin_cloning() -> None:
+    schema = builder_schema("v0.13.2")
+    assert schema["ruleset"] == "v0.13.2"
+    assert schema["equipment_table"] == "v0_12_2"
+    assert len(schema["cores"]) == 4
+    tree_ids = {ab["id"] for ab in schema["class_trees"]["abilities"]}
+    assert tree_ids == set(TREE_ABILITIES.keys())
+    assert len(tree_ids) == 27
+    assert set(schema["class_trees"]["by_tree"].keys()) == {"fighter", "rogue", "barbarian", "monk"}
+    assert any(w["name"] == "greatsword" and w["two_hand_ok"] for w in schema["weapons"])
+    assert any(m["id"] == "chokepoint" for m in schema["maps"])
+
+    b = get_builtin_build("l1_sample")
+    assert b["source"] == "builtin"
+    assert "loadouts" in b["build"]
+
+    sc = get_builtin_scenario_spec("party_3v3")
+    assert sc["source"] == "builtin"
+    assert sc["spec"]["map_text"]
+    assert all(c["spawn"] is not None for c in sc["spec"]["combatants"])
+
+
+def test_preview_character_budgets_prereqs_warnings_and_sandbox() -> None:
+    # Legal level-3 Fighter with Tier-1 Great Weapon Training (EP=3+3+1=7 <= 10, AP=1+1=2 <= 3)
+    res = preview_character(
+        {"name": "Vanguard", "ruleset": "v0.13.2", "build": _sample_fighter_build()}
+    )
+    assert res["valid"] is True
+    assert res["errors"] == []
+    assert res["budget"]["ep_spent"] == 7
+    assert res["budget"]["ap_spent"] == 2
+    assert res["ability_states"]["great_weapon_training"]["status"] == "selected"
+    assert res["ability_states"]["interpose"]["status"] == "available"
+    assert res["ability_states"]["sweep"]["status"] == "locked"
+    assert res["ability_states"]["hold_the_line"]["status"] == "locked"
+    assert "main" in res["loadouts"] and "backup" in res["loadouts"]
+    # Great Weapon Training grants greatsword reach 2!
+    assert res["loadouts"]["main"]["weapon_reach"] == 2
+
+    # Over-budget + unmet prereq: still derives live stats while reporting errors!
+    over = _sample_fighter_build(abilities=["hold_the_line"])
+    over["attributes"] = {"STR": 5, "AGI": 4, "FIN": 2, "INT": 0, "WIL": 0, "CUN": 0}
+    res_over = preview_character({"name": "Over", "ruleset": "v0.13.2", "build": over})
+    assert res_over["valid"] is False
+    assert any("Expertise" in e for e in res_over["errors"])
+    assert any("Hold the Line" in e or "Hard to Shake" in e for e in res_over["errors"])
+    assert "main" in res_over["loadouts"]  # live stats still computed!
+
+    # Sandbox / Ignore Budget marks it valid!
+    sandbox = dict(over)
+    sandbox["budget"] = "ignore"
+    res_sb = preview_character({"name": "Boss", "ruleset": "v0.13.2", "build": sandbox})
+    assert res_sb["valid"] is True
+
+    # Tactical warning for armor STR shortfall + shield STR threshold
+    warn_build = {
+        "level": 1,
+        "attributes": {"STR": 0, "AGI": 0, "FIN": 0, "INT": 0, "WIL": 0, "CUN": 0},
+        "cores": ["fighter"],
+        "abilities": [],
+        "loadouts": {
+            "main": {"weapon": "shortsword", "grip": "one", "off_hand": "shield", "armor": "heavy"}
+        },
+    }
+    res_w = preview_character({"name": "HeavyWeak", "ruleset": "v0.13.2", "build": warn_build})
+    assert res_w["valid"] is True
+    assert any("Heavy armor requires STR" in w for w in res_w["warnings"])
+    assert any("shield" in w.lower() for w in res_w["warnings"])
+
+
+def test_library_persistence_slugs_and_character_import_export(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError):
+        validate_slug("../escape")
+    with pytest.raises(ConfigError):
+        validate_slug("Bad Upper")
+
+    lib = CustomLibrary(tmp_path)
+    saved = lib.save_character(
+        {"name": "Iron Vanguard", "notes": "Reach greatsword", "build": _sample_fighter_build()}
+    )
+    cid = saved["id"]
+    assert cid == "iron_vanguard"
+    assert (tmp_path / "characters" / f"{cid}.json").is_file()
+
+    # Reload from disk
+    lib2 = CustomLibrary(tmp_path)
+    loaded = lib2.get_character(cid)
+    assert loaded["name"] == "Iron Vanguard"
+    assert loaded["build"]["abilities"] == ["great_weapon_training"]
+
+    # JSON export -> import round-trip
+    exported_json = export_character_json(loaded)
+    reparsed = parse_imported_character(json.dumps(exported_json), filename="vanguard.json")
+    assert reparsed["name"] == "Iron Vanguard"
+    assert reparsed["build"] == loaded["build"]
+
+    # TOML export loads cleanly in `sim/` Build.from_toml AND re-imports into library
+    toml_text = export_character_toml(loaded)
+    sim_build = Build.from_toml(cid, toml_text)
+    assert sim_build.level == 6
+    assert sim_build.abilities == ("great_weapon_training",)
+    reparsed_toml = parse_imported_character(toml_text, filename="iron_vanguard.toml")
+    assert reparsed_toml["build"]["abilities"] == ["great_weapon_training"]
+
+    lib2.delete_character(cid)
+    assert not lib2.has_character(cid)
+    assert not (tmp_path / "characters" / f"{cid}.json").exists()
+
+
+def test_custom_scenario_zip_export_cover_and_frozen_room(tmp_path: Path) -> None:
+    mgr = RoomManager(tmp_path)
+    lib = mgr.library
+
+    hero = lib.save_character({"name": "Hero Vanguard", "build": _sample_fighter_build()})
+    hid = hero["id"]
+
+    sc_spec: dict[str, Any] = {
+        "name": "Barricade Hold",
+        "ruleset": "v0.13.2",
+        "round_cap": 12,
+        "seed": 7,
+        "arena": "map",
+        "map_name": "barricade",
+        "map_text": _sample_map_text(),
+        "combatants": [
+            {
+                "id": "vanguard",
+                "team": "party",
+                "build": f"custom:{hid}",
+                "loadout": "main",
+                "spawn": [1, 2],
+                "default_controller": "human",
+            },
+            {
+                "id": "raider",
+                "team": "foes",
+                "build": "l1_sample",
+                "loadout": "main",
+                "spawn": [6, 2],
+                "default_controller": "ai",
+                "agent": {"kind": "npc", "profile": "disciplined_2step"},
+            },
+        ],
+        "zones": [{"id": "center", "cells": [[3, 1], [4, 1]]}],
+        "objectives": [
+            {
+                "id": "hold_center",
+                "kind": "hold",
+                "team": "party",
+                "zone": "center",
+                "deadline": 6,
+                "control": "uncontested",
+                "score": "consecutive",
+                "rounds": 2,
+            }
+        ],
+    }
+
+    prev = preview_scenario({"spec": sc_spec}, lib)
+    assert prev["valid"] is True, prev["errors"]
+    assert len(prev["combatants"]) == 2
+    assert prev["combatants"][0]["weapon_reach"] == 2
+
+    saved_sc = lib.save_scenario({"name": "Barricade Hold", "spec": sc_spec})
+    sid = saved_sc["id"]
+    cat = catalog(lib)
+    assert any(s["id"] == f"custom:{sid}" for s in cat["custom_scenarios"])
+    assert any(c["ref"] == f"custom:{hid}" for c in cat["custom_characters"])
+
+    # Cover overlay preview matches canonical sim cover behind the `==` barricade!
+    cov = preview_cover(
+        {
+            "map_text": _sample_map_text(),
+            "ruleset": "v0.13.2",
+            "x": 1,
+            "y": 2,
+            "combatants": [[1, 2], [6, 2]],
+        }
+    )
+    assert "6,2" in cov["cells"] and cov["cells"]["6,2"]["cover"] >= 1
+
+    # Self-contained JSON export bundles `custom:<hid>` and imports into a fresh library!
+    sc_json = export_scenario_json(saved_sc, lib)
+    assert hid in sc_json["bundled_characters"]
+    fresh_lib = CustomLibrary(None)
+    parsed_s, bundled = parse_imported_scenario(json.dumps(sc_json))
+    for bcid, bdata in bundled.items():
+        fresh_lib.save_character(bdata, cid=bcid)
+    fresh_s = fresh_lib.save_scenario(parsed_s)
+    prev_fresh = preview_scenario(fresh_s, fresh_lib)
+    assert prev_fresh["valid"] is True
+
+    # ZIP CLI bundle unzips and loads directly in `sim/` `load_scenario()`!
+    sim_sc, _ = scenario_from_match_spec(saved_sc["spec"], lib)
+    zip_bytes = export_scenario_zip(sim_sc, {hid})
+    extract_dir = tmp_path / "unzipped"
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+        assert "scenario.toml" in zf.namelist()
+        assert f"builds/{hid}.toml" in zf.namelist()
+        zf.extractall(extract_dir)
+    loaded_cli_sc = load_scenario(extract_dir / "scenario.toml")
+    assert loaded_cli_sc.name == "Barricade Hold"
+    assert loaded_cli_sc.combatants[0].build.abilities == ("great_weapon_training",)
+
+    # Create a room referencing `custom:<sid>`, then DELETE both custom character & scenario:
+    # frozen room snapshot must still start, replay, and reload cleanly from disk!
+    room = mgr.create({"scenario": f"custom:{sid}", "player_id": "p1", "player_name": "Host"})
+    assert room.seats["vanguard"].controller == "human"
+    assert room.seats["raider"].controller == "ai"
+
+    lib.delete_character(hid)
+    lib.delete_scenario(sid)
+    assert not lib.has_character(hid) and not lib.has_scenario(sid)
+
+    snap = room.start("p1")
+    assert snap["room"]["phase"] == "active"
+    editor_remix = room.export_editor_spec()
+    assert editor_remix["spec"]["map_text"]
+
+    # Reload room directly from disk without custom library entries present!
+    reloaded = Room.load_file(tmp_path / f"{room.room_id}.json", tmp_path)
+    assert reloaded.phase == "active"
+    assert reloaded.scenario.combatants[0].build.abilities == ("great_weapon_training",)
+
+
+def test_http_creators_crud_and_spa_routes(tmp_path: Path) -> None:
+    mgr = RoomManager(tmp_path)
+    server = ArenaHTTPServer(("127.0.0.1", 0), mgr, quiet=True)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{port}"
+
+    def http_json(
+        method: str, path: str, body: dict[str, Any] | None = None
+    ) -> tuple[int, dict[str, Any]]:
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(
+            f"{base}{path}",
+            data=data,
+            method=method,
+            headers={"Content-Type": "application/json"} if data else {},
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.status, json.loads(resp.read().decode())
+
+    try:
+        # SPA deep links serve index.html
+        for route in ("/characters", "/characters/test", "/scenarios", "/scenarios/test"):
+            with urllib.request.urlopen(f"{base}{route}", timeout=5) as r:
+                assert r.status == 200
+                assert b"TTriangulaRPG" in r.read()
+
+        # Schema & built-in clone endpoints
+        st, schema = http_json("GET", "/api/builder/schema?ruleset=v0.13.2")
+        assert st == 200 and schema["ruleset"] == "v0.13.2"
+        st, b_clone = http_json("GET", "/api/builds/l1_sample")
+        assert st == 200 and b_clone["id"] == "l1_sample"
+        st, s_clone = http_json("GET", "/api/scenarios/builtin/party_3v3")
+        assert st == 200 and s_clone["spec"]["map_text"]
+
+        # Character Preview, Create, Update, Export, Delete
+        st, prev = http_json(
+            "POST", "/api/characters/preview", {"name": "A", "build": _sample_fighter_build()}
+        )
+        assert st == 200 and prev["valid"] is True
+
+        st, created = http_json(
+            "POST", "/api/characters", {"name": "Blade", "build": _sample_fighter_build()}
+        )
+        assert st == 201 and created["id"] == "blade"
+
+        updated_build = _sample_fighter_build(abilities=["interpose"])
+        st, updated = http_json(
+            "PUT",
+            "/api/characters/blade",
+            {"name": "Blade v2", "build": updated_build},
+        )
+        assert st == 200 and updated["name"] == "Blade v2"
+
+        exp_url = f"{base}/api/characters/blade/export?format=toml"
+        with urllib.request.urlopen(exp_url, timeout=5) as r:
+            assert b"interpose" in r.read()
+
+        # Scenario Create, Cover, Export JSON + ZIP, Launch Room, Delete
+        sc_payload = {
+            "name": "Quick Skirmish",
+            "spec": {
+                "ruleset": "v0.13.2",
+                "arena": "map",
+                "map_text": _sample_map_text(),
+                "combatants": [
+                    {"id": "a", "team": "party", "build": "custom:blade", "spawn": [1, 1]},
+                    {"id": "b", "team": "foes", "build": "l1_sample", "spawn": [6, 3]},
+                ],
+            },
+        }
+        st, created_sc = http_json("POST", "/api/scenarios", sc_payload)
+        assert st == 201 and created_sc["id"] == "quick_skirmish"
+
+        st, cov = http_json(
+            "POST",
+            "/api/scenarios/cover",
+            {"map_text": _sample_map_text(), "x": 1, "y": 2, "combatants": [[1, 2], [6, 2]]},
+        )
+        assert st == 200 and "6,2" in cov["cells"]
+
+        zip_url = f"{base}/api/scenarios/quick_skirmish/export?format=zip"
+        with urllib.request.urlopen(zip_url, timeout=5) as r:
+            zbytes = r.read()
+            with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+                assert "scenario.toml" in zf.namelist()
+                assert "builds/blade.toml" in zf.namelist()
+
+        st, room = http_json(
+            "POST",
+            "/api/rooms",
+            {"scenario": "custom:quick_skirmish", "player_id": "p1", "player_name": "Host"},
+        )
+        assert st == 201 and room["room"]["scenario"] == "Quick Skirmish"
+
+        st, spec_remix = http_json("GET", f"/api/rooms/{room['room']['room_id']}/spec")
+        assert st == 200 and spec_remix["spec"]["map_text"]
+
+        st, del_sc = http_json("DELETE", "/api/scenarios/quick_skirmish")
+        assert st == 200 and del_sc["deleted"] == "quick_skirmish"
+        st, del_c = http_json("DELETE", "/api/characters/blade")
+        assert st == 200 and del_c["deleted"] == "blade"
+    finally:
+        server.shutdown()
+        server.server_close()

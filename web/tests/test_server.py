@@ -945,9 +945,14 @@ def test_cover_from_cell_and_dying_vs_stabilized_flags(tmp_path: Path) -> None:
 
     # Stabilize enemy at -3 HP -> dying=False, stabilized=True!
     enemy_s.dying = b.rules.dying.stabilize(enemy_s.dying)
+    shooter_s = b.state.get("shooter")
+    shooter_s.skip_next_recovery = True
     cards2 = {c["id"]: c for c in room._combatants_view_locked(b, "alice")}
     assert cards2["enemy"]["status"] == "incapacitated"
     assert cards2["enemy"]["dying"] is False and cards2["enemy"]["stabilized"] is True
+    assert cards2["shooter"]["skip_next_recovery"] is True
+    assert cards2["ally"]["skip_next_recovery"] is False
+    assert "skip_recovery" in cards2["shooter"]["explanations"]
 
 
 

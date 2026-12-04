@@ -103,6 +103,26 @@ export function renderTopBar(snap, ui, els, onHoverUnit = null) {
           : isDashClaimed
           ? `<span class="init-flag init-flag-pri" title="Wants to act in dash phase">✋</span>`
           : "";
+      const statusIcons = [];
+      const statusTitles = [];
+      if (u.status === "dead") {
+        statusIcons.push(`<span class="init-status" title="Dead">✕</span>`);
+        statusTitles.push("DEAD");
+      } else if (u.dying) {
+        statusIcons.push(`<span class="init-status" title="Dying">⚠</span>`);
+        statusTitles.push("DYING");
+      } else if (u.status === "incapacitated") {
+        statusIcons.push(`<span class="init-status" title="${u.hp < 0 ? "Downed (Stabilized)" : "Downed (0 HP)"}">✚</span>`);
+        statusTitles.push(u.hp < 0 ? "DOWN (STABILIZED)" : "DOWN (0 HP)");
+      }
+      if (u.status === "active" && u.prone) {
+        statusIcons.push(`<span class="init-status" title="Prone">⬇</span>`);
+        statusTitles.push("PRONE");
+      }
+      if (u.status === "active" && u.skip_next_recovery) {
+        statusIcons.push(`<span class="init-status" title="Skipping next recovery (Second Wind)">⏭</span>`);
+        statusTitles.push("SKIP RECOVERY");
+      }
       const roleNote = isTurn
         ? " · ACTIVE TURN"
         : isNext
@@ -110,8 +130,9 @@ export function renderTopBar(snap, ui, els, onHoverUnit = null) {
         : isPriority
         ? " · DECIDING"
         : "";
-      return `<span class="${cls}" data-unit="${esc(id)}" title="${esc(u.id)} (HP ${u.hp}, Stam ${u.stamina})${roleNote}">
-        ${prefix}<span class="init-dot" style="background:${col}"></span>${esc(u.id)}${suffix}
+      const stNote = statusTitles.length ? ` · ${statusTitles.join(", ")}` : "";
+      return `<span class="${cls}" data-unit="${esc(id)}" title="${esc(u.id)} (HP ${u.hp}, Stam ${u.stamina})${stNote}${roleNote}">
+        ${prefix}<span class="init-dot" style="background:${col}"></span>${esc(u.id)}${statusIcons.join("")}${suffix}
       </span>`;
     })
     .join("");
@@ -311,6 +332,27 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
         }
       }
 
+      const statusMarkers = [];
+      if (u.status === "active" && u.skip_next_recovery) {
+        statusMarkers.push(
+          `<span class="status-pill status-skip-rec has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="skip_recovery">⏭ SKIP RECOVERY</span>`
+        );
+      }
+      if (u.status === "active" && u.prone) {
+        statusMarkers.push(
+          `<span class="status-pill status-prone has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="prone">⬇ PRONE</span>`
+        );
+      }
+      if (u.dying) {
+        statusMarkers.push(
+          `<span class="status-pill status-dying has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="hp">⚠ DYING (dead at ${esc(u.hp_death)})</span>`
+        );
+      } else if (u.status === "incapacitated") {
+        statusMarkers.push(
+          `<span class="status-pill status-stable has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="hp">${u.hp < 0 ? "✚ DOWN · STABILIZED" : "✚ DOWN · 0 HP"}</span>`
+        );
+      }
+
       const abilityCards = u.ability_cards || [];
       const abilityTags = abilityCards
         .map((ab) => {
@@ -420,6 +462,7 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
               <span class="bar-val ${stamSpend > 0 ? "bar-val-warn" : ""}">${esc(stamText)}</span>
             </div>
           </div>
+          ${statusMarkers.length ? `<div class="status-markers">${statusMarkers.join("")}</div>` : ""}
           <div class="unit-stats">
             ${tags
               .map(

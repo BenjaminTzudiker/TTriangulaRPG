@@ -711,18 +711,15 @@ export class TacticalBoard {
       const u = (this.snapshot?.combatants || []).find((x) => x.id === this.hoverUnitId);
       if (u) {
         const stam = u.stamina_exact ? `${u.stamina}/${u.stamina_max}` : `~${u.stamina}/${u.stamina_max}`;
-        const cond =
-          u.status === "dead"
-            ? " · DEAD"
-            : u.dying
-            ? ` · DYING (dead at ${u.hp_death})`
-            : u.status === "incapacitated"
-            ? u.hp < 0
-              ? " · STABILIZED"
-              : " · INCAP (0 HP)"
-            : u.prone
-            ? " · PRONE"
-            : "";
+        const conds = [];
+        if (u.status === "dead") conds.push("DEAD");
+        else if (u.dying) conds.push(`DYING (dead at ${u.hp_death})`);
+        else if (u.status === "incapacitated") conds.push(u.hp < 0 ? "DOWN (STABILIZED)" : "DOWN (0 HP)");
+        else {
+          if (u.prone) conds.push("PRONE");
+          if (u.skip_next_recovery) conds.push("SKIP REC");
+        }
+        const cond = conds.length ? ` · ${conds.join(" · ")}` : "";
         lines.push(`${u.id} (${u.build})${cond} · HP ${u.hp}/${u.hp_max} · Stam ${stam}`);
         lines.push(`MD ${u.melee_defense} · RD ${u.ranged_defense}${u.prone ? "+1" : ""} · Arm ${u.armor} · ${u.weapon || "unarmed"}`);
       }
@@ -1084,18 +1081,48 @@ export class TacticalBoard {
     const map = snap.map;
     if (!map) return;
     const units = snap.combatants || [];
-    const focusId =
-      ui.hoveredRosterUnit ||
-      this.hoverUnitId ||
-      req?.who ||
-      snap.turn_of ||
-      null;
-    const u = units.find((x) => x.id === focusId && x.status === "active" && x.weapon_ranged && x.pos);
-    if (!u) return;
+    const reqUnit = req
+      ? units.find((x) => x.id === req.who && x.status === "active" && x.weapon_ranged && x.pos)
+      : null;
+
+    // If controlling a ranged unit and hovering a reachable move square (or plotting a path),
+    // keep focus on that unit and shift the range bands dynamically to the preview destination!
+    let u = null;
+    let origin = null;
+    let isPreviewOrigin = false;
+    if (reqUnit && req.fields?.moves) {
+      const dests = req.fields.moves.destinations || {};
+      if (this.hoverCell && keyOf(this.hoverCell[0], this.hoverCell[1]) in dests) {
+        const previewPath = this._previewPathFor(this.hoverCell, req);
+        origin = previewPath?.length ? previewPath[previewPath.length - 1] : this.hoverCell;
+        u = reqUnit;
+        isPreviewOrigin = origin[0] !== reqUnit.pos[0] || origin[1] !== reqUnit.pos[1];
+      } else if (ui.draftPath?.length) {
+        origin = ui.draftPath[ui.draftPath.length - 1];
+        u = reqUnit;
+        isPreviewOrigin = origin[0] !== reqUnit.pos[0] || origin[1] !== reqUnit.pos[1];
+      }
+    }
+
+    if (!u) {
+      const candidates = [ui.hoveredRosterUnit, this.hoverUnitId, req?.who, snap.turn_of];
+      for (const cid of candidates) {
+        if (!cid) continue;
+        const found = units.find(
+          (x) => x.id === cid && x.status === "active" && x.weapon_ranged && x.pos
+        );
+        if (found) {
+          u = found;
+          origin = found.pos;
+          break;
+        }
+      }
+    }
+    if (!u || !origin) return;
 
     const mode = snap.room?.ranged_band_mode || "linear";
     const penStep = snap.room?.ranged_band_penalty || 2;
-    const [cx, cy] = u.pos;
+    const [cx, cy] = origin;
     const maxR = Math.max(map.width, map.height);
     const rings = [];
 
@@ -1129,10 +1156,13 @@ export class TacticalBoard {
       const y0 = oy + (cy - r) * t;
       const x1 = ox + (cx + r + 1) * t;
       const y1 = oy + (cy + r + 1) * t;
-      const alpha = Math.max(0.18, 0.42 - idx * 0.06);
-      ctx.strokeStyle = `rgba(140, 200, 255, ${alpha})`;
-      ctx.lineWidth = 1.25;
-      ctx.setLineDash([4, 4]);
+      const baseAlpha = isPreviewOrigin ? 0.58 : 0.42;
+      const alpha = Math.max(0.2, baseAlpha - idx * 0.06);
+      ctx.strokeStyle = isPreviewOrigin
+        ? `rgba(88, 224, 255, ${alpha})`
+        : `rgba(140, 200, 255, ${alpha})`;
+      ctx.lineWidth = isPreviewOrigin ? 1.6 : 1.25;
+      ctx.setLineDash(isPreviewOrigin ? [6, 3] : [4, 4]);
       ctx.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1);
       ctx.setLineDash([]);
 
@@ -1145,9 +1175,11 @@ export class TacticalBoard {
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         const tw = ctx.measureText(label).width + 6;
-        ctx.fillStyle = "rgba(12, 18, 28, 0.88)";
+        ctx.fillStyle = "rgba(12, 18, 28, 0.9)";
         ctx.fillRect(lx - tw / 2, ly - 6, tw, 12);
-        ctx.fillStyle = `rgba(175, 222, 255, ${Math.min(0.95, alpha + 0.5)})`;
+        ctx.fillStyle = isPreviewOrigin
+          ? `rgba(130, 240, 255, ${Math.min(0.98, alpha + 0.45)})`
+          : `rgba(175, 222, 255, ${Math.min(0.95, alpha + 0.5)})`;
         ctx.fillText(label, lx, ly + 0.5);
       }
     });
@@ -1780,6 +1812,24 @@ export class TacticalBoard {
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(badgeText, px, py + 0.5);
+      }
+
+      // Skip-recovery badge at bottom-left shoulder (Second Wind used; next recovery skipped)
+      if (active && u.skip_next_recovery && this.tile >= 24) {
+        const sx = c.x - r * 0.78;
+        const sy = c.y + r * 0.62;
+        ctx.fillStyle = "#6c48a8";
+        ctx.strokeStyle = "#0c1016";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.roundRect(sx - 15, sy - 6.5, 30, 13, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#efe0ff";
+        ctx.font = "700 7.5px monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("⏭REC", sx, sy + 0.5);
       }
 
       // Miniature HP + 3-state Stamina bars directly below active or incapacitated tokens

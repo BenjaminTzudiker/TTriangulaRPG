@@ -968,6 +968,15 @@ def combatant_explanations(
                 "(not doubled).",
             ],
         },
+        "skip_recovery": {
+            "title": "Skipping Next Recovery",
+            "summary": "Second Wind was used off-turn; next end-of-turn recovery is skipped.",
+            "lines": [
+                "You already took your stamina recovery early via Second Wind.",
+                "At the end of your next turn, you will skip stamina recovery.",
+                "Second Wind cannot be used again until that recovery has been skipped.",
+            ],
+        },
     }
     for ab in abilities_info:
         explanations[f"ability:{ab['id']}"] = {
@@ -1031,6 +1040,7 @@ def combatant_card(
             "recovery": v.profile.recovery,
             "stamina_max_full": v.profile.stamina_max,
             "prone": v.prone,
+            "skip_next_recovery": skip_next_recovery,
             "dying": dying,
             "stabilized": stabilized,
             "uses_shock": rules.dying.uses_shock() if rules is not None else True,

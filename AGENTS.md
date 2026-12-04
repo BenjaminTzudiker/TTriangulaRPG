@@ -1,6 +1,6 @@
 # TTriangulaRPG
 
-A tactical fantasy TTRPG built on a regenerating stamina system, plus a Python rules engine (`sim/`) that measures how rule variants play on a 5 ft grid. The engine is a measuring instrument for the designer, not a playable product.
+A tactical fantasy TTRPG built on a regenerating stamina system, plus a Python rules engine (`sim/`) that measures how rule variants play on a 5 ft grid and a multiplayer playable web arena (`web/`) built directly on top of `sim/`. `sim/` remains a pure-stdlib measuring instrument with zero web dependencies; `web/` layers an interactive browser UI and room server over it for playtesting.
 
 This file is the working guide for anyone changing the repo: coding agents of any kind (most read `AGENTS.md` on their own), design chats and people.
 
@@ -19,6 +19,7 @@ This file is the working guide for anyone changing the repo: coding agents of an
 - `sim/tests/oracle/` holds the simulator from the original review. Never edit it. It is the parity oracle.
 - `sim/reports/` is where experiment write-ups for the designer go.
 - `sim/examples/` holds the worked plugin example design chats copy when they try a new mechanism (see `USAGE_FOR_CHATS.md`).
+- `web/` is the playable multiplayer web arena (`web/server/` pure-stdlib HTTP+SSE server + structured JSON wire protocol `web/server/protocol.py`, `web/client/` zero-build ES2022 + HTML5 Canvas client, `web/tests/` server & protocol test suite). See `web/DESIGN.md` for architecture and the maintainer playbook, and `web/README.md` for running it.
 
 `rules/`, `design/` and `sim/` sync into the claude.ai project "Tactical fantasy TTRPG", so design chats there see what is pushed here. Other tools work from a clone of the repo.
 
@@ -48,6 +49,22 @@ Paths that start with `claude/` (`claude/Hold_Rule_Study_2026-11-17.md`), cited 
 - The baseline preset is `BASELINE` in `rules/ruleset.py` (`v0.13.1`, packet 0.13.1, ruled 2026-12-03). Its equipment is the `v0_12_2` table (`v0_12_1` plus melee weapon flat damage bonuses equal to weapon base cost: `+1` dagger/shortsword, `+2` longsword/spear, `+3` greatsword/greataxe; bows and tiered-STR shields unchanged; Base Melee Defense `2`, Base Ranged Defense `1`; armor uses Strength-gated even Agility, `+1` stamina per action per Strength short with no attribute penalties, and dash base costs `1/2/3` in light/medium/heavy armor; Base HP `10 + 2` per even Strength with Max Stamina `4 + max(0, current HP) + round(Level/5)`; downed creatures don't block squares, stamina is public, odd Intelligence's core-ability multiclass discount is shelved; Monk Poised Guard works in armor and with shields at `1 + armor tier + 2 for a shield` held stamina per block, and anyone with a free hand can make unarmed strikes and opportunity attacks at base 1 / `1 + STR` damage without melee-weapon Melee Defense, unarmed opportunity attacks paid only from held stamina; System Shock is replaced by direct-HP dying with death at `−Max HP`, `2d12 + STR` dying roll losing 1 HP below `10 + (−HP)` and stabilizing at `17 + (−HP)`+, single-roll `2d12 + INT >= 12 + (−HP)` help; Conditions define Incapacitated, Dying, and Prone with `+1` stamina on attacks/OAs/shots/aims/blocks, `+1` Ranged Defense, `2`-sq crawling, `2`-sq standing up, dropping prone (free on your turn; requires dashing off-turn), and 1-dash in-place dive-prone ranged reactions, with Prone's `+1` Ranged Defense not stacking with the dive's `+1`; dash phases bundle uninterrupted dash-phase activations including Rogue's Opportunist with higher-initiative preemption and priority commitment): a scenario or table that names no equipment gets its RuleSet's own (`model.derive.equipment_for`). Scenarios, suites and defaults use it; tests that reproduce the review name `v0.9`, and the parity suite uses `review-sim`.
 - A released component default never changes: the RuleSet digest leaves defaults out, so changing one would change rules under an unchanged digest. Set a new value in the preset instead; `tests/golden/component_defaults.json` pins them.
 
+## Keeping the web UI (`web/`) in sync with `sim/`
+
+`web/` never duplicates combat math — every legal move, price quote, damage distribution, and sheet breakdown comes from `sim/` via `web/server/protocol.py`. Pure numeric parameter tweaks inside existing `RuleSet` components, new library scenarios/maps/builds/equipment rows, and new `RuleSet` presets usually work automatically.
+
+Whenever an engine or rules change touches any of the following, update `web/server/protocol.py` and `web/` in the same branch/PR and run the `web/` checks below (full file-by-file recipe and non-obvious invariants live in `web/DESIGN.md`, section 6):
+
+- **New or changed decision requests / answers** (`agents/decisions.py`, `agents/wire.py`, `agents/broker.py`): update `encode_answer`, `decode_answer`, and `decision_hints` in `web/server/protocol.py`, `_AGENT_METHODS` / `_is_silent_ai` (and lookahead helpers if pre-block or off-turn) in `web/server/match.py`, and command rendering/hotkeys in `web/client/js/` (`hud.js`, `board.js`, `hotkeys.js`, `main.js`).
+- **New `Event` types** (`engine/events.py`): add a human-readable line in `_event_summary()` in `web/server/match.py` (and log styling / audio / canvas effects in `hud.js`, `main.js`, `board.js` if warranted).
+- **New abilities or class cores** (`abilities/`): add resolved display name, rules breakdown, and any cooldown/usage status flags in `_ability_details()` in `web/server/protocol.py` (passing any new `CombatantState` flags from `match.py._combatants_view_locked()`), plus short button notes in `ABILITY_NOTES` in `web/client/js/hud.js`.
+- **Changed stat derivation formulas or rule semantics** (defenses, armor penalties, dash costs, HP/stamina, recovery, escalation reset, weapon damage/crit/bands, holds, OA caps): update `combatant_explanations()` (and quote/preview hints if inputs changed) in `web/server/protocol.py`. Always branch on `RuleSet` component attributes/methods rather than hardcoding one version's text so older presets (`v0.9`, etc.) stay accurate.
+- **New `BASELINE` preset:** update `PREFERRED_RULESETS` in `web/server/catalog.py` if needed and the baseline check in `web/tests/test_server.py`.
+- **Stateful AI planner changes** (`agents/scripted.py`, `agents/tactical.py`): verify replay warm-sync (`_ReplayAgent._handle`) and single-call pacing (`_staged_ai`) in `web/server/match.py`.
+- **New terrain types or ranged/board mechanics:** update `_drawGrid` / `_drawRangeBands` in `web/client/js/board.js` and `battlefield_wire()` in `web/server/protocol.py` if new map fields are needed.
+
+Keep `web/server/` pure Python 3.12+ standard library and `web/client/` zero-build ES2022 modules.
+
 ## Commands
 
 Run from `sim/`:
@@ -76,6 +93,12 @@ Run from the repo root:
 python3 tools/check_rules.py                      # rules notes: links resolve, titles match, index reaches every note
 python3 tools/check_rules.py --compile packet.md  # the whole packet as one Markdown file (gitignored)
 python3 tools/check_rules.py --nav                # regenerate prev/next/up and Full Packet from the index
+
+# Web arena checks & server (uses sim's virtualenv; pure stdlib at runtime)
+PYTHONPATH=sim/src:. sim/.venv/bin/mypy --config-file sim/pyproject.toml --strict web/server
+sim/.venv/bin/ruff check --config sim/pyproject.toml web/server web/tests
+PYTHONPATH=sim/src:. sim/.venv/bin/pytest web/tests/
+PYTHONPATH=sim/src:. python3 -m web.server --port 8000
 ```
 
 ## Git workflow

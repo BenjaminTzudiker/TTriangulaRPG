@@ -1,0 +1,23 @@
+# Web arena checks (web/server and web/tests). Runs on every push and pull request so
+# changes in sim/ cannot silently break the web server, wire protocol, or tooltips.
+name: web
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install sim toolchain
+        working-directory: sim
+        run: uv sync --python 3.12
+      - name: Ruff (web/server and web/tests)
+        run: sim/.venv/bin/ruff check --config sim/pyproject.toml web/server web/tests
+      - name: Mypy strict (web/server)
+        run: PYTHONPATH=sim/src:. sim/.venv/bin/mypy --config-file sim/pyproject.toml --strict web/server
+      - name: Pytest (web/tests)
+        run: PYTHONPATH=sim/src:. sim/.venv/bin/pytest web/tests/

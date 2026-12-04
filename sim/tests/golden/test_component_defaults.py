@@ -42,6 +42,7 @@ PRESET_DIGESTS = {
     "v0.12.1": "58b4a8bfa75e",  # 0.12.1 proficiencies/dual-wield shelved, shields, armor, drawing
     "v0.12.2": "1b2143ca9bb0",  # 0.12.2 base MD 2, melee +base dmg, dash 1/2/3, HP 10 / stam 4+HP
     "v0.12.3": "4eb09fff5712",  # 0.12.3 grid.bodies = open; odd-INT core_discount shelved ("none")
+    "v0.12.4": "a60a9f6a9723",  # 0.12.4 PG armor tax; free-hand unarmed (OAs held-only)
     "review-candidate": "d99bdcba96f4",
     "review-sim": "4179c8ac37bc",
 }

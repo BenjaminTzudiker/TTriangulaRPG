@@ -84,6 +84,7 @@ from stamina_engine.core.errors import ConfigError
 from stamina_engine.grid.battlefield import Cell
 from stamina_engine.grid.geometry import distance, reach_cells
 from stamina_engine.grid.los import Cover
+from stamina_engine.grid.threat import melee_weapons, primary_melee_weapon
 from stamina_engine.rules.exchange import Blocks
 from stamina_engine.rules.pricing import Pricing
 from stamina_engine.rules.ruleset import RuleSet
@@ -152,12 +153,8 @@ class TacticalAgent:
         for v in board.obs.others:
             if v.team != me.team or v.status != "active" or v.pos is None:
                 continue
-            for w in (v.gear.weapon, v.gear.off_hand_weapon):
-                if (
-                    w is not None
-                    and not w.ranged
-                    and enemy.pos in reach_cells(board.field, v.pos, w.reach, self.rules.grid)
-                ):
+            for w in melee_weapons(v.gear):
+                if enemy.pos in reach_cells(board.field, v.pos, w.reach, self.rules.grid):
                     count += 1
                     break
         return count
@@ -426,7 +423,7 @@ class TacticalAgent:
     def _move_to_attack(self, board: Board, tid: str, request: TurnCommand) -> Move | None:
         moves = request.moves
         me, target = board.me, board.obs.view(tid)
-        weapon = me.gear.weapon
+        weapon = primary_melee_weapon(me.gear)
         if weapon is None or weapon.ranged or target.pos is None or me.pos is None:
             return None
         spots = attack_squares(board.field, self.rules, weapon.reach, target.pos)
@@ -486,7 +483,7 @@ class TacticalAgent:
         if free <= 0:
             return None
         options = [c for c, n in moves.destinations.items() if n <= free]
-        weapon = me.gear.weapon
+        weapon = primary_melee_weapon(me.gear)
         if self.reach_spacing and weapon is not None and not weapon.ranged and weapon.reach > 1:
             enemies = board.enemies()
             near = [
@@ -497,14 +494,7 @@ class TacticalAgent:
             if near:
                 foe = near[0]
                 assert foe.pos is not None
-                theirs = max(
-                    (
-                        w.reach
-                        for w in (foe.gear.weapon, foe.gear.off_hand_weapon)
-                        if w is not None and not w.ranged
-                    ),
-                    default=0,
-                )
+                theirs = max((w.reach for w in melee_weapons(foe.gear)), default=0)
                 d = distance(me.pos, foe.pos, self.rules.grid)
                 if d <= theirs:
                     good = [
@@ -605,7 +595,7 @@ class TacticalAgent:
             return Holds()
         obs = request.observation
         me = obs.me
-        weapon = me.gear.weapon
+        weapon = primary_melee_weapon(me.gear)
         if weapon is None or weapon.ranged:
             return Holds()
         spare = min(request.stamina, max(0, request.stamina + me.profile.recovery - 6))

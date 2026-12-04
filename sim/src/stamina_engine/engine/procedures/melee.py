@@ -15,6 +15,7 @@ from stamina_engine.engine.events import (
     AttackRolled,
     BlocksDeclared,
 )
+from stamina_engine.grid.threat import primary_melee_weapon
 from stamina_engine.model.derive import WeaponProfile
 from stamina_engine.model.state import CombatantState
 from stamina_engine.rules.block_solver import block_options
@@ -47,7 +48,7 @@ def melee_attack(
 ) -> bool:
     """Step 1, declaring the target, came with the TurnCommand (or OffTurnMove for Rogue's
     Opportunist). Returns True if the attack was declared and paid, False if withdrawn."""
-    weapon = attacker.gear.weapon
+    weapon = primary_melee_weapon(attacker.gear)
     assert weapon is not None
     with b.context.frame(f"attack {attacker.id}->{target.id}"):
         heavy = abilities.window(b, attacker, "declare_attack", {"target": target.id})

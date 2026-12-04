@@ -30,6 +30,7 @@ from stamina_engine.engine.procedures.movement import move, move_options
 from stamina_engine.engine.procedures.off_turn import off_turn_window
 from stamina_engine.engine.procedures.ranged import draw, draw_options, shoot, shot_targets
 from stamina_engine.grid.geometry import distance
+from stamina_engine.grid.threat import primary_melee_weapon
 from stamina_engine.model.state import CombatantState, Status
 
 cites = (
@@ -260,9 +261,9 @@ def command_loop(b: Battle, c: CombatantState) -> None:
 
 
 def targets(b: Battle, c: CombatantState, max_spend: int | None = None) -> tuple[str, ...]:
-    """Active enemies in the main weapon's reach (everyone, in the all-adjacent arena), if a
-    step is affordable. On-turn attacks use the main weapon, as in M1."""
-    weapon = c.gear.weapon
+    """Active enemies in the main melee weapon's reach (or unarmed strike's reach if a free
+    hand is available), if a step is affordable."""
+    weapon = primary_melee_weapon(c.gear)
     if weapon is None or weapon.ranged:
         return ()
     limit = c.stamina if max_spend is None else min(c.stamina, max_spend)

@@ -21,7 +21,13 @@ from stamina_engine.grid.battlefield import Battlefield, Cell
 from stamina_engine.grid.geometry import distance, reach_cells
 from stamina_engine.grid.los import Cover, cover
 from stamina_engine.grid.pathing import Passage, Reach, Route, best_of, cheapest_routes, reachable
-from stamina_engine.grid.threat import Body, body, melee_weapons, threatened_by
+from stamina_engine.grid.threat import (
+    Body,
+    body,
+    melee_weapons,
+    primary_melee_weapon,
+    threatened_by,
+)
 from stamina_engine.model.derive import WeaponProfile
 from stamina_engine.rules.block_solver import best_block
 from stamina_engine.rules.pricing import FRESH, Pricing
@@ -108,7 +114,7 @@ class Board:
         taken: set[Cell] = set()
         count = 0
         for e in self.enemies():
-            weapon = e.gear.weapon
+            weapon = primary_melee_weapon(e.gear)
             if weapon is None or weapon.ranged:
                 continue
             reach = self.free_reach(e, cell if moved else None)
@@ -162,8 +168,8 @@ class Board:
         return best
 
     def attack_squares_of(self, v: CombatantView, cell: Cell) -> frozenset[Cell]:
-        """Squares from which v's main weapon would reach cell."""
-        weapon = v.gear.weapon
+        """Squares from which v's main melee weapon (or unarmed strike) would reach cell."""
+        weapon = primary_melee_weapon(v.gear)
         if weapon is None or weapon.ranged:
             return frozenset()
         return attack_squares(self.field, self.rules, weapon.reach, cell)

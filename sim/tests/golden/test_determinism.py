@@ -78,36 +78,36 @@ def test_pinned_log_hashes(
 
 
 GRID_PINNED = [
-    ("archer_wall.toml", 2, "1c67847334e3870c3af5dbe5eef43a7b768e5e1256e11ab22fc0d01e3dd16da3"),
+    ("archer_wall.toml", 2, "28fdd18a3009e2ac351be6921fa9c421ee33bd77e7f11e6b12419ea264cf8ffe"),
     (
         "one_v_three_corridor.toml",
         0,
-        "7fa681f2cf3ec04ce7655bc7874e2b0afe11942be40d31fc77514510445eef75",
+        "bbad87e4733170b95557dceabac6a83a56ecd928438aebf54da8e14a12e23fdd",
     ),
     (
         "reach_chokepoint.toml",
         3,
-        "b7ebf1ea51ee45f023785b07a333ced87d7cf33275005633ddbd322ceffae59b",
+        "4f2fe8810cb713fe44b958903d0172029a1ab7baa6fe8a4231dae8dc1b304ba5",
     ),
     (
         "extraction_3v3.toml",  # objectives (O1)
         0,
-        "12f87c59706785226b330d48fc76a8a15a8ca13c0b48f1afd1a1514354aa2457",
+        "766bc41908f9f2607c30fa32d3b02863d3ec2afeafac9343d65490b61e7f84e0",
     ),
     (
         "breakthrough_3v3.toml",  # objectives (O1)
         0,
-        "fc2a62d6b7becc457aa01befed84a87136bd30f86a0cddd6eac7f4ad462ca177",
+        "c17dac13ee1c4797468a675ead2d172aa2d6d69deee5dd0f5ddff3c8f39d0862",
     ),
     (
         "hold_hill_3v3.toml",  # objectives (O1)
         0,
-        "981e46360d2e0fbdcddfc7d3a2bd775a826c09f034297e42ea91f1d099458d41",
+        "1d17fe2496a962519425b796d6a03896827c83ab68c92a56f7a804d560507cbb",
     ),
     (
         "hold_the_door_1v3.toml",  # objectives (O1)
         0,
-        "b605223c2a022264ca5fe83d43d9f1eddd2878071b125343ce1e0c05e6223e26",
+        "8b1a9c02105c9fb6ea1cc647a4b0fb38e9a9a5452253442bcec466b99d8c16fd",
     ),
 ]
 
@@ -115,8 +115,9 @@ GRID_PINNED = [
 @pytest.mark.parametrize(("scenario", "trial", "expected"), GRID_PINNED)
 def test_pinned_grid_log_hashes(scenario: str, trial: int, expected: str) -> None:
     """Grid battles (tactical and scripted agents, OAs, holds and dash phases), under each
-    scenario's own ruleset: the baseline (now v0.12.3). The hashes moved with v0.12.3's
-    changes (BattleStarted ruleset digest and open downed squares `grid.bodies = "open"`)."""
+    scenario's own ruleset: the baseline (now v0.12.4). The hashes moved with v0.12.4's
+    changes (BattleStarted ruleset digest, armored/shielded Poised Guard, and free-hand
+    unarmed strikes)."""
     from pathlib import Path
 
     from stamina_engine.experiments.runner import run_trial

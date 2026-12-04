@@ -21,7 +21,7 @@ next: "[[Defined Terms]]"
 
 | What | Cost | An action? |
 |---|---|---|
-| Melee attack step | Weapon base + escalation | Yes |
+| Melee attack step | Weapon base + escalation (unarmed: base 1, requires a free hand) | Yes |
 | Ranged shot | Shot cost + escalation (includes one free aim die) | Yes |
 | Aim step | 1 + escalation | Yes |
 | Dash | 1 + escalation (2 + escalation in medium armor, 3 + escalation in heavy armor) | Yes |
@@ -29,7 +29,7 @@ next: "[[Defined Terms]]"
 | Draw a normal weapon (outside your turn) | Weapon base + escalation (only if you haven't attacked, shot or cast since turn start) | Yes |
 | Draw a quick-draw weapon (after acting or off-turn) | 1 + escalation | Yes |
 | Equip / remove a shield (on your turn) | 5 + escalation / 1 + escalation | Yes |
-| Opportunity attack | Weapon base, +1 per earlier step of that attack. At most 1 + 1 per odd Finesse, plus any stamina you hold on the target | No |
+| Opportunity attack | Weapon base, +1 per earlier step of that attack. At most 1 + 1 per odd Finesse, plus any stamina you hold on the target (unarmed: paid only from stamina you hold on the target) | No |
 | Avoid an opportunity attack | 1 per enemy, per square; 1 + the stamina it holds on you for the first square, if it holds you | No |
 | Hold | Ready stamina placed on enemies at the end of your turn, before you recover; held or returning stamina returns at the end of your next turn | No |
 | Perfect block | 1, 2, 3… within one attack | No; resets every attack |

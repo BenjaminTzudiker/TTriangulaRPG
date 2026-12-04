@@ -25,3 +25,5 @@ Keeping an opponent's weapon off you with footwork, weapon control, shields and 
 | Each even Agility value (Strength-gated in medium or heavy armor; see [[Armor]]) | +1 each |
 | Each even Finesse value, while wielding a melee weapon | +1 each |
 | Abilities and equipment | as stated |
+
+Unarmed strikes don't count as wielding a melee weapon for the +1 weapon bonus or the even-Finesse bonus (see [[Weapons#Unarmed Strikes|Unarmed Strikes]]), unless an ability says otherwise.

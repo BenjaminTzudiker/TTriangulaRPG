@@ -583,7 +583,26 @@ def v0_12_3() -> RuleSet:
     )
 
 
-BASELINE = "v0.12.3"
+def v0_12_4() -> RuleSet:
+    """Packet 0.12.4: 0.12.3 with Monk Poised Guard allowed in armor and with shields at
+    1 + armor tier + 2 for a shield held stamina per block (resources.poised_guard_mode =
+    'armor_tax') and universal free-hand unarmed strikes (base 1, 1 + STR damage, reach 1,
+    no crit die, grants melee attacks and OAs without melee-weapon MD;
+    defenses.unarmed_free_hand = true), with unarmed OAs paid only from stamina held on the
+    provoking creature (defenses.unarmed_oa_held_only = true)."""
+    base = v0_12_3()
+    assert isinstance(base.defenses, V09Defenses)
+    assert isinstance(base.resources, V09Resources)
+    return base.with_(
+        name="v0.12.4",
+        defenses=dataclasses.replace(
+            base.defenses, unarmed_free_hand=True, unarmed_oa_held_only=True
+        ),
+        resources=dataclasses.replace(base.resources, poised_guard_mode="armor_tax"),
+    )
+
+
+BASELINE = "v0.12.4"
 """The preset the engine's scenarios, suites and defaults use: the current packet. Moving the
 baseline to a new packet version is this one line (and the pinned hashes it moves)."""
 
@@ -608,6 +627,7 @@ PRESETS: dict[str, Callable[[], RuleSet]] = {
     "v0.12.1": v0_12_1,
     "v0.12.2": v0_12_2,
     "v0.12.3": v0_12_3,
+    "v0.12.4": v0_12_4,
     "review-candidate": review_candidate,
     "review-sim": review_sim,
     "exp-0.11.0": exp_0_11_0,

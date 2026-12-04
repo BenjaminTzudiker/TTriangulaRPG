@@ -14,24 +14,33 @@ Abilities being tried out before they're settled. Where each one sits is part of
 |---|---|---|---|---|
 | [[#Great Weapon Training]] | Tier 1 | | | |
 | [[#Interpose]] | Tier 1 | | | |
+| [[#Battle-Ready]] | Tier 2 ability | | | |
 | [[#Sweep]] | Tier 2 | | Tier 1 | |
 | [[#Hard to Shake]] | Tier 2 | | | |
 | [[#Intercept]] | Tier 2 | | | |
 | [[#Steady Aim]] | Tier 2 | Tier 1 | | |
+| [[#Stand Your Ground]] | Tier 3 ability | | | |
 | [[#Hold the Line]] | Tier 3 | | | |
 | [[#Unshaken]] | Tier 3 | | | |
 | [[#Riposte]] | | Tier 1 | | Tier 2 |
 | [[#Tumble]] | | Tier 1 | | Tier 1 |
+| [[#Quick Hands]] | | Tier 2 ability | | |
 | [[#Patient Opportunist]] | | Tier 2 | | |
+| [[#Duck and Roll]] | | Tier 3 ability | | |
+| [[#Martial Artist]] | | | | Tier 1 |
 | [[#Many Hands]] | | | | Tier 1 |
 | [[#Long Stride]] | | | Tier 2 | Tier 1 |
+| [[#Ready Poise]] | | | | Tier 2 ability |
+| [[#Deflect Missiles]] | | | | Tier 2 |
+| [[#Release the Breath]] | | | | Tier 3 ability |
+| [[#Brawler]] | | | Tier 1 | |
 | [[#Shove]] | | | Tier 1 | Tier 2 |
 | [[#Tear Free]] | | | Tier 2 ability | |
 | [[#Cornered]] | | | Tier 3 ability | |
 | [[#Drive Through]] | | | Tier 3 | |
 | [[#Relentless Fury]] | | | Tier 3 | |
 
-[[#Tear Free]] is the Barbarian's **Tier 2 ability** and [[#Cornered]] is the Barbarian's **Tier 3 ability**: the pieces you buy to reach those tiers, not standalone tier features.
+Each class's **Tier 2 ability** ([[#Battle-Ready]], [[#Quick Hands]], [[#Tear Free]], [[#Ready Poise]]) and **Tier 3 ability** ([[#Stand Your Ground]], [[#Duck and Roll]], [[#Cornered]], [[#Release the Breath]]) are the pieces you buy to reach those tiers, not standalone tier features.
 
 ## Great Weapon Training
 
@@ -50,6 +59,14 @@ Reach sets which squares you threaten, so this also widens your opportunity atta
 While you're using a shield, when an ally next to you (one of the 8 squares around you) is targeted by a melee or ranged attack, after the attack is rolled (and, for a ranged attack, after your ally resolves any dash reaction) and before your ally declares blocks, you may take an **action** (base cost **1**, plus your escalation and any armor Strength-shortfall penalty; see [[Actions and Escalation]]) to give that ally your shield's defense bonus against that attack without removing your own shield bonus.
 - Your shield's bonus follows the normal shield requirements: **+1 Melee Defense** if you have Strength 2 or more, or **+1 Ranged Defense** if you have Strength 1 or more (see [[Shields]]).
 - Only one Interpose can apply to a given attack, and a creature can still benefit from only one shield at a time (so Interpose doesn't stack with a shield the ally already uses).
+
+## Battle-Ready
+
+**Where:** the Fighter's Tier 2 ability.
+
+You may draw **any** weapon (or change a weapon's grip) after attacking, shooting or casting on your turn, or outside your turn (in a dash phase or in step 4, Reactions, of an attack against you; see [[Drawing Weapons]]).
+- Drawing or changing grip this way is still an **action** costing the weapon's **base cost + your escalation** (plus any armor Strength-shortfall penalty; see [[Actions and Escalation]]).
+- Shields still follow their normal on-turn equip and remove rules (see [[Shields]]).
 
 ## Sweep
 
@@ -106,6 +123,13 @@ When you shoot a creature you hold, you may **spend** stamina you hold on it to 
 > - Three aim steps paid from the hold cost 2 each and spend all 6 held stamina.
 > - A fourth aim step, paid from ready stamina, also costs 2, and a fifth costs 3.
 
+## Stand Your Ground
+
+**Where:** the Fighter's Tier 3 ability.
+
+When an effect would move you with [[Forced Movement]], you may spend **2 stamina per square** you would be moved to stay in your square instead.
+- Spending this stamina isn't an action (doesn't pay or add to your escalation).
+
 ## Hold the Line
 
 **Where:** Fighter Tier 3. **Prerequisite:** [[#Hard to Shake]].
@@ -135,10 +159,16 @@ When you stop all the damage of an enemy's melee attack—other than an opportun
 
 **Where:** Rogue Tier 1 and Monk Tier 1.
 
-When you move, you pay each enemy at most once to avoid its opportunity attacks, however many of its squares you leave in that move. A hold still adds its stamina to that payment.
-- A **move** is all the moving you do, free or dashing, without doing anything else in between. An attack, a shot, an aim step, helping the dying, the end of your turn and the end of a dash phase all end it.
-- The first time you pay an enemy during a move covers every later square of that move. Until you pay, it can make an opportunity attack for each square as usual.
-- Against [[#Hard to Shake]], you still pay that enemy only once per move.
+When you pay an enemy to avoid a movement-triggered opportunity attack, that payment covers **all movement-triggered opportunity attacks** from that enemy for the rest of the current **turn** (or the rest of the current **dash phase**, if you paid during a dash phase). A hold still adds its stamina to that payment.
+- Once you pay an enemy, you can leave its reach, re-enter its reach, leave again, or attack, draw weapons, and take other actions in between without paying that enemy again during that turn or dash phase.
+- Until you pay an enemy, it can still make an opportunity attack for each square you leave as usual. This only applies to movement-triggered opportunity attacks (not non-movement triggers such as shooting in reach).
+- Against [[#Hard to Shake]], you still pay that enemy at most once per turn (or per dash phase).
+
+## Quick Hands
+
+**Where:** the Rogue's Tier 2 ability.
+
+Drawing a **Quick-draw** weapon (dagger or shortsword; see [[Weapons#Weapon Properties|Weapon Properties]]) after attacking, shooting or casting on your turn, or outside your turn (see [[Drawing Weapons]]), costs **1 stamina** and **isn't an action** (it doesn't pay or add to your escalation, and armor Strength-shortfall penalties don't add to it).
 
 ## Patient Opportunist
 
@@ -146,6 +176,25 @@ When you move, you pay each enemy at most once to avoid its opportunity attacks,
 
 You may split your Rogue core ability (**Opportunist**; see [[Core Abilities]]) across any number of dash phases between each of your turns, as long as your total stamina spent and held through Opportunist stays within **1 + your Cunning**.
 - You may also use that same limit to **hold** ready stamina on enemies during a dash phase (each point of stamina held counts as 1 toward the limit, isn't an action, and stays held until it returns at the end of your next turn; see [[Holds]]).
+
+## Duck and Roll
+
+**Where:** the Rogue's Tier 3 ability.
+
+When you react to a ranged attack with a dash (dive) and end in **no cover**, you count as having **half cover** (+1 to your defense) against that attack, on top of the +1 Ranged Defense for reacting (see [[Cover]] and [[Ranged Defense]]).
+
+## Martial Artist
+
+**Where:** Monk Tier 1.
+
+While **both of your hands are free**:
+- your unarmed strikes (see [[Weapons#Unarmed Strikes|Unarmed Strikes]]) deal **1d4 + 1 + (STR, AGI or FIN)** damage per step (choose Strength, Agility or Finesse) instead of 1 + STR;
+- you count as wielding a melee weapon for [[Defenses#Melee Defense|Melee Defense]] (+1 for wielding a melee weapon, plus +1 per even Finesse value);
+- your unarmed opportunity attacks don't need held stamina: you pay for them like a weapon's, from held stamina first and then your other stamina (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]);
+- *(placeholder)* for unarmed opportunity attacks, **every point of Finesse** adds +1 to your opportunity attack cap (**1 + FIN**, plus any stamina you hold on the target) instead of only odd Finesse values.
+
+> [!note] Future Monk synergies (TODO)
+> Martial Artist is expected to gain further synergies with future Monk abilities as the Monk tree fills out.
 
 ## Many Hands
 
@@ -159,6 +208,35 @@ On your turn, the first melee attack step you make against each enemy after the 
 **Where:** Monk Tier 1 and Barbarian Tier 2.
 
 Your Movement is 1 square more (see [[Free Movement]]). This can take it past 8.
+
+## Ready Poise
+
+**Where:** the Monk's Tier 2 ability.
+
+During the **opening dash phase** before the first turn of a fight (and only in that dash phase), you may act in the same initiative order as dashing (like the Rogue's **Opportunist**; see [[Dash#The Dash Phase]] and [[Core Abilities]]) to **hold** up to **1 + your Will** of your starting ready stamina on enemies.
+- Setting these holds isn't an action (doesn't add to your escalation), follows the normal [[Holds]] rules, and returns to your ready stamina at the end of your next turn (or becomes returning stamina if a hold ends earlier).
+- Using Ready Poise satisfies a dash-phase priority commitment (as long as you hold at least 1 stamina) and may be combined with dashes, weapon draws, or other dash-phase actions in the same uninterrupted activation.
+
+## Deflect Missiles
+
+**Where:** Monk Tier 2.
+
+Your Monk core ability (**Poised Guard**; see [[Core Abilities]]) also applies to **ranged attacks** made against you by an enemy you hold (with the same held-stamina cost per block and 2-block limit).
+
+## Release the Breath
+
+**Where:** the Monk's Tier 3 ability.
+
+When an enemy you hold goes down (is incapacitated or dead), any stamina you still held on it returns to your **ready stamina** immediately instead of becoming returning stamina (see [[Holds]]).
+
+## Brawler
+
+**Where:** Barbarian Tier 1.
+
+While **both of your hands are free**, your unarmed strikes (see [[Weapons#Unarmed Strikes|Unarmed Strikes]]) deal **1d6 + 1 + STR** damage per step (instead of 1 + STR), and you count as wielding a melee weapon for [[Defenses#Melee Defense|Melee Defense]] (+1 for wielding a melee weapon, plus +1 per even Finesse value). Your unarmed opportunity attacks don't need held stamina: you pay for them like a weapon's, from held stamina first and then your other stamina (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]).
+
+> [!note] Grappling tie-in (TODO)
+> Brawler is intended to tie into grappling once grappling rules are written—either through a direct bonus here or through grappling's own free-hand rules (see [[Conditions and Control Effects]]).
 
 ## Shove
 

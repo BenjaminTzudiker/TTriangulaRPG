@@ -35,6 +35,7 @@ from stamina_engine.agents.decisions import (
     Move,
     MoveAnswer,
     MoveOptions,
+    OAOption,
     OATake,
     Observation,
     OffTurnMove,
@@ -58,6 +59,7 @@ from stamina_engine.agents.objective_play import (
 from stamina_engine.core.dice import DiceSource
 from stamina_engine.core.errors import ConfigError
 from stamina_engine.grid.geometry import distance
+from stamina_engine.grid.threat import primary_melee_weapon
 from stamina_engine.rules.block_solver import DEFAULT_W
 from stamina_engine.rules.exchange import Blocks
 from stamina_engine.rules.pricing import Pricing, Trackers
@@ -96,7 +98,7 @@ class Estimator:
         defender_stamina: int,
         w: Number,
     ) -> Estimate:
-        weapon = attacker.gear.weapon
+        weapon = primary_melee_weapon(attacker.gear)
         assert weapon is not None
         target = Target(
             defender.gear.melee_defense, defender.gear.armor, defender_stamina, defender.hp
@@ -117,7 +119,7 @@ class CommitPolicy(Protocol):
 
 
 def _max_steps(pricing: Pricing, view: CombatantView, stamina: int) -> int:
-    weapon = view.gear.weapon
+    weapon = primary_melee_weapon(view.gear)
     if weapon is None or weapon.ranged:
         return 0
     trackers = view.trackers if view.trackers is not None else Trackers()
@@ -199,7 +201,7 @@ class LookAhead:
         zero: Number = 0.0 if self.estimator.sampled else Fraction(0)
         kmax = _max_steps(self.pricing, me, me.stamina)
         best: tuple[Number, int] = (-1e9, 0)
-        my_weapon = me.gear.weapon
+        my_weapon = primary_melee_weapon(me.gear)
         assert my_weapon is not None
         for k in range(0, kmax + 1):
             if k == 0:
@@ -212,7 +214,7 @@ class LookAhead:
                     my_weapon.base, k, light=my_weapon.light, extra=me.gear.armor_action_extra
                 ).total
             my_left = min(me.max_stamina, me.stamina - own + self.recovery(me))
-            reply_weapon = target.gear.weapon
+            reply_weapon = primary_melee_weapon(target.gear)
             opp_k = 0
             if reply_weapon is not None and not reply_weapon.ranged:
                 opp_k = self.pricing.max_steps(
@@ -318,9 +320,16 @@ def avoid_worth_it(request: AvoidOA, rules: RuleSet, w: Fraction) -> Avoid:
     return avoid_choice(request, rules, w, "worth_it")
 
 
+def _best_oa_option(options: tuple[OAOption, ...]) -> OAOption:
+    """Prefer an armed weapon over unarmed when both are offered, then the most steps."""
+    armed = [o for o in options if o.weapon != "unarmed"]
+    pool = armed or list(options)
+    return max(pool, key=lambda o: len(o.quotes))
+
+
 def largest_oa(request: TakeOA) -> OATake:
-    """The most steps any weapon allows (the main weapon on ties)."""
-    best = max(request.options, key=lambda o: len(o.quotes))
+    """The most steps any weapon allows (the main weapon on ties, armed over unarmed)."""
+    best = _best_oa_option(request.options)
     return OATake(best.weapon, len(best.quotes))
 
 
@@ -334,7 +343,7 @@ def sized_oa(request: TakeOA, commit: CommitPolicy) -> OATake:
     obs = request.observation
     me = replace(obs.me, trackers=Trackers())  # as at the start of its own turn
     wanted = commit.steps(me, obs.view(request.target))
-    best = max(request.options, key=lambda o: len(o.quotes))
+    best = _best_oa_option(request.options)
     return OATake(best.weapon, min(wanted, len(best.quotes)))
 
 
@@ -344,7 +353,7 @@ def approach(obs: Observation, rules: RuleSet, moves: MoveOptions, target: str) 
     closest. None if it can't get any closer."""
     me = obs.me
     view = obs.view(target)
-    weapon = me.gear.weapon
+    weapon = primary_melee_weapon(me.gear)
     free = (me.free_move_left or 0) + (me.banked or 0)
     if obs.field is None or free <= 0 or weapon is None or weapon.ranged:
         return None

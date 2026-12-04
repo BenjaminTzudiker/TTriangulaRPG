@@ -51,7 +51,9 @@
     "ranged_mode": "v0_9",
     "require_proficiency": true,
     "second_weapon_bonus": 1,
-    "two_hander_bonus": 0
+    "two_hander_bonus": 0,
+    "unarmed_free_hand": false,
+    "unarmed_oa_held_only": false
   },
   "dying/system_shock": {
     "bleed_below": 10,
@@ -157,6 +159,7 @@
     "hp_base": 6,
     "hp_per_even": 2,
     "hp_strength": "every_point",
+    "poised_guard_mode": "unarmored_only",
     "recover_while_incapacitated": false,
     "recovery_base": 4,
     "recovery_level_div": 10,

@@ -115,6 +115,19 @@ Nothing here is a decision unless an entry says the designer made it.
   - Proposals that needed a new pile, hid information or moved turn order between allies weren't picked; the designer didn't say why.
 - **2026-12-03 · Chat 1** · *Designer said:* "I'd like to start separating the mechanical lock statuses and intents recorded for each candidate ability, since some of them are more than purely exploratory." [msg]
 
+- **2026-11-18 · Chat 2** · What abilities should be.
+  - *Designer said:* "I can imagine adding abilities with simple bonuses as a way of adjusting balance between trees and shifting tree progression, so this isn't a universal principle. Maybe a better way to put it is that I don't plan on adding generic active abilities like 'Riposte' or 'Parry' as ability point costed abilities. The assumption is that those are already represented implicitly via an interpretation of the normal combat mechanics." [repo: design notes, "Don't sell what the core mechanics already do", copied there from the designer's message in this chat]
+  - That corrected Claude's first wording of the principle, "abilities should change how something is used, not just make its numbers better", which was too universal [repo: the same principle's History line].
+  - Weapon-specific abilities. *Designer said:* "I don't anticipate having this be a full set of abilities … but there will probably be other abilities that benefit specific weapons in certain ways (though I want to be very careful with how I do that, and when it's an option I prefer abilities that are broadly beneficial but are more beneficial in certain cases/for certain builds than for others)." [repo: same]
+  - The question that started it, about Great Weapon Training: "I'm curious what you think about it though, both the specific ability and having 'specializations' into specific weapons like this beyond less explicit specialization like investing in STR over AGI or vice versa." [msg, from this chat's summary of the conversation; reads as verbatim but couldn't be checked]
+- **2026-11-18 · Chat 2** · Dropping strain.
+  - *Designer said:* "Broader question: What are your opinions on trying to drop strain/non-HP inter-fight resources like Strain, including any mechanics that would only work with their inclusion?" Then: "Go ahead and try to write them up here." [msg, from this chat's summary; unchecked]
+  - Claude wrote seven strain-free versions of strain-based abilities in the chat. By the summary, six held up on paper and the Fighter's didn't. The designs were compressed out of the conversation, so this chat can't say which abilities they were or what the designer thought of them [notes: this chat's summary only]. Unsure.
+- **2026-11-21 · Chat 2** · Held stamina as an ability cost.
+  - *Designer said:* "Also, this gives abilities an additional balancing knob besides strain, which would make removing strain easier (if I wanted to make HP the only between-fight resource). This could even revive the extra stamina refund for actions like shooting or spellcasting which are supposed to leave you more temporarily vulnerable than exhausted (although placing holds during the middle of your turn and having them last until the end of your next turn might require extra bookkeeping attention since you'd need to know that those holds aren't ending for another turn when the current turn is ending)." [msg]
+  - On recovery holds: "I'm not opposed to recovery holds being a rarer choice, and also not opposed to them almost never being used during actual engagements. That actually sounds like a plus, and abilities will enable characters built to use recovery holds better." [msg]
+  - Recovery holds were shelved the same day, in another chat; held stamina as a cost for abilities was explicitly left unshelved [repo: ledger H-9].
+
 ## Core abilities
 
 ### Fighter: Second Wind
@@ -164,6 +177,12 @@ Nothing here is a decision unless an entry says the designer made it.
 ### Great Weapon Training (Fighter Tier 1)
 
 - **2026-11-22 · Chat 1** · Already in the packet before this chat (since 0.11.2, from an earlier chat). This chat only kept it at Fighter Tier 1 [repo].
+
+- **2026-11-17 to 2026-11-18 · Chat 2** · *Origin:* designer's idea [msg, 2026-12-03: "Great Weapon Training was my idea."].
+  - *Designer decided:* in packet 0.11.2 it replaced the earlier candidate list, with the Fighter core as its prerequisite [repo].
+  - *Designer said:* it "feels like the right sort of enhancement of a particular set of weapons. Potentially powerful and meaningfully changes the style of using them, but not just by making the damage numbers better." [repo: ledger CP-9 and the 0.11.2 changelog, copied there from the designer's message in this chat]
+  - *Chat's reading:* the designer held it up as the model for weapon-specific abilities: few, careful, and changing how a weapon is used rather than its damage (see Across abilities, 2026-11-18).
+  - *Suggested status:* Idea (an enhancement that changes how heavy weapons are used): Locked. Mechanism (+1 reach): Mechanism open; the 0.11.2 changelog calls it a placeholder [repo].
 
 ### Interpose (Fighter Tier 1)
 
@@ -221,6 +240,8 @@ Nothing here is a decision unless an entry says the designer made it.
   - Claude confirmed the lean, found it weak in duels, and read the timing as "until the end of your next turn" [notes].
 - **2026-11-22 · Chat 1** · *Designer said:* "Riposte as Tier 2 rogue and Tier 1 monk" [msg]. It was later moved to Rogue 1 / Monk 2 in another chat [repo].
   - *Suggested status:* Idea: Mechanism open. Placement: Exploratory.
+
+- **2026-11-18 · Chat 2** · The designer's line that generic active abilities "like 'Riposte' or 'Parry'" won't be sold for Ability Points (Across abilities, 2026-11-18) came before this Riposte existed. It was about the earlier Riposte, an opportunity attack after a perfect block, now in Earlier Candidate Abilities [repo]. A later addition to the design notes, from another chat, separates passive triggers on mechanics the rules already track from chosen buttons [repo: design notes, 2026-11-22].
 
 ### Tumble (Rogue Tier 1, Monk Tier 1)
 
@@ -358,6 +379,11 @@ See Press the Wound above.
   - **Blade and Bow** came from the designer's own idea. *Paraphrase:* "an ability to shoot a bow (maybe more broadly do two-handed things) while one required hand holds a light weapon", unsure it's worth a full ability [memory, 2026-11-21].
   - Now listed in Earlier Candidate Abilities [repo].
 
+- **2026-11-20 · Chat 2** · Blade and Bow. *Origin:* designer's idea.
+  - *Designer said:* "I was thinking about an ability that let you draw a bow (or maybe do other things) with one hand still holding a light weapon. This seems like a pretty weak ability on its own, but it could be combined with other weaker abilities or used as one of the mini-abilities in the tier unlock abilities." [msg]
+  - *Chat's reading:* Claude noted that it bends Drawing Weapons, and the 0.11.4 rule that drawing a weapon to block a shot's opportunity attacks gives up the shot, so a change to either would need it revisited. The name "Blade and Bow" was given in another chat.
+  - *Suggested status:* Idea: Exploratory (the designer doubted it stands alone). Placement (part of a tier ability, or combined with other pieces): Exploratory.
+
 ### Rejected by Claude's analysis (no designer statement)
 
 - **2026-11-21 to 2026-11-22 · Chat 1** · Claude's notes recorded these as rejected, with their numbers. The designer didn't comment [notes: handoff §3.5].
@@ -368,6 +394,12 @@ See Press the Wound above.
   - Unbroken.
   - Wounds not lowering maximum stamina.
 
+### Earlier candidates: Heavy Swing, Feint, Riposte (the earlier one), Tactical Withdrawal, Press the Advantage, Momentum, Fluid Footwork, Step Through (moved out in 0.11.2)
+
+- **2026-11-17 to 2026-11-18 · Chat 2** · *Origin:* the candidates the designer kept from the earlier transcript: "Some of the abilities I liked from before, with minor alterations" [repo: ledger CP-9].
+  - *Designer decided:* replaced by Great Weapon Training in packet 0.11.2, and moved unchanged to Earlier Candidate Abilities [repo].
+  - *Designer said:* "None of the existing abilities there actually reflected what I expect abilities to look like" [repo: design notes and ledger CP-9, copied there from the designer's message in this chat]. The generic-actives line in Across abilities (2026-11-18) gives the reason.
+
 ---
 
 ## Chat log
@@ -375,3 +407,4 @@ See Press the Wound above.
 | # | Chat | Conversation dates | Abilities with entries | Sources | Entries added |
 |---|---|---|---|---|---|
 | 1 | The ability-rounds and 0.11.5–0.12.0 cores chat (session `01TWpLZ1ZCRni5H9QyuR8MwE`) | 2026-11-20 to 2026-12-03 | All entries marked Chat 1 | [msg] verbatim from 2026-11-22 on, with some 2026-11-22 passages cut (marked …). The 2026-11-22 quotes come from this chat's own summary of the conversation: they read as verbatim but couldn't be checked against the original messages; [notes] for 2026-11-20 and 2026-11-21, which were compressed out of the conversation; [repo]; [memory] | 2026-12-03 |
+| 2 | The holds and packets 0.11.1–0.11.4 chat (session `01TWpLYwGJohpC7jZQqSzbVJ`) | 2026-11-17 to 2026-11-21 | Across abilities (only what Chat 1 hadn't recorded); Great Weapon Training; Riposte; the earlier candidates; Blade and Bow | [msg] verbatim for 2026-11-20 and 2026-11-21. The 2026-11-17 and 2026-11-18 parts were compressed: their quotes come from the repo text written in this chat from the designer's messages ([repo]), or from this chat's summary, marked unchecked. The seven strain-free designs of 2026-11-18 were lost to compression | 2026-12-03 |

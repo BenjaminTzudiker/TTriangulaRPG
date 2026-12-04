@@ -721,7 +721,11 @@ function populateCatalog(cat) {
       return `<option value="${r.name}" ${r.baseline ? "selected" : ""}>${r.name}${tag} · ${r.digest.slice(0, 7)}</option>`;
     })
     .join("");
-  els.specJson.value = JSON.stringify(DEFAULT_MATCH_SPEC, null, 2);
+  els.specJson.value = JSON.stringify(
+    { ...DEFAULT_MATCH_SPEC, ruleset: catalog.baseline_ruleset || DEFAULT_MATCH_SPEC.ruleset },
+    null,
+    2,
+  );
   renderScenarioMeta();
 }
 

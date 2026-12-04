@@ -16,6 +16,7 @@ from stamina_engine.experiments.scenario import (
 )
 from stamina_engine.grid.battlefield import Battlefield, Cell, library_maps, load_map, parse_map
 from stamina_engine.model.build import Build, load_build
+from stamina_engine.model.equipment import library_tables
 from stamina_engine.model.objectives import ObjectiveSpec, Zone
 from stamina_engine.rules.ruleset import BASELINE, PRESETS, RuleSet, preset
 
@@ -67,6 +68,32 @@ PREFERRED_RULESETS: tuple[str, ...] = (
 
 def _scenarios_dir() -> Path:
     return Path(str(files("stamina_engine.data").joinpath("scenarios")))
+
+
+def _library_scenario_ids() -> set[str]:
+    return {p.stem for p in _scenarios_dir().glob("*.toml")}
+
+
+def _reject_path_chars(value: str, kind: str) -> str:
+    if not value or "/" in value or "\\" in value or ".." in value or "\x00" in value:
+        raise ConfigError(f"invalid {kind} identifier {value!r}")
+    return value
+
+
+def _safe_ruleset(raw: object) -> RuleSet:
+    """Resolve a ruleset from untrusted JSON without permitting filesystem reads or plugins."""
+    if isinstance(raw, str):
+        if raw not in PRESETS:
+            raise ConfigError(f"unknown ruleset preset {raw!r}")
+        return preset(raw)
+    if isinstance(raw, Mapping):
+        if "file" in raw or "plugins" in raw:
+            raise ConfigError("file-based rulesets and plugins are not allowed via API")
+        base_name = raw.get("preset")
+        if base_name is not None and (not isinstance(base_name, str) or base_name not in PRESETS):
+            raise ConfigError(f"unknown ruleset preset {base_name!r}")
+        return ruleset_from_spec(dict(raw), Path("."))
+    raise ConfigError(f"ruleset must be a preset name or inline object, got {type(raw).__name__}")
 
 
 def list_scenarios() -> list[dict[str, Any]]:
@@ -133,7 +160,8 @@ def list_scenarios() -> list[dict[str, Any]]:
 
 
 def list_rulesets() -> list[dict[str, Any]]:
-    ordered = list(PREFERRED_RULESETS) + sorted(k for k in PRESETS if k not in PREFERRED_RULESETS)
+    rest = sorted(k for k in PRESETS if k not in PREFERRED_RULESETS)
+    ordered = list(dict.fromkeys([*PREFERRED_RULESETS, *rest]))
     out: list[dict[str, Any]] = []
     for name in ordered:
         if name not in PRESETS:
@@ -197,36 +225,43 @@ def _take_spawn(
 
 def scenario_from_match_spec(spec: Mapping[str, Any]) -> tuple[Scenario, int]:
     """Build a `(Scenario, seed)` from either a library scenario reference or an inline
-    JSON Match Spec (the MegaMek/MekHQ entry point)."""
+    JSON Match Spec (the MegaMek/MekHQ entry point). All library references are strictly
+    allowlisted so untrusted HTTP callers cannot traverse the filesystem."""
     scenario_id = spec.get("scenario")
     if isinstance(scenario_id, str) and scenario_id:
-        path = _scenarios_dir() / f"{scenario_id}.toml"
-        if not path.is_file():
+        _reject_path_chars(scenario_id, "scenario")
+        if scenario_id not in _library_scenario_ids():
             raise ConfigError(f"unknown library scenario {scenario_id!r}")
+        path = _scenarios_dir() / f"{scenario_id}.toml"
         sc = load_scenario(path)
         if spec.get("ruleset"):
-            rs: RuleSet = ruleset_from_spec(spec["ruleset"], Path("."))
+            rs: RuleSet = _safe_ruleset(spec["ruleset"])
             sc = sc.with_rules(rs)
         if "round_cap" in spec and spec["round_cap"] is not None:
-            sc = replace(sc, round_cap=int(spec["round_cap"]))
+            rc = max(1, min(200, int(spec["round_cap"])))
+            sc = replace(sc, round_cap=rc)
         seed = int(spec["seed"]) if spec.get("seed") is not None else sc.seed
         return sc, seed
 
     # Custom inline Match Spec
     name = str(spec.get("name") or "custom-match")
-    rules = ruleset_from_spec(spec.get("ruleset") or BASELINE, Path("."))
-    round_cap = int(spec.get("round_cap", 30))
+    rules = _safe_ruleset(spec.get("ruleset") or BASELINE)
+    round_cap = max(1, min(200, int(spec.get("round_cap", 30))))
     seed = int(spec.get("seed", 1))
     legend = {str(k): str(v) for k, v in dict(spec.get("legend", {})).items()}
     field: Battlefield | None = None
     if spec.get("map_text"):
         field = parse_map(str(spec["map_text"]), str(spec.get("map_name") or "inline"), legend)
     elif spec.get("map"):
-        field = load_map(str(spec["map"]), None, legend)
+        map_name = _reject_path_chars(str(spec["map"]), "map")
+        if map_name not in set(library_maps()):
+            raise ConfigError(f"unknown library map {map_name!r}")
+        field = load_map(map_name, None, legend)
 
     raw_combatants = spec.get("combatants")
     if not isinstance(raw_combatants, list) or not raw_combatants:
         raise ConfigError("Match Spec needs either 'scenario' or a non-empty 'combatants' list")
+    known_builds = set(list_builds())
     used_spawns: dict[str, int] = {}
     combatants: list[CombatantSpec] = []
     for entry in raw_combatants:
@@ -238,6 +273,9 @@ def scenario_from_match_spec(spec: Mapping[str, Any]) -> tuple[Scenario, int]:
         team = str(entry.get("team") or cid)
         build_spec = entry.get("build")
         if isinstance(build_spec, str):
+            _reject_path_chars(build_spec, "build")
+            if build_spec not in known_builds:
+                raise ConfigError(f"{cid}: unknown library build {build_spec!r}")
             build: Build = load_build(build_spec)
         else:
             raise ConfigError(f"{cid}: 'build' must be a library build name")
@@ -245,6 +283,12 @@ def scenario_from_match_spec(spec: Mapping[str, Any]) -> tuple[Scenario, int]:
         loadout = str(entry.get("loadout") or "")
         pos = _take_spawn(field, entry.get("spawn"), used_spawns, cid)
         combatants.append(CombatantSpec(cid, team, build, agent, loadout, pos))
+
+    equipment = str(spec.get("equipment") or "")
+    if equipment:
+        _reject_path_chars(equipment, "equipment")
+        if equipment not in set(library_tables()):
+            raise ConfigError(f"unknown library equipment table {equipment!r}")
 
     zones: list[Zone] = []
     for z in spec.get("zones", []):
@@ -290,7 +334,7 @@ def scenario_from_match_spec(spec: Mapping[str, Any]) -> tuple[Scenario, int]:
         dice=str(spec.get("dice", "named")),
         arena="map" if field is not None else "all_adjacent",
         battlefield=field,
-        equipment=str(spec.get("equipment", "")),
+        equipment=equipment,
         zones=tuple(zones),
         objectives=tuple(objectives),
     )

@@ -73,4 +73,4 @@ sim/.venv/bin/ruff check --config sim/pyproject.toml web/server web/tests
 PYTHONPATH=sim/src:. sim/.venv/bin/pytest web/tests/
 ```
 
-See [DESIGN.md](DESIGN.md) for the wire protocol, MegaMek/MekHQ Match Spec contract, event-sourced replay model, Tactical vs. Tabletop Mode details, and **Section 6 (Maintainer Playbook)** on keeping `web/` and `stamina_engine.agents.protocol` in sync when `sim/` changes.
+See [DESIGN.md](DESIGN.md) for the wire protocol (`web/server/protocol.py`), MegaMek/MekHQ Match Spec contract, event-sourced replay model, Tactical vs. Tabletop Mode details, and **Section 6 (Maintainer Playbook)** on keeping `web/` in sync when `sim/` changes.

@@ -13,9 +13,10 @@ from typing import Any
 
 import pytest
 from stamina_engine.cli import invoke
+from stamina_engine.core.errors import ConfigError
 from stamina_engine.experiments.session import read_session
 
-from web.server.catalog import catalog
+from web.server.catalog import catalog, scenario_from_match_spec
 from web.server.http_app import ArenaHTTPServer
 from web.server.match import RoomError, RoomManager
 
@@ -464,19 +465,13 @@ def test_freeform_dash_phase_picker_and_initiative_tiebreak(tmp_path: Path) -> N
     s_alice = room.snapshot("alice")
     assert any(c["who"] == "duelist" for c in s_alice["pending"]["dash_phase"]["claims"])
 
-    # 2. Alice preempts Bob with fighter (higher init)! Fighter immediately wins priority
-    #    and MUST take at least one action (no 0-dash bluff pass or unclaim in multiplayer)!
+    # 2. Alice preempts co-op teammate Bob with fighter (higher init)! Fighter wins priority;
+    #    because no opposing team is competing, co-op players aren't locked out of backing out.
     s_alice = room.dash_intent("alice", "claim", who="fighter")
     assert s_alice["pending"]["dash_phase"]["mode"] == "act"
     assert s_alice["pending"]["dash_phase"]["active_who"] == "fighter"
-    assert s_alice["pending"]["dash_phase"]["must_act"] is True
+    assert s_alice["pending"]["dash_phase"]["must_act"] is False
     assert room.snapshot("bob")["pending"]["dash_phase"]["mode"] == "waiting_other"
-    with pytest.raises(RoomError) as exc_pass:
-        room.dash_intent("alice", "pass", who="fighter")
-    assert exc_pass.value.status == 409
-    with pytest.raises(RoomError) as exc_unclaim:
-        room.dash_intent("alice", "unclaim")
-    assert exc_unclaim.value.status == 409
 
     # 3. Alice dashes fighter 1 square -> commits fighter's dash, restarts from highest init,
     #    and clears Bob's preempted duelist claim so Bob can reconsider freshly!
@@ -541,6 +536,12 @@ def test_bundled_dash_mini_turn_and_enemy_preempt_after_pass(tmp_path: Path) -> 
     assert s_bob["pending"]["dash_phase"]["mode"] == "act"
     assert s_bob["pending"]["dash_phase"]["active_who"] == "npc0"
     assert s_bob["pending"]["dash_phase"]["must_act"] is True
+    with pytest.raises(RoomError) as exc_pass:
+        room.dash_intent("bob", "pass", who="npc0")
+    assert exc_pass.value.status == 409
+    with pytest.raises(RoomError) as exc_unclaim:
+        room.dash_intent("bob", "unclaim")
+    assert exc_unclaim.value.status == 409
 
     # 4. Bob dashes npc0 -> enters uninterrupted `bundle_continue` (`bundled=True`), while Alice
     #    sees `waiting_other`!
@@ -582,6 +583,183 @@ def test_bundled_dash_mini_turn_and_enemy_preempt_after_pass(tmp_path: Path) -> 
     assert s_alice["pending"]["dash_phase"]["mode"] == "bundle_continue"
     s_alice = room.dash_intent("alice", "pass")
     assert s_alice["pending"]["dash_phase"]["bundled"] is False
+
+
+def test_undo_logged_in_room_result_and_session_jsonl(tmp_path: Path) -> None:
+    """Undos are recorded with removed answers, persisted to disk, included in result.json,
+    and kept compatible with `se load --session`."""
+    mgr = RoomManager(tmp_path)
+    room = mgr.create(
+        {
+            "scenario": "party_3v3",
+            "seed": 42,
+            "ai_delay_ms": 0,
+            "player_id": "alice",
+            "player_name": "Alice",
+        }
+    )
+    snap = room.start("alice")
+    dp = snap["pending"]["dash_phase"]
+    assert dp["mode"] == "choose"
+    # Move fighter in the opening dash phase, then undo it.
+    room.dash_intent("alice", "claim", who="fighter")
+    s2 = room.snapshot("alice")
+    dests = s2["pending"]["dash_phase"]["active_request"]["fields"]["moves"]["destinations"]
+    dest = [int(x) for x in next(iter(dests)).split(",")]
+    room.dash_intent("alice", "act", who="fighter", answer={"action": "move", "dest": dest})
+    after_undo = room.undo("alice")
+    assert after_undo["room"]["undo_count"] == 1
+
+    # Result JSON records the full undo entry and removed answers.
+    res = room.export_result()
+    assert res["undo_count"] == 1
+    assert len(res["undos"]) == 1
+    u0 = res["undos"][0]
+    assert u0["player_id"] == "alice"
+    assert u0["mode"] == "human"
+    assert u0["removed_count"] >= 1
+    assert any(
+        a["who"] == "fighter" and a["answer"]["action"] == "move" for a in u0["removed_answers"]
+    )
+
+    # Persisted room reloads with undo history intact.
+    mgr2 = RoomManager(tmp_path)
+    reloaded = mgr2.get(room.room_id)
+    assert len(reloaded.undos) == 1
+    assert reloaded.export_result()["undo_count"] == 1
+
+    # Session JSONL still parses cleanly via sim's `read_session`.
+    session_path = tmp_path / "undo_session.jsonl"
+    session_path.write_text(room.export_session_jsonl())
+    sess = read_session(session_path)
+    assert sess.result["undo_count"] == 1
+    assert len(sess.result["undos"]) == 1
+
+
+def test_catalog_rejects_path_traversal_and_file_rulesets() -> None:
+    """Library allowlists reject path traversal and file-based rulesets via Match Spec API."""
+    with pytest.raises(ConfigError):
+        scenario_from_match_spec({"scenario": "../../etc/passwd"})
+    with pytest.raises(ConfigError):
+        scenario_from_match_spec({"scenario": "party_3v3", "ruleset": {"file": "foo.toml"}})
+    with pytest.raises(ConfigError):
+        scenario_from_match_spec({"scenario": "party_3v3", "ruleset": "../evil.toml"})
+    with pytest.raises(ConfigError):
+        scenario_from_match_spec(
+            {
+                "name": "bad-map",
+                "map": "../../AGENTS.md",
+                "combatants": [{"id": "a", "team": "A", "build": "l1_sample", "spawn": [0, 0]}],
+            }
+        )
+    with pytest.raises(ConfigError):
+        scenario_from_match_spec(
+            {
+                "name": "bad-build",
+                "map": "chokepoint",
+                "combatants": [{"id": "a", "team": "A", "build": "../secret", "spawn": "S"}],
+            }
+        )
+    with pytest.raises(ConfigError):
+        scenario_from_match_spec(
+            {
+                "name": "bad-equip",
+                "map": "chokepoint",
+                "equipment": "../bad",
+                "combatants": [{"id": "a", "team": "A", "build": "l1_sample", "spawn": "S"}],
+            }
+        )
+
+
+def test_dash_edge_cases_unclaim_reopen_answer_bypass_and_opportunist_must_commit(
+    tmp_path: Path,
+) -> None:
+    """Verifies:
+    1) Unclaiming clears stale preemption banners and restores the reopened enemy's pass.
+    2) Raw `/answer` cannot bypass active dash-phase claims/locks.
+    3) Opportunist attack after winning competitive priority cannot withdraw to 0 steps."""
+    mgr = RoomManager(tmp_path)
+    room = mgr.create(
+        {
+            "scenario": "party_3v3",
+            "ruleset": "exp-dash-phase",
+            "seed": 42,
+            "ai_delay_ms": 0,
+            "player_id": "alice",
+            "player_name": "Alice",
+        }
+    )
+    room.join("bob", "Bob")
+    room.update_seat("npc0", controller="human", player_id="bob", requester_id="alice")
+    room.start("alice")
+
+    # 1. Alice passes -> Bob claims npc0 (reopening fighter) -> Bob unclaims -> Alice's
+    #    reopened_by banner clears and fighter is restored to waiting_passed!
+    room.dash_intent("alice", "pass")
+    room.dash_intent("bob", "claim", who="npc0")
+    assert room.snapshot("alice")["pending"]["dash_phase"]["reopened_by"] == "npc0"
+
+    # 2. Raw submit_answer for off_turn is blocked while dash claims/passes are active!
+    with pytest.raises(RoomError) as exc_bypass:
+        room.submit_answer(
+            "alice", [{"who": "fighter", "kind": "off_turn", "answer": {"action": "pass"}}]
+        )
+    assert exc_bypass.value.status == 409
+
+    room.dash_intent("bob", "unclaim")
+    s_alice = room.snapshot("alice")
+    assert s_alice["pending"]["dash_phase"]["reopened_by"] is None
+    assert s_alice["pending"]["dash_phase"]["mode"] == "waiting_passed"
+
+    # 3. Opportunist withdrawal guard: Rogue adjacent to enemy wins competitive dash priority
+    #    and declares Opportunist melee attack -> 0-step withdrawal rejected with 409, 1-step ok!
+    opp_room = mgr.create(
+        {
+            "name": "opportunist-commit-test",
+            "ruleset": "exp-dash-phase",
+            "seed": 1,
+            "ai_delay_ms": 0,
+            "player_id": "alice",
+            "player_name": "Alice",
+            "map_text": ".....\n.....\n.....",
+            "combatants": [
+                {"id": "rogue", "team": "A", "build": "l1_rogue_opportunist", "spawn": [1, 1]},
+                {"id": "foe", "team": "B", "build": "l1_sample", "spawn": [2, 1]},
+            ],
+        }
+    )
+    opp_room.join("bob", "Bob")
+    opp_room.update_seat("foe", controller="human", player_id="bob", requester_id="alice")
+    opp_room.start("alice")
+    s_r = opp_room.snapshot("alice")
+    # Ensure rogue wins competitive priority via claim (if foe is faster, bob passes first).
+    if s_r["pending"]["dash_phase"]["all_units"][0]["id"] == "foe":
+        opp_room.dash_intent("bob", "pass")
+    opp_room.dash_intent("alice", "claim", who="rogue")
+    s_r = opp_room.snapshot("alice")
+    assert s_r["pending"]["dash_phase"]["active_who"] == "rogue"
+    assert s_r["pending"]["dash_phase"]["must_act"] is True
+
+    # Declare Opportunist melee attack on foe -> lands on `steps` with must_commit=True!
+    s_steps = opp_room.dash_intent(
+        "alice", "act", who="rogue", answer={"action": "attack", "target": "foe"}
+    )
+    assert s_steps["pending"]["request"]["kind"] == "steps"
+    assert s_steps["pending"]["must_commit"] is True
+    with pytest.raises(RoomError) as exc_wd:
+        opp_room.submit_answer(
+            "alice", [{"who": "rogue", "kind": "steps", "answer": {"steps": 0}}]
+        )
+    assert exc_wd.value.status == 409
+
+    # Committing 1 step succeeds cleanly.
+    after_commit = opp_room.submit_answer(
+        "alice", [{"who": "rogue", "kind": "steps", "answer": {"steps": 1}}]
+    )
+    assert any(
+        e["event"] == "AttackRolled" and e["attacker"] == "rogue" for e in after_commit["events"]
+    )
+
 
 
 

@@ -78,7 +78,9 @@ class ArenaHandler(BaseHTTPRequestHandler):
             length = int(raw_len)
         except ValueError as exc:
             raise RoomError("invalid Content-Length", 400) from exc
-        if length > 2_000_000:
+        if length < 0:
+            raise RoomError("invalid Content-Length", 400)
+        if length > 1_000_000:
             raise RoomError("request body too large", 413)
         raw = self.rfile.read(length)
         if not raw.strip():

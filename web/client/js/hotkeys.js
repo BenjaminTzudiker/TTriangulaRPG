@@ -236,7 +236,7 @@ export function bindHotkeys(getContext, actions) {
     if (/^[0-9]$/.test(key)) {
       const n = Number(key);
       if (kind === "steps") {
-        if (n <= (f.quotes?.length || 0)) {
+        if ((n > 0 || !pending.must_commit) && n <= (f.quotes?.length || 0)) {
           e.preventDefault();
           actions.submit({ steps: n });
         }
@@ -296,8 +296,10 @@ export function bindHotkeys(getContext, actions) {
         return;
       }
       if (kind === "steps" && key === " ") {
-        e.preventDefault();
-        actions.submit({ steps: 0 });
+        if (!pending.must_commit) {
+          e.preventDefault();
+          actions.submit({ steps: 0 });
+        }
         return;
       }
       if (kind === "off_turn") {

@@ -1,4 +1,4 @@
-"""Structured wire protocol (`agents/protocol.py`): bijective answer encoding/decoding,
+"""Structured wire protocol (`web/server/protocol.py`): bijective answer encoding/decoding,
 battlefield serialization, and 0ms hover hints."""
 
 import json
@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from stamina_engine.agents.broker import Broker
 from stamina_engine.agents.decisions import (
     Agent,
@@ -14,7 +13,12 @@ from stamina_engine.agents.decisions import (
     BlocksRequest,
     TurnCommand,
 )
-from stamina_engine.agents.protocol import (
+from stamina_engine.core.errors import RulesError
+from stamina_engine.experiments.runner import battle_for, trial_seed
+from stamina_engine.experiments.scenario import load_scenario
+from stamina_engine.rules.pricing import Pricing
+
+from web.server.protocol import (
     battlefield_wire,
     block_frontier,
     combatant_card,
@@ -24,12 +28,10 @@ from stamina_engine.agents.protocol import (
     full_request,
     request_kind,
 )
-from stamina_engine.core.errors import RulesError
-from stamina_engine.experiments.runner import battle_for, trial_seed
-from stamina_engine.experiments.scenario import load_scenario
-from stamina_engine.rules.pricing import Pricing
 
-SCENARIOS = Path(__file__).resolve().parents[2] / "src" / "stamina_engine" / "data" / "scenarios"
+SCENARIOS = (
+    Path(__file__).resolve().parents[2] / "sim" / "src" / "stamina_engine" / "data" / "scenarios"
+)
 
 
 class _RoundTripAgent:

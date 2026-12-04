@@ -562,7 +562,7 @@ export function renderCommandDeck(snap, ui, els, actions) {
   if (kind === "turn") {
     _renderTurnDeck(deck, req, f, hints, me, ui, actions);
   } else if (kind === "steps") {
-    _renderStepsDeck(deck, req, f, hints, actions);
+    _renderStepsDeck(deck, req, f, hints, actions, Boolean(pending.must_commit));
   } else if (kind === "aim") {
     _renderAimDeck(deck, req, f, hints, actions);
   } else if (kind === "blocks") {
@@ -711,12 +711,16 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
   });
 }
 
-function _renderStepsDeck(deck, req, f, hints, actions) {
+function _renderStepsDeck(deck, req, f, hints, actions, mustCommit = false) {
   const quotes = f.quotes || [];
   const stepDmg = hints.step_damage || [];
   const formula = hints.weapon_formula ? ` · ${hints.weapon_formula} / step` : "";
   const cards = [
-    `<button class="option-card" data-steps="0" data-preview-stam="0"><span class="opt-main">0 · Withdraw <kbd>Space</kbd></span><span class="opt-sub">0 stam</span></button>`,
+    ...(mustCommit
+      ? []
+      : [
+          `<button class="option-card" data-steps="0" data-preview-stam="0"><span class="opt-main">0 · Withdraw <kbd>Space</kbd></span><span class="opt-sub">0 stam</span></button>`,
+        ]),
     ...quotes.map((q, i) => {
       const dmg = stepDmg[i];
       return `<button class="option-card" data-steps="${i + 1}" data-preview-stam="${q.total}">

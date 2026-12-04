@@ -17,14 +17,6 @@ from typing import Any
 
 from stamina_engine.agents.broker import Broker
 from stamina_engine.agents.decisions import Agent, CombatantView
-from stamina_engine.agents.protocol import (
-    battlefield_wire,
-    combatant_card,
-    decode_answer,
-    encode_answer,
-    full_request,
-    request_kind,
-)
 from stamina_engine.agents.scripted import make_agent
 from stamina_engine.agents.wire import to_wire
 from stamina_engine.core.errors import ConfigError, RulesError
@@ -42,6 +34,14 @@ from stamina_engine.rules.pricing import Pricing
 from stamina_engine.rules.ruleset import RuleSet
 
 from web.server.catalog import scenario_from_match_spec
+from web.server.protocol import (
+    battlefield_wire,
+    combatant_card,
+    decode_answer,
+    encode_answer,
+    full_request,
+    request_kind,
+)
 
 _AGENT_METHODS = frozenset(
     {
@@ -98,6 +98,43 @@ class RecordedAnswer:
             seconds=float(d["seconds"]) if d.get("seconds") is not None else None,
             ts=float(d.get("ts", 0.0)),
             auto=bool(d.get("auto", False)),
+        )
+
+
+@dataclass(frozen=True)
+class RecordedUndo:
+    ts: float
+    player_id: str | None
+    mode: str  # "human" | "step"
+    round: int
+    from_index: int
+    to_index: int
+    removed_answers: tuple[RecordedAnswer, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ts": self.ts,
+            "player_id": self.player_id,
+            "mode": self.mode,
+            "round": self.round,
+            "from_index": self.from_index,
+            "to_index": self.to_index,
+            "removed_count": len(self.removed_answers),
+            "removed_answers": [a.to_dict() for a in self.removed_answers],
+        }
+
+    @classmethod
+    def from_dict(cls, d: Mapping[str, Any]) -> RecordedUndo:
+        return cls(
+            ts=float(d.get("ts", 0.0)),
+            player_id=str(d["player_id"]) if d.get("player_id") is not None else None,
+            mode=str(d.get("mode", "human")),
+            round=int(d.get("round", 0)),
+            from_index=int(d.get("from_index", 0)),
+            to_index=int(d.get("to_index", 0)),
+            removed_answers=tuple(
+                RecordedAnswer.from_dict(a) for a in d.get("removed_answers", ())
+            ),
         )
 
 
@@ -168,6 +205,7 @@ class _Await(Exception):
 class _Feed:
     recorded: list[RecordedAnswer]
     used: int = 0
+    warm_from_round: int | None = None
 
 
 class _ReplayAgent:
@@ -205,13 +243,22 @@ class _ReplayAgent:
                 f"replay mismatch at step {self.feed.used}: expected {self.who}/{kind}, "
                 f"got {rec.who}/{rec.kind}"
             )
-        # Keep intra-turn AI planner state (_pending, _acted_round, _plan) synchronized near
-        # the replay tail so a resumed AI turn makes the exact continuation it planned.
-        if rec.by_ai and remaining <= 12 and method in ("turn_command", "off_turn_move"):
-            fn = getattr(self.ai_agent, method, None)
-            if fn is not None:
-                with contextlib.suppress(ConfigError, RulesError):
-                    fn(req)
+        # Keep intra-turn AI planner state (_pending, _acted_round, _plan) synchronized for
+        # the current round (even across >12 nested OA/block prompts) without recomputing
+        # earlier historical rounds.
+        if rec.by_ai and method in ("turn_command", "off_turn_move"):
+            obs = getattr(req, "observation", None)
+            obs_round = int(getattr(obs, "round", 0)) if obs is not None else 0
+            should_warm = (
+                obs_round >= self.feed.warm_from_round
+                if self.feed.warm_from_round is not None
+                else remaining <= 64
+            )
+            if should_warm:
+                fn = getattr(self.ai_agent, method, None)
+                if fn is not None:
+                    with contextlib.suppress(ConfigError, RulesError):
+                        fn(req)
         answer = decode_answer(req, rec.answer, self.rules)
         self._seconds = rec.seconds
         return answer
@@ -381,6 +428,7 @@ class Room:
         if creator_id:
             self.players[creator_id] = creator_name or "Host"
         self.answers: list[RecordedAnswer] = []
+        self.undos: list[RecordedUndo] = []
         self._subscribers: list[queue.Queue[int]] = []
         self._battle: Battle | None = None
         self._pending: PendingDecision | None = None
@@ -398,7 +446,17 @@ class Room:
         self._dash_yielded: dict[str, set[str]] = {}
         self._dash_reopened_by: dict[str, str] = {}
         self._dash_active: str | None = None
-        self._dash_slots_cache: tuple[int, int, tuple[str, ...], list[_DashSlot]] | None = None
+        self._dash_must_commit_who: str | None = None
+        self._dash_slots_cache: (
+            tuple[
+                int,
+                tuple[str, ...],
+                tuple[tuple[str, str, str | None, bool], ...],
+                list[_DashSlot],
+            ]
+            | None
+        ) = None
+        self._defense_cache: tuple[int, str, str, dict[str, Any] | None] | None = None
 
         # Default seat layout: first team is human (claimed by creator if provided),
         # remaining teams start as their scenario AI.
@@ -474,6 +532,7 @@ class Room:
             "players": self.players,
             "seats": {cid: s.to_dict() for cid, s in self.seats.items()},
             "answers": [a.to_dict() for a in self.answers],
+            "undos": [u.to_dict() for u in self.undos],
         }
         tmp.write_text(json.dumps(payload, indent=2))
         os.replace(tmp, path)
@@ -500,9 +559,10 @@ class Room:
                 if cid in room.seats:
                     room.seats[cid] = Seat.from_dict(sdata)
             room.answers = [RecordedAnswer.from_dict(a) for a in data.get("answers", [])]
+            room.undos = [RecordedUndo.from_dict(u) for u in data.get("undos", [])]
             room.phase = str(data.get("phase", "lobby"))
             if room.phase in ("active", "over"):
-                room._evaluate_locked()
+                room._evaluate_locked(warm_from_round=None)
             else:
                 room._build_lobby_preview_locked()
         return room
@@ -533,9 +593,14 @@ class Room:
             )
         return battle_for(self.scenario, self.seed, check=True, agents=agents)
 
-    def _evaluate_locked(self) -> None:
+    def _evaluate_locked(self, *, warm_from_round: int | None = -1) -> None:
         self._staged_ai = None
-        feed = _Feed(self.answers)
+        self._defense_cache = None
+        if warm_from_round == -1:
+            warm = self._battle.state.round if self._battle is not None else None
+        else:
+            warm = warm_from_round
+        feed = _Feed(self.answers, warm_from_round=warm)
         battle = self._build_replay_battle_locked(feed)
         try:
             result = battle.run()
@@ -544,11 +609,14 @@ class Room:
             self._pending = exc.pending
             self._result = None
             self.phase = "active"
+            if exc.pending.kind in ("turn", "off_turn"):
+                self._dash_must_commit_who = None
         else:
             self._battle = battle
             self._pending = None
             self._result = result
             self.phase = "over"
+            self._dash_must_commit_who = None
 
     @staticmethod
     def _is_silent_ai(kind: str, encoded: Mapping[str, Any]) -> bool:
@@ -772,6 +840,7 @@ class Room:
                 seat.auto_pass_off_turn = bool(auto_pass_off_turn)
 
             self._reset_dash_state_locked()
+            self._dash_must_commit_who = None
             if self.phase == "active":
                 self._ai_paused = False
                 self._evaluate_locked()
@@ -855,6 +924,21 @@ class Room:
                 raw_ans = item.get("answer")
                 if not isinstance(raw_ans, Mapping):
                     raise RoomError("answer item missing 'answer' object")
+                if (
+                    pending.kind == "off_turn"
+                    and not getattr(pending.request, "bundled", False)
+                    and (
+                        self._dash_active is not None
+                        or self._dash_claimed
+                        or self._dash_passed
+                        or self._dash_reopened_by
+                    )
+                ):
+                    if applied > 0:
+                        break
+                    raise RoomError(
+                        "use /dash while a dash phase sub-round is in progress", 409
+                    )
                 try:
                     decoded = decode_answer(pending.request, raw_ans, self.scenario.rules)
                     _validate_answer(pending.who, pending.method, pending.request, decoded, pricing)
@@ -863,6 +947,23 @@ class Room:
                         break
                     raise RoomError(str(exc), 400) from exc
                 canonical = encode_answer(pending.kind, decoded)
+                if self._dash_must_commit_who == pending.who:
+                    if pending.kind == "steps" and int(canonical.get("steps", 0)) == 0:
+                        if applied > 0:
+                            break
+                        raise RoomError(
+                            f"{pending.who} won dash priority and must commit at least 1 step",
+                            409,
+                        )
+                    if pending.kind == "aim" and int(canonical.get("aims", 0)) < 0:
+                        if applied > 0:
+                            break
+                        raise RoomError(
+                            f"{pending.who} won dash priority and cannot cancel the shot",
+                            409,
+                        )
+                    if pending.kind in ("steps", "aim"):
+                        self._dash_must_commit_who = None
                 item_sec = (
                     float(item["seconds"])
                     if item.get("seconds") is not None
@@ -892,20 +993,33 @@ class Room:
             if not self.answers:
                 raise RoomError("nothing to undo", 409)
             self._cancel_ai_timer_locked()
+            from_idx = len(self.answers)
+            cur_round = self._battle.state.round if self._battle is not None else 0
             if mode == "step":
-                self.answers.pop()
+                cut = from_idx - 1
             else:
                 # Rewind back to and including the last non-auto human decision.
-                idx = len(self.answers) - 1
+                idx = from_idx - 1
                 while idx >= 0 and (self.answers[idx].by_ai or self.answers[idx].auto):
                     idx -= 1
-                if idx < 0:
-                    self.answers.clear()
-                else:
-                    del self.answers[idx:]
+                cut = 0 if idx < 0 else idx
+            removed = tuple(self.answers[cut:])
+            del self.answers[cut:]
+            self.undos.append(
+                RecordedUndo(
+                    ts=time.time(),
+                    player_id=player_id,
+                    mode=mode,
+                    round=cur_round,
+                    from_index=from_idx,
+                    to_index=len(self.answers),
+                    removed_answers=removed,
+                )
+            )
             self._reset_dash_state_locked()
+            self._dash_must_commit_who = None
             self.phase = "active"
-            self._evaluate_locked()
+            self._evaluate_locked(warm_from_round=None)
             self._ai_paused = bool(
                 self._pending is not None and self.seats[self._pending.who].controller == "ai"
             )
@@ -990,7 +1104,8 @@ class Room:
 
     def _lookahead_locked(self, extra: list[RecordedAnswer]) -> PendingDecision | None:
         """Pure throwaway replay with `extra` answers appended; never mutates room state."""
-        feed = _Feed([*self.answers, *extra])
+        warm = self._battle.state.round if self._battle is not None else None
+        feed = _Feed([*self.answers, *extra], warm_from_round=warm)
         battle = self._build_replay_battle_locked(feed)
         try:
             battle.run()
@@ -1009,13 +1124,22 @@ class Room:
             and getattr(pending.request, "window", None) != "before_blocks"
         ):
             return None
+        cached = self._defense_cache
+        if (
+            cached is not None
+            and cached[0] == len(self.answers)
+            and cached[1] == pending.who
+            and cached[2] == pending.kind
+        ):
+            return cached[3]
         cur: PendingDecision | None = pending
         extra: list[RecordedAnswer] = []
         reactions: list[dict[str, Any]] = []
         pass_prefix: list[dict[str, Any]] = []
+        found: dict[str, Any] | None = None
         for _ in range(4):
             if cur is None or cur.who != pending.who:
-                return None
+                break
             if cur.kind == "react_draw":
                 reactions.append(
                     {
@@ -1046,16 +1170,18 @@ class Room:
                 pass_prefix.append(step_pass)
                 extra.append(RecordedAnswer(cur.who, "ability", {"action": "pass"}))
             elif cur.kind == "blocks":
-                return {
+                found = {
                     "who": pending.who,
                     "reactions": reactions,
                     "pass_prefix": pass_prefix,
                     "blocks_request": full_request(cur.request, self.scenario.rules),
                 }
+                break
             else:
-                return None
+                break
             cur = self._lookahead_locked(extra)
-        return None
+        self._defense_cache = (len(self.answers), pending.who, pending.kind, found)
+        return found
 
     def _reset_dash_state_locked(self) -> None:
         self._dash_key = None
@@ -1099,17 +1225,24 @@ class Room:
             self._dash_slots_cache = None
         return ctx
 
+    def _seat_signature_locked(self) -> tuple[tuple[str, str, str | None, bool], ...]:
+        return tuple(
+            (cid, s.controller, s.player_id, s.auto_pass_off_turn)
+            for cid, s in self.seats.items()
+        )
+
     def _inspect_dash_subround_locked(self) -> list[_DashSlot]:
         """Pure throwaway lookahead over the remaining off-turn slots in the current dash phase."""
         ctx = self._sync_dash_state_locked()
         if ctx is None or self._pending is None:
             return []
+        seat_sig = self._seat_signature_locked()
         cached = self._dash_slots_cache
         if (
             cached is not None
-            and cached[0] == self.revision
-            and cached[1] == len(self.answers)
-            and cached[2] == ctx
+            and cached[0] == len(self.answers)
+            and cached[1] == ctx
+            and cached[2] == seat_sig
         ):
             return cached[3]
 
@@ -1150,7 +1283,7 @@ class Room:
                 )
             )
             cur = self._lookahead_locked(extra)
-        self._dash_slots_cache = (self.revision, len(self.answers), ctx, slots)
+        self._dash_slots_cache = (len(self.answers), ctx, seat_sig, slots)
         return slots
 
     def _slot_status_locked(self, s: _DashSlot) -> str:
@@ -1187,19 +1320,21 @@ class Room:
             self._evaluate_locked()
 
     def _dash_must_act_locked(self, slots: list[_DashSlot], who: str) -> bool:
-        """True once `who` has won dash priority in a competitive sub-round (another player
-        or claiming AI is present), enforcing Packet: The Dash Phase ('must take at least one
-        dash-phase action'). In solo play with no competing AI, Back/Esc remains allowed for
-        misclicks."""
+        """True once `who` has won dash priority in a competitive sub-round (an opposing-team
+        human or claiming AI is present), enforcing Packet: The Dash Phase ('must take at least
+        one dash-phase action'). In solo or co-op play with no opposing competitor, Back/Esc
+        remains allowed for misclicks."""
         if self._dash_active != who:
             return False
-        owner = self.seats[who].player_id
+        my_team = self.seats[who].team
         for s in slots:
             if s.who == who:
                 continue
+            if self.seats[s.who].team == my_team:
+                continue
             if s.controller == "ai" and s.ai_wants_action:
                 return True
-            if s.controller == "human" and not s.auto_pass and s.owner != owner:
+            if s.controller == "human" and not s.auto_pass:
                 return True
         return False
 
@@ -1240,6 +1375,43 @@ class Room:
             ):
                 self._dash_passed.discard(h.who)
                 self._dash_reopened_by[h.who] = claimant.who
+
+    def _cleanup_reopens_from_locked(
+        self, slots: list[_DashSlot], withdrawn_ids: set[str]
+    ) -> None:
+        """When lower-initiative claimant(s) withdraw/unclaim, clear any stale preemption
+        banners they triggered on faster opposing humans and restore those humans' prior
+        pass unless another lower-initiative opposing claimant still needs their answer."""
+        if not withdrawn_ids or not self._dash_reopened_by:
+            return
+        index_of = {s.who: i for i, s in enumerate(slots)}
+        for reopened_cid, by_who in list(self._dash_reopened_by.items()):
+            if by_who not in withdrawn_ids:
+                continue
+            del self._dash_reopened_by[reopened_cid]
+            idx = index_of.get(reopened_cid)
+            if (
+                idx is None
+                or reopened_cid in self._dash_claimed
+                or self._dash_active == reopened_cid
+            ):
+                continue
+            reopened_team = self.seats[reopened_cid].team
+            yielded = self._dash_yielded.get(reopened_cid, set())
+            other_claimant = next(
+                (
+                    later.who
+                    for later in slots[idx + 1 :]
+                    if self.seats[later.who].team != reopened_team
+                    and later.who in self._dash_claimed
+                    and later.who not in yielded
+                ),
+                None,
+            )
+            if other_claimant is not None:
+                self._dash_reopened_by[reopened_cid] = other_claimant
+            else:
+                self._dash_passed.add(reopened_cid)
 
     def _record_yields_for_locked(
         self, slots: list[_DashSlot], unit_idx: int, cid: str
@@ -1379,6 +1551,7 @@ class Room:
                     self._dash_claimed.discard(who)
                     if self._dash_active == who:
                         self._dash_active = None
+                    self._cleanup_reopens_from_locked(slots, {who})
                 else:
                     mine = [
                         s.who
@@ -1398,6 +1571,7 @@ class Room:
                         self._dash_claimed.discard(cid)
                         if self._dash_active == cid:
                             self._dash_active = None
+                    self._cleanup_reopens_from_locked(slots, set(mine))
                 if not self._resolve_dash_state_locked(slots):
                     self.revision += 1
                     self._notify_locked()
@@ -1451,6 +1625,7 @@ class Room:
                     self._dash_reopened_by.pop(cid, None)
                     if self._dash_active == cid:
                         self._dash_active = None
+                self._cleanup_reopens_from_locked(slots, set(mine))
                 if not self._resolve_dash_state_locked(slots):
                     self.revision += 1
                     self._notify_locked()
@@ -1499,6 +1674,7 @@ class Room:
                     raise RoomError(str(exc), 400) from exc
 
                 canonical = encode_answer("off_turn", decoded)
+                was_must_act = self._dash_must_act_locked(slots, who)
                 target_idx = index_of[who]
                 self._commit_dash_passes_locked(slots[:target_idx])
                 if (
@@ -1519,6 +1695,13 @@ class Room:
                 )
                 self._reset_dash_state_locked()
                 self._evaluate_locked()
+                if (
+                    was_must_act
+                    and canonical.get("action") in ("attack", "shoot")
+                    and self._pending is not None
+                    and self._pending.kind not in ("turn", "off_turn")
+                ):
+                    self._dash_must_commit_who = who
                 self._ai_paused = False
                 self._advance_auto_and_schedule_locked()
                 return self.snapshot(player_id)
@@ -1702,24 +1885,16 @@ class Room:
     def _off_turn_squad_locked(
         self, pending: PendingDecision, player_id: str | None
     ) -> list[str]:
-        """Consecutive combatants owned by `player_id` prompted in the same off-turn window."""
-        if pending.kind != "off_turn":
+        """Consecutive combatants owned by `player_id` prompted in the same off-turn window,
+        derived in O(1) from the cached dash-subround slots."""
+        if pending.kind != "off_turn" or bool(getattr(pending.request, "bundled", False)):
             return []
-        ctx = tuple(getattr(pending.request, "context", ()))
-        squad = [pending.who]
-        extra: list[RecordedAnswer] = []
-        cur = pending
-        for _ in range(12):
-            extra.append(RecordedAnswer(cur.who, "off_turn", {"action": "pass"}))
-            nxt = self._lookahead_locked(extra)
-            if nxt is None or nxt.kind != "off_turn":
+        slots = self._inspect_dash_subround_locked()
+        squad: list[str] = []
+        for s in slots:
+            if not self._can_control_locked(player_id, s.who):
                 break
-            if tuple(getattr(nxt.request, "context", ())) != ctx:
-                break
-            if not self._can_control_locked(player_id, nxt.who) or nxt.who in squad:
-                break
-            squad.append(nxt.who)
-            cur = nxt
+            squad.append(s.who)
         return squad if len(squad) >= 2 else []
 
     def snapshot(self, player_id: str | None = None, *, gm: bool = False) -> dict[str, Any]:
@@ -1738,6 +1913,9 @@ class Room:
                         "controller": self.seats[p.who].controller,
                         "owner": self.seats[p.who].player_id,
                         "request": full_request(p.request, self.scenario.rules),
+                        "must_commit": bool(
+                            self._dash_must_commit_who == p.who and p.kind in ("steps", "aim")
+                        ),
                     }
                     if can_act:
                         defense = self._consolidated_defense_locked(p)
@@ -1798,6 +1976,7 @@ class Room:
                     "seats": {cid: s.to_dict() for cid, s in self.seats.items()},
                     "can_undo": bool(self.answers),
                     "answers_count": len(self.answers),
+                    "undo_count": len(self.undos),
                 },
                 "map": battlefield_wire(battle.field),
                 "round": battle.state.round,
@@ -1843,6 +2022,8 @@ class Room:
                     for c in battle.state.combatants
                 ],
                 "answers": [a.to_dict() for a in self.answers],
+                "undo_count": len(self.undos),
+                "undos": [u.to_dict() for u in self.undos],
                 "events": [json.loads(e.to_json()) for e in battle.log],
             }
 
@@ -1891,6 +2072,8 @@ class Room:
                         "reason": result.reason,
                         "rounds": result.rounds,
                         "log_sha256": result.log_sha256(),
+                        "undo_count": len(self.undos),
+                        "undos": [u.to_dict() for u in self.undos],
                     }
                 )
             )
@@ -1909,7 +2092,12 @@ class RoomManager:
                 try:
                     room = Room.load_file(path, data_dir)
                     self._rooms[room.room_id] = room
-                except (ConfigError, RulesError, OSError, KeyError, ValueError):
+                except (ConfigError, RulesError, OSError, KeyError, ValueError) as exc:
+                    print(
+                        f"[web] skipping unreadable room {path.name}: {exc}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
                     continue
 
     def list_rooms(self) -> list[dict[str, Any]]:

@@ -72,6 +72,39 @@ export const api = {
       player_id: playerId,
       ...settings,
     }),
+  getRoomSpec: (roomId) => req("GET", `/api/rooms/${encodeURIComponent(roomId)}/spec`),
+
+  // Character & Scenario Creators
+  builderSchema: (ruleset = "") =>
+    req(
+      "GET",
+      ruleset ? `/api/builder/schema?ruleset=${encodeURIComponent(ruleset)}` : "/api/builder/schema"
+    ),
+  getBuiltinBuild: (name) => req("GET", `/api/builds/${encodeURIComponent(name)}`),
+  listCharacters: () => req("GET", "/api/characters"),
+  getCharacter: (id) => req("GET", `/api/characters/${encodeURIComponent(id)}`),
+  createCharacter: (payload) => req("POST", "/api/characters", payload),
+  updateCharacter: (id, payload) =>
+    req("PUT", `/api/characters/${encodeURIComponent(id)}`, payload),
+  deleteCharacter: (id) => req("DELETE", `/api/characters/${encodeURIComponent(id)}`),
+  previewCharacter: (payload) => req("POST", "/api/characters/preview", payload),
+  importCharacter: (payload) => req("POST", "/api/characters/import", payload),
+  characterExportUrl: (id, format = "json") =>
+    `/api/characters/${encodeURIComponent(id)}/export?format=${encodeURIComponent(format)}`,
+
+  getBuiltinScenario: (id) => req("GET", `/api/scenarios/builtin/${encodeURIComponent(id)}`),
+  listScenarios: () => req("GET", "/api/scenarios"),
+  getScenario: (id) => req("GET", `/api/scenarios/${encodeURIComponent(id)}`),
+  createScenario: (payload) => req("POST", "/api/scenarios", payload),
+  updateScenario: (id, payload) =>
+    req("PUT", `/api/scenarios/${encodeURIComponent(id)}`, payload),
+  deleteScenario: (id) => req("DELETE", `/api/scenarios/${encodeURIComponent(id)}`),
+  previewScenario: (payload) => req("POST", "/api/scenarios/preview", payload),
+  previewCover: (payload) => req("POST", "/api/scenarios/cover", payload),
+  importScenario: (payload) => req("POST", "/api/scenarios/import", payload),
+  scenarioExportUrl: (id, format = "json") =>
+    `/api/scenarios/${encodeURIComponent(id)}/export?format=${encodeURIComponent(format)}`,
+
   subscribe(roomId, playerId, onSnapshot, onStatus) {
     const url = `/api/rooms/${encodeURIComponent(roomId)}/stream?player_id=${encodeURIComponent(playerId)}`;
     const es = new EventSource(url);

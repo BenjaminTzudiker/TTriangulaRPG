@@ -8,6 +8,25 @@
 </head>
 <body>
   <div id="app" class="app">
+    <!-- SHARED TOP NAVIGATION (Home, Character Creator, Scenario Creator) -->
+    <header id="app-nav" class="app-nav">
+      <div class="app-nav-left">
+        <div class="brand-compact" id="nav-brand-home" title="Play & Rooms">
+          <div class="brand-mark brand-mark-sm">▲</div>
+          <span class="brand-title">TTriangulaRPG</span>
+        </div>
+        <nav class="app-nav-tabs" id="app-nav-tabs">
+          <button class="nav-tab active" data-nav="home">Play &amp; Rooms</button>
+          <button class="nav-tab" data-nav="characters">Character Creator</button>
+          <button class="nav-tab" data-nav="scenarios">Scenario Creator</button>
+        </nav>
+      </div>
+      <div class="callsign-box callsign-box-inline">
+        <label for="player-name-input">Callsign</label>
+        <input id="player-name-input" type="text" maxlength="28" placeholder="Your name" />
+      </div>
+    </header>
+
     <!-- HOME / LOBBY BROWSER -->
     <section id="home-view" class="home-view hidden">
       <header class="home-header">
@@ -18,9 +37,9 @@
             <p class="subtitle">Tactical Stamina Combat Arena · Powered by <code>stamina_engine</code></p>
           </div>
         </div>
-        <div class="callsign-box">
-          <label for="player-name-input">Callsign</label>
-          <input id="player-name-input" type="text" maxlength="28" placeholder="Your name" />
+        <div class="home-quick-links">
+          <button type="button" class="btn btn-sm" id="home-goto-characters">✦ Character Creator</button>
+          <button type="button" class="btn btn-sm" id="home-goto-scenarios">✦ Scenario Creator</button>
         </div>
       </header>
 
@@ -96,6 +115,12 @@
         </div>
       </div>
     </section>
+
+    <!-- CHARACTER CREATOR -->
+    <section id="character-view" class="creator-view hidden"></section>
+
+    <!-- SCENARIO CREATOR -->
+    <section id="scenario-view" class="creator-view hidden"></section>
 
     <!-- ACTIVE ROOM / TACTICAL ARENA -->
     <section id="arena-view" class="arena-view hidden">
@@ -211,7 +236,8 @@
       </div>
     </section>
 
-    <!-- FLOATING CHARACTER SHEET TOOLTIP -->
+    <!-- GLOBAL TOAST & FLOATING CHARACTER SHEET TOOLTIP -->
+    <div id="global-toast" class="toast-banner global-toast hidden"></div>
     <div id="sheet-tooltip" class="sheet-tooltip hidden"></div>
 
     <!-- HOTKEY HELP MODAL -->

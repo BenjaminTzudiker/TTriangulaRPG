@@ -54,6 +54,7 @@ class RangedRule(Component):
         "Packet: Cover",
         "Packet: Drawing Weapons",
         "Packet: Shields",
+        "Packet: Conditions and Control Effects",
         "Ledger RG-1",
         "Ledger RG-2",
         "Ledger RG-3",
@@ -93,6 +94,16 @@ class RangedRule(Component):
 
     def allows_reaction_draw(self) -> bool:
         return False
+
+    def allows_dive_prone(self) -> bool:
+        """Packet 0.13.0: reacting to a shot with a dash may drop prone in place (or while
+        moving); that counts as diving (the +1 Ranged Defense reaction bonus)."""
+        return False
+
+    def prone_stacks_with_dive(self) -> bool:
+        """Packet 0.13.0: whether Prone's +1 Ranged Defense adds to the dive reaction bonus
+        against the shot dived against (True) or the two give the larger of the two (False)."""
+        return True
 
     def band(self, distance: int, ranges: tuple[int, ...], band_width: int = 0) -> str:
         """short, medium, long or beyond, from the weapon's three ranges. With linear bands,
@@ -216,6 +227,11 @@ class V09Ranged(RangedRule):
     shield_equip_base: int = 5
     shield_remove_base: int = 1
     draw_in_reactions: bool = False
+    # Packet 0.13.0: allow diving prone in place (1 dash) or dropping prone on a dive reaction.
+    reaction_dive_prone: bool = False
+    # Packet 0.13.0 (revised): Prone's +1 RD doesn't stack with the dive bonus when false.
+    # Default True is the stacking reading, so earlier digests don't move.
+    prone_dive_stack: bool = True
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -237,6 +253,12 @@ class V09Ranged(RangedRule):
 
     def allows_reaction_draw(self) -> bool:
         return self.draw_in_reactions
+
+    def allows_dive_prone(self) -> bool:
+        return self.reaction_dive_prone
+
+    def prone_stacks_with_dive(self) -> bool:
+        return self.prone_dive_stack
 
     def aim_base(self) -> int:
         return self.aim_cost_base

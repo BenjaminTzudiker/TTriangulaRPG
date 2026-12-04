@@ -9,5 +9,4 @@ next: "[[Cunning]]"
 
 Will is determination, discipline, resolve and spiritual force.
 
-- **Dying roll:** System Shock's dying roll adds your Will (see [[Dying and Death]]).
-- Other combat benefits: **TODO**.
+- Combat benefits: **TODO** (Will's earlier dying-roll bonus moved to [[Strength]] in 0.13.0; Will is expected to gain combat uses through future mechanics and abilities, and may revisit dying later).

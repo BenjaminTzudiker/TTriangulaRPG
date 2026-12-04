@@ -26,6 +26,8 @@ next: "[[Open Questions]]"
 | Dash | Movement you buy: on your turn, in a dash phase, or when targeted by a ranged attack. It's an action. | [[Dash]] |
 | Dash phase | The moment before each turn starts, when anyone may dash. | [[Dash]] |
 | Cover | Half +1, three-quarters +2, to the defense used against a ranged attack. | [[Cover]] |
-| System Shock | The dying track you enter when damage takes you below 0 HP. | [[Dying and Death]] |
+| Incapacitated | Condition at 0 HP or below: can't move, act, block, spend or recover stamina, hold, or make opportunity attacks; active holds end; doesn't threaten or block squares; max stamina's HP term floors at 0. | [[Conditions and Control Effects]] |
+| Dying | Condition entered below 0 HP (includes Incapacitated): roll 2d12 + STR each turn (lose 1 HP below 10 + (−HP); stabilize at 17 + (−HP)); die at −Max HP. | [[Dying and Death]] |
+| Prone | Condition: +1 stamina on attacks, OAs, shots, aims, spells and blocks; +1 Ranged Defense (not on top of a dive's +1); moving costs 2 squares per square; standing up costs 2 squares of movement; dropping prone is free when allowed to move. | [[Conditions and Control Effects]] |
 | Core ability | The first purchase in a class tree. | [[Class Trees]] |
 | Tier ability | The 1-AP purchase that opens a tree's next tier. | [[Class Trees]] |

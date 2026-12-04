@@ -14,6 +14,7 @@ A move is a path the creature chose (readings in the Assumptions register):
 """
 
 from stamina_engine.agents.decisions import AvoidOA, MoveOptions
+from stamina_engine.core.errors import Unaffordable
 from stamina_engine.engine.arena import bodies
 from stamina_engine.engine.battle import Battle
 from stamina_engine.engine.events import OpportunityAvoided, OpportunityProvoked
@@ -53,20 +54,70 @@ def _price_args(c: CombatantState, on_turn: bool) -> dict[str, int]:
     }
 
 
+def stand_up_cost(
+    b: Battle, c: CombatantState, on_turn: bool, max_squares: int | None = None
+) -> int | None:
+    """Stamina needed to stand up from Prone (2 movement squares, not doubled), or None if
+    not prone, prone rules are off, or unaffordable / over cap."""
+    if not b.rules.movement.allows_prone() or not c.prone or not c.active:
+        return None
+    need = b.rules.movement.prone_stand_squares()
+    if max_squares is not None and need > max_squares:
+        return None
+    try:
+        quote = b.pricing.move(
+            need,
+            on_turn=on_turn,
+            trackers=c.trackers,
+            stamina=c.stamina,
+            **_price_args(c, on_turn),
+        )
+    except Unaffordable:
+        return None
+    return quote.total
+
+
+def stand_up(b: Battle, c: CombatantState, on_turn: bool) -> None:
+    """Spend 2 squares of movement (not doubled) to end Prone (Packet 0.13.0)."""
+    need = b.rules.movement.prone_stand_squares()
+    with b.context.frame(f"stand_up {c.id}"):
+        quote = b.pricing.move(
+            need, on_turn=on_turn, trackers=c.trackers, **_price_args(c, on_turn)
+        )
+        for purchase in quote.purchases:
+            b.ops.spend(c, purchase, "extra_move" if on_turn else "off_turn_move")
+        if on_turn:
+            if quote.bought:
+                b.ops.bank(c, sum(quote.bought))
+            b.ops.spend_stand_up(c, need)
+            if not b.rules.movement.keeps_leftover() and c.banked:
+                b.ops.bank(c, -c.banked)
+        else:
+            b.ops.set_prone(c, False)
+
+
 def move_options(
     b: Battle, c: CombatantState, on_turn: bool, max_squares: int | None = None
 ) -> MoveOptions | None:
     """Where c could move now, or None if nowhere (no map, no affordable square). max_squares
-    caps the squares (a reaction to a shot under ranged.reaction_purchases)."""
+    caps the movement squares (a reaction to a shot under ranged.reaction_purchases). While
+    prone (Packet 0.13.0), each grid square moved costs 2 movement squares."""
     field = b.field
     if field is None or c.pos is None or not c.active:
         return None
     args = _price_args(c, on_turn)
+    step_cost = b.rules.movement.prone_move_multiplier() if c.prone else 1
     area = field.width * field.height
-    limit = area if max_squares is None else min(max_squares, area)
-    prices = b.pricing.move_prices(
+    limit = area * step_cost if max_squares is None else min(max_squares, area * step_cost)
+    raw_prices = b.pricing.move_prices(
         on_turn=on_turn, trackers=c.trackers, stamina=c.stamina, limit=limit, **args
     )
+    if step_cost > 1:
+        prices = tuple(
+            raw_prices[k * step_cost] for k in range((len(raw_prices) - 1) // step_cost + 1)
+        )
+    else:
+        prices = raw_prices
     most = len(prices) - 1
     if most == 0:
         return None
@@ -81,16 +132,20 @@ def move_options(
 
 
 def free_move_options(b: Battle, c: CombatantState, limit: int) -> MoveOptions | None:
-    """Up to `limit` squares already paid for (Tactical Withdrawal)."""
+    """Up to `limit` movement squares already paid for (Tactical Withdrawal)."""
     if b.field is None or c.pos is None or not c.active or limit <= 0:
         return None
+    step_cost = b.rules.movement.prone_move_multiplier() if c.prone else 1
+    most = limit // step_cost
+    if most <= 0:
+        return None
     passage = Passage.for_mover(b.rules.grid, c.id, c.team, bodies(b.state))
-    reach = reachable(b.field, b.rules.grid, c.pos, passage, limit)
+    reach = reachable(b.field, b.rules.grid, c.pos, passage, most)
     destinations = reach.destinations()
     if not destinations:
         return None
     return MoveOptions(
-        c.pos, False, limit, (0,) * (limit + 1), destinations, passage.no_entry, passage.no_stop
+        c.pos, False, most, (0,) * (most + 1), destinations, passage.no_entry, passage.no_stop
     )
 
 
@@ -100,13 +155,18 @@ def move(
     path: tuple[Cell, ...],
     on_turn: bool,
     prepaid: bool = False,
+    drop_prone: bool = False,
 ) -> None:
     """Carry out a path the broker has already checked. prepaid: its squares were paid for
-    already (an ability's move), so no purchases."""
+    already (an ability's move), so no purchases. drop_prone: drop prone freely at the end."""
+    step_cost = b.rules.movement.prone_move_multiplier() if mover.prone else 1
     with b.context.frame(f"move {mover.id}"):
         if not prepaid:
             quote = b.pricing.move(
-                len(path), on_turn=on_turn, trackers=mover.trackers, **_price_args(mover, on_turn)
+                len(path) * step_cost,
+                on_turn=on_turn,
+                trackers=mover.trackers,
+                **_price_args(mover, on_turn),
             )
             for purchase in quote.purchases:
                 b.ops.spend(mover, purchase, "extra_move" if on_turn else "off_turn_move")
@@ -126,8 +186,10 @@ def move(
             if b.outcome is not None or not mover.active:
                 stopped = True
                 break
-            b.ops.move_to(mover, nxt, how)
+            b.ops.move_to(mover, nxt, how, squares=step_cost)
         b.ops.end_move(mover, stopped)
+        if drop_prone and not stopped and b.outcome is None and mover.active:
+            b.ops.set_prone(mover, True)
         if b.objectives:
             b.check_end()  # reaching a zone can end the fight
         if on_turn and not b.rules.movement.keeps_leftover() and mover.banked:

@@ -129,6 +129,7 @@ def can_make_oa(
     per_square = b.rules.opportunity.per_square()
     fin = attacker.gear.attributes.FIN
     tokens = attacker.holds.get(target.id, 0) if b.rules.opportunity.holds_on() else 0
+    prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
     public = b.rules.information.stamina_visibility() == "public"
     stam = attacker.stamina if public else None
     for slot, w in _reaching(b, attacker, square):
@@ -136,7 +137,13 @@ def can_make_oa(
         cap = 0 if held_only else oa.available(attacker.id, _slot_cap(b, slot, fin, w), per_square)
         try:
             b.pricing.opportunity_attack(
-                w.base, 1, attacker.trackers, cap, stamina=0 if held_only else stam, tokens=tokens
+                w.base,
+                1,
+                attacker.trackers,
+                cap,
+                stamina=0 if held_only else stam,
+                tokens=tokens,
+                extra=prone_extra,
             )
             return True
         except Unaffordable:
@@ -151,6 +158,7 @@ def opportunity_attack(
     fin = attacker.gear.attributes.FIN
     # The hold rule: tokens on this target add to the cap and are spent first.
     tokens = attacker.holds.get(target.id, 0) if b.rules.opportunity.holds_on() else 0
+    prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
     options = []
     caps = {}
     for slot, w in _reaching(b, attacker, square):
@@ -167,6 +175,7 @@ def opportunity_attack(
                     cap,
                     stamina=0 if held_only else attacker.stamina,
                     tokens=tokens,
+                    extra=prone_extra,
                 )
             except Unaffordable:
                 break

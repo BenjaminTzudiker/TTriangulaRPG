@@ -18,10 +18,10 @@ A level-1 **Fighter**, using the starting 5 Expertise and 1 Ability Point. Every
 | **Stamina** | Maximum 16; recovers 4 per turn |
 | **Gear** | Longsword (one-handed), shield, medium armor (2). STR 2 meets medium armor's and the shield's requirements. |
 | **Melee Defense** | 4: base 2 + melee weapon 1 + shield 1 |
-| **Ranged Defense** | 2: base 1 + shield 1; +1 against a shot it moves in reaction to |
+| **Ranged Defense** | 2: base 1 + shield 1; +1 against a shot it dives in reaction to |
 | **Movement** | 6 squares; 2 squares per dash (dash base 2 in medium armor) |
 | **Initiative** | 2d12 (CUN 0) |
-| **Dying roll** | 2d12 (WIL 0) |
+| **Dying roll** | 2d12 + 2 (STR 2) |
 | **Helping the dying** | 2d12 (INT 0) |
 | **Critical range** | d8 crits on 7–8 |
 | **Attack** | Longsword: base 2, 1d8 + 5 per step |

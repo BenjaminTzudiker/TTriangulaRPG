@@ -13,11 +13,20 @@ register):
 """
 
 from stamina_engine.abilities import framework as abilities
-from stamina_engine.agents.decisions import Attack, Draw, Move, OffTurnMove, Shoot, UseAbility
-from stamina_engine.core.errors import EngineError
+from stamina_engine.agents.decisions import (
+    Attack,
+    Draw,
+    DropProne,
+    Move,
+    OffTurnMove,
+    Shoot,
+    StandUp,
+    UseAbility,
+)
+from stamina_engine.core.errors import EngineError, Unaffordable
 from stamina_engine.engine.battle import Battle
 from stamina_engine.engine.procedures.melee import melee_attack
-from stamina_engine.engine.procedures.movement import move, move_options
+from stamina_engine.engine.procedures.movement import move, move_options, stand_up, stand_up_cost
 from stamina_engine.engine.procedures.ranged import draw, draw_options, shoot, shot_targets
 from stamina_engine.model.state import CombatantState
 
@@ -82,12 +91,25 @@ def off_turn_window(b: Battle, ended: CombatantState | None) -> None:
                 draws = draw_options(b, c, on_turn=False) if b.field is not None else ()
                 usable = abilities.options(b, c, "off_turn")
                 opp_targets, opp_shots, budget = _opportunist_options(b, c)
+                drop_cost: int | None = None
+                if b.rules.movement.allows_prone() and not c.prone and b.field is not None:
+                    dash_extra = c.gear.armor_action_extra + c.gear.armor_dash_extra
+                    try:
+                        drop_cost = b.pricing.off_turn_purchase(
+                            c.trackers, stamina=c.stamina, extra=dash_extra
+                        ).total
+                    except Unaffordable:
+                        drop_cost = None
+                can_drop = drop_cost is not None
+                stand_cost = stand_up_cost(b, c, on_turn=False) if b.field is not None else None
                 if (
                     options is None
                     and not draws
                     and not usable
                     and not opp_targets
                     and not opp_shots
+                    and not can_drop
+                    and stand_cost is None
                 ):
                     continue
                 answer = b.broker.off_turn_move(
@@ -101,10 +123,22 @@ def off_turn_window(b: Battle, ended: CombatantState | None) -> None:
                         opp_targets,
                         opp_shots,
                         budget,
+                        can_drop,
+                        stand_cost,
+                        drop_cost,
                     )
                 )
                 if isinstance(answer, Move):
-                    move(b, c, answer.path, on_turn=False)
+                    move(b, c, answer.path, on_turn=False, drop_prone=answer.drop_prone)
+                    moved = True
+                elif isinstance(answer, DropProne):
+                    dash_extra = c.gear.armor_action_extra + c.gear.armor_dash_extra
+                    quote = b.pricing.off_turn_purchase(c.trackers, extra=dash_extra)
+                    b.ops.spend(c, quote, "off_turn_move")
+                    b.ops.set_prone(c, True)
+                    moved = True
+                elif isinstance(answer, StandUp):
+                    stand_up(b, c, on_turn=False)
                     moved = True
                 elif isinstance(answer, Draw):
                     draw(b, c, answer.loadout, on_turn=False)

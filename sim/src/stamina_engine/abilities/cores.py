@@ -183,6 +183,8 @@ def _poised_guard_usable(
         unit = b.rules.resources.poised_guard_block_cost(c.gear.armor, c.gear.shield is not None)
         if unit is None:
             return False
+        if c.prone:
+            unit += b.rules.movement.prone_stamina_extra()
         attacker = str(facts.get("attacker", ""))
         return c.holds.get(attacker, 0) >= n * unit
 
@@ -195,6 +197,8 @@ def _poised_guard_apply(
     def apply(b: "Battle", c: "CombatantState", window: str, facts: Facts) -> None:
         unit = b.rules.resources.poised_guard_block_cost(c.gear.armor, c.gear.shield is not None)
         assert unit is not None
+        if c.prone:
+            unit += b.rules.movement.prone_stamina_extra()
         b.ops.spend_hold(c, str(facts["attacker"]), n * unit)
 
     return apply

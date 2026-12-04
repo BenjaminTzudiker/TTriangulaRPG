@@ -27,6 +27,10 @@ A commit that only fixes typos can skip the entry by putting `[no changelog]` in
 
 ## Unreleased
 
+## 0.13.2 (2026-12-04)
+
+**Ranged combat** measures range penalties from the distance **before the target's reaction** (at declaration, so the attacker calculates full shot damage all at once before passing decision-making to the defender) and caps reactive **dives** at **at most one dash**; and [[Core Abilities]] and [[Candidate Abilities]] now carry per-ability status markers and intent notes compiled from `archive/design/Ability_Intent_Record.md`. The engine implements both ranged changes (`ranged.range_measured = "declaration"`, `ranged.reaction_purchases = 1`) in the `v0.13.2` preset (`1dc9e6f154d2`), which is now `BASELINE`.
+
 ### Rules
 
 - [[Ranged Attacks]], [[Range Bands]], [[Cover]], [[Quick Reference]]: **range penalty** is now measured from the distance **before the target's reaction** (at declaration) instead of after the target's reaction. Backing away during a dive no longer increases the shot's range penalty (though moving still grants the +1 Ranged Defense for diving and can reach cover); closing in to use Melee Defense and cover remain judged after the reaction. Why: so the attacker can calculate the shot's full damage (including range penalty) all at once before passing decision-making over to the defender. Source: playtest UX / design chat, 2026-12-04. *Engine:* preset `v0.13.2` (`ranged.range_measured = "declaration"`; `v0.10.0`–`v0.13.1` keep `"after_reaction"`).
@@ -45,6 +49,7 @@ A commit that only fixes typos can skip the entry by putting `[no changelog]` in
 
 - [[Core Abilities]]: converted the core abilities table into a compact index table plus per-core `##` subsections (**Second Wind**, **Opportunist**, **Press the Wound**, **Poised Guard**, **Spellcasting**) to hold each core's status and intent notes without changing any rules text. Folded [[Candidate Abilities#Martial Artist|Martial Artist]]'s and [[Candidate Abilities#Brawler|Brawler]]'s existing TODO callouts into their Intent notes. Why: matches [[Candidate Abilities]]'s structure and keeps per-ability status and intent readable alongside the rules. Source: designer's request, 2026-12-03.
 - [[Open Questions]]: added two open character-ability questions under **Characters**—Monk's mental-stat identity (**Will** vs. **Intelligence** vs. **Cunning**, e.g., [[Candidate Abilities#Ready Poise|Ready Poise]]) and `1 + stat` vs. `stat (min 1)` ability stat-scaling. Why: captures live design questions surfaced in `archive/design/Ability_Intent_Record.md` (Chat 8). Source: `archive/design/Ability_Intent_Record.md` and designer's review, 2026-12-04.
+- [[Playtest Packet]]: version line 0.13.1 → 0.13.2. Why: cutting 0.13.2. Source: designer's request, 2026-12-04.
 
 ## 0.13.1 (2026-12-03)
 

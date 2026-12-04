@@ -639,7 +639,7 @@ def v0_13_1() -> RuleSet:
 
 
 def v0_13_2() -> RuleSet:
-    """Packet 0.13.2 (in progress): 0.13.1 with range penalties measured before the target's
+    """Packet 0.13.2: 0.13.1 with range penalties measured before the target's
     reaction (ranged.range_measured = 'declaration': backing away during a dive no longer
     increases the shot's range penalty; cover and closing into Melee Defense remain judged
     after the reaction) and ranged dive reactions capped at 1 dash

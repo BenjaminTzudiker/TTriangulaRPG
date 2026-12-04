@@ -68,8 +68,8 @@ class Board:
         self.bodies = bodies_from(self.obs)
         self.pricing = Pricing(self.rules)
         self._reach: dict[tuple[str, Cell | None], Reach] = {}
-        self._engagers: dict[tuple[Cell, bool], int] = {}
-        self._routes: dict[tuple[Cell, int, Fraction | int], dict[Cell, Route]] = {}
+        self._engagers: dict[tuple[Cell, bool, frozenset[str] | None], int] = {}
+        self._routes: dict[tuple[Cell, int, Fraction | int, bool], dict[Cell, Route]] = {}
         threats: dict[Cell, list[str]] = {}
         for b in self.bodies:  # initiative order, so each list is too
             if b.team != self.me.team:
@@ -103,17 +103,21 @@ class Board:
             )
         return self._reach[key]
 
-    def engagers(self, cell: Cell, moved: bool = False) -> int:
+    def engagers(
+        self, cell: Cell, moved: bool = False, only: frozenset[str] | None = None
+    ) -> int:
         """How many enemies could attack the observer next turn if it stood on cell: each
         needs its own square it can reach (free movement) from which its main weapon reaches
         cell. With moved, the observer is taken to have moved there (its old square is
-        empty and it blocks the new one)."""
-        key = (cell, moved)
+        empty and it blocks the new one). When only is given, restricts to those enemy IDs."""
+        key = (cell, moved, only)
         if key in self._engagers:
             return self._engagers[key]
         taken: set[Cell] = set()
         count = 0
         for e in self.enemies():
+            if only is not None and e.id not in only:
+                continue
             weapon = primary_melee_weapon(e.gear)
             if weapon is None or weapon.ranged:
                 continue
@@ -214,17 +218,70 @@ class Board:
 
     # --- paths -----------------------------------------------------------------------
 
+    def _can_oa_on(self, enemy: CombatantView, square: Cell) -> bool:
+        """True if `enemy` can afford at least 1 step of an OA on `square` (respecting holds,
+        public vs hidden stamina, and Packet 0.12.4's held-only unarmed OA rule)."""
+        if enemy.pos is None or enemy.status != "active":
+            return False
+        fin = enemy.gear.attributes.FIN
+        tokens = enemy.holds.get(self.me.id, 0) if self.rules.opportunity.holds_on() else 0
+        prone_extra = self.rules.movement.prone_stamina_extra() if enemy.prone else 0
+        unarmed_held_only = self.rules.defenses.unarmed_oa_needs_hold()
+        public = self.rules.information.stamina_visibility() == "public"
+        stam = enemy.stamina if public else None
+        for slot, w in (
+            ("main", enemy.gear.weapon),
+            ("off_hand", enemy.gear.off_hand_weapon),
+            ("unarmed", enemy.gear.unarmed),
+        ):
+            if w is None or w.ranged:
+                continue
+            if square not in reach_cells(self.field, enemy.pos, w.reach, self.rules.grid):
+                continue
+            held_only = slot == "unarmed" and unarmed_held_only
+            cap = 0 if held_only else self.pricing.oa_cap(fin, w.base)
+            try:
+                self.pricing.opportunity_attack(
+                    w.base,
+                    1,
+                    FRESH,
+                    cap,
+                    stamina=0 if held_only else stam,
+                    tokens=tokens,
+                    extra=prone_extra,
+                )
+            except Unaffordable:
+                continue
+            return True
+        return False
+
     def routes(
-        self, moves: MoveOptions, limit: int, leave_price: Fraction | int = 1
+        self,
+        moves: MoveOptions,
+        limit: int,
+        leave_price: Fraction | int = 1,
+        include_holds: bool = False,
     ) -> dict[Cell, Route]:
         """The cheapest path to every square within limit squares: movement stamina plus
-        leave_price per threatening enemy on each square left."""
-        key = (moves.start, limit, leave_price)
+        leave_price per threatening enemy on each square left. When `include_holds` is True,
+        adds each enemy's held tokens on the observer and skips enemies that cannot afford an
+        OA under `skips_unable_avoid`."""
+        key = (moves.start, limit, leave_price, include_holds)
         if key not in self._routes:
             prices = moves.price_by_length
+            holds_on = self.rules.opportunity.holds_on()
+            skips = self.rules.opportunity.skips_unable_avoid()
 
             def leave(c: Cell) -> Fraction | int:
-                return leave_price * len(self.threatening(c))
+                if not include_holds:
+                    return leave_price * len(self.threatening(c))
+                total: Fraction | int = 0
+                for eid in self.threatening(c):
+                    enemy = self.obs.view(eid)
+                    if skips and not self._can_oa_on(enemy, c):
+                        continue
+                    total += leave_price + (enemy.holds.get(self.me.id, 0) if holds_on else 0)
+                return total
 
             def length(n: int) -> int | None:
                 return prices[n] if n < len(prices) and n <= limit else None
@@ -241,9 +298,10 @@ class Board:
         goals: list[Cell],
         limit: int,
         leave_price: Fraction | int = 1,
+        include_holds: bool = False,
     ) -> Route | None:
         """The cheapest path to any goal (least total, then shorter, then first listed)."""
-        return best_of(self.routes(moves, limit, leave_price), goals)
+        return best_of(self.routes(moves, limit, leave_price, include_holds), goals)
 
 
 # --- ranged estimates -----------------------------------------------------------------

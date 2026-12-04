@@ -51,7 +51,18 @@
     "ranged_mode": "v0_9",
     "require_proficiency": true,
     "second_weapon_bonus": 1,
-    "two_hander_bonus": 0
+    "two_hander_bonus": 0,
+    "unarmed_free_hand": false,
+    "unarmed_oa_held_only": false
+  },
+  "dying/direct_hp": {
+    "bleed_below": 10,
+    "help_at": 12,
+    "help_enabled": true,
+    "roll_attribute": "strength",
+    "roll_count": 2,
+    "roll_size": 12,
+    "stabilize_at": 17
   },
   "dying/system_shock": {
     "bleed_below": 10,
@@ -82,6 +93,7 @@
     "extra_squares": "agility",
     "free_base": 5,
     "leftover": "turn",
+    "prone_enabled": false,
     "purchase_base_squares": 1
   },
   "off_turn/escalation": {
@@ -137,8 +149,10 @@
     "free_aim_dice": 0,
     "half_cover": 2,
     "point_blank_order": "dive_oas_first",
+    "prone_dive_stack": true,
     "range_measured": "declaration",
     "reaction_bonus": 0,
+    "reaction_dive_prone": false,
     "reaction_purchases": 0,
     "shield_equip_base": 5,
     "shield_remove_base": 1,
@@ -158,6 +172,7 @@
     "hp_base": 6,
     "hp_per_even": 2,
     "hp_strength": "every_point",
+    "poised_guard_mode": "unarmored_only",
     "recover_while_incapacitated": false,
     "recovery_base": 4,
     "recovery_level_div": 10,

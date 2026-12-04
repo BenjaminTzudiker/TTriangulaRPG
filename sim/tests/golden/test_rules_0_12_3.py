@@ -52,7 +52,7 @@ def _battle(rules: RuleSet) -> Battle:
 
 
 def test_v0_12_3_settings_and_visibility() -> None:
-    assert BASELINE == "v0.12.3"
+    assert BASELINE == "v0.13.1"
     assert equipment_for(RULES) == "v0_12_2"
     assert RULES.grid.body_mode() == "open"
     assert not RULES.grid.bodies_block_stop()

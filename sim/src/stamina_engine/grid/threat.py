@@ -34,8 +34,21 @@ class Body:
 
 
 def melee_weapons(gear: LoadoutProfile) -> tuple[WeaponProfile, ...]:
-    """The ready melee weapons: the main weapon and an off-hand weapon, if not ranged."""
-    return tuple(w for w in (gear.weapon, gear.off_hand_weapon) if w is not None and not w.ranged)
+    """The ready melee weapons: main weapon, off-hand weapon (if melee), and unarmed strike
+    when a free hand is available (Packet 0.12.4)."""
+    return tuple(
+        w
+        for w in (gear.weapon, gear.off_hand_weapon, gear.unarmed)
+        if w is not None and not w.ranged
+    )
+
+
+def primary_melee_weapon(gear: LoadoutProfile) -> WeaponProfile | None:
+    """The creature's main melee weapon, or unarmed strike when holding no melee weapon with
+    a free hand (Packet 0.12.4)."""
+    if gear.weapon is not None and not gear.weapon.ranged:
+        return gear.weapon
+    return gear.unarmed
 
 
 def body(cid: str, team: str, pos: Cell, gear: LoadoutProfile, active: bool) -> Body:

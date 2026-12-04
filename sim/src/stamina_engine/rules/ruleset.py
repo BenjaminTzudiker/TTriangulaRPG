@@ -17,7 +17,7 @@ from stamina_engine.rules import components as _components  # noqa: F401  (regis
 from stamina_engine.rules.components.blocks import BlockRule, PerfectSlope
 from stamina_engine.rules.components.crit import CritRule, DoubleOnce, PerDieIfThrough
 from stamina_engine.rules.components.defenses import DefenseRule, V09Defenses
-from stamina_engine.rules.components.dying import DyingRule, NoShock, SystemShock
+from stamina_engine.rules.components.dying import DirectHPDying, DyingRule, NoShock, SystemShock
 from stamina_engine.rules.components.grid import GridRule, V09Grid
 from stamina_engine.rules.components.information import InformationRule, V09Information
 from stamina_engine.rules.components.movement import MovementRule, V09Movement
@@ -583,20 +583,62 @@ def v0_12_3() -> RuleSet:
     )
 
 
-def exp_dash_phase() -> RuleSet:
-    """Unreleased dash-phase clarifications: v0.12.3 with bundled uninterrupted dash-phase
-    activations (`off_turn.bundle_actions = True`: winning a dash phase lets you combine
-    dashes, weapon draws, Second Wind, and Opportunist without other creatures' dash-phase
-    activations interrupting)."""
+def v0_12_4() -> RuleSet:
+    """Packet 0.12.4: 0.12.3 with Monk Poised Guard allowed in armor and with shields at
+    1 + armor tier + 2 for a shield held stamina per block (resources.poised_guard_mode =
+    'armor_tax') and universal free-hand unarmed strikes (base 1, 1 + STR damage, reach 1,
+    no crit die, grants melee attacks and OAs without melee-weapon MD;
+    defenses.unarmed_free_hand = true), with unarmed OAs paid only from stamina held on the
+    provoking creature (defenses.unarmed_oa_held_only = true)."""
     base = v0_12_3()
+    assert isinstance(base.defenses, V09Defenses)
+    assert isinstance(base.resources, V09Resources)
+    return base.with_(
+        name="v0.12.4",
+        defenses=dataclasses.replace(
+            base.defenses, unarmed_free_hand=True, unarmed_oa_held_only=True
+        ),
+        resources=dataclasses.replace(base.resources, poised_guard_mode="armor_tax"),
+    )
+
+
+def v0_13_0() -> RuleSet:
+    """Packet 0.13.0: 0.12.4 with System Shock replaced by direct-HP dying (dying kind
+    'direct_hp': death at -Max HP, 2d12 + STR dying roll losing 1 HP below 10 + (-HP) and
+    stabilizing at 17 + (-HP)+, single-roll 2d12 + INT >= 12 + (-HP) help), Prone condition
+    (movement.prone_enabled = true: +1 stamina on attacks/OAs/shots/aims/blocks, +1 Ranged
+    Defense, 2-sq crawling, 2-sq standing up, dropping prone free on turn or via a dash off-turn),
+    and dive-prone ranged reactions (ranged.reaction_dive_prone = true: 1 dash to drop prone in
+    place or drop prone on a dive, counting as the dive), with Prone's +1 RD not stacking
+    with the dive's +1 against the shot dived against (ranged.prone_dive_stack = false)."""
+    base = v0_12_4()
+    assert isinstance(base.movement, V09Movement)
+    assert isinstance(base.ranged, V09Ranged)
+    return base.with_(
+        name="v0.13.0",
+        dying=DirectHPDying(),
+        movement=dataclasses.replace(base.movement, prone_enabled=True),
+        ranged=dataclasses.replace(
+            base.ranged, reaction_dive_prone=True, prone_dive_stack=False
+        ),
+    )
+
+
+def v0_13_1() -> RuleSet:
+    """Packet 0.13.1: 0.13.0 with bundled uninterrupted dash-phase activations
+    (off_turn.bundle_actions = true: winning a dash phase commits you to at least one
+    dash-phase action and lets you combine dashes, weapon draws, Second Wind, Opportunist,
+    and prone/stand-up dashes uninterrupted before anyone else's dash-phase activation can
+    interrupt)."""
+    base = v0_13_0()
     assert isinstance(base.off_turn, Escalation)
     return base.with_(
-        name="exp-dash-phase",
+        name="v0.13.1",
         off_turn=dataclasses.replace(base.off_turn, bundle_actions=True),
     )
 
 
-BASELINE = "v0.12.3"
+BASELINE = "v0.13.1"
 """The preset the engine's scenarios, suites and defaults use: the current packet. Moving the
 baseline to a new packet version is this one line (and the pinned hashes it moves)."""
 
@@ -621,7 +663,9 @@ PRESETS: dict[str, Callable[[], RuleSet]] = {
     "v0.12.1": v0_12_1,
     "v0.12.2": v0_12_2,
     "v0.12.3": v0_12_3,
-    "exp-dash-phase": exp_dash_phase,
+    "v0.12.4": v0_12_4,
+    "v0.13.0": v0_13_0,
+    "v0.13.1": v0_13_1,
     "review-candidate": review_candidate,
     "review-sim": review_sim,
     "exp-0.11.0": exp_0_11_0,

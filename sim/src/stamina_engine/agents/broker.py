@@ -17,6 +17,7 @@ from stamina_engine.agents.decisions import (
     DiveRequest,
     Draw,
     DrawOption,
+    DropProne,
     EndTurn,
     Flee,
     HelpDying,
@@ -30,6 +31,7 @@ from stamina_engine.agents.decisions import (
     Pass,
     ReactDrawRequest,
     Shoot,
+    StandUp,
     Surrender,
     TakeOA,
     Timed,
@@ -94,7 +96,18 @@ class Broker:
             text, acted = f"attack {answer.target}", True
         elif isinstance(answer, Move):
             self.check_path(req.who, req.observation.field, req.moves, answer.path)
-            text, acted = path_text(answer.path), True
+            if answer.drop_prone and not req.can_drop_prone:
+                raise RulesError(f"{req.who} can't drop prone during this move")
+            text = path_text(answer.path) + (" prone" if answer.drop_prone else "")
+            acted = True
+        elif isinstance(answer, DropProne):
+            if not req.can_drop_prone:
+                raise RulesError(f"{req.who} can't drop prone now")
+            text, acted = "drop prone", True
+        elif isinstance(answer, StandUp):
+            if req.stand_up_cost is None:
+                raise RulesError(f"{req.who} can't stand up now")
+            text, acted = "stand up", True
         elif isinstance(answer, Shoot):
             if answer.target not in req.shots:
                 raise RulesError(f"{req.who} can't shoot {answer.target}; options {req.shots}")
@@ -194,6 +207,7 @@ class Broker:
             ranged=req.ranged,
             flat=req.flat_perfect,
             free_perfect=req.free_perfect,
+            extra=req.block_extra,
         )
         if cost.total > req.stamina:
             raise RulesError(f"{req.who}'s blocks cost {cost.total}, has {req.stamina}")
@@ -219,7 +233,18 @@ class Broker:
         answer = self.agents[req.who].off_turn_move(req)
         if isinstance(answer, Move):
             self.check_path(req.who, req.observation.field, req.moves, answer.path)
-            text, acted = path_text(answer.path), True
+            if answer.drop_prone and not req.can_drop_prone:
+                raise RulesError(f"{req.who} can't drop prone during this move")
+            text = path_text(answer.path) + (" prone" if answer.drop_prone else "")
+            acted = True
+        elif isinstance(answer, DropProne):
+            if not req.can_drop_prone:
+                raise RulesError(f"{req.who} can't drop prone now")
+            text, acted = "drop prone", True
+        elif isinstance(answer, StandUp):
+            if req.stand_up_cost is None:
+                raise RulesError(f"{req.who} can't stand up now")
+            text, acted = "stand up", True
         elif isinstance(answer, Draw):
             self._check_draw(req.who, req.draws, answer)
             text, acted = f"draw {answer.loadout}", True
@@ -358,7 +383,20 @@ class Broker:
         answer = self.agents[req.who].dive(req)
         if isinstance(answer, Move):
             self.check_path(req.who, req.observation.field, req.moves, answer.path)
-            text, acted = path_text(answer.path), True
+            if answer.drop_prone and not (
+                self.pricing.rules.movement.allows_prone() and not req.observation.me.prone
+            ):
+                raise RulesError(f"{req.who} can't drop prone during this dive")
+            text = path_text(answer.path) + (" prone" if answer.drop_prone else "")
+            acted = True
+        elif isinstance(answer, DropProne):
+            if not req.can_dive_prone:
+                raise RulesError(f"{req.who} can't dive prone in place now")
+            text, acted = "dive prone", True
+        elif isinstance(answer, StandUp):
+            if req.stand_up_cost is None:
+                raise RulesError(f"{req.who} can't stand up during this reaction")
+            text, acted = "stand up", True
         elif isinstance(answer, Pass):
             text, acted = "stay", False
         else:

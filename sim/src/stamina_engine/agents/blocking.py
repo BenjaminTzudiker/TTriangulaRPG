@@ -26,6 +26,7 @@ def cached_best_block(
     flat: bool = False,
     limit: int | None = None,
     free_perfect: int = 0,
+    block_extra: int = 0,
 ) -> BlockChoice:
     return best_block(
         damage,
@@ -41,6 +42,7 @@ def cached_best_block(
         flat,
         limit,
         free_perfect,
+        block_extra,
     )
 
 
@@ -60,4 +62,5 @@ def solver_blocks(request: BlocksRequest, rules: RuleSet, w: Fraction = DEFAULT_
         request.flat_perfect,
         request.limit,
         request.free_perfect,
+        request.block_extra,
     ).blocks

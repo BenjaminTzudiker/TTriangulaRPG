@@ -43,7 +43,7 @@ from stamina_engine.core.errors import ConfigError, Unaffordable
 from stamina_engine.grid.battlefield import Cell
 from stamina_engine.grid.geometry import distance, reach_cells
 from stamina_engine.grid.pathing import Passage, reachable
-from stamina_engine.grid.threat import melee_weapons
+from stamina_engine.grid.threat import melee_weapons, primary_melee_weapon
 from stamina_engine.rules.block_solver import best_block
 from stamina_engine.rules.pricing import Pricing
 from stamina_engine.rules.ruleset import RuleSet
@@ -112,6 +112,7 @@ class AbilityPolicy:
         """Blocking the roll in the request: stamina + w x injury, plus a big penalty for
         going down (as the block solver ranks it)."""
         me, facts = request.observation.me, request.facts
+        block_extra = self.rules.movement.prone_stamina_extra() if me.prone else 0
         choice = best_block(
             int(facts.get("damage", 0)),
             int(facts.get("crit_dice", 0)),
@@ -126,6 +127,7 @@ class AbilityPolicy:
             flat,
             None,
             free_perfect,
+            block_extra,
         )
         return choice.score + (100 * self.w if choice.incapacitated else 0)
 
@@ -149,8 +151,9 @@ class AbilityPolicy:
         return now - after >= self.w
 
     def _poised_guard(self, request: AbilityRequest) -> UseAbility | None:
-        """0.12.0 Monk (Poised Guard): compare spending 0, 1 or 2 held stamina on the attacker;
-        value each spent held point at 1 stamina, and use it if it strictly lowers total cost."""
+        """0.12.0+ Monk (Poised Guard): compare spending 0, 1 or 2 Poised Guard blocks on the
+        attacker (each costing 1 held stamina in 0.12.0–0.12.3, or 1 + armor tier + 2 for a
+        shield in 0.12.4), valuing each spent held point at 1 stamina."""
         offered = {o.name for o in request.options}
         choices = [
             (n, f"poised_guard_{n}") for n in (1, 2) if f"poised_guard_{n}" in offered
@@ -158,10 +161,17 @@ class AbilityPolicy:
         if not choices:
             return None
         me = request.observation.me
+        unit = self.rules.resources.poised_guard_block_cost(
+            me.gear.armor, me.gear.shield is not None
+        )
+        if unit is None:
+            return None
+        if me.prone:
+            unit += self.rules.movement.prone_stamina_extra()
         best_score = self._score(request, me.stamina)
         best_name: str | None = None
         for n, name in choices:
-            score = Fraction(n) + self._score(request, me.stamina, free_perfect=n)
+            score = Fraction(n * unit) + self._score(request, me.stamina, free_perfect=n)
             if score < best_score:
                 best_score = score
                 best_name = name
@@ -178,12 +188,17 @@ class AbilityPolicy:
         obs = request.observation
         me = obs.me
         if request.targets:
-            weapon = me.gear.weapon
+            weapon = primary_melee_weapon(me.gear)
             if weapon is None or weapon.ranged or me.trackers is None:
                 return None
             cap = min(me.stamina, budget)
+            prone_extra = self.rules.movement.prone_stamina_extra() if me.prone else 0
             steps = self.pricing.max_steps(
-                weapon.base, cap, me.trackers, light=weapon.light, extra=me.gear.armor_action_extra
+                weapon.base,
+                cap,
+                me.trackers,
+                light=weapon.light,
+                extra=me.gear.armor_action_extra + prone_extra,
             )
             if steps <= 0:
                 return None
@@ -195,21 +210,25 @@ class AbilityPolicy:
         return None
 
     def holds(self, request: HoldRequest) -> Holds | None:
-        """0.12.0 Monk (Poised Guard): hold up to 2 stamina on the nearest active enemy when
-        unarmored with no shield, leaving at least 4 ready stamina after recovery."""
+        """0.12.0+ Monk (Poised Guard): hold up to 2 Poised Guard blocks' worth of stamina on
+        the nearest active enemy when the loadout permits it, leaving at least 4 ready stamina
+        after recovery."""
         obs = request.observation
         me = obs.me
+        unit = self.rules.resources.poised_guard_block_cost(
+            me.gear.armor, me.gear.shield is not None
+        )
         if (
             self.rules.resources.core_abilities_mode() != "in_fight"
             or "monk_core" not in me.profile.abilities
-            or me.gear.armor > 0
-            or me.gear.shield is not None
+            or unit is None
         ):
             return None
         if not request.targets:
             return None
         # Keep at least 4 ready stamina after recovery so blocking remains comfortable.
-        spare = min(2, request.stamina, max(0, request.stamina + me.profile.recovery - 4))
+        want = min(2 * unit, request.stamina, max(0, request.stamina + me.profile.recovery - 4))
+        spare = (want // unit) * unit
         if spare <= 0:
             return None
         if obs.field is not None and me.pos is not None:
@@ -241,7 +260,7 @@ class AbilityPolicy:
     def _heavy_swing(self, request: AbilityRequest, option: AbilityOption, pending: int) -> bool:
         obs = request.observation
         target = obs.view(str(request.facts.get("target", "")))
-        weapon = obs.me.gear.weapon
+        weapon = primary_melee_weapon(obs.me.gear)
         if target.gear.armor < 2 or weapon is None or obs.me.trackers is None:
             return False
         steps = max(pending, 1)
@@ -299,7 +318,7 @@ class AbilityPolicy:
 
     def on_turn(self, obs: Observation, options: tuple[AbilityOption, ...]) -> UseAbility | None:
         me = obs.me
-        weapon = me.gear.weapon
+        weapon = primary_melee_weapon(me.gear)
         acted = me.trackers.actions_this_turn if me.trackers is not None else 0
         for option in options:
             if not fits(obs, option):

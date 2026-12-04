@@ -15,6 +15,7 @@ from stamina_engine.engine.events import (
     AttackRolled,
     BlocksDeclared,
 )
+from stamina_engine.grid.threat import primary_melee_weapon
 from stamina_engine.model.derive import WeaponProfile
 from stamina_engine.model.state import CombatantState
 from stamina_engine.rules.block_solver import block_options
@@ -47,17 +48,18 @@ def melee_attack(
 ) -> bool:
     """Step 1, declaring the target, came with the TurnCommand (or OffTurnMove for Rogue's
     Opportunist). Returns True if the attack was declared and paid, False if withdrawn."""
-    weapon = attacker.gear.weapon
+    weapon = primary_melee_weapon(attacker.gear)
     assert weapon is not None
     with b.context.frame(f"attack {attacker.id}->{target.id}"):
         heavy = abilities.window(b, attacker, "declare_attack", {"target": target.id})
         heavy_extra = 1 if heavy == "heavy_swing" else 0
+        prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
         steps = declare_steps(
             b,
             attacker,
             target,
             weapon,
-            heavy_extra + attacker.gear.armor_action_extra,
+            heavy_extra + attacker.gear.armor_action_extra + prone_extra,
             max_spend=max_spend,
             on_commit=on_commit,
         )
@@ -243,6 +245,7 @@ def declare_blocks(
     if not target.active:
         return Blocks()
     prior = prior_perfect(b, target, attacker)
+    block_extra = b.rules.movement.prone_stamina_extra() if target.prone else 0
     options = block_options(
         attack.total,
         attack.crit_dice,
@@ -255,6 +258,7 @@ def declare_blocks(
         flat,
         limit,
         free_perfect,
+        block_extra,
     )
     request = BlocksRequest(
         target.id,
@@ -274,6 +278,7 @@ def declare_blocks(
         flat,
         limit,
         free_perfect,
+        block_extra,
     )
     blocks = b.broker.blocks(request)
     b.ops.emit(BlocksDeclared(target.id, blocks.perfect, blocks.grazing, prior))
@@ -284,6 +289,7 @@ def declare_blocks(
         ranged=ranged,
         flat=flat,
         free_perfect=free_perfect,
+        extra=block_extra,
     )
     if quote.total:
         b.ops.spend(target, quote, "block")

@@ -57,6 +57,7 @@ from stamina_engine.agents.decisions import (
     Pass,
     ReactDrawRequest,
     Shoot,
+    StandUp,
     Surrender,
     TakeOA,
     TurnAnswer,
@@ -84,6 +85,7 @@ from stamina_engine.core.errors import ConfigError
 from stamina_engine.grid.battlefield import Cell
 from stamina_engine.grid.geometry import distance, reach_cells
 from stamina_engine.grid.los import Cover
+from stamina_engine.grid.threat import melee_weapons, primary_melee_weapon
 from stamina_engine.rules.exchange import Blocks
 from stamina_engine.rules.pricing import Pricing
 from stamina_engine.rules.ruleset import RuleSet
@@ -152,12 +154,8 @@ class TacticalAgent:
         for v in board.obs.others:
             if v.team != me.team or v.status != "active" or v.pos is None:
                 continue
-            for w in (v.gear.weapon, v.gear.off_hand_weapon):
-                if (
-                    w is not None
-                    and not w.ranged
-                    and enemy.pos in reach_cells(board.field, v.pos, w.reach, self.rules.grid)
-                ):
+            for w in melee_weapons(v.gear):
+                if enemy.pos in reach_cells(board.field, v.pos, w.reach, self.rules.grid):
                     count += 1
                     break
         return count
@@ -202,6 +200,8 @@ class TacticalAgent:
 
     def turn_command(self, request: TurnCommand) -> TurnAnswer:
         obs = request.observation
+        if obs.me.prone and request.stand_up_cost is not None and request.stand_up_cost == 0:
+            return StandUp()
         if self.abilities is not None and request.abilities:
             use = self.abilities.on_turn(obs, request.abilities)
             if use is not None:
@@ -426,7 +426,7 @@ class TacticalAgent:
     def _move_to_attack(self, board: Board, tid: str, request: TurnCommand) -> Move | None:
         moves = request.moves
         me, target = board.me, board.obs.view(tid)
-        weapon = me.gear.weapon
+        weapon = primary_melee_weapon(me.gear)
         if weapon is None or weapon.ranged or target.pos is None or me.pos is None:
             return None
         spots = attack_squares(board.field, self.rules, weapon.reach, target.pos)
@@ -486,7 +486,7 @@ class TacticalAgent:
         if free <= 0:
             return None
         options = [c for c, n in moves.destinations.items() if n <= free]
-        weapon = me.gear.weapon
+        weapon = primary_melee_weapon(me.gear)
         if self.reach_spacing and weapon is not None and not weapon.ranged and weapon.reach > 1:
             enemies = board.enemies()
             near = [
@@ -497,14 +497,7 @@ class TacticalAgent:
             if near:
                 foe = near[0]
                 assert foe.pos is not None
-                theirs = max(
-                    (
-                        w.reach
-                        for w in (foe.gear.weapon, foe.gear.off_hand_weapon)
-                        if w is not None and not w.ranged
-                    ),
-                    default=0,
-                )
+                theirs = max((w.reach for w in melee_weapons(foe.gear)), default=0)
                 d = distance(me.pos, foe.pos, self.rules.grid)
                 if d <= theirs:
                     good = [
@@ -605,7 +598,7 @@ class TacticalAgent:
             return Holds()
         obs = request.observation
         me = obs.me
-        weapon = me.gear.weapon
+        weapon = primary_melee_weapon(me.gear)
         if weapon is None or weapon.ranged:
             return Holds()
         spare = min(request.stamina, max(0, request.stamina + me.profile.recovery - 6))
@@ -663,7 +656,9 @@ class TacticalAgent:
         me, target = obs.me, obs.view(request.target)
         weapon = me.gear.weapon
         assert weapon is not None
-        defense = target.gear.ranged_defense
+        defense = target.gear.ranged_defense + (
+            self.rules.movement.prone_ranged_defense() if target.prone else 0
+        )
         if obs.field is not None and me.pos is not None and target.pos is not None:
             from stamina_engine.grid.threat import body, threatened_by
 

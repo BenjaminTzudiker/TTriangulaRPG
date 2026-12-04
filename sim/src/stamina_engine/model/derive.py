@@ -44,6 +44,8 @@ class Damage:
         return sum(d.mean_x2 for d in self.dice) + 2 * self.flat
 
     def __str__(self) -> str:
+        if not self.dice:
+            return str(self.flat)
         text = " + ".join(str(d) for d in self.dice)
         return f"{text} + {self.flat}" if self.flat >= 0 else f"{text} - {-self.flat}"
 
@@ -85,6 +87,7 @@ class LoadoutProfile:
     extra_squares_per_purchase: int = 0  # extra on-turn movement
     armor_action_extra: int = 0  # +1 stamina per action per STR below armor req (Packet 0.12.1)
     armor_dash_extra: int = 0  # extra stamina per dash from armor (0.12.2: med +1, heavy +2)
+    unarmed: WeaponProfile | None = None  # free-hand unarmed strike (Packet 0.12.4)
 
 
 @dataclass(frozen=True)
@@ -226,6 +229,32 @@ def _loadout_profile(
     second = off is not None and (not req_prof or off.proficient) and not off.ranged
     shield_md = shield.melee if (shield and shield.melee_strength <= attrs.STR) else 0
     shield_rd = shield.ranged if (shield and shield.ranged_strength <= attrs.STR) else 0
+    has_free_hand = not (main is not None and main.grip == "two") and not (
+        main is not None and (shield is not None or off is not None)
+    )
+    unarmed = (
+        WeaponProfile(
+            name="unarmed",
+            grip="one",
+            base=1,
+            reach=1,
+            ranged=False,
+            quick_draw=False,
+            proficient=False,
+            damage=Damage(
+                dice=(),
+                flat=1 + attrs.STR,
+                chosen=("STR",),
+                step_floor=table.step_floor,
+                limit_flat=1 + attrs.STR,
+            ),
+            crit_widen=rules.crit.widen(attrs.FIN),
+            light=True,
+        )
+        if rules.defenses.has_free_hand_unarmed() and has_free_hand
+        else None
+    )
+    oa_base = main.base if main is not None else (unarmed.base if unarmed is not None else 0)
     d, mv = rules.defenses, rules.movement
     return LoadoutProfile(
         name=name,
@@ -255,10 +284,11 @@ def _loadout_profile(
         movement=mv.free_movement(attrs.AGI),
         squares_per_purchase=mv.squares_per_purchase(attrs.AGI),
         initiative_bonus=rules.turn_order.initiative_bonus(attrs.AGI, attrs.CUN),
-        oa_cap=rules.opportunity.cap(attrs.FIN, main.base if main is not None else 0),
+        oa_cap=rules.opportunity.cap(attrs.FIN, oa_base),
         extra_squares_per_purchase=mv.extra_squares_per_purchase(attrs.AGI),
         armor_action_extra=armor_action_extra,
         armor_dash_extra=armor_dash_extra,
+        unarmed=unarmed,
     )
 
 

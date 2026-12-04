@@ -174,15 +174,19 @@ def _poised_guard_usable(
     n: int,
 ) -> Callable[["Battle", "CombatantState", str, Facts], bool]:
     def check(b: "Battle", c: "CombatantState", window: str, facts: Facts) -> bool:
-        """Monk (Poised Guard): unarmored with no shield, when an enemy you hold makes a
-        melee attack on you (including an OA), spend up to 2 held stamina on it so each
-        spent point pays for one non-escalating perfect block."""
+        """Monk (Poised Guard): when an enemy you hold makes a melee attack on you (including
+        an OA), spend held stamina on it for up to 2 non-escalating perfect blocks. Under
+        0.12.0–0.12.3 requires unarmored + no shield (1 held per block); under 0.12.4 costs
+        1 + armor tier + 2 for a shield held stamina per block."""
         if bool(facts.get("ranged", 0)) or int(facts.get("damage", 0)) <= 0:
             return False
-        if c.gear.armor > 0 or c.gear.shield is not None:
+        unit = b.rules.resources.poised_guard_block_cost(c.gear.armor, c.gear.shield is not None)
+        if unit is None:
             return False
+        if c.prone:
+            unit += b.rules.movement.prone_stamina_extra()
         attacker = str(facts.get("attacker", ""))
-        return c.holds.get(attacker, 0) >= n
+        return c.holds.get(attacker, 0) >= n * unit
 
     return check
 
@@ -191,7 +195,11 @@ def _poised_guard_apply(
     n: int,
 ) -> Callable[["Battle", "CombatantState", str, Facts], None]:
     def apply(b: "Battle", c: "CombatantState", window: str, facts: Facts) -> None:
-        b.ops.spend_hold(c, str(facts["attacker"]), n)
+        unit = b.rules.resources.poised_guard_block_cost(c.gear.armor, c.gear.shield is not None)
+        assert unit is not None
+        if c.prone:
+            unit += b.rules.movement.prone_stamina_extra()
+        b.ops.spend_hold(c, str(facts["attacker"]), n * unit)
 
     return apply
 

@@ -14,6 +14,7 @@ from stamina_engine.agents.decisions import (
     Commitment,
     DiveRequest,
     Draw,
+    DropProne,
     EndTurn,
     HoldRequest,
     Holds,
@@ -31,7 +32,7 @@ from stamina_engine.grid.battlefield import Battlefield, parse_map
 from stamina_engine.model.build import load_build
 from stamina_engine.model.derive import derive
 from stamina_engine.rules.exchange import Blocks
-from stamina_engine.rules.ruleset import preset
+from stamina_engine.rules.ruleset import BASELINE, preset
 
 
 class _Dice:
@@ -96,15 +97,16 @@ def _open_field() -> Battlefield:
 
 @pytest.mark.parametrize(
     ("preset_name", "expect_uninterrupted"),
-    [("v0.12.3", False), ("exp-dash-phase", True)],
+    [("v0.13.0", False), ("v0.13.1", True)],
 )
 def test_bundle_actions_prevents_mid_activation_interruption(
     preset_name: str, expect_uninterrupted: bool
 ) -> None:
-    """Under `exp-dash-phase` (`bundle_actions=True`), a lower-initiative archer drawing its
-    shortsword and dashing is NOT interrupted between draw and dash by a higher-initiative foe,
-    whereas under `v0.12.3` (`bundle_actions=False`) the higher-initiative foe is prompted right
+    """Under `v0.13.1` (`bundle_actions=True`, now `BASELINE`), a lower-initiative archer drawing
+    its shortsword and dashing is NOT interrupted between draw and dash by a higher-initiative foe,
+    whereas under `v0.13.0` (`bundle_actions=False`) the higher-initiative foe is prompted right
     after the draw."""
+    assert BASELINE == "v0.13.1"
     rules = preset(preset_name)
     field = _open_field()
     trace: list[tuple[str, bool]] = []
@@ -168,9 +170,9 @@ def test_bundle_actions_prevents_mid_activation_interruption(
 
 
 def test_rogue_can_bundle_dash_and_opportunist_uninterrupted() -> None:
-    """Under `exp-dash-phase`, a Rogue can dash into reach AND immediately make an Opportunist
+    """Under `v0.13.1`, a Rogue can dash into reach AND immediately make an Opportunist
     melee attack in the same uninterrupted dash-phase activation."""
-    rules = preset("exp-dash-phase")
+    rules = preset("v0.13.1")
     field = _open_field()
     trace: list[tuple[str, bool, str]] = []
 
@@ -226,3 +228,56 @@ def test_rogue_can_bundle_dash_and_opportunist_uninterrupted() -> None:
         type(e).__name__ == "AbilityUsed" and getattr(e, "ability", "") == "opportunist"
         for e in res.log
     )
+
+
+def test_v0_13_1_bundles_off_turn_drop_prone_and_draw_uninterrupted() -> None:
+    """Under `v0.13.1`, a lower-initiative archer can dash to drop prone in place (`DropProne`,
+    paying 1 dash) and immediately draw a weapon in the same uninterrupted bundled activation."""
+    rules = preset("v0.13.1")
+    field = _open_field()
+    trace: list[tuple[str, bool, str]] = []
+
+    class _FastFoe(_StubAgent):
+        def off_turn_move(self, req: OffTurnMove) -> Pass:
+            trace.append(("foe", req.bundled, "pass"))
+            return Pass()
+
+    class _ArcherDropAndDraw(_StubAgent):
+        def __init__(self) -> None:
+            self.step = 0
+
+        def off_turn_move(self, req: OffTurnMove) -> Pass | Draw | DropProne:
+            if self.step == 0 and req.can_drop_prone:
+                self.step = 1
+                trace.append(("archer", req.bundled, "drop_prone"))
+                return DropProne()
+            if self.step == 1 and req.draws:
+                self.step = 2
+                trace.append(("archer", req.bundled, "draw"))
+                return Draw(req.draws[0].loadout)
+            trace.append(("archer", req.bundled, "pass"))
+            return Pass()
+
+    foe_prof = derive(load_build("l1_sample"), rules)
+    arc_prof = derive(load_build("l1_archer"), rules)
+    battle = Battle(
+        rules,
+        [
+            Entrant("foe", "b", foe_prof, _FastFoe(), pos=(7, 2)),
+            Entrant("archer", "a", arc_prof, _ArcherDropAndDraw(), pos=(2, 2)),
+        ],
+        _Dice({"initiative": [12, 12, 1, 1]}),
+        seed=1,
+        round_cap=1,
+        field=field,
+    )
+    battle.run()
+
+    assert trace[:5] == [
+        ("foe", False, "pass"),
+        ("archer", False, "drop_prone"),
+        ("archer", True, "draw"),
+        ("archer", True, "pass"),
+        ("foe", False, "pass"),
+    ]
+    assert battle.state.get("archer").prone

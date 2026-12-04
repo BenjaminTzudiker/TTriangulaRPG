@@ -5,42 +5,40 @@ next: "[[Weapons]]"
 ---
 # Dying and Death
 
-*Status: Numbers placeholder; Exploratory (helping the dying)*
+*Status: Numbers placeholder; Exploratory (dying thresholds, helping the dying)*
 
 0 HP is meant to be deadly, dangerous and impactful: clearly worse than being knocked out.
 
-**At 0 HP or below,** you're incapacitated, and you stay that way until rest brings you back to 1 HP or more (see [[Rest and Healing]]). At exactly 0 HP you're incapacitated but not in System Shock.
+**At 0 HP or below,** you're **[[Conditions and Control Effects#Incapacitated|incapacitated]]**, and you stay that way until rest brings you back to 1 HP or more (see [[Rest and Healing]]). At exactly 0 HP you're incapacitated, not dying.
 
-**Taking damage that puts you below 0 HP** puts you in **System Shock**.
-- **Starting Shock:** equal to your negative HP. At −2 HP you have 2 Shock.
-- **More damage:** taking damage while in System Shock lowers your HP as normal and raises your Shock by the same amount.
-- **Dying roll:** at the start of each of your turns, roll **2d12 + Will**.
+**Taking damage that puts you below 0 HP** gives you the **[[Conditions and Control Effects#Dying|dying]]** condition (which includes incapacitated).
+- **Death:** you die at **−your maximum HP** (for example, −12 HP if your maximum HP is 12).
+- **More damage:** taking damage while dying lowers your HP as normal; if it reaches −your maximum HP, you die immediately.
+- **Dying roll:** at the start of each of your turns while dying, roll **2d12 + Strength**.
 
   | Roll | Result |
   |---|---|
-  | Below 10 + Shock | +1 Shock (bleeding out). Your HP doesn't change. |
-  | 10 + Shock to 14 + Shock | No change. |
-  | 15 + Shock or more | −1 Shock (stabilizing). |
+  | Below 10 + (−HP) | Lose **1 HP** (bleeding out). If this reaches −your maximum HP, you die. |
+  | 10 + (−HP) to 16 + (−HP) | No change (still dying, no HP lost). |
+  | 17 + (−HP) or more | **Stabilized** (the dying condition ends). |
 
-- **Death:** you die at **10 Shock** or at **−10 HP**.
-- **Stabilized:** reaching 0 Shock, on your own or with help, ends System Shock.
-  - Someone else can help you stabilize (see [[#Helping the Dying|Helping the Dying]]).
-  - You stay at your negative HP and stay incapacitated, but you stop rolling.
-- **Damaged while stabilized:** you re-enter System Shock, with Shock equal to the damage taken.
-- **When the fight ends:** if anyone is still in System Shock, keep taking turns in initiative order until everyone is stabilized or dead, so the dying rolls continue. Allies who aren't incapacitated can help them stabilize (see [[#Helping the Dying|Helping the Dying]]).
+- **Stabilized:** rolling 17 + (−HP) or more on your own, or succeeding with an ally's help (see [[#Helping the Dying|Helping the Dying]]), ends the dying condition.
+  - You stay at your current negative HP and stay incapacitated, but you stop rolling.
+- **Damaged while stabilized:** taking damage while stabilized below 0 HP lowers your HP as normal and makes you **dying** again (unless it reaches −your maximum HP and kills you).
+- **When the fight ends:** if anyone is still dying, keep taking turns in initiative order until everyone is stabilized or dead, so the dying rolls continue. Allies who aren't incapacitated can help them stabilize (see [[#Helping the Dying|Helping the Dying]]).
 
-> [!example] Example: System Shock
-> 1. You're at 3 HP and take 5 damage. You're now at −2 HP with 2 Shock.
-> 2. On your next turn you roll low: 3 Shock, still at −2 HP.
-> 3. You take 3 more damage: −5 HP and 6 Shock.
-> 4. Over the next few turns you're fully stabilized. You're at −5 HP, so still incapacitated, but no longer in System Shock and no longer rolling.
-> 5. You take 1 damage: −6 HP and 1 Shock. You're rolling every turn again until you die or stabilize.
->
-> To put the odds in context: at 9 Shock you need 24 or more to drop to 8. Below 19, you reach 10 and die.
+> [!example] Example: Dying
+> A fighter with 12 maximum HP and Strength 2 dies at −12 HP.
+> 1. At 3 HP, the fighter takes 5 damage: now at **−2 HP** and **dying**.
+> 2. At the start of its next turn, it rolls 2d12 + 2 and gets 10 (below 10 + 2 = 12): it loses 1 HP and drops to **−3 HP**.
+> 3. It takes 3 more damage: now at **−6 HP**.
+> 4. On its next turn, it rolls 19 (within 16–22 for −6 HP): no change.
+> 5. An ally tends it and stabilizes it (see below). It stays incapacitated at **−6 HP** and stops rolling.
+> 6. If it later takes 1 damage, it drops to **−7 HP** and is **dying** again.
 
 ## Helping the Dying
 
-As an **action** with a base cost of **5**, you can tend a creature in System Shock within 1 square of you. It costs 5 + your escalation (see [[Actions and Escalation]]). Roll **2d12 + Intelligence**. If you roll at least **10 + its Shock**, its Shock drops by 1.
+As an **action** with a base cost of **5**, you can tend a **dying** creature within 1 square of you. It costs 5 + your escalation (see [[Actions and Escalation]]). Roll **2d12 + Intelligence**. If you roll at least **12 + (−HP)**, the creature **stabilizes immediately** (the dying condition ends; it stays incapacitated at its negative HP).
 
 > [!example] Example: Helping the Dying
-> Your ally is at 3 Shock, and you're next to it with Intelligence 1. You haven't taken an action this turn, so tending it costs 5. You roll 2d12 + 1 and need 13 or more (10 + 3). On a 15 it drops to 2 Shock. If you try again this turn, it costs 6.
+> Your ally is dying at −3 HP, and you're next to it with Intelligence 1. You haven't taken an action this turn, so tending it costs 5. You roll 2d12 + 1 and need 15 or more (12 + 3). On a 16, your ally stabilizes immediately. If you fail and try again this turn, it costs 6.

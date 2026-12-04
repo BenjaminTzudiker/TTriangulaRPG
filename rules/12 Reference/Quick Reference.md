@@ -15,13 +15,13 @@ next: "[[Defined Terms]]"
 
 ## Stamina Costs
 
-*Restates [[Melee Attacks]], [[Actions and Escalation]], [[Ranged Attacks]], [[Aim]], [[Dash]], [[Opportunity Attacks]], [[Holds]], [[Dying and Death]], [[Blocking]], [[Drawing Weapons]], [[Shields]] and [[Armor]].*
+*Restates [[Melee Attacks]], [[Actions and Escalation]], [[Ranged Attacks]], [[Aim]], [[Dash]], [[Opportunity Attacks]], [[Holds]], [[Dying and Death]], [[Blocking]], [[Drawing Weapons]], [[Shields]], [[Armor]] and [[Conditions and Control Effects]].*
 
-**Escalation:** +1 per action you've taken since your last turn ended. It resets when your turn ends. Wearing armor below its Strength requirement adds +1 stamina to every action per point of Strength short (see [[Armor]]).
+**Escalation:** +1 per action you've taken since your last turn ended. It resets when your turn ends. Wearing armor below its Strength requirement adds +1 stamina to every action per point of Strength short (see [[Armor]]). While **[[Conditions and Control Effects#Prone|prone]]**, every attack step (including opportunity attacks), ranged shot, aim step, spell and block costs **+1 stamina**.
 
 | What | Cost | An action? |
 |---|---|---|
-| Melee attack step | Weapon base + escalation | Yes |
+| Melee attack step | Weapon base + escalation (unarmed: base 1, requires a free hand) | Yes |
 | Ranged shot | Shot cost + escalation (includes one free aim die) | Yes |
 | Aim step | 1 + escalation | Yes |
 | Dash | 1 + escalation (2 + escalation in medium armor, 3 + escalation in heavy armor) | Yes |
@@ -29,7 +29,7 @@ next: "[[Defined Terms]]"
 | Draw a normal weapon (outside your turn) | Weapon base + escalation (only if you haven't attacked, shot or cast since turn start) | Yes |
 | Draw a quick-draw weapon (after acting or off-turn) | 1 + escalation | Yes |
 | Equip / remove a shield (on your turn) | 5 + escalation / 1 + escalation | Yes |
-| Opportunity attack | Weapon base, +1 per earlier step of that attack. At most 1 + 1 per odd Finesse, plus any stamina you hold on the target | No |
+| Opportunity attack | Weapon base, +1 per earlier step of that attack. At most 1 + 1 per odd Finesse, plus any stamina you hold on the target (unarmed: paid only from stamina you hold on the target) | No |
 | Avoid an opportunity attack | 1 per enemy, per square; 1 + the stamina it holds on you for the first square, if it holds you | No |
 | Hold | Ready stamina placed on enemies at the end of your turn, before you recover; held or returning stamina returns at the end of your next turn | No |
 | Perfect block | 1, 2, 3… within one attack | No; resets every attack |
@@ -69,7 +69,7 @@ The running totals for perfect blocks, attribute costs and skill ranks.
   - Agility: Melee and Ranged Defense. In medium armor, capped at your even Strength bonuses; in heavy armor, capped at one less than your even Strength bonuses (minimum 0; see [[Armor]]).
   - Finesse: Melee Defense while wielding a melee weapon. Armor doesn't change this.
   - Intelligence: extra Ability Points on a level schedule (see [[Intelligence]]).
-- **Every point:** Cunning adds 1 to initiative; Will adds 1 to the dying roll; Intelligence adds 1 to the roll to help the dying.
+- **Every point:** Strength adds 1 to the dying roll; Cunning adds 1 to initiative; Intelligence adds 1 to the roll to help the dying.
 - **Initiative ties:** the higher Agility + Cunning goes first.
 
 ## Critical Range Table

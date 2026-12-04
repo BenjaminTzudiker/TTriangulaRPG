@@ -200,7 +200,9 @@ class Pricing:
             aim_parts = tuple(self.aim_step(prior + 1 + i, extra) for i in range(aims))
             return _ensure(Quote((shot, *aim_parts), Track.ON_TURN), stamina)
         aim_parts = tuple(self.aim_step(prior + i, extra) for i in range(aims))
-        return _ensure(Quote((shot_base, *aim_parts), Track.ON_TURN, free_parts=1), stamina)
+        return _ensure(
+            Quote((shot_base + extra, *aim_parts), Track.ON_TURN, free_parts=1), stamina
+        )
 
     # --- movement --------------------------------------------------------------------
 
@@ -390,24 +392,26 @@ class Pricing:
         cap: int | None,
         stamina: int | None = None,
         tokens: int = 0,
+        extra: int = 0,
     ) -> Quote:
         """Steps go on the off-turn track. The whole attack (base and escalation together)
         must fit the cap; with no cap (None, from 0.9.1) only the stamina limits it.
 
         Experiment (0.11.0 and the hold rule): with fresh pricing the steps cost base + 1 per
         earlier step of this OA and are on no track. tokens are a hold's stamina on this
-        target: they add to the cap and are spent before ready stamina."""
+        target: they add to the cap and are spent before ready stamina. extra adds to every
+        step (Packet 0.13.0 Prone +1) and counts toward the cap."""
         rule = self.rules.opportunity
         limit = rule.step_limit()
         if limit and steps > limit:
             raise Unaffordable(f"an opportunity attack has at most {limit} step(s)")
         if rule.fresh_pricing():
-            parts = tuple(base + self.rules.surcharge.surcharge(i) for i in range(steps))
+            parts = tuple(base + extra + self.rules.surcharge.surcharge(i) for i in range(steps))
             quote = Quote(parts, Track.NONE)
         else:
             ot = self.rules.off_turn
             earlier = trackers.off_turn_costs
-            parts = tuple(ot.cost(base, earlier + i) for i in range(steps))
+            parts = tuple(ot.cost(base, earlier + i) + extra for i in range(steps))
             quote = Quote(parts, Track.OFF_TURN)
         if cap is not None and quote.total > cap + tokens:
             raise Unaffordable(f"opportunity attack costs {quote.total}, cap is {cap + tokens}")
@@ -453,11 +457,14 @@ class Pricing:
 
     # --- blocks ----------------------------------------------------------------------
 
-    def perfect_block(self, nth: int, ranged: bool = False, flat: bool = False) -> int:
-        """The nth perfect block's cost. flat: the Monk core (no escalation this attack)."""
+    def perfect_block(
+        self, nth: int, ranged: bool = False, flat: bool = False, extra: int = 0
+    ) -> int:
+        """The nth perfect block's cost. flat: the Monk core (no escalation this attack).
+        extra: flat surcharge per block (Packet 0.13.0 Prone +1)."""
         b = self.rules.blocks
         n = 1 if flat else nth
-        return b.ranged_perfect_cost(n) if ranged else b.perfect_cost(n)
+        return (b.ranged_perfect_cost(n) if ranged else b.perfect_cost(n)) + extra
 
     def blocks(
         self,
@@ -468,6 +475,7 @@ class Pricing:
         ranged: bool = False,
         flat: bool = False,
         free_perfect: int = 0,
+        extra: int = 0,
     ) -> Quote:
         """Escalation applies within this attack only; it isn't part of any track.
 
@@ -475,14 +483,15 @@ class Pricing:
         0 in v0.9, where the count resets every attack; block-reset variants carry it over.
         free_perfect is perfect blocks already paid by held stamina (0.12.0 Monk Poised
         Guard): they cost 0 ready stamina and don't raise the cost of remaining perfect blocks.
+        extra adds to every paid perfect block and every grazing block (0.13.0 Prone +1).
         """
         b = self.rules.blocks
         paid_perfect = max(0, perfect - free_perfect)
         first = prior_perfect + 1
         perfect_parts = tuple(
-            self.perfect_block(i, ranged, flat) for i in range(first, first + paid_perfect)
+            self.perfect_block(i, ranged, flat, extra) for i in range(first, first + paid_perfect)
         )
-        return _ensure(Quote(perfect_parts + (b.graze_cost,) * grazing), stamina)
+        return _ensure(Quote(perfect_parts + (b.graze_cost + extra,) * grazing), stamina)
 
     # --- other -----------------------------------------------------------------------
 

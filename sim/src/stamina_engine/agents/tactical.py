@@ -137,6 +137,15 @@ class TacticalAgent:
 
     # --- helpers ---------------------------------------------------------------------
 
+    @property
+    def _hold_aware(self) -> bool:
+        """True when any Tier 1 mode is enabled (keeps v1 defaults 100% untouched)."""
+        return (
+            self.dash_mode == "proactive"
+            or self.hold_mode == "smart"
+            or self.target_mode == "smart"
+        )
+
     @staticmethod
     def _turns_until(obs: Observation, reference: str, who: str) -> int:
         """How many active turns happen after `reference` until `who` acts in cyclic
@@ -469,6 +478,12 @@ class TacticalAgent:
         if tid is None:
             if stage == "" and request.moves is not None:
                 self._plan = (obs.round, "kited")
+                shot_cost = weapon.base + me.gear.armor_action_extra if weapon is not None else 0
+                if self.target_mode == "smart" and (exposed or me.stamina < shot_cost):
+                    step = self._recover_step(board, request.moves)
+                    if step is not None:
+                        return step
+                    return EndTurn()
                 enemy = self._target(board)
                 goal = obs.view(enemy).pos if enemy is not None else None
                 step = self._approach(board, goal, request.moves)
@@ -525,33 +540,73 @@ class TacticalAgent:
         now = board.engagers(me.pos)
         now_shot = board.shot_exposure(me.pos)
         threatened_now = bool(board.threatening(me.pos))
-        routes = board.routes(moves, free)
-        best: tuple[tuple[bool, int, int, int, int], tuple[Cell, ...]] | None = None
+        smart = self.target_mode == "smart"
+        melee_foes = (
+            [e.pos for e in board.enemies() if e.pos is not None and not is_shooter(e)]
+            if smart
+            else []
+        )
+        now_melee_dist = (
+            min((distance(me.pos, p, self.rules.grid) for p in melee_foes), default=99)
+            if smart
+            else 0
+        )
+        routes = board.routes(moves, free, include_holds=self._hold_aware)
+        best: tuple[tuple[bool, int, int, int, int, int, int], tuple[Cell, ...]] | None = None
         for c, route in routes.items():
             if route.total > 3:
                 continue
+            shot_pen = 0
             if keep is not None and weapon is not None:
                 there = board.obs.view(keep).pos
                 assert there is not None
-                band = self.rules.ranged.band(
-                    distance(c, there, self.rules.grid), weapon.ranges, weapon.band_width
-                )
+                dist_keep = distance(c, there, self.rules.grid)
+                band = self.rules.ranged.band(dist_keep, weapon.ranges, weapon.band_width)
                 if band == "beyond" or board.cover_at(c, there, (keep, me.id)) >= Cover.TOTAL:
                     continue
+                if smart:
+                    shot_pen = self.rules.ranged.range_penalty(dist_keep, weapon.band_width) + {
+                        "short": 0,
+                        "medium": 1,
+                        "long": 2,
+                    }.get(band, 0)
             threatened = bool(board.threatening(c))
             e = board.engagers(c, moved=True)
             se = board.shot_exposure(c)
+            min_melee = (
+                min((distance(c, p, self.rules.grid) for p in melee_foes), default=99)
+                if smart
+                else 0
+            )
             peek_hide = (
-                self.target_mode == "smart"
+                smart
                 and keep is None
                 and route.total == 0
                 and not threatened
                 and e <= now
                 and se < now_shot
             )
-            if not (e < now or (threatened_now and not threatened) or peek_hide):
+            pull_away = (
+                smart
+                and keep is None
+                and route.total == 0
+                and not threatened
+                and e <= now
+                and se <= now_shot
+                and now > 0
+                and min_melee > now_melee_dist
+            )
+            if not (e < now or (threatened_now and not threatened) or peek_hide or pull_away):
                 continue
-            key = (threatened, e, se, int(route.total), len(route.path))
+            key = (
+                threatened,
+                e,
+                se,
+                int(route.total),
+                shot_pen if smart else 0,
+                -min_melee if smart else 0,
+                len(route.path),
+            )
             if best is None or key < best[0]:
                 best = (key, route.path)
         return Move(best[1]) if best is not None else None
@@ -579,6 +634,10 @@ class TacticalAgent:
         weapon = primary_melee_weapon(me.gear)
         if weapon is None or weapon.ranged or target.pos is None or me.pos is None:
             return None
+        if self.target_mode == "smart" and not any(
+            self._steps_with(board.obs, e.id, 0) > 0 for e in board.enemies()
+        ):
+            return self._recover_step(board, moves)
         spots = attack_squares(board.field, self.rules, weapon.reach, target.pos)
         here = me.pos in spots
         best: tuple[tuple[int, Fraction | int, int], Cell | None, tuple[Cell, ...]] | None = None
@@ -589,7 +648,9 @@ class TacticalAgent:
             per_dash = max(1, me.gear.extra_squares_per_purchase)
             dash_is_action = self.rules.movement.extra_is_action()
             for s in sorted(spots & set(moves.destinations)):
-                route = board.route(moves, [s], moves.max_squares)
+                route = board.route(
+                    moves, [s], moves.max_squares, include_holds=self._hold_aware
+                )
                 if route is None:
                     continue
                 price = moves.price_by_length[len(route.path)]
@@ -609,6 +670,44 @@ class TacticalAgent:
             return Move(best[2]) if best[2] else None
         return self._approach(board, target.pos, moves)
 
+    def _recover_step(self, board: Board, moves: MoveOptions | None) -> Move | None:
+        """Free, zero-exposure spacing on a recovery turn when unable to attack or shoot:
+        reduce enemy engagers or duck into cover instead of marching into melee at 0 stamina."""
+        me = board.me
+        if moves is None or me.pos is None:
+            return None
+        free = (me.free_move_left or 0) + (me.banked or 0)
+        if free <= 0:
+            return None
+        now_thr = bool(board.threatening(me.pos))
+        now_e = board.engagers(me.pos)
+        now_se = board.shot_exposure(me.pos)
+        melee_foes = [e.pos for e in board.enemies() if e.pos is not None and not is_shooter(e)]
+        now_dist = min((distance(me.pos, p, self.rules.grid) for p in melee_foes), default=99)
+        routes = board.routes(moves, free, include_holds=True)
+        best: tuple[tuple[bool, int, int, int, int], tuple[Cell, ...]] | None = None
+        for c, route in routes.items():
+            if not route.path or route.total != 0:
+                continue
+            thr = bool(board.threatening(c))
+            if thr and not now_thr:
+                continue
+            e = board.engagers(c, moved=True)
+            se = board.shot_exposure(c)
+            d = min((distance(c, p, self.rules.grid) for p in melee_foes), default=99)
+            improves = (
+                (now_thr and not thr)
+                or e < now_e
+                or (e == now_e and se < now_se)
+                or (now_e > 0 and e == now_e and se <= now_se and d > now_dist)
+            )
+            if not improves:
+                continue
+            key = (thr, e, se, -d, len(route.path))
+            if best is None or key < best[0]:
+                best = (key, route.path)
+        return Move(best[1]) if best is not None else None
+
     def _approach(self, board: Board, goal: Cell | None, moves: MoveOptions | None) -> Move | None:
         """Free movement only, to the reachable square closest to goal."""
         me = board.me
@@ -626,7 +725,7 @@ class TacticalAgent:
         )
         if distance(pick, goal, self.rules.grid) >= now:
             return None
-        route = board.route(moves, [pick], free)
+        route = board.route(moves, [pick], free, include_holds=self._hold_aware)
         return Move(route.path) if route is not None else None
 
     def _after_attack(self, board: Board, moves: MoveOptions) -> Move | None:
@@ -670,7 +769,7 @@ class TacticalAgent:
         engaged = board.engagers(me.pos)
         if engaged >= 2:
             better = []
-            routes = board.routes(moves, free)
+            routes = board.routes(moves, free, include_holds=self._hold_aware)
             for c in options:
                 route = routes.get(c)
                 if route is None or route.exposure != 0:
@@ -750,16 +849,27 @@ class TacticalAgent:
         board = Board(obs, self.rules)
         me = obs.me
         assert me.pos is not None
+        # Never spend off-turn dash/stand-up stamina + unified escalation right before our own
+        # turn (where we immediately get free movement and 0 escalation!).
+        nxt = self._next_turn_after_context(obs, request.context)
+        if nxt == me.id:
+            return Pass()
+
+        # Only enemies who actually act BEFORE our next turn pose an imminent threat right now.
+        imminent_ids = frozenset(
+            e.id for e in board.enemies() if self._acts_before_me(obs, nxt, e.id)
+        )
+        imminent = board.engagers(me.pos, only=imminent_ids)
         engaged = board.engagers(me.pos)
         low = me.stamina < self.low_stamina * me.max_stamina
         blade = self._blade(request)
 
-        # 1. Stand up if Prone and melee threat is imminent (avoids +1 stam/block penalty).
+        # 1. Stand up if Prone and an imminent melee threat acts before us (avoids +1 stam/block).
         if (
             self.prone_mode == "smart"
             and me.prone
             and request.stand_up_cost is not None
-            and engaged >= 1
+            and imminent >= 1
             and request.stand_up_cost <= max(2, me.stamina // 3)
         ):
             return StandUp()
@@ -769,42 +879,47 @@ class TacticalAgent:
         hold = g is not None and g.pursue and g.counts and g.view.kind == "hold"
         keep = g.cells if g is not None and hold and in_goal(obs, g) else None
 
-        # 2. Defensive retreat when outnumbered or engaged at low stamina (tie-break on cover).
-        if (engaged >= self.retreat_engaged or (engaged >= 1 and low)) and moves is not None:
+        # 2. Defensive retreat when outnumbered by imminent foes or low stamina with an imminent
+        #    attacker (hold-aware avoidance so we never accidentally drain stamina on a 3-hold!).
+        if (imminent >= self.retreat_engaged or (imminent >= 1 and low)) and moves is not None:
             budget = Fraction(me.stamina, 2)
             best_ret: (
-                tuple[tuple[int, int, Fraction | int, int], tuple[Cell, ...]] | None
+                tuple[tuple[int, int, int, Fraction | int, int], tuple[Cell, ...]] | None
             ) = None
-            routes = board.routes(moves, moves.max_squares)
+            routes = board.routes(moves, moves.max_squares, include_holds=True)
             for c in sorted(moves.destinations):
                 route = routes.get(c)
                 if route is None or route.total > budget or (keep is not None and c not in keep):
                     continue
-                e = board.engagers(c, moved=True)
-                if e >= engaged:
+                e_imm = board.engagers(c, moved=True, only=imminent_ids)
+                if e_imm >= imminent:
                     continue
-                key_r = (e, board.shot_exposure(c), route.total, len(route.path))
+                key_r = (
+                    e_imm,
+                    board.engagers(c, moved=True),
+                    board.shot_exposure(c),
+                    route.total,
+                    len(route.path),
+                )
                 if best_ret is None or key_r < best_ret[0]:
                     best_ret = (key_r, route.path)
             if best_ret is not None:
                 return Move(best_ret[1])
 
-        # 3. Free quick-draw blade if engaged with bow.
-        if engaged >= 1 and blade is not None:
+        # 3. Free quick-draw blade if an imminent melee enemy acts before us while holding a bow.
+        if imminent >= 1 and blade is not None:
             return blade
 
-        # Don't chain multiple speculative dashes inside one 0.13.1 bundle or when escalated,
-        # and NEVER spend off-turn dash stamina + unified escalation right before our own turn!
+        # Don't chain multiple speculative dashes inside one 0.13.1 bundle or when escalated.
         esc = me.trackers.actions_this_turn if me.trackers is not None else 0
-        nxt = self._next_turn_after_context(obs, request.context)
-        if request.bundled or moves is None or esc > 0 or nxt == me.id:
+        if request.bundled or moves is None or esc > 0:
             return Pass()
 
         # Cap proactive dashes to 1 cheap purchase (<= 2 stam and <= 1/5 ready stamina), 0 OA risk.
         max_spend = min(2, me.stamina // 5)
         if max_spend <= 0:
             return Pass()
-        routes = board.routes(moves, moves.max_squares)
+        routes = board.routes(moves, moves.max_squares, include_holds=True)
         cheap = [
             (c, r)
             for c, r in routes.items()
@@ -1264,17 +1379,45 @@ class TacticalAgent:
             request.defense if request.defense is not None else defense_at(me.pos, request.cover)
         )
         stay = score(request.damage, stay_defense, me.stamina, prone_extra_now)
-        routes = board.routes(request.moves, request.moves.max_squares)
+        smart_dive = self._hold_aware or self.prone_mode == "smart"
+        routes = board.routes(
+            request.moves, request.moves.max_squares, include_holds=self._hold_aware
+        )
+        cur_thr = (
+            sum(1 for eid in board.threatening(me.pos) if eid != request.shooter)
+            if smart_dive
+            else 0
+        )
+        cur_eng = board.engagers(me.pos) if smart_dive else 0
+        shooter_me = is_shooter(me)
         best: tuple[Fraction, MoveAnswer] | None = None
         for c, level in request.cover_after.items():
             route = routes.get(c)
             if route is None or (not given and level <= request.cover):
                 continue
             spend = route.total
+            if smart_dive and int(spend) > me.stamina:
+                continue
             damage = request.damage_after.get(c, request.damage)
             defense = request.defense_after.get(c, defense_at(c, level))
             there = score(damage, defense, me.stamina - int(spend), prone_extra_now)
-            gain = stay - there - Fraction(spend)
+            melee_tax = Fraction(0)
+            if smart_dive:
+                new_thr = sum(1 for eid in board.threatening(c) if eid != request.shooter)
+                new_eng = board.engagers(c, moved=True)
+                if new_thr > cur_thr:
+                    melee_tax += (
+                        (Fraction(4) if shooter_me else Fraction(1))
+                        * self.w
+                        * (new_thr - cur_thr)
+                    )
+                if new_eng > cur_eng:
+                    melee_tax += (
+                        (Fraction(2) if shooter_me else Fraction(1, 2))
+                        * self.w
+                        * (new_eng - cur_eng)
+                    )
+            gain = stay - there - Fraction(spend) - melee_tax
             if gain > 0 and (best is None or gain > best[0]):
                 best = (gain, Move(route.path))
         if (

@@ -237,8 +237,11 @@ def declare_blocks(
         "damage": attack.total,
         "crit_dice": attack.crit_dice,
         "defense": defense,
+        "armor": armor,
         "ranged": int(ranged),
     }
+    if limit is not None:
+        facts["limit"] = limit
     used = abilities.window(b, target, "before_blocks", facts)
     flat = used == "monk_core"
     free_perfect = 1 if used == "poised_guard_1" else (2 if used == "poised_guard_2" else 0)

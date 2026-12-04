@@ -113,11 +113,12 @@ class AbilityPolicy:
         going down (as the block solver ranks it)."""
         me, facts = request.observation.me, request.facts
         block_extra = self.rules.movement.prone_stamina_extra() if me.prone else 0
+        limit_val = facts.get("limit")
         choice = best_block(
             int(facts.get("damage", 0)),
             int(facts.get("crit_dice", 0)),
             int(facts.get("defense", me.gear.melee_defense)),
-            me.gear.armor,
+            int(facts.get("armor", me.gear.armor)),
             max(stamina, 0),
             me.hp,
             self.rules,
@@ -125,7 +126,7 @@ class AbilityPolicy:
             0,
             bool(facts.get("ranged", 0)),
             flat,
-            None,
+            int(limit_val) if limit_val is not None else None,
             free_perfect,
             block_extra,
         )

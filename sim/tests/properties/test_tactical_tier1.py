@@ -6,8 +6,11 @@ from dataclasses import replace
 import pytest
 
 from stamina_engine.agents.decisions import (
+    AbilityOption,
+    AbilityRequest,
     DiveRequest,
     DropProne,
+    EndTurn,
     HoldRequest,
     Move,
     MoveOptions,
@@ -15,16 +18,20 @@ from stamina_engine.agents.decisions import (
     Pass,
     StandUp,
     TurnCommand,
+    UseAbility,
 )
 from stamina_engine.agents.scripted import make_agent
 from stamina_engine.agents.tactical import TacticalAgent
 from stamina_engine.core.errors import ConfigError
 from stamina_engine.core.rng import Streams
 from stamina_engine.engine.battle import Battle, Entrant
+from stamina_engine.engine.procedures.movement import move_options
 from stamina_engine.engine.stateops import StateOps
 from stamina_engine.grid.battlefield import parse_map
+from stamina_engine.grid.geometry import distance
 from stamina_engine.model.build import load_build
 from stamina_engine.model.derive import derive
+from stamina_engine.rules.pricing import Quote
 from stamina_engine.rules.ruleset import preset
 
 
@@ -146,21 +153,30 @@ def test_prone_smart_stands_up_and_evaluates_dive_prone() -> None:
     hero = b.state.get("hero")
     ag = make_agent({"kind": "tactical", "prone": "smart"}, b.rules)
 
-    # Off-turn stand up when prone and melee-engaged.
+    # Off-turn stand up when prone and an imminent melee foe acts before us, but NOT right
+    # before our own turn (when standing up costs 0 stamina via free movement).
     b_melee = _battle(
         ".....\n.....\n.....",
         [("hero", "A", "l1_sample", (1, 1)), ("foe", "B", "l1_sample", (2, 1))],
     )
     b_melee.state.get("hero").prone = True
-    req_ot = OffTurnMove(
+    ag_p = make_agent({"kind": "tactical", "dash": "proactive", "prone": "smart"}, b_melee.rules)
+    req_foe_next = OffTurnMove(
+        "hero",
+        b_melee.observe("hero"),
+        ("round 1", "off_turn", "after hero"),
+        None,
+        stand_up_cost=2,
+    )
+    assert isinstance(ag_p.off_turn_move(req_foe_next), StandUp)
+    req_self_next = OffTurnMove(
         "hero",
         b_melee.observe("hero"),
         ("round 1", "off_turn", "after foe"),
         None,
         stand_up_cost=2,
     )
-    ag_p = make_agent({"kind": "tactical", "dash": "proactive", "prone": "smart"}, b_melee.rules)
-    assert isinstance(ag_p.off_turn_move(req_ot), StandUp)
+    assert isinstance(ag_p.off_turn_move(req_self_next), Pass)
 
     # On-turn stand up when prone even if it costs 1 stamina (no free move left).
     req_turn = TurnCommand(
@@ -250,3 +266,309 @@ def test_stateops_allows_ally_passing_through_square_with_active_ally_and_downed
     ops.move_to(b.state.get("ally2"), (1, 1), "free")
     b.state.moving = None
     ops.validate()
+
+
+def test_proactive_retreat_respects_initiative_order() -> None:
+    """Fix 1: proactive off-turn retreat only counts enemies acting BEFORE our next turn,
+    and never retreats right before our own turn."""
+    # Order: npc1, npc0, fighter, duelist. Both enemies are 5 squares away (able to engage
+    # npc1 at (5, 2) with free movement), so a 1-dash step left to (3, 2) escapes both!
+    b = _battle(
+        "............\n............\n............\n............\n............",
+        [
+            ("npc1", "B", "l1_sample", (5, 2)),
+            ("npc0", "B", "l1_sample", (5, 0)),
+            ("fighter", "A", "l1_sample", (10, 2)),
+            ("duelist", "A", "l1_duelist", (10, 3)),
+        ],
+    )
+    npc1 = b.state.get("npc1")
+    npc1.stamina = 10
+    moves = move_options(b, npc1, on_turn=False)
+    assert moves is not None
+    ag = make_agent("tactical_v2", b.rules)
+
+    # After duelist -> npc1 acts NEXT: must Pass (use own free movement instead of dashing!).
+    req_own_next = OffTurnMove(
+        "npc1", b.observe("npc1"), ("round 1", "off_turn", "after duelist"), moves
+    )
+    assert isinstance(ag.off_turn_move(req_own_next), Pass)
+
+    # After npc1 -> npc0 acts next, then fighter & duelist BEFORE npc1's next turn:
+    # both fighter and duelist are imminent engagers -> npc1 retreats!
+    req_foes_before = OffTurnMove(
+        "npc1", b.observe("npc1"), ("round 1", "off_turn", "after npc1"), moves
+    )
+    assert isinstance(ag.off_turn_move(req_foes_before), Move)
+
+    # Now check npc0 when npc0 is engaged by fighter & duelist, after duelist -> npc1 acts next,
+    # then npc0 acts BEFORE fighter & duelist -> 0 imminent engagers -> npc0 must Pass!
+    b2 = _battle(
+        "............\n............\n............\n............\n............",
+        [
+            ("npc1", "B", "l1_sample", (1, 0)),
+            ("npc0", "B", "l1_sample", (5, 2)),
+            ("fighter", "A", "l1_sample", (10, 2)),
+            ("duelist", "A", "l1_duelist", (10, 3)),
+        ],
+    )
+    npc0 = b2.state.get("npc0")
+    npc0.stamina = 4  # low stamina, engaged by 2 enemies, yet acts before BOTH of them!
+    moves0 = move_options(b2, npc0, on_turn=False)
+    assert moves0 is not None
+    req_npc0 = OffTurnMove(
+        "npc0", b2.observe("npc0"), ("round 1", "off_turn", "after duelist"), moves0
+    )
+    assert isinstance(ag.off_turn_move(req_npc0), Pass)
+
+
+def test_hold_aware_routing_prevents_suicidal_escape_through_3_hold() -> None:
+    """Fix 2: route avoidance includes enemy held tokens on us so we never blow our budget
+    leaving a heavily held square."""
+    # Order: npc1, fighter, flanker. npc1 at (4, 2) is adjacent to fighter (at (5, 2)) and
+    # just within flanker's reach (at (10, 2)). A 1-dash retreat to (2, 2) drops flanker
+    # (imminent 2 -> 1). With 0 holds: dash (1) + base avoid (1) = 2 <= budget (5).
+    # With 3 held tokens on npc1: dash (1) + base avoid (1) + hold (3) = 5; at stamina 8
+    # (budget = 4), 0 holds (2 <= 4) retreats, while 3 holds (5 > 4) refuses!
+    b = _battle(
+        "............\n............\n............\n............\n............",
+        [
+            ("npc1", "B", "l1_duelist", (4, 2)),  # light armor: dash base = 1
+            ("fighter", "A", "l1_sample", (5, 2)),
+            ("flanker", "A", "l1_sample", (10, 2)),
+        ],
+    )
+    npc1 = b.state.get("npc1")
+    fighter = b.state.get("fighter")
+    npc1.stamina = 8  # budget = 8 / 2 = 4
+    moves = move_options(b, npc1, on_turn=False)
+    assert moves is not None
+    ag = make_agent("tactical_v2", b.rules)
+
+    # With 0 holds: dash (1) + avoid (1) = 2 <= 4 -> retreats!
+    req_no_hold = OffTurnMove(
+        "npc1", b.observe("npc1"), ("round 1", "off_turn", "after npc1"), moves
+    )
+    assert isinstance(ag.off_turn_move(req_no_hold), Move)
+
+    # With 3 held tokens on npc1: dash (1) + avoid (1) + hold (3) = 5 > 4 -> refuses!
+    fighter.holds["npc1"] = 3
+    req_held = OffTurnMove(
+        "npc1", b.observe("npc1"), ("round 1", "off_turn", "after npc1"), moves
+    )
+    assert isinstance(ag.off_turn_move(req_held), Pass)
+
+
+def test_recovery_turn_does_not_march_into_melee() -> None:
+    """Fix 3: at 0 stamina (unable to attack), smart targeting backs away / holds space
+    with free movement instead of marching straight into enemy melee reach."""
+    b = _battle(
+        "..........\n..........\n..........\n..........\n..........",
+        [
+            ("npc1", "B", "l1_sample", (4, 2)),
+            ("fighter", "A", "l1_sample", (6, 2)),
+        ],
+    )
+    npc1 = b.state.get("npc1")
+    npc1.stamina = 0
+    npc1.free_move_left = 5
+    moves = move_options(b, npc1, on_turn=True)
+    assert moves is not None
+    ag = make_agent("tactical_v2", b.rules)
+
+    req = TurnCommand(
+        "npc1",
+        b.observe("npc1"),
+        ("round 3", "turn npc1"),
+        targets=(),
+        moves=moves,
+    )
+    ans = ag.turn_command(req)
+    # Must NOT step closer to fighter at (6, 2); should either step away (dist > 2) or EndTurn!
+    if isinstance(ans, Move):
+        end_pos = ans.path[-1]
+        assert distance(end_pos, (6, 2), b.rules.grid) > distance((4, 2), (6, 2), b.rules.grid)
+    else:
+        assert isinstance(ans, EndTurn)
+
+    # Same for an archer at 0 stamina (shots == ()): never march toward melee enemies!
+    b_arch = _battle(
+        "..........\n..........\n..........\n..........\n..........",
+        [
+            ("arch", "B", "l1_archer", (2, 2)),
+            ("fighter", "A", "l1_sample", (8, 2)),
+        ],
+    )
+    arch = b_arch.state.get("arch")
+    arch.stamina = 0
+    arch.free_move_left = 6
+    moves_a = move_options(b_arch, arch, on_turn=True)
+    assert moves_a is not None
+    req_a = TurnCommand(
+        "arch",
+        b_arch.observe("arch"),
+        ("round 3", "turn arch"),
+        targets=(),
+        moves=moves_a,
+        shots=(),
+    )
+    ans_a = ag.turn_command(req_a)
+    if isinstance(ans_a, Move):
+        assert distance(ans_a.path[-1], (8, 2), b_arch.rules.grid) >= distance(
+            (2, 2), (8, 2), b_arch.rules.grid
+        )
+    else:
+        assert isinstance(ans_a, EndTurn)
+
+
+def test_smart_kite_maximizes_distance_and_dive_avoids_melee_reach() -> None:
+    """Fix 4: (a) smart `_kite` uses full free movement to maximize distance from melee foes
+    instead of a 1-square corner hop; (b) smart `dive()` refuses to dive into a melee enemy's
+    threatened squares just for +1 cover."""
+    # (a) Archer at (8, 4) adjacent to duelist at (7, 4), plenty of open space to the left/up.
+    b = _battle(
+        "..........\n..........\n..........\n..........\n..........\n..........",
+        [
+            ("archer", "B", "l1_archer", (8, 4)),
+            ("duelist", "A", "l1_duelist", (7, 4)),
+        ],
+    )
+    archer = b.state.get("archer")
+    archer.free_move_left = 6
+    moves = move_options(b, archer, on_turn=True)
+    assert moves is not None
+    ag = make_agent("tactical_v2", b.rules)
+    req = TurnCommand(
+        "archer",
+        b.observe("archer"),
+        ("round 2", "turn archer"),
+        targets=(),
+        moves=moves,
+        shots=("duelist",),
+    )
+    ans = ag.turn_command(req)
+    assert isinstance(ans, Move)
+    # Must put real distance (>= 4 squares) between itself and duelist, not a 1-sq hop!
+    assert distance(ans.path[-1], (7, 4), b.rules.grid) >= 4
+
+    # (b) Archer at (8, 4) is NOT threatened by duelist at (6, 4); enemy shooter fires at it.
+    # Square (7, 4) has half cover (level 1) from shooter at (0, 4), but is adjacent to duelist!
+    b2 = _battle(
+        "..........\n..........\n..........\n..........\n..........\n..........",
+        [
+            ("npc_archer", "B", "l1_archer", (8, 4)),
+            ("duelist", "A", "l1_duelist", (6, 4)),
+            ("enemy_archer", "A", "l1_archer", (0, 4)),
+        ],
+    )
+    na = b2.state.get("npc_archer")
+    na.stamina = 6
+    dive_moves = MoveOptions(
+        start=(8, 4),
+        on_turn=False,
+        max_squares=1,
+        price_by_length=(0, 1),
+        destinations={(7, 4): 1},  # only dive option lands adjacent to duelist!
+        no_entry=frozenset({(6, 4), (0, 4)}),
+        no_stop=frozenset({(6, 4), (0, 4)}),
+    )
+    req_dive = DiveRequest(
+        who="npc_archer",
+        observation=b2.observe("npc_archer"),
+        context=("round 2", "shot"),
+        shooter="enemy_archer",
+        damage=6,
+        crit_dice=0,
+        cover=0,
+        moves=dive_moves,
+        cover_after={(7, 4): 1},  # half cover, +2 defense, but right in duelist's sword!
+        defense=1,
+        defense_after={(7, 4): 4},
+        armor=1,
+        limit=4,
+    )
+    # Staying upright isn't fatal (hp=10 vs limit=4), so archer must NOT dive into duelist's reach!
+    ans_dive = ag.dive(req_dive)
+    assert isinstance(ans_dive, Pass)
+
+
+def test_second_wind_respects_aim_limit_and_piercing() -> None:
+    """Fix 5: `before_blocks` passes `limit` and `armor`, and `AbilityPolicy` uses them so
+    Second Wind doesn't fire on an aim-capped shot that blocks cleanly without extra stamina."""
+    b = _battle(
+        ".....\n.....\n.....",
+        [("fighter", "B", "l1_sample", (1, 1)), ("archer", "A", "l1_archer", (4, 1))],
+    )
+    fighter = b.state.get("fighter")
+    fighter.stamina = 4
+    ag = make_agent("tactical_v2", b.rules)
+    sw_opt = AbilityOption("second_wind", "Second Wind", Quote((0,)))
+
+    # Aim-capped shot: damage=10, defense=2, armor=2, limit=2!
+    # With `limit=2`, 0p0g already caps injury at 2 HP both before and after Second Wind.
+    # Without `limit` in facts, AbilityPolicy thought 0p0g took 8 HP and popped Second Wind!
+    req_capped = AbilityRequest(
+        who="fighter",
+        observation=b.observe("fighter"),
+        context=("round 2", "shot"),
+        window="before_blocks",
+        options=(sw_opt,),
+        facts={
+            "attacker": "archer",
+            "damage": 10,
+            "crit_dice": 0,
+            "defense": 2,
+            "armor": 2,
+            "ranged": 1,
+            "limit": 2,
+        },
+    )
+    assert isinstance(ag.ability(req_capped), Pass)
+
+    # Without the cap (high-damage melee hit damage=12, no limit, armor=2, stamina=2):
+    # Second Wind recovers +4 stamina -> saves multiple HP (>= w) -> DOES fire!
+    fighter.stamina = 2
+    req_uncapped = AbilityRequest(
+        who="fighter",
+        observation=b.observe("fighter"),
+        context=("round 2", "attack"),
+        window="before_blocks",
+        options=(sw_opt,),
+        facts={
+            "attacker": "archer",
+            "damage": 12,
+            "crit_dice": 0,
+            "defense": 2,
+            "armor": 2,
+            "ranged": 0,
+        },
+    )
+    assert isinstance(ag.ability(req_uncapped), UseAbility)
+
+    # Also verify `declare_blocks` populates `limit` and pierced `armor` in `before_blocks` facts.
+    from stamina_engine.engine.procedures.melee import declare_blocks
+    from stamina_engine.rules.exchange import AttackRoll, StepRoll
+
+    seen: list[AbilityRequest] = []
+    orig_ability = b.broker.agents["fighter"].ability
+
+    def spy_ability(r: AbilityRequest) -> UseAbility | Pass:
+        seen.append(r)
+        return orig_ability(r)
+
+    b.broker.agents["fighter"].ability = spy_ability  # type: ignore[method-assign]
+    b.state.turn_of = "archer"
+    fighter.stamina = 4
+    declare_blocks(
+        b,
+        b.state.get("archer"),
+        fighter,
+        AttackRoll((StepRoll((6, 4), 10, 0),)),
+        defense=2,
+        ranged=True,
+        armor=1,
+        limit=2,
+    )
+    assert len(seen) == 1
+    assert seen[0].facts["limit"] == 2
+    assert seen[0].facts["armor"] == 1

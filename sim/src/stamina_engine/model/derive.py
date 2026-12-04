@@ -91,6 +91,8 @@ class LoadoutProfile:
     unarmed: WeaponProfile | None = None  # free-hand unarmed strike (Packet 0.12.4)
     unarmed_oa_free: bool = False  # Martial Artist / Brawler: unarmed OAs don't require hold
     unarmed_oa_cap: int | None = None  # Martial Artist: 1 + FIN unarmed OA cap (when capped)
+    shield_melee_bonus: int = 0  # Active shield MD bonus (0 if no shield or STR too low)
+    shield_ranged_bonus: int = 0  # Active shield RD bonus (0 if no shield or STR too low)
 
 
 @dataclass(frozen=True)
@@ -336,6 +338,8 @@ def _loadout_profile(
         unarmed=unarmed,
         unarmed_oa_free=unarmed_trained,
         unarmed_oa_cap=unarmed_oa_cap,
+        shield_melee_bonus=shield_md,
+        shield_ranged_bonus=shield_rd,
     )
 
 

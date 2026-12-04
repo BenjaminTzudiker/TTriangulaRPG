@@ -198,12 +198,24 @@ def move(
             b.ops.bank(mover, -mover.banked)
 
 
-def leave(b: Battle, mover: CombatantState, square: Cell, on_turn: bool, oa: OAContext) -> None:
+def leave(
+    b: Battle,
+    mover: CombatantState,
+    square: Cell,
+    on_turn: bool,
+    oa: OAContext,
+    *,
+    skip_enemies: frozenset[str] = frozenset(),
+) -> None:
     """Leaving a threatened square provokes an OA from every enemy threatening it."""
     if not b.rules.opportunity.attacks_allowed():
         return
     threatening = tuple(
-        e for e in b.arena.threatening(b.state, mover, square) if e not in mover.tumbled_past
+        e
+        for e in b.arena.threatening(b.state, mover, square)
+        if e not in mover.tumbled_past
+        and e not in skip_enemies
+        and not b.state.get(e).no_oa_until_phase_end
     )
     if not threatening:
         return

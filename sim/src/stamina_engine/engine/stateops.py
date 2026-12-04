@@ -277,6 +277,7 @@ class StateOps:
         c.opportunist_spent = 0
         for o in self.state.combatants:
             o.tumbled_past = set()
+            o.no_oa_until_phase_end = False
         self.state.turn_of = None
         self._emit(TurnEnded(c.id))
 
@@ -286,15 +287,26 @@ class StateOps:
             c.tumbled_past.update(enemies)
             self._bump()
 
-    def clear_all_tumbled(self) -> None:
-        """Clear Tumble coverage at the end of a dash phase."""
+    def set_no_oa(self, c: CombatantState) -> None:
+        """Intercept (Fighter T2): cannot make OAs for the rest of this turn or dash phase."""
+        if not c.no_oa_until_phase_end:
+            c.no_oa_until_phase_end = True
+            self._bump()
+
+    def clear_phase_flags(self) -> None:
+        """Clear per-dash-phase Tumble coverage and Intercept no-OA flags."""
         changed = False
         for o in self.state.combatants:
-            if o.tumbled_past:
+            if o.tumbled_past or o.no_oa_until_phase_end:
                 o.tumbled_past = set()
+                o.no_oa_until_phase_end = False
                 changed = True
         if changed:
             self._bump()
+
+    def clear_all_tumbled(self) -> None:
+        """Alias clearing per-dash-phase flags at the end of a dash phase."""
+        self.clear_phase_flags()
 
     def record_melee_target(
         self, c: CombatantState, target_id: str, *, used_many_hands: bool = False

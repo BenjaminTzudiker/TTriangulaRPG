@@ -374,6 +374,7 @@ class DiveRequest:
     can_dive_prone: bool = False  # 0.13.0: spend 1 dash to drop prone in place (+1 dive +1 prone)
     dive_prone_cost: int | None = None
     stand_up_cost: int | None = None  # 0.13.0: spend 2 movement squares via dashes to stand up
+    intercept_target: str | None = None  # Intercept (Fighter T2): ally id being intercepted for
 
     @property
     def option_count(self) -> int:
@@ -490,15 +491,38 @@ class HoldRequest:
 
 
 @dataclass(frozen=True)
+class SweepArc:
+    """One legal Sweep arc (Fighter T2 / Barbarian T1): extra squares beyond primary target."""
+
+    cells: tuple[Cell, ...]
+    extra_cost: int  # +2 stamina per extra square (not an action)
+    targets: tuple[str, ...]  # active creatures standing in `cells` (enemies and allies alike)
+
+
+@dataclass(frozen=True)
+class CommitChoice:
+    """Explicit melee commitment answer, optionally choosing a Sweep arc for step 1."""
+
+    steps: int
+    sweep_cells: tuple[Cell, ...] = ()
+
+
+CommitAnswer = int | CommitChoice
+
+
+@dataclass(frozen=True)
 class Commitment:
     """After declaring an attack: how many steps. quotes[k - 1] is the price of k steps;
-    0 withdraws the declaration at no cost."""
+    0 withdraws the declaration at no cost. With Sweep on a heavy weapon, sweep_arcs lists
+    legal step-1 sweep arcs."""
 
     who: str
     observation: Observation
     context: tuple[str, ...]
     target: str
     quotes: tuple[Quote, ...]
+    sweep_arcs: tuple[SweepArc, ...] = ()
+    stamina: int = 0  # available spend limit when sweep_arcs is non-empty
 
     @property
     def max_steps(self) -> int:
@@ -506,7 +530,34 @@ class Commitment:
 
     @property
     def option_count(self) -> int:
-        return len(self.quotes) + 1
+        return len(self.quotes) + 1 + len(self.sweep_arcs)
+
+
+@dataclass(frozen=True)
+class ForceMove:
+    """Choose a 1-square destination for Forced Movement (e.g. Shove)."""
+
+    dest: Cell
+
+
+ForcedMoveAnswer = ForceMove | Pass
+
+
+@dataclass(frozen=True)
+class ForcedMoveRequest:
+    """A forced-movement trigger (Shove): pick one legal destination square, or Pass."""
+
+    who: str
+    observation: Observation
+    context: tuple[str, ...]
+    target: str
+    origin: Cell
+    destinations: tuple[Cell, ...]
+    ability: str = "shove"
+
+    @property
+    def option_count(self) -> int:
+        return len(self.destinations) + 1
 
 
 @dataclass(frozen=True)
@@ -540,7 +591,7 @@ class BlocksRequest:
 class Agent(Protocol):
     def turn_command(self, request: TurnCommand) -> TurnAnswer: ...
 
-    def commitment(self, request: Commitment) -> int: ...
+    def commitment(self, request: Commitment) -> CommitAnswer: ...
 
     def blocks(self, request: BlocksRequest) -> Blocks: ...
 

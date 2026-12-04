@@ -31,6 +31,7 @@ KINDS = {
     "ReactDrawRequest": "react_draw",
     "AbilityRequest": "ability",
     "HoldRequest": "holds",
+    "ForcedMoveRequest": "force_move",
 }
 
 

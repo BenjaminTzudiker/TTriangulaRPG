@@ -62,6 +62,7 @@ class CombatantState:
     many_hands_used: int = 0  # Many Hands: escalation freezes used this turn (max 2)
     ready_poise_spent: int = 0  # Ready Poise (Monk T2): stamina held in opening dash phase
     cornered_used: bool = False  # Cornered (Barbarian T3): free step used this turn
+    no_oa_until_phase_end: bool = False  # Intercept (Fighter T2): no OAs rest of turn/dash phase
 
     @property
     def hp(self) -> int:

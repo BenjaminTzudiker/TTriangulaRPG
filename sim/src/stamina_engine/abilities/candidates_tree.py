@@ -84,3 +84,80 @@ CORNERED = register(
         cites=("Packet: Candidate Abilities",),
     )
 )
+
+
+def _interpose_usable(b: Battle, c: CombatantState, window: str, facts: Facts) -> bool:
+    """Fighter Tier 1 (Interpose): while using a shield, spend a base-1 action (+ escalation
+    + armor shortfall) to lend shield defense bonus to an adjacent unshielded ally."""
+    if not c.active or c.gear.shield is None:
+        return False
+    tid = str(facts.get("target", ""))
+    if not tid or tid == c.id:
+        return False
+    target = b.state.get(tid)
+    if target.team != c.team or not target.active or target.gear.shield is not None:
+        return False
+    use_melee = bool(facts.get("use_melee", 1))
+    bonus = c.gear.shield_melee_bonus if use_melee else c.gear.shield_ranged_bonus
+    if bonus <= 0:
+        return False
+    if b.field is not None:
+        if c.pos is None or target.pos is None:
+            return False
+        from stamina_engine.grid.geometry import distance
+
+        if distance(c.pos, target.pos, b.rules.grid) > 1:
+            return False
+    return True
+
+
+INTERPOSE = register(
+    Ability(
+        "interpose",
+        frozenset({"ally_attacked"}),
+        strain=0,
+        stamina=1,
+        usable=_interpose_usable,
+        apply=_noop,
+        cites=("Packet: Candidate Abilities", "Packet: Shields"),
+        action=True,
+        escalates=True,
+    )
+)
+
+
+def _stand_your_ground_usable(b: Battle, c: CombatantState, window: str, facts: Facts) -> bool:
+    """Fighter Tier 3 unlock (Stand Your Ground): spend 2 non-action stamina per square
+    (here 1 square = 2 stamina) to resist Forced Movement."""
+    return c.active and int(facts.get("squares", 1)) == 1
+
+
+STAND_YOUR_GROUND = register(
+    Ability(
+        "stand_your_ground",
+        frozenset({"resist_forced_move"}),
+        strain=0,
+        stamina=2,
+        usable=_stand_your_ground_usable,
+        apply=_noop,
+        cites=("Packet: Candidate Abilities", "Packet: Forced Movement"),
+    )
+)
+
+
+def _drive_through_usable(b: Battle, c: CombatantState, window: str, facts: Facts) -> bool:
+    """Barbarian Tier 3 (Drive Through): step freely into the adjacent square vacated by Shove."""
+    return c.active
+
+
+DRIVE_THROUGH = register(
+    Ability(
+        "drive_through",
+        frozenset({"drive_through"}),
+        strain=0,
+        stamina=0,
+        usable=_drive_through_usable,
+        apply=_noop,
+        cites=("Packet: Candidate Abilities", "Packet: Forced Movement"),
+    )
+)

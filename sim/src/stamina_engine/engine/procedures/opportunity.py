@@ -30,6 +30,8 @@ from stamina_engine.engine.procedures.melee import (
     declare_blocks,
     faced_armor,
     lose_hp,
+    offer_interpose_and_intercept,
+    offer_shove,
     reactions,
     roll,
 )
@@ -139,7 +141,7 @@ def can_make_oa(
     """Can attacker make at least 1 step of an OA on square? Under public stamina, checks
     both cap and stamina; under hidden stamina, checks cap only (so avoidance never leaks
     hidden stamina)."""
-    if not attacker.active:
+    if not attacker.active or attacker.no_oa_until_phase_end:
         return False
     per_square = b.rules.opportunity.per_square()
     fin = attacker.gear.attributes.FIN
@@ -218,6 +220,8 @@ def _unable_reason(
 def opportunity_attack(
     b: Battle, attacker: CombatantState, target: CombatantState, square: Cell, oa: OAContext
 ) -> None:
+    if not attacker.active or attacker.no_oa_until_phase_end:
+        return
     per_square = b.rules.opportunity.per_square()
     fin = attacker.gear.attributes.FIN
     # Hold rule: tokens on target (or reach_hold) add to cap (held-first <=0.13.2, choice 0.13.3+).
@@ -296,6 +300,16 @@ def opportunity_attack(
         oa.spend(attacker.id, quote.total - used)
         attack = roll(b, attacker, weapon, answer.steps)
         reactions(b, attacker, target, attack, weapon, allow_withdrawal=False)
-        blocks = declare_blocks(b, attacker, target, attack, armor=faced_armor(target, weapon))
-        outcome = armor_and_crits(b, attacker, target, attack, blocks, pierce=weapon.piercing)
+        interpose_bonus = offer_interpose_and_intercept(
+            b, attacker, target, attack, use_melee=True
+        )
+        defense = target.gear.melee_defense + interpose_bonus
+        blocks = declare_blocks(
+            b, attacker, target, attack, defense=defense, armor=faced_armor(target, weapon)
+        )
+        outcome = armor_and_crits(
+            b, attacker, target, attack, blocks, defense=defense, pierce=weapon.piercing
+        )
         lose_hp(b, target, outcome)
+        if b.outcome is None and outcome.injury >= 1:
+            offer_shove(b, attacker, [target])

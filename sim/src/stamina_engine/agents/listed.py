@@ -16,10 +16,13 @@ from stamina_engine.agents.decisions import (
     Avoid,
     AvoidOA,
     BlocksRequest,
+    CommitAnswer,
     Commitment,
     DiveRequest,
     Draw,
     EndTurn,
+    ForcedMoveAnswer,
+    ForcedMoveRequest,
     HoldRequest,
     Holds,
     MoveAnswer,
@@ -40,7 +43,7 @@ cites = ("Packet: Commitment", "Packet: Blocking", "Packet: Making Opportunity A
 @dataclass
 class Listed:
     turns: list[TurnAnswer] = field(default_factory=list)
-    commit: list[int] = field(default_factory=list)
+    commit: list[CommitAnswer] = field(default_factory=list)
     block_answers: list[Blocks] = field(default_factory=list)
     off_turn: list[MoveAnswer] = field(default_factory=list)
     avoids: list[Avoid] = field(default_factory=list)
@@ -50,6 +53,7 @@ class Listed:
     react_draws: list[Draw | Pass] = field(default_factory=list)
     uses: list[UseAbility | Pass] = field(default_factory=list)  # ability windows
     hold_answers: list[Holds] = field(default_factory=list)
+    force_moves: list[ForcedMoveAnswer] = field(default_factory=list)
     seen: list[str] = field(default_factory=list)  # each request's context, for tests
     requests: list[object] = field(default_factory=list)  # every request, for tests
 
@@ -58,7 +62,7 @@ class Listed:
         self.seen.append(" > ".join(request.context))
         return self.turns.pop(0) if self.turns else EndTurn()
 
-    def commitment(self, request: Commitment) -> int:
+    def commitment(self, request: Commitment) -> CommitAnswer:
         self.requests.append(request)
         return self.commit.pop(0) if self.commit else 0
 
@@ -103,3 +107,8 @@ class Listed:
         self.requests.append(request)
         self.seen.append(" > ".join(request.context))
         return self.hold_answers.pop(0) if self.hold_answers else Holds()
+
+    def forced_move(self, request: ForcedMoveRequest) -> ForcedMoveAnswer:
+        self.requests.append(request)
+        self.seen.append(" > ".join(request.context))
+        return self.force_moves.pop(0) if self.force_moves else Pass()

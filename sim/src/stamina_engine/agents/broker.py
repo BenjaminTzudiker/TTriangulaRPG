@@ -7,12 +7,15 @@ from stamina_engine.agents.decisions import (
     AbilityOption,
     AbilityRequest,
     Agent,
+    AimAnswer,
     AimChoice,
     AimRequest,
     Attack,
     Avoid,
     AvoidOA,
     BlocksRequest,
+    CommitAnswer,
+    CommitChoice,
     Commitment,
     DecisionRecord,
     DiveRequest,
@@ -21,6 +24,9 @@ from stamina_engine.agents.decisions import (
     DropProne,
     EndTurn,
     Flee,
+    ForcedMoveAnswer,
+    ForcedMoveRequest,
+    ForceMove,
     HelpDying,
     HoldRequest,
     Holds,
@@ -191,21 +197,69 @@ class Broker:
         )
         return answer
 
-    def commitment(self, req: Commitment) -> int:
-        steps = self.agents[req.who].commitment(req)
+    def commitment(self, req: Commitment) -> CommitAnswer:
+        raw = self.agents[req.who].commitment(req)
+        if isinstance(raw, CommitChoice):
+            steps = raw.steps
+            sweep_cells = raw.sweep_cells
+        elif isinstance(raw, int) and not isinstance(raw, bool):
+            steps = raw
+            sweep_cells = ()
+        else:
+            raise RulesError(f"{req.who} committed {raw!r}; options 0..{req.max_steps}")
         if not isinstance(steps, int) or isinstance(steps, bool) or not 0 <= steps <= req.max_steps:
             raise RulesError(f"{req.who} committed {steps!r}; options 0..{req.max_steps}")
+        if sweep_cells:
+            if steps == 0:
+                raise RulesError(f"{req.who} can't sweep with 0 steps")
+            arc = next((a for a in req.sweep_arcs if a.cells == sweep_cells), None)
+            if arc is None:
+                raise RulesError(f"{req.who} gave illegal sweep arc {sweep_cells!r}")
+            total_cost = req.quotes[steps - 1].total + arc.extra_cost
+            if req.stamina and total_cost > req.stamina:
+                raise RulesError(
+                    f"{req.who} can't afford {steps} steps + sweep ({total_cost} > {req.stamina})"
+                )
+        text = f"{steps} sweep({len(sweep_cells)})" if sweep_cells else str(steps)
         self._record(
             req.observation.round,
             req.who,
             "commitment",
             req.option_count,
             None,
-            str(steps),
+            text,
             steps > 0,
             req.context,
         )
-        return steps
+        return CommitChoice(steps, sweep_cells) if sweep_cells else steps
+
+    def forced_move(self, req: ForcedMoveRequest) -> ForcedMoveAnswer:
+        """Forced movement choice (Shove). Agents without forced_move pass."""
+        fn = getattr(self.agents[req.who], "forced_move", None)
+        answer: object = fn(req) if fn is not None else Pass()
+        if isinstance(answer, ForceMove):
+            if answer.dest not in req.destinations:
+                raise RulesError(
+                    f"{req.who} can't push {req.target} to {answer.dest}; "
+                    f"options {req.destinations}"
+                )
+            text = f"shove {req.target} {answer.dest[0]},{answer.dest[1]}"
+            acted = True
+        elif isinstance(answer, Pass):
+            text, acted = "pass", False
+        else:
+            raise RulesError(f"{req.who} gave {answer!r} to a ForcedMoveRequest")
+        self._record(
+            req.observation.round,
+            req.who,
+            "forced_move",
+            req.option_count,
+            None,
+            text,
+            acted,
+            req.context,
+        )
+        return answer
 
     def blocks(self, req: BlocksRequest) -> Blocks:
         answer = self.agents[req.who].blocks(req)
@@ -458,7 +512,7 @@ class Broker:
         )
         return answer
 
-    def aim(self, req: AimRequest) -> AimChoice:
+    def aim(self, req: AimRequest) -> AimAnswer:
         raw = self.agents[req.who].aim(req)
         if isinstance(raw, AimChoice):
             if (
@@ -499,7 +553,7 @@ class Broker:
             True,
             req.context,
         )
-        return choice
+        return choice if choice.use_hold else choice.aims
 
     def dive(self, req: DiveRequest) -> MoveAnswer:
         answer = self.agents[req.who].dive(req)

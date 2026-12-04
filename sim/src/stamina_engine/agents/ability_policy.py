@@ -104,6 +104,17 @@ class AbilityPolicy:
             return self._heavy_swing(request, option, pending)
         if window == "declare_attack" and name == "cornered":
             return True  # free final step against a holder is almost always strong
+        if window == "ally_attacked" and name == "interpose":
+            # Use Interpose when the ally faces meaningful damage and Fighter keeps >= 2 stam.
+            me = request.observation.me
+            return int(request.facts.get("damage", 0)) >= 3 and (
+                me.stamina - option.quote.total >= 2
+            )
+        if window == "resist_forced_move" and name == "stand_your_ground":
+            me = request.observation.me
+            return me.stamina - option.quote.total >= 3
+        if window == "drive_through" and name == "drive_through":
+            return True
         if window == "reactions" and name == "tactical_withdrawal":
             return self._withdraw(request, option)
         return False

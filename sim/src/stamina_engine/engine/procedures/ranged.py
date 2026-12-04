@@ -35,6 +35,7 @@ from dataclasses import replace
 
 from stamina_engine.abilities.candidates_tree import effective_hold_on, spend_effective_hold
 from stamina_engine.agents.decisions import (
+    AimChoice,
     AimRequest,
     DiveRequest,
     Draw,
@@ -61,6 +62,7 @@ from stamina_engine.engine.procedures.melee import (
     declare_blocks,
     faced_armor,
     lose_hp,
+    offer_interpose_and_intercept,
 )
 from stamina_engine.engine.procedures.movement import (
     avoid,
@@ -314,8 +316,9 @@ def shoot(
             steady_aim_held_spent=tuple(steady_held_spent),
         )
         aim_choice = b.broker.aim(request)
-        aims = aim_choice.aims
-        if aim_choice.use_hold and steady_quotes:
+        aims = aim_choice.aims if isinstance(aim_choice, AimChoice) else aim_choice
+        use_hold = aim_choice.use_hold if isinstance(aim_choice, AimChoice) else False
+        if use_hold and steady_quotes:
             paid_quote = steady_quotes[aims]
             held_spent = steady_held_spent[aims]
         else:
@@ -376,7 +379,12 @@ def shoot(
                 melee = blocks_in_melee(
                     b, shooter, target, melee_at_declaration, _purchases(target, squares)
                 )
-                defense = shot_defense(b, shooter, target, int(level), dived, melee)
+                interpose_bonus = offer_interpose_and_intercept(
+                    b, shooter, target, attack, use_melee=melee
+                )
+                defense = (
+                    shot_defense(b, shooter, target, int(level), dived, melee) + interpose_bonus
+                )
                 bonus = r.cover_bonus(int(level))
                 blocks = declare_blocks(
                     b,

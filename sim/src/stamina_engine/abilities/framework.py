@@ -48,6 +48,9 @@ WINDOWS = frozenset(
         "declare_attack",
         "reactions",
         "on_melee_wound",
+        "ally_attacked",
+        "resist_forced_move",
+        "drive_through",
     }
 )
 
@@ -64,6 +67,7 @@ class Ability:
     apply: Callable[["Battle", "CombatantState", str, Facts], None]
     cites: tuple[str, ...] = field(default=())
     action: bool = False  # True: counts as an action (advances escalation by 1)
+    escalates: bool = False  # True: adds escalation + armor STR shortfall (e.g. Interpose)
 
     def __post_init__(self) -> None:
         if not self.windows <= WINDOWS:
@@ -119,6 +123,13 @@ def _load() -> None:
 
 def _quote(b: "Battle", c: "CombatantState", a: Ability, strain: int) -> Quote:
     if a.action:
+        if a.escalates:
+            cost = (
+                a.stamina
+                + b.rules.surcharge.surcharge(c.trackers.actions_this_turn)
+                + c.gear.armor_action_extra
+            )
+            return Quote((cost,), Track.ON_TURN)
         return Quote((a.stamina,), Track.ON_TURN)
     if not b.rules.resources.uses_strain():
         return Quote((a.stamina,)) if a.stamina else Quote(())

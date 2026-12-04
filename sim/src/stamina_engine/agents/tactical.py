@@ -47,6 +47,9 @@ from stamina_engine.agents.decisions import (
     DropProne,
     EndTurn,
     Flee,
+    ForcedMoveAnswer,
+    ForcedMoveRequest,
+    ForceMove,
     HoldRequest,
     Holds,
     Move,
@@ -1322,6 +1325,48 @@ class TacticalAgent:
 
         return cost
 
+    def _intercept(self, request: DiveRequest) -> MoveAnswer:
+        """Intercept (Fighter T2): dash adjacent to an attacked ally if damage is meaningful
+        and the dash leaves comfortable stamina."""
+        if self.abilities is None or request.damage < 4:
+            return Pass()
+        obs = request.observation
+        me = obs.me
+        if obs.field is None or not request.moves.destinations:
+            return Pass()
+        board = Board(obs, self.rules)
+        route = board.route(
+            request.moves, list(request.moves.destinations), request.moves.max_squares
+        )
+        if route is None or not route.path:
+            return Pass()
+        move_cost = request.moves.price_by_length[len(route.path)]
+        if me.stamina - move_cost >= 3:
+            return Move(route.path)
+        return Pass()
+
+    def forced_move(self, request: ForcedMoveRequest) -> ForcedMoveAnswer:
+        """Shove (Barbarian T1 / Monk T2): push the wounded enemy to a legal destination."""
+        if self.abilities is None or not request.destinations:
+            return Pass()
+        obs = request.observation
+        if obs.field is None or obs.me.pos is None:
+            return Pass()
+        me_pos = obs.me.pos
+        # Push away from any objective zone the enemy might contest, else farthest from us.
+        zone_cells = [c for o in obs.objectives for c in o.cells]
+        if zone_cells:
+            dest = max(
+                request.destinations,
+                key=lambda d: (
+                    min(distance(d, z, self.rules.grid) for z in zone_cells),
+                    distance(d, me_pos, self.rules.grid),
+                ),
+            )
+        else:
+            dest = max(request.destinations, key=lambda d: distance(d, me_pos, self.rules.grid))
+        return ForceMove(dest)
+
     def ability(self, request: AbilityRequest) -> UseAbility | Pass:
         if self.abilities is None:
             return Pass()
@@ -1335,6 +1380,8 @@ class TacticalAgent:
         the reaction, Ranged Defense for moving), every square counts: diving for cover,
         closing in to block with Melee Defense, or backing away into a further band. It
         values only this shot's blocks, not where it ends up (Assumptions register)."""
+        if request.intercept_target is not None:
+            return self._intercept(request)
         if self.abilities is not None:
             step = self.abilities.withdrawal_move(request)
             if step is not None:

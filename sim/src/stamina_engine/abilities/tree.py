@@ -9,6 +9,10 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from stamina_engine.rules.ruleset import RuleSet
 
 cites = (
     "Packet: Class Trees",
@@ -24,6 +28,195 @@ CORE_TREES: tuple[str, ...] = ("fighter", "rogue", "barbarian", "monk")
 LEGACY_CANDIDATE_ABILITIES: frozenset[str] = frozenset(
     {"heavy_swing", "tactical_withdrawal", "riposte"}
 )
+
+
+@dataclass(frozen=True)
+class CoreAbilitySpec:
+    """Canonical ruleset-aware description of a class core ability."""
+
+    id: str  # "fighter", "rogue", "barbarian", "monk"
+    ability_key: str  # "fighter_core", ...
+    name: str  # "Fighter — Second Wind"
+    short: str  # "Second Wind"
+    title: str  # "Second Wind (Fighter Core)"
+    summary: str
+    details: tuple[str, ...]
+    active: bool = True
+
+
+def core_ability_spec(tree: str, rules: RuleSet) -> CoreAbilitySpec:
+    """Return the canonical, ruleset-accurate description for `tree`'s core ability."""
+    mode = rules.resources.core_abilities_mode()
+    cap_name = tree.capitalize()
+    key = f"{tree}_core"
+
+    if mode == "off":
+        return CoreAbilitySpec(
+            id=tree,
+            ability_key=key,
+            name=f"{cap_name} Core",
+            short=f"{cap_name} Core",
+            title=f"{cap_name} Core (inactive)",
+            summary="Core abilities are disabled in this ruleset.",
+            details=("Class core abilities are turned off under this ruleset preset.",),
+            active=False,
+        )
+
+    if mode == "strain":
+        strain_map: dict[str, tuple[str, tuple[str, ...]]] = {
+            "fighter": (
+                "Spend strain for an immediate stamina recovery.",
+                (
+                    "Window: on your turn, off-turn, or before declaring blocks.",
+                    "Cost: 3 strain · Recover your normal stamina recovery now.",
+                ),
+            ),
+            "rogue": (
+                "Take your turn early between turns, or delay it.",
+                (
+                    "Window: between turns or at the start of your turn.",
+                    "Cost: 3 strain · Jump into initiative now, or delay until later.",
+                ),
+            ),
+            "barbarian": (
+                "Spend 1 strain on your turn to refund your largest attack step.",
+                (
+                    "Window: on your turn after making a melee attack.",
+                    "Cost: 1 strain · Recover the biggest attack step paid this turn.",
+                ),
+            ),
+            "monk": (
+                "Spend 1 strain so perfect blocks don't escalate this attack.",
+                (
+                    "Window: before declaring blocks.",
+                    "Cost: 1 strain · Perfect blocks cost a flat 1 stamina this attack.",
+                ),
+            ),
+        }
+        summary, details = strain_map[tree]
+        return CoreAbilitySpec(
+            id=tree,
+            ability_key=key,
+            name=f"{cap_name} Core",
+            short=f"{cap_name} Core",
+            title=f"{cap_name} Core (Strain)",
+            summary=summary,
+            details=details,
+            active=True,
+        )
+
+    # in_fight (Packet 0.12.0+)
+    if tree == "fighter":
+        if rules.resources.second_wind_at_turn_start():
+            summary = (
+                "Recover stamina outside your turn or at turn start "
+                "(0 stamina, +1 escalation, skips next recovery)."
+            )
+            window = (
+                "Window: outside your turn (dash phases or before declaring blocks), or at the "
+                "start of your turn before you move or take any action."
+            )
+        else:
+            summary = (
+                "Off-turn / reaction stamina recovery "
+                "(0 stamina, +1 escalation, skips next recovery)."
+            )
+            window = (
+                "Window: outside your turn (in a dash phase or after an attack roll against "
+                "you, before declaring blocks — not on your turn)."
+            )
+        return CoreAbilitySpec(
+            id=tree,
+            ability_key=key,
+            name="Fighter — Second Wind",
+            short="Second Wind",
+            title="Second Wind (Fighter Core)",
+            summary=summary,
+            details=(
+                window,
+                "Effect: recover your normal recovery amount now, then skip your next "
+                "end-of-turn recovery (cannot reuse until skipped).",
+                "Cost: 0 stamina (escalation and armor STR-shortfall penalties don't add to it), "
+                "but counts as an action (+1 escalation until your next turn ends).",
+            ),
+        )
+
+    if tree == "rogue":
+        if rules.off_turn.bundles_actions():
+            summary = "Make a melee attack or shot during a dash phase (budget 1 + CUN, 1/round)."
+            window = (
+                "Window: once between each of your turns (including the opening dash phase), "
+                "during a dash phase; may be combined with dashes, weapon draws, or other "
+                "dash-phase actions in one uninterrupted activation."
+            )
+        else:
+            summary = (
+                "Make a melee attack or shot during a dash phase instead of dashing (1 + CUN)."
+            )
+            window = (
+                "Window: once between each of your turns (including the opening dash phase), "
+                "during a dash phase instead of dashing."
+            )
+        return CoreAbilitySpec(
+            id=tree,
+            ability_key=key,
+            name="Rogue — Opportunist",
+            short="Opportunist",
+            title="Opportunist (Rogue Core)",
+            summary=summary,
+            details=(
+                window,
+                "Effect: make a melee attack or ranged shot (with any aim steps), spending at "
+                "most 1 + Cunning stamina total on the attack/shot and its aims (including "
+                "escalation).",
+                "Every action taken counts toward your escalation until your next turn ends.",
+            ),
+        )
+
+    if tree == "barbarian":
+        return CoreAbilitySpec(
+            id=tree,
+            ability_key=key,
+            name="Barbarian — Press the Wound",
+            short="Press the Wound",
+            title="Press the Wound (Barbarian Core)",
+            summary="Recover your melee weapon's base cost when a melee attack deals HP damage.",
+            details=(
+                "Window: once on your turn, when a melee attack you make deals at least 1 HP "
+                "damage to an enemy (after blocks and armor).",
+                "Effect: recover stamina equal to your weapon's base cost (up to your maximum "
+                "stamina; upgraded by Relentless Fury to the attack's most expensive step).",
+                "Cost: 0 stamina and not an action (does not add to escalation).",
+            ),
+        )
+
+    if tree == "monk":
+        unarmored_only = rules.resources.poised_guard_block_cost(1, False) is None
+        cost_line = (
+            "Cost: 1 held stamina per perfect block (requires unarmored and no shield)."
+            if unarmored_only
+            else (
+                "Cost: 1 held stamina per perfect block, +1 per armor tier (light 2, medium 3, "
+                "heavy 4) and +2 if using a shield, stacking."
+            )
+        )
+        return CoreAbilitySpec(
+            id=tree,
+            ability_key=key,
+            name="Monk — Poised Guard",
+            short="Poised Guard",
+            title="Poised Guard (Monk Core)",
+            summary="Spend held stamina on an attacker for up to 2 non-escalating perfect blocks.",
+            details=(
+                "Window: before declaring blocks against a melee attack (including an OA) from "
+                "an enemy you hold (extended to ranged attacks by Deflect Missiles).",
+                "Effect: spend stamina held on that attacker to buy up to 2 perfect blocks "
+                "without escalating your remaining perfect blocks.",
+                cost_line,
+            ),
+        )
+
+    raise KeyError(f"unknown core tree {tree!r}")
 
 
 @dataclass(frozen=True)
@@ -319,7 +512,8 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         details=(
             "While both hands are free: unarmed strikes deal 1d6 + 1 + STR per step.",
             "Count as wielding a melee weapon for Melee Defense (+1 + even FIN).",
-            "Unarmed OAs don't require held stamina (paid from held first, then ready stamina).",
+            "Unarmed OAs don't require held stamina (paid like a weapon's OA: choose held and/or "
+            "ready stamina up to your base cap).",
         ),
     ),
     TreeAbilitySpec(

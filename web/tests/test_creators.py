@@ -81,6 +81,15 @@ def test_builder_schema_and_builtin_cloning() -> None:
     assert "+1 escalation" in fighter_core["summary"]
     assert any("+1 escalation" in line for line in fighter_core["details"])
     assert any("start of your turn" in line for line in fighter_core["details"])
+    barb_core = next(c for c in schema["cores"] if c["id"] == "barbarian")
+    assert "base cost" in barb_core["summary"]
+    assert any("at least 1 HP" in line for line in barb_core["details"])
+    monk_core = next(c for c in schema["cores"] if c["id"] == "monk")
+    assert "up to 2" in monk_core["summary"]
+    assert any("+2 if using a shield" in line for line in monk_core["details"])
+    rogue_core = next(c for c in schema["cores"] if c["id"] == "rogue")
+    assert "1 + CUN" in rogue_core["summary"]
+    assert any("next turn ends" in line for line in rogue_core["details"])
     tree_ids = {ab["id"] for ab in schema["class_trees"]["abilities"]}
     assert tree_ids == set(TREE_ABILITIES.keys())
     assert len(tree_ids) == 28

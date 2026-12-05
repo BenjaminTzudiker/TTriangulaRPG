@@ -335,22 +335,40 @@ class Broker:
         elif isinstance(answer, Holds):
             if req.hold_limit <= 0:
                 raise RulesError(f"{req.who} can't set holds in this dash phase")
+            if (
+                not isinstance(answer.reach, int)
+                or isinstance(answer.reach, bool)
+                or answer.reach < 0
+            ):
+                raise RulesError(f"{req.who}: {answer.reach!r} reach hold tokens")
             if answer.reach > 0:
-                raise RulesError(f"{req.who} can't set a reach hold in a dash phase")
-            total = 0
-            for target, n in answer.tokens.items():
-                if target not in req.hold_targets:
+                if not req.allow_reach_hold:
+                    raise RulesError(f"{req.who} can't set a reach hold (needs Hold the Line)")
+                if any(n > 0 for n in answer.tokens.values()):
                     raise RulesError(
-                        f"{req.who} can't dash-hold {target}; options {req.hold_targets}"
+                        f"{req.who} can't combine a reach hold with individual holds"
                     )
-                if not isinstance(n, int) or isinstance(n, bool) or n < 0:
-                    raise RulesError(f"{req.who}: {n!r} tokens on {target}")
-                total += n
-            if total <= 0 or total > req.hold_limit:
-                raise RulesError(
-                    f"{req.who} dash-held {total} tokens; limit 1..{req.hold_limit}"
-                )
-            text = "hold " + " ".join(f"{t}:{n}" for t, n in answer.tokens.items() if n)
+                if answer.reach > req.hold_limit:
+                    raise RulesError(
+                        f"{req.who} dash-held {answer.reach} reach tokens; "
+                        f"limit 1..{req.hold_limit}"
+                    )
+                text = f"hold *:{answer.reach}"
+            else:
+                total = 0
+                for target, n in answer.tokens.items():
+                    if target not in req.hold_targets:
+                        raise RulesError(
+                            f"{req.who} can't dash-hold {target}; options {req.hold_targets}"
+                        )
+                    if not isinstance(n, int) or isinstance(n, bool) or n < 0:
+                        raise RulesError(f"{req.who}: {n!r} tokens on {target}")
+                    total += n
+                if total <= 0 or total > req.hold_limit:
+                    raise RulesError(
+                        f"{req.who} dash-held {total} tokens; limit 1..{req.hold_limit}"
+                    )
+                text = "hold " + " ".join(f"{t}:{n}" for t, n in answer.tokens.items() if n)
             acted = True
         elif isinstance(answer, Pass):
             text, acted = "pass", False

@@ -220,7 +220,12 @@ def _unable_reason(
 def opportunity_attack(
     b: Battle, attacker: CombatantState, target: CombatantState, square: Cell, oa: OAContext
 ) -> None:
-    if not attacker.active or attacker.no_oa_until_phase_end:
+    if not attacker.active:
+        return
+    if attacker.no_oa_until_phase_end:
+        b.ops.emit(
+            OpportunityUnavailable(attacker.id, target.id, square, "no_oa_after_intercept")
+        )
         return
     per_square = b.rules.opportunity.per_square()
     fin = attacker.gear.attributes.FIN

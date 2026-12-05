@@ -224,7 +224,9 @@ class TacticalAgent:
         reachable_now = dist <= reach + free + me.gear.extra_squares_per_purchase
         allies_on = self._allies_on(board, v)
         held_by_ally = any(
-            o.team == me.team and o.status == "active" and o.holds.get(v.id, 0) > 0
+            o.team == me.team
+            and o.status == "active"
+            and (o.holds.get(v.id, 0) > 0 or o.reach_hold > 0)
             for o in obs.others
         )
         # Focus-fire enemies already engaged/held by an ally (unless out of reach) vs fresh

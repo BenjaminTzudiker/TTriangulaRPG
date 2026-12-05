@@ -179,9 +179,11 @@ class HumanAgent:
         if self.rules.resources.uses_strain():
             strain = me.trackers.strain if me.trackers is not None else 0
             extra += f", strain {strain}/{me.profile.strain_max}"
-        if me.holds:
-            held = ", ".join(f"{t}:{n}" for t, n in sorted(me.holds.items()))
-            extra += f", held {{{held}}}"
+        if me.holds or me.reach_hold:
+            parts = [f"{t}:{n}" for t, n in sorted(me.holds.items())]
+            if me.reach_hold:
+                parts.append(f"reach:{me.reach_hold}")
+            extra += f", held {{{', '.join(parts)}}}"
         if me.parked:
             extra += f", returning {me.parked}"
         if me.prone:
@@ -196,9 +198,11 @@ class HumanAgent:
             est = "" if v.stamina_exact else "~"
             at = f" at {v.pos}" if v.pos is not None else ""
             v_extra = ""
-            if v.holds:
-                held = ", ".join(f"{t}:{n}" for t, n in sorted(v.holds.items()))
-                v_extra += f", held {{{held}}}"
+            if v.holds or v.reach_hold:
+                parts = [f"{t}:{n}" for t, n in sorted(v.holds.items())]
+                if v.reach_hold:
+                    parts.append(f"reach:{v.reach_hold}")
+                v_extra += f", held {{{', '.join(parts)}}}"
             if v.parked:
                 v_extra += f", returning {v.parked}"
             if v.prone:

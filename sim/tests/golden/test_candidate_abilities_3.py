@@ -174,6 +174,87 @@ def test_hold_the_line_covers_multiple_enemies_and_persists() -> None:
     assert res.state.get("F").reach_hold == 1
 
 
+def test_hold_the_line_oa_preserves_reach_hold_with_ready_stamina() -> None:
+    """Under v0.13.3, Fighter with Hold the Line can spend ready stamina up to base OA cap
+    (use_held=0) so the reach hold stays intact at full strength for other enemies."""
+    field = parse_map(".......\n.......\n.......")
+    fighter = _profile(
+        attrs=Attributes(STR=2, AGI=0, FIN=1),  # base OA cap = 2
+        cores=("fighter",),
+        abilities=("hard_to_shake", "hold_the_line"),
+        loadouts=(("main", Loadout(weapon="spear", grip="two", armor="none")),),
+    )
+    foe = _profile(attrs=Attributes(STR=0, AGI=2, FIN=0))
+    res = Battle(
+        RULES,
+        [
+            Entrant(
+                "F",
+                "A",
+                fighter,
+                Listed(hold_answers=[Holds(reach=4)], oas=[OATake("main", 1, use_held=0)]),
+                "",
+                (3, 1),
+            ),
+            Entrant(
+                "E1",
+                "B",
+                foe,
+                Listed(turns=[Move(((1, 1),))], avoids=[Avoid(())]),
+                "",
+                (2, 1),
+            ),
+            Entrant(
+                "E2",
+                "B",
+                foe,
+                Listed(turns=[Move(((5, 1),))], avoids=[Avoid(("F",))]),
+                "",
+                (4, 1),
+            ),
+        ],
+        Dice({"initiative": [12, 12, 8, 8, 4, 4], "attack:F": [1]}),
+        seed=0,
+        round_cap=1,
+        check=True,
+        field=field,
+    ).run()
+    assert any(isinstance(e, OpportunityDeclared) and e.target == "E1" for e in res.log)
+    # Fighter spent 2 ready stamina instead of held stamina -> reach_hold stays 4!
+    assert res.state.get("F").reach_hold == 4
+    # E2 still had to pay 1 + 4 = 5 to avoid Fighter's intact reach hold!
+    avoid_spends = [e.amount for e in res.log if isinstance(e, Spent) and e.category == "avoid"]
+    assert avoid_spends == [5]
+
+
+def test_hold_the_line_in_opening_dash_phase_with_ready_poise() -> None:
+    """Multiclass Ready Poise + Hold the Line can set a reach hold during the opening dash phase."""
+    field = parse_map(".....\n.....\n.....")
+    guard = _profile(
+        attrs=Attributes(STR=1, AGI=0, FIN=1, WIL=2),  # Ready Poise cap = 1 + 2 = 3
+        cores=("fighter", "monk"),
+        abilities=("hard_to_shake", "hold_the_line", "ready_poise"),
+        loadouts=(("main", Loadout(weapon="longsword", grip="one", armor="none")),),
+    )
+    foe = _profile()
+    res = Battle(
+        RULES,
+        [
+            Entrant("G", "A", guard, Listed(off_turn=[Holds(reach=3)]), "", (1, 1)),
+            Entrant("F", "B", foe, Listed(), "", (2, 1)),
+        ],
+        Dice({"initiative": [12, 12, 1, 1]}),
+        seed=0,
+        round_cap=1,
+        check=True,
+        field=field,
+    ).run()
+    assert any(
+        isinstance(e, HoldSet) and e.who == "G" and e.target == "*" and e.tokens == 3
+        for e in res.log
+    )
+
+
 def test_ready_poise_holds_in_opening_dash_phase_only() -> None:
     field = parse_map(".....\n.....\n.....")
     monk = _profile(

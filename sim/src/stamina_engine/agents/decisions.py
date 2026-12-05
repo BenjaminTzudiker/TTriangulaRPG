@@ -265,11 +265,16 @@ class OffTurnMove:
     bundled: bool = False  # True when continuing an uninterrupted dash-phase activation (0.13.1)
     hold_targets: tuple[str, ...] = ()  # Ready Poise / Patient Opportunist hold targets
     hold_limit: int = 0  # max ready stamina that can be held in this dash phase
+    allow_reach_hold: bool = False  # Hold the Line (Fighter T3) in dash phases
 
     @property
     def option_count(self) -> int:
         moves = self.moves.option_count if self.moves else 0
-        hold_opts = self.hold_limit * len(self.hold_targets) if self.hold_limit > 0 else 0
+        hold_opts = (
+            self.hold_limit * (len(self.hold_targets) + int(self.allow_reach_hold))
+            if self.hold_limit > 0
+            else 0
+        )
         return (
             moves
             + len(self.draws)

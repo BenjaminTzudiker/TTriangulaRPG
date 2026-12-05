@@ -18,7 +18,11 @@ from stamina_engine.agents.decisions import AvoidOA, MoveOptions
 from stamina_engine.core.errors import Unaffordable
 from stamina_engine.engine.arena import bodies
 from stamina_engine.engine.battle import Battle
-from stamina_engine.engine.events import OpportunityAvoided, OpportunityProvoked
+from stamina_engine.engine.events import (
+    OpportunityAvoided,
+    OpportunityProvoked,
+    OpportunityUnavailable,
+)
 from stamina_engine.engine.procedures.opportunity import (
     OAContext,
     can_make_oa,
@@ -210,13 +214,17 @@ def leave(
     """Leaving a threatened square provokes an OA from every enemy threatening it."""
     if not b.rules.opportunity.attacks_allowed():
         return
-    threatening = tuple(
+    raw_threatening = tuple(
         e
         for e in b.arena.threatening(b.state, mover, square)
-        if e not in mover.tumbled_past
-        and e not in skip_enemies
-        and not b.state.get(e).no_oa_until_phase_end
+        if e not in mover.tumbled_past and e not in skip_enemies
     )
+    if not raw_threatening:
+        return
+    intercepted = tuple(e for e in raw_threatening if b.state.get(e).no_oa_until_phase_end)
+    threatening = tuple(e for e in raw_threatening if not b.state.get(e).no_oa_until_phase_end)
+    for eid in intercepted:
+        b.ops.emit(OpportunityUnavailable(eid, mover.id, square, "no_oa_after_intercept"))
     if not threatening:
         return
     if b.rules.off_turn.order_mode() == "ascending_initiative":

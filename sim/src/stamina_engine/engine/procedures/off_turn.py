@@ -29,6 +29,7 @@ from stamina_engine.engine.battle import Battle
 from stamina_engine.engine.procedures.melee import melee_attack
 from stamina_engine.engine.procedures.movement import move, move_options, stand_up, stand_up_cost
 from stamina_engine.engine.procedures.ranged import draw, draw_options, shoot, shot_targets
+from stamina_engine.grid.threat import primary_melee_weapon
 from stamina_engine.model.state import CombatantState
 
 cites = (
@@ -87,13 +88,13 @@ def _opportunist_options(
 
 def _dash_hold_options(
     b: Battle, c: CombatantState, *, opening: bool
-) -> tuple[tuple[str, ...], int, int, int]:
+) -> tuple[tuple[str, ...], int, int, int, bool]:
     """Dash-phase holds: Ready Poise (Monk T2, opening dash phase, up to 1 + WIL) and
     Patient Opportunist (Rogue T2, any dash phase, shared 1 + CUN pool).
-    Returns (targets, total_limit, ready_poise_rem, patient_opp_rem)."""
+    Returns (targets, total_limit, ready_poise_rem, patient_opp_rem, allow_reach_hold)."""
     rule = b.rules.opportunity
     if not rule.holds_on() or not c.active or c.stamina <= 0:
-        return (), 0, 0, 0
+        return (), 0, 0, 0, False
     rp_rem = 0
     if opening and "ready_poise" in c.profile.abilities:
         rp_rem = max(0, (1 + c.gear.attributes.WIL) - c.ready_poise_spent)
@@ -102,7 +103,7 @@ def _dash_hold_options(
         po_rem = _opportunist_budget(b, c) or 0
     limit = min(c.stamina, rp_rem + po_rem)
     if limit <= 0:
-        return (), 0, 0, 0
+        return (), 0, 0, 0, False
     targets_ = tuple(
         o.id
         for o in b.state.enemies_of(c)
@@ -115,9 +116,12 @@ def _dash_hold_options(
             )
         )
     )
-    if not targets_:
-        return (), 0, 0, 0
-    return targets_, limit, rp_rem, po_rem
+    allow_reach = (
+        "hold_the_line" in c.profile.abilities and primary_melee_weapon(c.gear) is not None
+    )
+    if not targets_ and not allow_reach:
+        return (), 0, 0, 0, False
+    return targets_, limit, rp_rem, po_rem, allow_reach
 
 
 def _offer_off_turn(
@@ -128,7 +132,9 @@ def _offer_off_turn(
     draws = draw_options(b, c, on_turn=False) if b.field is not None else ()
     usable = abilities.options(b, c, "off_turn")
     opp_targets, opp_shots, budget = _opportunist_options(b, c)
-    hold_targets, hold_limit, rp_rem, _po_rem = _dash_hold_options(b, c, opening=opening)
+    hold_targets, hold_limit, rp_rem, _po_rem, allow_reach = _dash_hold_options(
+        b, c, opening=opening
+    )
     drop_cost: int | None = None
     if b.rules.movement.allows_prone() and not c.prone and b.field is not None:
         dash_extra = c.gear.armor_action_extra + c.gear.armor_dash_extra
@@ -168,6 +174,7 @@ def _offer_off_turn(
             bundled=bundled,
             hold_targets=hold_targets,
             hold_limit=hold_limit,
+            allow_reach_hold=allow_reach,
         )
     )
     if isinstance(answer, Move):
@@ -190,10 +197,14 @@ def _offer_off_turn(
         return True
     if isinstance(answer, Holds):
         total = 0
-        for tid, n in answer.tokens.items():
-            if n > 0:
-                b.ops.set_hold(c, tid, n)
-                total += n
+        if answer.reach > 0:
+            b.ops.set_reach_hold(c, answer.reach)
+            total = answer.reach
+        else:
+            for tid, n in answer.tokens.items():
+                if n > 0:
+                    b.ops.set_hold(c, tid, n)
+                    total += n
         rp_used = min(total, rp_rem)
         if rp_used:
             b.ops.spend_ready_poise(c, rp_used)

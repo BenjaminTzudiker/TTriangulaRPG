@@ -156,7 +156,7 @@ class AbilityPolicy:
         """0.12.0 Fighter (Second Wind): recover before blocks when it saves at least w (one
         HP's worth) or prevents going down."""
         me = request.observation.me
-        set_aside = sum(me.holds.values()) + me.parked
+        set_aside = sum(me.holds.values()) + me.reach_hold + me.parked
         gain = max(0, min(me.profile.recovery, me.max_stamina - me.stamina - set_aside))
         if gain <= 0:
             return False

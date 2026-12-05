@@ -143,7 +143,11 @@ class Board:
             return []
         out = []
         fin = enemy.gear.attributes.FIN
-        tokens = enemy.holds.get(self.me.id, 0) if self.rules.opportunity.holds_on() else 0
+        tokens = (
+            enemy.holds.get(self.me.id, 0) + enemy.reach_hold
+            if self.rules.opportunity.holds_on()
+            else 0
+        )
         prone_extra = self.rules.movement.prone_stamina_extra() if enemy.prone else 0
         for w in melee_weapons(enemy.gear):
             if square not in reach_cells(self.field, enemy.pos, w.reach, self.rules.grid):
@@ -224,7 +228,11 @@ class Board:
         if enemy.pos is None or enemy.status != "active":
             return False
         fin = enemy.gear.attributes.FIN
-        tokens = enemy.holds.get(self.me.id, 0) if self.rules.opportunity.holds_on() else 0
+        tokens = (
+            enemy.holds.get(self.me.id, 0) + enemy.reach_hold
+            if self.rules.opportunity.holds_on()
+            else 0
+        )
         prone_extra = self.rules.movement.prone_stamina_extra() if enemy.prone else 0
         unarmed_held_only = self.rules.defenses.unarmed_oa_needs_hold()
         public = self.rules.information.stamina_visibility() == "public"
@@ -238,7 +246,9 @@ class Board:
                 continue
             if square not in reach_cells(self.field, enemy.pos, w.reach, self.rules.grid):
                 continue
-            held_only = slot == "unarmed" and unarmed_held_only
+            held_only = (
+                slot == "unarmed" and unarmed_held_only and not enemy.gear.unarmed_oa_free
+            )
             cap = 0 if held_only else self.pricing.oa_cap(fin, w.base)
             try:
                 self.pricing.opportunity_attack(
@@ -280,7 +290,9 @@ class Board:
                     enemy = self.obs.view(eid)
                     if skips and not self._can_oa_on(enemy, c):
                         continue
-                    total += leave_price + (enemy.holds.get(self.me.id, 0) if holds_on else 0)
+                    total += leave_price + (
+                        enemy.holds.get(self.me.id, 0) + enemy.reach_hold if holds_on else 0
+                    )
                 return total
 
             def length(n: int) -> int | None:

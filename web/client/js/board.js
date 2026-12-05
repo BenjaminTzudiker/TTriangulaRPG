@@ -1765,34 +1765,35 @@ export class TacticalBoard {
 
       // Inner ownership ring inside team-colored rim: solid teal for YOUR characters vs
       // dashed lavender/slate for allied characters controlled by another player or AI.
-      if (active && r >= 13 && own) {
+      if (active && r >= 11 && own) {
+        const ir = r - (r >= 14 ? 3.2 : 2.6);
         if (own.kind === "mine") {
           ctx.beginPath();
-          ctx.arc(c.x, c.y, r - 3.2, 0, Math.PI * 2);
-          ctx.strokeStyle = "rgba(88, 240, 212, 0.72)";
+          ctx.arc(c.x, c.y, ir, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(88, 240, 212, 0.78)";
           ctx.lineWidth = 1.4;
           ctx.stroke();
         } else if (own.isAllyTeam && own.kind === "other_human") {
           ctx.beginPath();
-          ctx.arc(c.x, c.y, r - 3.2, 0, Math.PI * 2);
+          ctx.arc(c.x, c.y, ir, 0, Math.PI * 2);
           ctx.setLineDash([3, 2.5]);
-          ctx.strokeStyle = "rgba(182, 156, 255, 0.85)";
+          ctx.strokeStyle = "rgba(182, 156, 255, 0.88)";
           ctx.lineWidth = 1.5;
           ctx.stroke();
           ctx.setLineDash([]);
         } else if (own.isAllyTeam && own.kind === "ai") {
           ctx.beginPath();
-          ctx.arc(c.x, c.y, r - 3.2, 0, Math.PI * 2);
+          ctx.arc(c.x, c.y, ir, 0, Math.PI * 2);
           ctx.setLineDash([2.5, 2.5]);
-          ctx.strokeStyle = "rgba(155, 173, 196, 0.62)";
+          ctx.strokeStyle = "rgba(155, 173, 196, 0.68)";
           ctx.lineWidth = 1.3;
           ctx.stroke();
           ctx.setLineDash([]);
         } else if (own.isAllyTeam && own.kind === "shared") {
           ctx.beginPath();
-          ctx.arc(c.x, c.y, r - 3.2, 0, Math.PI * 2);
+          ctx.arc(c.x, c.y, ir, 0, Math.PI * 2);
           ctx.setLineDash([2, 2]);
-          ctx.strokeStyle = "rgba(114, 215, 245, 0.65)";
+          ctx.strokeStyle = "rgba(114, 215, 245, 0.7)";
           ctx.lineWidth = 1.3;
           ctx.stroke();
           ctx.setLineDash([]);
@@ -1900,11 +1901,23 @@ export class TacticalBoard {
       }
 
       // Ownership pip at bottom-right shoulder when allies have mixed control or multiplayer
-      if (active && own?.showCanvasOwnerPip && this.tile >= 24) {
+      if (active && own?.showCanvasOwnerPip && this.tile >= 18) {
+        const compact = this.tile < 24;
         const ox = c.x + r * 0.74;
         const oy = c.y + r * 0.64;
         const pipTxt = own.ownerInitials;
-        const pw = pipTxt.length >= 3 ? 23 : pipTxt.length === 2 ? 19 : 14;
+        const pw = compact
+          ? pipTxt.length >= 3
+            ? 20
+            : pipTxt.length === 2
+            ? 16
+            : 12
+          : pipTxt.length >= 3
+          ? 23
+          : pipTxt.length === 2
+          ? 19
+          : 14;
+        const ph = compact ? 11 : 13;
         const bg =
           own.kind === "mine"
             ? "#134e4a"
@@ -1931,13 +1944,13 @@ export class TacticalBoard {
             : "#d2deec";
         ctx.fillStyle = bg;
         ctx.strokeStyle = border;
-        ctx.lineWidth = 1.25;
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.roundRect(ox - pw / 2, oy - 6.5, pw, 13, 5);
+        ctx.roundRect(ox - pw / 2, oy - ph / 2, pw, ph, compact ? 4 : 5);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = fg;
-        ctx.font = "700 8px monospace";
+        ctx.font = compact ? "700 7px monospace" : "700 8px monospace";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(pipTxt, ox, oy + 0.5);

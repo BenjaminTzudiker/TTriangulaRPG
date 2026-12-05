@@ -18,7 +18,7 @@ cites = (
     "Packet: Weapon Table",
     "Packet: Weapon Properties",
     "Packet: Range Bands",
-    "Packet: Candidate Abilities",
+    "Packet: Abilities",
     "Ledger EQ-1",
     "Ledger EQ-2",
     "Ledger EQ-5",

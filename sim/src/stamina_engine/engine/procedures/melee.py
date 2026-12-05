@@ -563,7 +563,7 @@ def riposte(
     blocks: Blocks | None = None,
     outcome: Outcome | None = None,
 ) -> None:
-    """Riposte (candidate ability): under 0.12.0+ (Packet: Candidate Abilities), triggers when
+    """Riposte (candidate ability): under 0.12.0+ (Packet: Abilities), triggers when
     perfect blocks alone stop all damage (≥1 perfect, 0 grazing, 0 to armor) of a non-OA melee
     attack within melee reach; under earlier strain presets, triggers after any perfect block."""
     if "riposte" not in defender.profile.abilities or not defender.active or not attacker.active:

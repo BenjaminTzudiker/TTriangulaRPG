@@ -13,8 +13,8 @@ from dataclasses import dataclass
 cites = (
     "Packet: Class Trees",
     "Packet: Core Abilities",
-    "Packet: Candidate Abilities",
-    "Packet: Earlier Candidate Abilities",
+    "Packet: Abilities",
+    "Packet: Earlier and Shelved Abilities",
     "Packet: Costs",
 )
 

@@ -33,8 +33,8 @@ if TYPE_CHECKING:
 cites = (
     "Packet: Class Trees",
     "Packet: Core Abilities",
-    "Packet: Candidate Abilities",
-    "Packet: Earlier Candidate Abilities",
+    "Packet: Abilities",
+    "Packet: Earlier and Shelved Abilities",
     "Packet: Not in This Version",
 )
 

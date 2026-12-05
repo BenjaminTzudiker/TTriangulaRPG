@@ -50,7 +50,7 @@ from stamina_engine.rules.ruleset import RuleSet
 
 cites = (
     "Packet: Core Abilities",
-    "Packet: Earlier Candidate Abilities",
+    "Packet: Earlier and Shelved Abilities",
     "Packet: Not in This Version",
 )
 

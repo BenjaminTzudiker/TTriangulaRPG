@@ -96,10 +96,13 @@ To read it all in one scroll, open [[Full Packet]]. To go note by note, use the 
 - [[Costs]]
 - [[Character Advancement]]
 - [[Class Trees]]
-	- [[Core Abilities]]
-	- [[Candidate Abilities]]
 - [[Magic]]
 - [[Character Creation]]
+
+### Abilities
+
+- [[Core Abilities]]
+- [[Abilities]]
 
 ### Outside Combat
 
@@ -119,5 +122,4 @@ To read it all in one scroll, open [[Full Packet]]. To go note by note, use the 
 
 - [[Open Questions]]
 - [[Not in This Version]]
-- [[Earlier Candidate Abilities]]
 - [[CHANGELOG]]

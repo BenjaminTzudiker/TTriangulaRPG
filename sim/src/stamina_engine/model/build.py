@@ -16,7 +16,7 @@ from stamina_engine.rules.ruleset import RuleSet
 cites = (
     "Packet: Character Creation",
     "Packet: Class Trees",
-    "Packet: Candidate Abilities",
+    "Packet: Abilities",
     "Packet: Costs",
     "Ledger CP-4",
     "Ledger CP-5",

@@ -177,7 +177,7 @@ PRESS_THE_WOUND = register(
         stamina=0,
         usable=_press_wound_usable,
         apply=_press_wound_apply,
-        cites=("Packet: Core Abilities", "Packet: Candidate Abilities"),
+        cites=("Packet: Core Abilities", "Packet: Abilities"),
     )
 )
 

@@ -1,14 +1,16 @@
 ---
-up: "[[Class Trees]]"
+up: "[[Playtest Packet]]"
+prev: "[[Core Abilities]]"
+next: "[[Skill Checks]]"
 ---
-# Candidate Abilities
+# Abilities
 
 *Status: Varies by ability (see each ability below)*
 
 > [!note] Status and tuning
-> Each candidate ability below carries its own status and intent notes—ranging from locked ideas to exploratory fillers and placeholders. Don't micro-tune their numbers or add new supporting subsystems for them until playtesting tests the core combat loop.
+> Each ability below carries its own status and intent notes—ranging from locked ideas to exploratory fillers and placeholders. Don't micro-tune their numbers or add new supporting subsystems for them until playtesting tests the core combat loop.
 
-Abilities being tried out before they're settled. Where each one sits is part of the candidate. A Tier 1 feature needs the tree's core ability, and a Tier N feature needs the tree's Tier N ability (see [[Class Trees]]). An ability listed in two trees can be bought through either. The earlier candidates are in [[Earlier Candidate Abilities]].
+Abilities purchasable through class trees. Where each one sits is part of the design. A Tier 1 feature needs the tree's core ability, and a Tier N feature needs the tree's Tier N ability (see [[Class Trees]] and [[Core Abilities]]). An ability listed in two trees can be bought through either. Earlier and shelved abilities are kept in [[Not in This Version#Earlier and Shelved Abilities|Earlier and Shelved Abilities]].
 
 | Ability | Fighter | Rogue | Barbarian | Monk |
 |---|---|---|---|---|

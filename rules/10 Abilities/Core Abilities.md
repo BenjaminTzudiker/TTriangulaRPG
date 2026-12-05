@@ -1,5 +1,7 @@
 ---
-up: "[[Class Trees]]"
+up: "[[Playtest Packet]]"
+prev: "[[Character Creation]]"
+next: "[[Abilities]]"
 ---
 # Core Abilities
 
@@ -54,9 +56,9 @@ Once between each of your turns—including in the **opening dash phase** before
 Once on your turn, when a melee attack you make deals at least 1 HP damage to an enemy (after blocks and armor), recover stamina equal to your weapon's base cost (up to your maximum).
 
 > [!note] Intent
-> Replaced the earlier Reckless draft (whose −2 stamina floor let a Turn-1 four-step heavy opener down a fresh fighter most of the time). Aims for an aggressive Barbarian core that doesn't spend the Barbarian's own HP as a resource, staying close in feel to the earlier strain-based Barbarian core while gated on wounding an enemy instead of strain. Refunding weapon base cost keeps the Tier-0 core bounded and leaning toward heavier weapons, leaving largest-step scaling to [[Candidate Abilities#Relentless Fury|Relentless Fury]].
+> Replaced the earlier Reckless draft (whose −2 stamina floor let a Turn-1 four-step heavy opener down a fresh fighter most of the time). Aims for an aggressive Barbarian core that doesn't spend the Barbarian's own HP as a resource, staying close in feel to the earlier strain-based Barbarian core while gated on wounding an enemy instead of strain. Refunding weapon base cost keeps the Tier-0 core bounded and leaning toward heavier weapons, leaving largest-step scaling to [[Abilities#Relentless Fury|Relentless Fury]].
 >
-> **Open:** Still exploratory overall—triggering a core ability off dealing HP damage is thematic, but not settled as the right hook for a core ability. Also open: its low 1-stamina payoff with base-1 weapons and unarmed strikes such as [[Candidate Abilities#Brawler|Brawler]].
+> **Open:** Still exploratory overall—triggering a core ability off dealing HP damage is thematic, but not settled as the right hook for a core ability. Also open: its low 1-stamina payoff with base-1 weapons and unarmed strikes such as [[Abilities#Brawler|Brawler]].
 
 ## Poised Guard
 

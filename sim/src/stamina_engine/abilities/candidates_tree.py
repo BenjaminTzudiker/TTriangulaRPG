@@ -1,4 +1,4 @@
-"""Registered timing-window abilities for Packet Candidate Abilities (Packet: Candidate Abilities).
+"""Registered timing-window abilities for Packet Candidate Abilities (Packet: Abilities).
 
 Timing windows used:
 - declare_attack: Cornered (Barbarian T3 unlock: +1 free final step vs a holder, +1 escalation).
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from stamina_engine.engine.battle import Battle
     from stamina_engine.model.state import CombatantState
 
-cites = ("Packet: Candidate Abilities", "Packet: Holds", "Packet: Forced Movement")
+cites = ("Packet: Abilities", "Packet: Holds", "Packet: Forced Movement")
 
 
 def effective_hold_on(
@@ -81,7 +81,7 @@ CORNERED = register(
         stamina=0,
         usable=_cornered_usable,
         apply=_noop,
-        cites=("Packet: Candidate Abilities",),
+        cites=("Packet: Abilities",),
     )
 )
 
@@ -119,7 +119,7 @@ INTERPOSE = register(
         stamina=1,
         usable=_interpose_usable,
         apply=_noop,
-        cites=("Packet: Candidate Abilities", "Packet: Shields"),
+        cites=("Packet: Abilities", "Packet: Shields"),
         action=True,
         escalates=True,
     )
@@ -140,7 +140,7 @@ STAND_YOUR_GROUND = register(
         stamina=2,
         usable=_stand_your_ground_usable,
         apply=_noop,
-        cites=("Packet: Candidate Abilities", "Packet: Forced Movement"),
+        cites=("Packet: Abilities", "Packet: Forced Movement"),
     )
 )
 
@@ -158,6 +158,6 @@ DRIVE_THROUGH = register(
         stamina=0,
         usable=_drive_through_usable,
         apply=_noop,
-        cites=("Packet: Candidate Abilities", "Packet: Forced Movement"),
+        cites=("Packet: Abilities", "Packet: Forced Movement"),
     )
 )

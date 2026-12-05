@@ -652,6 +652,7 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
             "no_stamina": "not enough stamina",
             "cap_too_low": "weapon cost exceeds OA cap",
             "needs_hold": "unarmed OA requires a hold",
+            "off_balance": "off-balance (held stamina only)",
             "no_oa_after_intercept": "used Intercept this phase",
             "no_weapon": "no melee weapon in reach",
             "unavailable": "unable to make an OA",
@@ -2242,7 +2243,9 @@ class Room:
                     ),
                     "draws": [d.loadout for d in draws],
                     "abilities": [a.name for a in abils],
-                    "opportunist": bool(opp_t or opp_s),
+                    "opportunist": bool(
+                        opp_t or opp_s or getattr(req, "opportunist_slip_targets", None)
+                    ),
                     "can_drop_prone": bool(getattr(req, "can_drop_prone", False)),
                     "drop_prone_cost": getattr(req, "drop_prone_cost", None),
                     "stand_up_cost": getattr(req, "stand_up_cost", None),

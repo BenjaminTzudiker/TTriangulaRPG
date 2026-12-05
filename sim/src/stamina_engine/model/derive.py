@@ -97,6 +97,7 @@ class LoadoutProfile:
     unarmed_oa_cap: int | None = None  # Martial Artist: 1 + FIN unarmed OA cap (when capped)
     shield_melee_bonus: int = 0  # Active shield MD bonus (0 if no shield or STR too low)
     shield_ranged_bonus: int = 0  # Active shield RD bonus (0 if no shield or STR too low)
+    duelist_active: bool = False  # Duelist (Fighter/Rogue T1): 1H light/med melee, empty off-hand
 
 
 @dataclass(frozen=True)
@@ -347,6 +348,15 @@ def _loadout_profile(
     )
     oa_cap = unarmed_oa_cap if (main is None and unarmed_oa_cap is not None) else base_oa_cap
     d, mv = rules.defenses, rules.movement
+    duelist_active = (
+        "duelist" in abilities
+        and main is not None
+        and not main.ranged
+        and main.base in (1, 2)
+        and main.grip == "one"
+        and off is None
+        and shield is None
+    )
     return LoadoutProfile(
         name=name,
         attributes=attrs,
@@ -372,7 +382,11 @@ def _loadout_profile(
         dodge_defense=d.dodge(
             attrs.AGI, armor.agility_step, armor_name=armor.name, strength=attrs.STR
         ),
-        movement=mv.free_movement(attrs.AGI) + (1 if "long_stride" in abilities else 0),
+        movement=(
+            mv.free_movement(attrs.AGI)
+            + (1 if "long_stride" in abilities else 0)
+            + (1 if duelist_active else 0)
+        ),
         squares_per_purchase=mv.squares_per_purchase(attrs.AGI),
         initiative_bonus=rules.turn_order.initiative_bonus(attrs.AGI, attrs.CUN),
         oa_cap=oa_cap,
@@ -384,6 +398,7 @@ def _loadout_profile(
         unarmed_oa_cap=unarmed_oa_cap,
         shield_melee_bonus=shield_md,
         shield_ranged_bonus=shield_rd,
+        duelist_active=duelist_active,
     )
 
 
@@ -403,7 +418,7 @@ def equipment_for(rules: RuleSet) -> str:
         return "v0_9"
     if not rules.opportunity.skips_unable_avoid():
         return "v0_10"
-    if rules.ranged.draw_rules_mode() == "v0_12_1":
+    if rules.ranged.uses_modern_draw():
         if rules.defenses.melee_base_bonus() >= 2:
             if rules.ranged.allows_thrown():
                 return "v0_13_3"

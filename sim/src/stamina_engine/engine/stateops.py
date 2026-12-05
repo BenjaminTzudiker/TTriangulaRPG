@@ -240,6 +240,7 @@ class StateOps:
         c.used_weapon = False
         c.bow_hands = False
         c.acted_or_moved_this_turn = False
+        c.duelist_footwork_used = False
         c.step_costs = []
         c.press_wound_used = False
         c.attacked_enemies_turn = set()
@@ -259,6 +260,8 @@ class StateOps:
         for o in self.state.combatants:
             o.tumbled_past = set()
             o.no_oa_until_phase_end = False
+            if o.off_balance_turns > 0:
+                o.off_balance_turns -= 1
         self.state.turn_of = None
         self._emit(TurnEnded(c.id))
 
@@ -402,9 +405,15 @@ class StateOps:
         c.profile.loadout(loadout)  # raises if it doesn't exist
         if not c.active:
             raise RulesError(f"{c.id} is {c.status.value} and can't draw")
+        old_move = c.gear.movement
         c.loadout = loadout
         c.main_thrown = False
         c.off_thrown = False
+        if self.state.turn_of == c.id:
+            if not c.acted_or_moved_this_turn and c.free_move_left == old_move:
+                c.free_move_left = c.gear.movement
+            else:
+                c.free_move_left = min(c.free_move_left, c.gear.movement)
         self._emit(Drew(c.id, loadout, cost))
 
     def throw_weapon(self, c: CombatantState, weapon: str, hand: str) -> None:
@@ -420,6 +429,8 @@ class StateOps:
                 c.main_thrown = True
         else:
             raise EngineError(f"unknown throw hand {hand!r}")
+        if self.state.turn_of == c.id:
+            c.free_move_left = min(c.free_move_left, c.gear.movement)
         self._emit(WeaponThrown(c.id, weapon, hand))
 
     # --- abilities -----------------------------------------------------------------
@@ -491,6 +502,18 @@ class StateOps:
         """0.12.0 Barbarian core (Press the Wound): used this turn."""
         c.press_wound_used = True
         self._bump()
+
+    def mark_duelist_footwork(self, c: CombatantState) -> None:
+        """0.13.4 Duelist: Fencing Footwork 1-square sidestep used this turn."""
+        c.duelist_footwork_used = True
+        self._bump()
+
+    def set_off_balance(self, target: CombatantState, turns: int) -> None:
+        """0.13.4 Off-Balance: disable ready-stamina OAs for `turns` turn endings (1 if
+        triggered in a dash phase, 2 if triggered during a turn)."""
+        if turns > target.off_balance_turns:
+            target.off_balance_turns = turns
+            self._bump()
 
     # --- control effects (stub) ------------------------------------------------------
 

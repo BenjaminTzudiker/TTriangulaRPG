@@ -41,6 +41,8 @@ from stamina_engine.agents.decisions import (
     DropProne,
     EndTurn,
     Flee,
+    ForcedMoveRequest,
+    ForceMove,
     HelpDying,
     HoldRequest,
     Holds,
@@ -188,6 +190,8 @@ class HumanAgent:
             extra += f", returning {me.parked}"
         if me.prone:
             extra += ", prone"
+        if me.off_balance:
+            extra += ", off-balance"
         lines = [
             f"Round {obs.round}. You are {me.id} ({me.team}){where}: HP {me.hp}/"
             f"{me.profile.hp_max}, stamina {me.stamina}/{me.max_stamina}{extra}."
@@ -207,6 +211,8 @@ class HumanAgent:
                 v_extra += f", returning {v.parked}"
             if v.prone:
                 v_extra += ", prone"
+            if v.off_balance:
+                v_extra += ", off-balance"
             lines.append(
                 f"  {letters[v.id]} {v.id} ({v.team}, {v.status}){at}: HP {v.hp}, stamina "
                 f"{est}{v.stamina}/{v.max_stamina}{v_extra}"
@@ -330,14 +336,16 @@ class HumanAgent:
 
     def commitment(self, request: Commitment) -> int:
         prices = ", ".join(f"{k}: {q.total}" for k, q in enumerate(request.quotes, 1))
+        lo = 0 if request.allow_withdraw else 1
+        withdraw = " 0 withdraws." if request.allow_withdraw else " (must commit ≥1 step)."
         text = (
             f"Attack on {request.target} {self._context(request.context)}: how many steps? "
-            f"Stamina by steps: {prices}. 0 withdraws."
+            f"Stamina by steps: {prices}.{withdraw}"
         )
 
         def parse(line: str) -> int:
             k = int(line)
-            if not 0 <= k <= request.max_steps:
+            if not lo <= k <= request.max_steps:
                 raise _Invalid
             return k
 
@@ -453,6 +461,17 @@ class HumanAgent:
                 f"  a {t:<9} opportunist melee attack (max {request.opportunist_budget} stamina)"
                 for t in request.targets
             ]
+            if request.opportunist_slip is not None and request.opportunist_slip_targets:
+                by_target: dict[str, list[Cell]] = {}
+                for cell, tgts in request.opportunist_slip_targets.items():
+                    for t in tgts:
+                        by_target.setdefault(t, []).append(cell)
+                for t, cells in sorted(by_target.items()):
+                    sample = " ".join(f"{x},{y}" for x, y in sorted(cells)[:6])
+                    lines.append(
+                        f"  a {t:<9} X,Y  opportunist slip (free, up to "
+                        f"{request.opportunist_slip.max_squares} sq) + attack (e.g. {sample})"
+                    )
             lines += [
                 f"  s {t:<9} opportunist shot (max {request.opportunist_budget} stamina)"
                 for t in request.shots
@@ -478,8 +497,13 @@ class HumanAgent:
                 return Draw(_pick(arg, [d.loadout for d in request.draws]))
             if cmd == "u":
                 return self._ability(words, request.abilities)
-            if cmd == "a" and request.targets:
-                return Attack(_pick(arg, request.targets))
+            if cmd == "a":
+                if len(words) >= 3 and request.opportunist_slip is not None:
+                    slip_mv = self._route(obs, request.opportunist_slip, words[2:])
+                    allowed = request.opportunist_slip_targets.get(slip_mv.path[-1], ())
+                    return Attack(_pick(arg, allowed), slip_path=slip_mv.path)
+                if request.targets:
+                    return Attack(_pick(arg, request.targets))
             if cmd == "s" and request.shots:
                 return Shoot(_pick(arg, request.shots))
             if cmd == "prone" and request.can_drop_prone:
@@ -637,12 +661,21 @@ class HumanAgent:
     def dive(self, request: DiveRequest) -> MoveAnswer:
         obs = request.observation
         better = sorted(c for c, level in request.cover_after.items() if level > request.cover)
-        lines = [
-            self._status(obs),
-            f"{request.shooter}'s roll {self._context(request.context)}: {request.damage} "
-            f"damage, {request.crit_dice} critical dice. Move (dive for cover, or Tactical "
-            "Withdrawal's step), or p to stay.",
-        ]
+        if request.melee_dive_bonus > 0:
+            label = "Clean Escape" if request.melee_dive_bonus >= 2 else "Slip Away"
+            intro = (
+                f"{request.shooter}'s melee attack {self._context(request.context)}: "
+                f"{request.damage} damage, {request.crit_dice} critical dice. {label}: dash out "
+                f"of reach for +{request.melee_dive_bonus} MD (no OA from {request.shooter} "
+                f"unless held), or p to stay."
+            )
+        else:
+            intro = (
+                f"{request.shooter}'s roll {self._context(request.context)}: {request.damage} "
+                f"damage, {request.crit_dice} critical dice. Move (dive for cover, or Tactical "
+                "Withdrawal's step), or p to stay."
+            )
+        lines = [self._status(obs), intro]
         if request.defense is not None:
             lines.append(
                 f"  staying: block {request.damage} against defense {request.defense}"
@@ -735,6 +768,30 @@ class HumanAgent:
             raise _Invalid
 
         return self._read("\n".join(lines), "ability> ", parse)
+
+    def forced_move(self, request: ForcedMoveRequest) -> ForceMove | Pass:
+        dests = " ".join(f"{x},{y}" for x, y in request.destinations)
+        if request.ability == "duelist_footwork":
+            intro = (
+                f"Duelist Footwork {self._context(request.context)}: step 1 square (spends "
+                f"remaining free movement; avoids target OA unless held). Options: {dests}, or p."
+            )
+        else:
+            intro = (
+                f"{request.ability} {self._context(request.context)}: move {request.target} "
+                f"from {request.origin} to one of {dests}, or p to pass."
+            )
+
+        def parse(line: str) -> ForceMove | Pass:
+            words = line.split() or ["p"]
+            if words[0] in ("p", "pass"):
+                return Pass()
+            cell = _cell(words[-1])
+            if cell not in request.destinations:
+                raise _Invalid
+            return ForceMove(cell)
+
+        return self._read(intro, "move> ", parse)
 
 
 def _objective_line(o: ObjectiveView) -> str:

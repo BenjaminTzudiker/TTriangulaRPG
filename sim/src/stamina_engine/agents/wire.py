@@ -102,6 +102,8 @@ def view(v: CombatantView) -> dict[str, Any]:
         out["reach_hold"] = v.reach_hold
     if v.parked:
         out["returning"] = v.parked
+    if v.off_balance:
+        out["off_balance"] = True
     if v.trackers is not None:
         out["counters"] = to_wire(v.trackers)
         out["free_move_left"] = v.free_move_left

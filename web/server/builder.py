@@ -15,6 +15,7 @@ from stamina_engine.abilities.tree import (
     CORE_TREES,
     TREE_ABILITIES,
     core_ability_spec,
+    is_ability_in_version,
     tree_schema,
     validate_tree_abilities,
 )
@@ -180,7 +181,7 @@ def builder_schema(ruleset_name: str | None = None) -> dict[str, Any]:
         "armors": armors,
         "shields": shields,
         "cores": cores,
-        "class_trees": tree_schema(),
+        "class_trees": tree_schema(version=res.ability_catalog_version()),
         "maps": maps_out,
     }
 
@@ -232,8 +233,12 @@ def _attr_hints(build: Build, rules: RuleSet, table: EquipmentTable) -> dict[str
                 if nxt % 2 == 0
                 else "+1 Help Dying rolls"
             )
+            if nxt == 3 and rules.resources.ability_catalog_version() == "v0_13_4":
+                note += ", unlocks Trained Guard (Monk T3)"
         elif attr == "WIL":
             note = "+1 Ready Poise hold & Unshaken HP threshold"
+            if nxt == 3 and rules.resources.ability_catalog_version() == "v0_13_4":
+                note += ", unlocks Trained Guard (Monk T3)"
         elif attr == "CUN":
             note = "+1 Initiative & Opportunist budget"
         hints[attr] = {
@@ -350,11 +355,15 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
             errors.append(f"Over Ability Points budget: {ap_spent} spent, {ap_budget} available.")
 
     # Tree & prereq checks
+    ab_version = res.ability_catalog_version()
+    attrs_dict = build.attributes.as_dict()
     tree_errs = validate_tree_abilities(
         build.cores,
         build.abilities,
         check_prereqs=not ignore_budget,
         in_fight_cores=in_fight,
+        attributes=attrs_dict,
+        version=ab_version,
     )
     errors.extend(tree_errs)
 
@@ -371,7 +380,9 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
     # Per-ability live unlock/lock state for the 4 class trees.
     selected_set = set(build.abilities)
     ability_states: dict[str, dict[str, Any]] = {}
-    for ab_id in TREE_ABILITIES:
+    for ab_id, ab_spec in TREE_ABILITIES.items():
+        if not is_ability_in_version(ab_spec, ab_version) and ab_id not in selected_set:
+            continue
         if ab_id in selected_set:
             ability_states[ab_id] = {"status": "selected", "reason": None}
         elif ignore_budget:
@@ -382,6 +393,8 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
                 (*build.abilities, ab_id),
                 check_prereqs=True,
                 in_fight_cores=in_fight,
+                attributes=attrs_dict,
+                version=ab_version,
             )
             # Filter to errors that aren't already caused by existing selections
             new_errs = [e for e in cand_errs if e not in tree_errs]

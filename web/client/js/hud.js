@@ -9,8 +9,14 @@ const ABILITY_NOTES = {
   poised_guard: "hold stamina for prepaid perfect blocks",
   poised_guard_1: "1 prepaid perfect block from held stamina",
   poised_guard_2: "2 prepaid perfect blocks from held stamina",
+  poised_guard_3: "3 prepaid perfect blocks from held stamina (Trained Guard)",
   press_the_wound: "recover stamina on melee wound",
   cornered: "+1 free final step vs holder (+1 esc)",
+  duelist: "+1 movement & once/turn 1-sq footwork after melee attack",
+  off_balance: "grazing melee blocks disable target's non-hold OAs until next turn ends",
+  slip_away: "dash out of melee reach before blocking for +1 MD",
+  clean_escape: "+2 MD on Slip Away; +2 RD on ranged dives",
+  trained_guard: "Poised Guard & Deflect Missiles buy up to 3 blocks",
   interpose: "lend shield bonus to adjacent ally",
   intercept: "dash adjacent to ally and Interpose",
   stand_your_ground: "spend 2 stam/sq to resist Forced Movement",
@@ -471,6 +477,9 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
       if (u.prone) {
         tags.push({ text: "PRONE", tip: "prone" });
       }
+      if (u.off_balance) {
+        tags.push({ text: "OFF-BALANCE", tip: "off_balance" });
+      }
       if (u.counters?.actions_this_turn) {
         tags.push({ text: `Escalation +${u.counters.actions_this_turn}`, tip: "escalation" });
       }
@@ -504,6 +513,11 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
       if (u.status === "active" && u.prone) {
         statusMarkers.push(
           `<span class="status-pill status-prone has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="prone">⬇ PRONE</span>`
+        );
+      }
+      if (u.status === "active" && u.off_balance) {
+        statusMarkers.push(
+          `<span class="status-pill status-off-balance has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="off_balance">⚖ OFF-BALANCE</span>`
         );
       }
       if (u.dying) {
@@ -997,6 +1011,7 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
 }
 
 function _renderStepsDeck(deck, req, f, hints, ui, actions, mustCommit = false) {
+  const noWithdraw = Boolean(mustCommit || f.allow_withdraw === false);
   const quotes = f.quotes || [];
   const stepDmg = hints.step_damage || [];
   const formula = hints.weapon_formula ? ` · ${hints.weapon_formula} / step` : "";
@@ -1020,7 +1035,7 @@ function _renderStepsDeck(deck, req, f, hints, ui, actions, mustCommit = false) 
   }
 
   const cards = [
-    ...(mustCommit
+    ...(noWithdraw
       ? []
       : [
           `<button class="option-card" data-steps="0" data-preview-stam="0"><span class="opt-main">0 · Withdraw <kbd>Space</kbd></span><span class="opt-sub">0 stam</span></button>`,
@@ -1040,7 +1055,7 @@ function _renderStepsDeck(deck, req, f, hints, ui, actions, mustCommit = false) 
   deck.innerHTML = `
     <div class="deck-header">
       <div class="deck-title">Attack Commitment · ${esc(req.who)} → ${esc(f.target)}${esc(formula)}</div>
-      <div class="deck-sub">Keys 1–${quotes.length} to commit, 0 or Space to withdraw</div>
+      <div class="deck-sub">${noWithdraw ? `Keys 1–${quotes.length} to commit (cannot withdraw)` : `Keys 1–${quotes.length} to commit, 0 or Space to withdraw`}</div>
     </div>
     ${sweepHtml}
     <div class="deck-row">${cards.join("")}</div>`;
@@ -1332,6 +1347,78 @@ function _wireDashHoldControls(deck, f, ui, actions, submitHold) {
   });
 }
 
+function _buildOpportunistSlipControls(f, hints, ui) {
+  const byTarget = hints?.opportunist_slip_by_target || {};
+  const targets = Object.keys(byTarget);
+  if (!targets.length) return { buttons: "", strip: "" };
+  const activeTgt = ui.draftSlipTarget && byTarget[ui.draftSlipTarget] ? ui.draftSlipTarget : null;
+  const maxSq = f.opportunist_slip?.max_squares ?? 1;
+  const buttons = targets
+    .map((tid) => {
+      const cells = byTarget[tid] || [];
+      const active = activeTgt === tid ? "btn-teal" : "btn-danger";
+      const hintTxt = cells.length === 1 ? ` (${cells[0][0]},${cells[0][1]})` : ` (${cells.length} sq)`;
+      return `<button class="btn btn-sm ${active}" data-opp-slip-target="${esc(tid)}" title="Opportunist free slip (up to ${maxSq} sq, no dash cost/escalation; normal OAs apply; cannot withdraw) + attack ${esc(tid)}">Slip → Attack ${esc(tid)}${esc(hintTxt)}</button>`;
+    })
+    .join("");
+  let strip = "";
+  if (activeTgt) {
+    const cells = byTarget[activeTgt] || [];
+    const pills = cells
+      .slice(0, 12)
+      .map(
+        (c) =>
+          `<button class="btn btn-sm btn-danger" data-opp-slip-dest="${c[0]},${c[1]}">(${c[0]}, ${c[1]})</button>`
+      )
+      .join("");
+    strip = `<div class="preblock-strip">
+      <span class="preblock-label">Opportunist Slip → ${esc(activeTgt)} (pick square on map or below · free, no withdraw):</span>
+      ${pills}
+      <button class="btn btn-sm btn-ghost" id="opp-slip-cancel">Cancel <kbd>Esc</kbd></button>
+    </div>`;
+  }
+  return { buttons, strip };
+}
+
+function _wireOpportunistSlipControls(deck, hints, ui, actions, submitFn) {
+  const byTarget = hints?.opportunist_slip_by_target || {};
+  const paths = hints?.opportunist_slip_paths || {};
+  const fireSlip = (tid, cell) => {
+    const key = `${cell[0]},${cell[1]}`;
+    const path = paths[key];
+    ui.draftSlipTarget = null;
+    submitFn(
+      path
+        ? { action: "attack", target: tid, slip_path: path }
+        : { action: "attack", target: tid, slip_dest: cell }
+    );
+  };
+  deck.querySelectorAll("[data-opp-slip-target]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tid = btn.dataset.oppSlipTarget;
+      const cells = byTarget[tid] || [];
+      if (cells.length === 1) {
+        fireSlip(tid, cells[0]);
+      } else {
+        ui.draftSlipTarget = ui.draftSlipTarget === tid ? null : tid;
+        actions.rerender?.();
+      }
+    });
+  });
+  deck.querySelectorAll("[data-opp-slip-dest]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tid = ui.draftSlipTarget;
+      if (!tid) return;
+      const [x, y] = btn.dataset.oppSlipDest.split(",").map(Number);
+      fireSlip(tid, [x, y]);
+    });
+  });
+  deck.querySelector("#opp-slip-cancel")?.addEventListener("click", () => {
+    ui.draftSlipTarget = null;
+    actions.rerender?.();
+  });
+}
+
 function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
   const players = snap.room.players || {};
   const beforeTxt = dp.next_turn_of ? `Before ${dp.next_turn_of}'s turn` : "Between turns";
@@ -1411,6 +1498,7 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
         `<button class="btn btn-sm btn-danger" data-dash-act="attack" data-target="${esc(t)}">Opportunist Attack ${esc(t)}</button>`
     );
     const dashHints = req.hints || {};
+    const slipUi = _buildOpportunistSlipControls(f, dashHints, ui);
     const shots = (f.shots || []).map((t) => {
       const sp = dashHints.shot_previews?.[t];
       const lbl = sp?.is_thrown
@@ -1468,11 +1556,13 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
         ${statusChips}
       </div>
       ${_buildDashHoldControls(f, ui)}
+      ${slipUi.strip}
       <div class="deck-row">
         ${pathBar}
         ${draws.join("")}
         ${abils.join("")}
         ${atks.join("")}
+        ${slipUi.buttons}
         ${shots.join("")}
         ${stanceBtns.join("")}
         ${passBtn}
@@ -1513,6 +1603,9 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
       });
     });
     _wireDashHoldControls(deck, f, ui, actions, (payload) => actions.dashAct(req.who, payload));
+    _wireOpportunistSlipControls(deck, dashHints, ui, actions, (payload) =>
+      actions.dashAct(req.who, payload)
+    );
     return;
   }
 
@@ -1676,6 +1769,7 @@ function _renderOffTurnDeck(deck, req, f, hints, ui, squad, actions) {
   const atks = (f.targets || []).map(
     (t) => `<button class="btn btn-sm btn-danger" data-act="attack" data-target="${esc(t)}">Opportunist Attack ${esc(t)}</button>`
   );
+  const slipUi = _buildOpportunistSlipControls(f, hints, ui);
   const shots = (f.shots || []).map((t) => {
     const sp = hints.shot_previews?.[t];
     const lbl = sp?.is_thrown
@@ -1706,11 +1800,13 @@ function _renderOffTurnDeck(deck, req, f, hints, ui, squad, actions) {
       <div class="deck-sub">${f.moves ? `Click tile to dash (up to ${f.moves.max_squares} sq) or Space to pass` : "Pass or react"}</div>
     </div>
     ${_buildDashHoldControls(f, ui)}
+    ${slipUi.strip}
     <div class="deck-row">
       ${pathBar}
       ${draws.join("")}
       ${abils.join("")}
       ${atks.join("")}
+      ${slipUi.buttons}
       ${shots.join("")}
       <button class="btn btn-sm btn-primary" data-act="pass">Pass ${esc(req.who)} <kbd>Space</kbd></button>
       ${
@@ -1753,6 +1849,7 @@ function _renderOffTurnDeck(deck, req, f, hints, ui, squad, actions) {
     });
   });
   _wireDashHoldControls(deck, f, ui, actions, (payload) => actions.submit(payload));
+  _wireOpportunistSlipControls(deck, hints, ui, actions, (payload) => actions.submit(payload));
 }
 
 function _renderHoldsDeck(deck, req, f, ui, tactical, actions) {
@@ -2054,11 +2151,17 @@ function _renderDiveDeck(deck, req, f, ui, actions) {
     );
   }
 
+  const meleeBonus = f.melee_dive_bonus || 0;
+  const slipLabel = meleeBonus >= 2 ? "Clean Escape" : "Slip Away";
   const titleTxt = f.intercept_target
     ? `Intercept for ${f.intercept_target} · ${f.shooter} rolled ${f.damage}${f.crit_dice ? ` (${f.crit_dice} crit!)` : ""}`
+    : meleeBonus > 0
+    ? `${slipLabel} (+${meleeBonus} MD) · ${f.shooter} rolled ${f.damage}${f.crit_dice ? ` (${f.crit_dice} crit!)` : ""}`
     : `React / Dive · ${f.shooter} rolled ${f.damage}${f.crit_dice ? ` (${f.crit_dice} crit!)` : ""}`;
   const subTxt = f.intercept_target
     ? `Click a highlighted square adjacent to ${f.intercept_target} to dash & lend your shield bonus, or Space to pass`
+    : meleeBonus > 0
+    ? `Click a highlighted out-of-reach square to dash (+${meleeBonus} MD; no OA from ${f.shooter} unless held), or Space to stay`
     : `Click a highlighted tile on the map${f.moves?.max_squares ? ` (up to ${f.moves.max_squares} sq)` : ""} (cyan = better cover), Dive Prone (P), or Space to stay`;
 
   deck.innerHTML = `
@@ -2148,18 +2251,26 @@ function _renderAbilityDeck(deck, req, f, actions) {
 
 function _renderForceMoveDeck(deck, req, f, actions) {
   const dests = f.destinations || [];
-  const label = abilLabel(f.ability || "shove");
+  const isFootwork = f.ability === "duelist_footwork";
+  const label = isFootwork ? "Duelist Footwork" : abilLabel(f.ability || "shove");
+  const verb = isFootwork ? "Step to" : "Push to";
   const btns = dests.map(
     (d, i) =>
       `<button class="option-card" data-fm-x="${d[0]}" data-fm-y="${d[1]}">
-        <span class="opt-main">Push to (${d[0]}, ${d[1]}) ${i < 9 ? `<kbd>${i + 1}</kbd>` : ""}</span>
-        <span class="opt-sub">1 square</span>
+        <span class="opt-main">${verb} (${d[0]}, ${d[1]}) ${i < 9 ? `<kbd>${i + 1}</kbd>` : ""}</span>
+        <span class="opt-sub">${isFootwork ? "spends remaining free move" : "1 square"}</span>
       </button>`
   );
+  const title = isFootwork
+    ? `${label} · ${req.who}`
+    : `${label} · ${req.who} → push ${f.target}`;
+  const sub = isFootwork
+    ? "Step 1 square (spends all remaining free movement; no OA from target unless held), or Space to decline"
+    : "Choose a destination square (click on board or below), or Space to decline";
   deck.innerHTML = `
     <div class="deck-header">
-      <div class="deck-title">${esc(label)} · ${esc(req.who)} → push ${esc(f.target)}</div>
-      <div class="deck-sub">Choose a destination square (click on board or below), or Space to decline</div>
+      <div class="deck-title">${esc(title)}</div>
+      <div class="deck-sub">${esc(sub)}</div>
     </div>
     <div class="deck-row">
       ${btns.join("")}

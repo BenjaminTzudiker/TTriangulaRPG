@@ -77,7 +77,7 @@ class Ability:
 IN_FIGHT_CORES: dict[str, tuple[str, ...]] = {
     "fighter_core": ("second_wind",),
     "barbarian_core": ("press_the_wound",),
-    "monk_core": ("poised_guard_1", "poised_guard_2"),
+    "monk_core": ("poised_guard_1", "poised_guard_2", "poised_guard_3"),
     "rogue_core": (),  # Opportunist is offered in OffTurnMove (dash phases)
 }
 

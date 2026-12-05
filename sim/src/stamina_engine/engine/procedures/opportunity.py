@@ -101,7 +101,10 @@ def _reaching(b: Battle, attacker: CombatantState, square: Cell) -> list[tuple[s
 
 def _held_only(b: Battle, attacker: CombatantState, slot: str) -> bool:
     """Packet 0.12.4 (Unarmed Strikes): an unarmed OA is paid entirely from held stamina,
-    unless Martial Artist or Brawler frees both-hands-free unarmed OAs."""
+    unless Martial Artist or Brawler frees both-hands-free unarmed OAs.
+    Packet 0.13.4 (Off-Balance): an off-balance creature can only spend held stamina on OAs."""
+    if attacker.off_balance_turns > 0:
+        return True
     if slot == "unarmed" and attacker.gear.unarmed_oa_free:
         return False
     return slot == "unarmed" and b.rules.defenses.unarmed_oa_needs_hold()
@@ -191,6 +194,8 @@ def _unable_reason(
         else 0
     )
     prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
+    if tokens == 0 and attacker.off_balance_turns > 0:
+        return "off_balance"
     if tokens == 0 and all(_held_only(b, attacker, slot) for slot, _w in reaching):
         return "needs_hold"
     for slot, w in reaching:
@@ -312,6 +317,14 @@ def opportunity_attack(
         blocks = declare_blocks(
             b, attacker, target, attack, defense=defense, armor=faced_armor(target, weapon)
         )
+        if (
+            blocks.grazing > 0
+            and "off_balance" in attacker.profile.abilities
+            and target.team != attacker.team
+        ):
+            turns = 1 if b.state.turn_of is None else 2
+            b.ops.set_off_balance(target, turns)
+            b.ops.ability_used(attacker, "off_balance", "opportunity", 0)
         outcome = armor_and_crits(
             b, attacker, target, attack, blocks, defense=defense, pierce=weapon.piercing
         )

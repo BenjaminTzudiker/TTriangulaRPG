@@ -207,8 +207,13 @@ class Broker:
             sweep_cells = ()
         else:
             raise RulesError(f"{req.who} committed {raw!r}; options 0..{req.max_steps}")
-        if not isinstance(steps, int) or isinstance(steps, bool) or not 0 <= steps <= req.max_steps:
-            raise RulesError(f"{req.who} committed {steps!r}; options 0..{req.max_steps}")
+        low = 0 if req.allow_withdraw else 1
+        if (
+            not isinstance(steps, int)
+            or isinstance(steps, bool)
+            or not low <= steps <= req.max_steps
+        ):
+            raise RulesError(f"{req.who} committed {steps!r}; options {low}..{req.max_steps}")
         if sweep_cells:
             if steps == 0:
                 raise RulesError(f"{req.who} can't sweep with 0 steps")
@@ -243,7 +248,7 @@ class Broker:
                     f"{req.who} can't push {req.target} to {answer.dest}; "
                     f"options {req.destinations}"
                 )
-            text = f"shove {req.target} {answer.dest[0]},{answer.dest[1]}"
+            text = f"{req.ability} {req.target} {answer.dest[0]},{answer.dest[1]}"
             acted = True
         elif isinstance(answer, Pass):
             text, acted = "pass", False
@@ -321,11 +326,25 @@ class Broker:
             self._check_ability(req.who, req.abilities, answer)
             text, acted = f"ability {answer.name}", True
         elif isinstance(answer, Attack):
-            if answer.target not in req.targets:
-                raise RulesError(
-                    f"{req.who} can't opportunist-attack {answer.target}; options {req.targets}"
+            if answer.slip_path:
+                self.check_path(
+                    req.who, req.observation.field, req.opportunist_slip, answer.slip_path
                 )
-            text, acted = f"attack {answer.target}", True
+                end_cell = answer.slip_path[-1]
+                legal_targets = req.opportunist_slip_targets.get(end_cell, ())
+                if answer.target not in legal_targets:
+                    raise RulesError(
+                        f"{req.who} can't opportunist-attack {answer.target} from {end_cell}; "
+                        f"options {legal_targets}"
+                    )
+                text = f"slip {path_text(answer.slip_path)} attack {answer.target}"
+                acted = True
+            else:
+                if answer.target not in req.targets:
+                    raise RulesError(
+                        f"{req.who} can't opportunist-attack {answer.target}; options {req.targets}"
+                    )
+                text, acted = f"attack {answer.target}", True
         elif isinstance(answer, Shoot):
             if answer.target not in req.shots:
                 raise RulesError(

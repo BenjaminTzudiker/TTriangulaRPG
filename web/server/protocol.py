@@ -184,10 +184,11 @@ def _ability_details(
                     }
                 )
             elif tree == "rogue":
-                cap = 1 + attrs.CUN
+                base_cap = rules.resources.opportunist_cap_base()
+                cap = base_cap + attrs.CUN
                 lines = [
                     *cspec.details,
-                    f"Current budget cap: {cap} stamina (1 + CUN {attrs.CUN}).",
+                    f"Current budget cap: {cap} stamina ({base_cap} + CUN {attrs.CUN}).",
                 ]
                 if opportunist_used:
                     lines.append("Status: USED since your last turn ended (resets at turn end).")
@@ -253,9 +254,11 @@ def _ability_details(
                         cost_parts.append("+2 shield")
                     if prone_extra:
                         cost_parts.append(f"+{prone_extra} prone")
+                    max_blks = 3 if "trained_guard" in v.profile.abilities else 2
                     lines = [
                         f"Current cost: {eff_unit} held stamina per perfect block "
-                        f"({' '.join(cost_parts)}).",
+                        f"({' '.join(cost_parts)}), up to {max_blks} blocks"
+                        + (" (Trained Guard)." if max_blks == 3 else "."),
                         *cspec.details[:2],
                     ]
                     status_note = f"{eff_unit} held/blk" if eff_unit > 1 else None
@@ -405,9 +408,12 @@ def combatant_explanations(
         )
         parts: list[str] = []
         if q_free is not None:
-            parts.append(
-                "free on turn before acting" if q_free.total == 0 else f"{q_free.total}s on turn"
+            free_txt = (
+                "free at turn start before moving/acting"
+                if rules.ranged.free_draw_needs_unacted()
+                else "free on turn before acting"
             )
+            parts.append(free_txt if q_free.total == 0 else f"{q_free.total}s on turn")
         if q_off is not None:
             tag = "quick-draw, " if (lo.weapon and lo.weapon.quick_draw) else ""
             if q_after is not None and q_after.total == q_off.total:
@@ -524,13 +530,15 @@ def combatant_explanations(
         )
     rx_bonus = rules.ranged.reaction_defense()
     if rx_bonus:
+        eff_rx = rx_bonus + (1 if "clean_escape" in v.profile.abilities else 0)
+        ce_tag = " (Clean Escape)" if eff_rx > rx_bonus else ""
         note = (
-            " (does not stack with Prone's +1 RD)"
+            f" (does not stack with Prone's +{mv_rule.prone_ranged_defense()} RD)"
             if mv_rule.allows_prone()
             else " (only against a shot you dash in reaction to)"
         )
         rd_potential.append(
-            f"Reacting / diving to a shot: +{_fmt_signed(rx_bonus).lstrip('+')} RD{note}"
+            f"Reacting / diving to a shot: +{eff_rx} RD{ce_tag}{note}"
         )
     if mv_rule.allows_prone() and not v.prone:
         rd_potential.append(
@@ -572,12 +580,18 @@ def combatant_explanations(
     # --- Movement ---
     mov_lines: list[str] = []
     if isinstance(mv_rule, V09Movement):
+        duel_part = " + 1 (Duelist)" if g.duelist_active else ""
         mov_lines.append(
             f"Free movement: {mv_rule.free_base} base + {odd_count(attrs.AGI)} "
-            f"(odd AGI {attrs.AGI}) = {g.movement} sq/turn"
+            f"(odd AGI {attrs.AGI}){duel_part} = {g.movement} sq/turn"
         )
     else:
         mov_lines.append(f"Free movement: {g.movement} sq/turn")
+    if g.duelist_active:
+        mov_lines.append(
+            "Duelist active (1H light/medium weapon, empty off-hand): once/turn after a melee "
+            "attack, spend all remaining free movement to step 1 sq (no OA from target unless held)"
+        )
     mov_potential = [
         f"Extra on-turn move: +{g.extra_squares_per_purchase} sq/purchase "
         f"(base {dash_base} stam + escalation)",
@@ -925,6 +939,15 @@ def combatant_explanations(
                 "Second Wind cannot be used again until that recovery has been skipped.",
             ],
         },
+        "off_balance": {
+            "title": "Off-Balance",
+            "summary": "Made a grazing block against an enemy with Off-Balance (Rogue T2).",
+            "lines": [
+                "Cannot spend ready (non-held) stamina on opportunity attacks until the end "
+                "of the next turn.",
+                "Held stamina on a target can still be spent on opportunity attacks as normal.",
+            ],
+        },
     }
     for ab in abilities_info:
         explanations[f"ability:{ab['id']}"] = {
@@ -993,6 +1016,8 @@ def combatant_card(
             "recovery": v.profile.recovery,
             "stamina_max_full": v.profile.stamina_max,
             "prone": v.prone,
+            "off_balance": v.off_balance,
+            "duelist_active": g.duelist_active,
             "reach_hold": v.reach_hold,
             "skip_next_recovery": skip_next_recovery,
             "dying": dying,
@@ -1387,9 +1412,21 @@ def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
     elif isinstance(req, OffTurnMove):
         if req.moves is not None:
             hints["cheapest_paths"] = _paths_hint(obs, req.moves, rules)
-        if req.targets:
+        slip_targets_all: list[str] = []
+        if req.opportunist_slip is not None:
+            hints["opportunist_slip_paths"] = _paths_hint(obs, req.opportunist_slip, rules)
+        if req.opportunist_slip_targets:
+            by_target: dict[str, list[list[int]]] = {}
+            for cell, tgts in sorted(req.opportunist_slip_targets.items()):
+                for tid in tgts:
+                    by_target.setdefault(tid, []).append([cell[0], cell[1]])
+                    if tid not in slip_targets_all:
+                        slip_targets_all.append(tid)
+            hints["opportunist_slip_by_target"] = by_target
+        all_melee_targets = tuple(dict.fromkeys([*req.targets, *slip_targets_all]))
+        if all_melee_targets:
             hints["attack_quotes"] = _attack_quotes_hint(
-                obs, req.targets, rules, max_spend=req.opportunist_budget
+                obs, all_melee_targets, rules, max_spend=req.opportunist_budget
             )
         if req.shots:
             hints["shot_previews"] = _shot_previews_hint(
@@ -1462,7 +1499,10 @@ def encode_answer(kind: str, answer: object) -> dict[str, Any]:
     """Serialize any typed engine answer to a structured JSON dictionary."""
     if kind in ("turn", "off_turn", "react"):
         if isinstance(answer, Attack):
-            return {"action": "attack", "target": answer.target}
+            out_atk: dict[str, Any] = {"action": "attack", "target": answer.target}
+            if answer.slip_path:
+                out_atk["slip_path"] = [[x, y] for x, y in answer.slip_path]
+            return out_atk
         if isinstance(answer, Shoot):
             out_sh: dict[str, Any] = {"action": "shoot", "target": answer.target}
             if answer.hand:
@@ -1659,7 +1699,26 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
         if action == "ability":
             return UseAbility(_str(payload.get("name"), "name"))
         if action == "attack":
-            return Attack(_str(payload.get("target"), "target"))
+            target_id = _str(payload.get("target"), "target")
+            slip_path: tuple[Cell, ...] = ()
+            if "slip_path" in payload and payload["slip_path"] is not None:
+                raw_sp = payload["slip_path"]
+                if not isinstance(raw_sp, list) or not raw_sp:
+                    raise RulesError("slip_path must be a non-empty list of [x, y] squares")
+                slip_path = tuple(_cell(c, "slip_path") for c in raw_sp)
+            elif "slip_dest" in payload and payload["slip_dest"] is not None:
+                if req.opportunist_slip is None:
+                    raise RulesError("opportunist slip is not available right now")
+                dest = _cell(payload["slip_dest"], "slip_dest")
+                if dest not in req.opportunist_slip.destinations:
+                    raise RulesError(f"cannot slip to square {dest}")
+                route = Board(req.observation, rules).route(
+                    req.opportunist_slip, [dest], req.opportunist_slip.max_squares
+                )
+                if route is None:
+                    raise RulesError(f"no legal slip path to {dest}")
+                slip_path = route.path
+            return Attack(target_id, slip_path=slip_path)
         if action == "shoot":
             return Shoot(_str(payload.get("target"), "target"), hand=str(payload.get("hand") or ""))
         if action in ("hold", "holds"):

@@ -193,6 +193,8 @@ def _poised_guard_usable(
         block."""
         if int(facts.get("damage", 0)) <= 0:
             return False
+        if n > 2 and "trained_guard" not in c.profile.abilities:
+            return False
         if bool(facts.get("ranged", 0)) and "deflect_missiles" not in c.profile.abilities:
             return False
         unit = b.rules.resources.poised_guard_block_cost(c.gear.armor, c.gear.shield is not None)
@@ -249,5 +251,17 @@ POISED_GUARD_2 = register(
         usable=_poised_guard_usable(2),
         apply=_poised_guard_apply(2),
         cites=("Packet: Core Abilities",),
+    )
+)
+
+POISED_GUARD_3 = register(
+    Ability(
+        "poised_guard_3",
+        frozenset({"before_blocks"}),
+        strain=0,
+        stamina=0,
+        usable=_poised_guard_usable(3),
+        apply=_poised_guard_apply(3),
+        cites=("Packet: Core Abilities", "Packet: Abilities"),
     )
 )

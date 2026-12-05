@@ -10,7 +10,7 @@ import { ScenarioCreator } from "./scenario_creator.js";
 
 const DEFAULT_MATCH_SPEC = {
   name: "custom-chokepoint-clash",
-  ruleset: "v0.13.3",
+  ruleset: "v0.13.4",
   map: "chokepoint",
   seed: 42,
   combatants: [
@@ -42,6 +42,7 @@ const ui = {
   hoveredRosterUnit: null,
   hoverPreview: null, // { who, stamCost, hpLoss }
   draftPath: [],
+  draftSlipTarget: null,
   dropProneAfterMove: false,
   draftHolds: {},
   draftReachHold: 0,
@@ -167,6 +168,7 @@ function resetDraftsForPrompt(snap) {
   promptStartedAt = performance.now();
   ui.hoverPreview = null;
   ui.draftPath = [];
+  ui.draftSlipTarget = null;
   ui.dropProneAfterMove = false;
   ui.draftHolds = {};
   ui.draftReachHold = 0;
@@ -612,6 +614,35 @@ const board = new TacticalBoard(els.canvas, els.canvasTooltip, {
   },
   onClickDashUnit: (cid) => actions.dashClaim(cid),
   onClickAttackTarget: (tid) => actions.submit({ action: "attack", target: tid }),
+  onClickSlipTarget: (tid) => {
+    const req = getActiveRequest(snapshot);
+    const cells = req?.hints?.opportunist_slip_by_target?.[tid] || [];
+    if (!cells.length) return;
+    if (cells.length === 1) {
+      const key = `${cells[0][0]},${cells[0][1]}`;
+      const path = req.hints?.opportunist_slip_paths?.[key];
+      ui.draftSlipTarget = null;
+      actions.submit(
+        path
+          ? { action: "attack", target: tid, slip_path: path }
+          : { action: "attack", target: tid, slip_dest: cells[0] }
+      );
+      return;
+    }
+    ui.draftSlipTarget = ui.draftSlipTarget === tid ? null : tid;
+    redraw();
+  },
+  onClickSlipDest: (tid, dest) => {
+    const req = getActiveRequest(snapshot);
+    const key = `${dest[0]},${dest[1]}`;
+    const path = req?.hints?.opportunist_slip_paths?.[key];
+    ui.draftSlipTarget = null;
+    actions.submit(
+      path
+        ? { action: "attack", target: tid, slip_path: path }
+        : { action: "attack", target: tid, slip_dest: dest }
+    );
+  },
   onClickShootTarget: (tid) => actions.submit({ action: "shoot", target: tid }),
   onClickHelpTarget: (tid) => actions.submit({ action: "help", target: tid }),
   onClickForceMoveDest: (dest) => actions.submit({ action: "force_move", dest }),

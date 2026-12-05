@@ -165,12 +165,11 @@ class AbilityPolicy:
         return now - after >= self.w
 
     def _poised_guard(self, request: AbilityRequest) -> UseAbility | None:
-        """0.12.0+ Monk (Poised Guard): compare spending 0, 1 or 2 Poised Guard blocks on the
-        attacker (each costing 1 held stamina in 0.12.0–0.12.3, or 1 + armor tier + 2 for a
-        shield in 0.12.4), valuing each spent held point at 1 stamina."""
+        """0.12.0+ Monk (Poised Guard) & 0.13.4 Trained Guard: compare spending 0..2 (or 0..3)
+        Poised Guard blocks on the attacker, valuing each spent held point at 1 stamina."""
         offered = {o.name for o in request.options}
         choices = [
-            (n, f"poised_guard_{n}") for n in (1, 2) if f"poised_guard_{n}" in offered
+            (n, f"poised_guard_{n}") for n in (1, 2, 3) if f"poised_guard_{n}" in offered
         ]
         if not choices:
             return None
@@ -218,15 +217,45 @@ class AbilityPolicy:
                 return None
             tid = min(request.targets, key=lambda t: (obs.view(t).stamina, obs.view(t).hp))
             return Attack(tid), steps
+        if request.opportunist_slip is not None and request.opportunist_slip_targets and obs.field:
+            weapon = primary_melee_weapon(me.gear)
+            if weapon is not None and not weapon.ranged and me.trackers is not None:
+                cap = min(me.stamina, budget)
+                prone_extra = self.rules.movement.prone_stamina_extra() if me.prone else 0
+                steps = self.pricing.max_steps(
+                    weapon.base,
+                    cap,
+                    me.trackers,
+                    light=weapon.light,
+                    extra=me.gear.armor_action_extra + prone_extra,
+                )
+                if steps > 0:
+                    board = Board(obs, self.rules)
+                    slip = request.opportunist_slip
+                    routes = board.routes(slip, slip.max_squares)
+                    best_slip: (
+                        tuple[tuple[int, int, int], Cell, str, tuple[Cell, ...]] | None
+                    ) = None
+                    for cell, tids in request.opportunist_slip_targets.items():
+                        route = routes.get(cell)
+                        if route is None or not route.path:
+                            continue
+                        tid = min(tids, key=lambda t: (obs.view(t).stamina, obs.view(t).hp))
+                        tv = obs.view(tid)
+                        key = (int(route.total), tv.stamina, tv.hp)
+                        if best_slip is None or key < best_slip[0]:
+                            best_slip = (key, cell, tid, route.path)
+                    if best_slip is not None and best_slip[0][0] == 0:
+                        return Attack(best_slip[2], slip_path=best_slip[3]), steps
         if request.shots:
             tid = min(request.shots, key=lambda t: (obs.view(t).stamina, obs.view(t).hp))
             return Shoot(tid), 0
         return None
 
     def holds(self, request: HoldRequest) -> Holds | None:
-        """0.12.0+ Monk (Poised Guard): hold up to 2 Poised Guard blocks' worth of stamina on
-        the nearest active enemy when the loadout permits it, leaving at least 4 ready stamina
-        after recovery."""
+        """0.12.0+ Monk (Poised Guard): hold up to 2 (or 3 with Trained Guard) Poised Guard
+        blocks' worth of stamina on the nearest active enemy when the loadout permits it, leaving
+        at least 4 ready stamina after recovery."""
         obs = request.observation
         me = obs.me
         unit = self.rules.resources.poised_guard_block_cost(
@@ -241,7 +270,10 @@ class AbilityPolicy:
         if not request.targets:
             return None
         # Keep at least 4 ready stamina after recovery so blocking remains comfortable.
-        want = min(2 * unit, request.stamina, max(0, request.stamina + me.profile.recovery - 4))
+        pg_cap = 3 if "trained_guard" in me.profile.abilities else 2
+        want = min(
+            pg_cap * unit, request.stamina, max(0, request.stamina + me.profile.recovery - 4)
+        )
         spare = (want // unit) * unit
         if spare <= 0:
             return None

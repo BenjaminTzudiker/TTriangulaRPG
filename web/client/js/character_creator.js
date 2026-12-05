@@ -11,7 +11,7 @@ function esc(s) {
   }[c]));
 }
 
-function defaultDraft(ruleset = "v0.13.3") {
+function defaultDraft(ruleset = "v0.13.4") {
   return {
     id: null,
     name: "New Hero",
@@ -78,7 +78,7 @@ export class CharacterCreator {
     } else if (opts.cloneBuiltin) {
       await this.cloneBuiltin(opts.cloneBuiltin);
     } else if (!this._mounted) {
-      this.draft = defaultDraft(cat.baseline_ruleset || "v0.13.3");
+      this.draft = defaultDraft(cat.baseline_ruleset || "v0.13.4");
       this.dirty = false;
     }
 
@@ -102,7 +102,7 @@ export class CharacterCreator {
         id: rec.id,
         name: rec.name || rec.id,
         notes: rec.notes || "",
-        ruleset: rec.ruleset || this.catalog?.baseline_ruleset || "v0.13.3",
+        ruleset: rec.ruleset || this.catalog?.baseline_ruleset || "v0.13.4",
         build: deepClone(rec.build),
       };
       this.dirty = false;
@@ -126,7 +126,7 @@ export class CharacterCreator {
         id: null,
         name: `${rec.name} (Copy)`,
         notes: `Cloned from built-in build ${name}`,
-        ruleset: this.catalog?.baseline_ruleset || "v0.13.3",
+        ruleset: this.catalog?.baseline_ruleset || "v0.13.4",
         build: deepClone(rec.build),
       };
       this.dirty = true;
@@ -145,7 +145,7 @@ export class CharacterCreator {
   }
 
   startNew() {
-    this.draft = defaultDraft(this.catalog?.baseline_ruleset || "v0.13.3");
+    this.draft = defaultDraft(this.catalog?.baseline_ruleset || "v0.13.4");
     this.dirty = false;
     this.previewLoadout = "main";
     this._renderAll();
@@ -745,8 +745,14 @@ export class CharacterCreator {
       const crossTag = crossTrees.length
         ? `<span class="badge">Also ${esc(crossTrees.join(", "))}</span>`
         : "";
-      const prereqTag = ab.prereqs?.length
-        ? `<span class="ab-prereq">Req: ${esc(ab.prereqs.join(", "))}</span>`
+      const reqParts = [
+        ...(ab.prereqs || []),
+        ...(ab.attr_prereqs?.length
+          ? [ab.attr_prereqs.map((p) => `${p.attr} ${p.min}`).join(" or ")]
+          : []),
+      ];
+      const prereqTag = reqParts.length
+        ? `<span class="ab-prereq">Req: ${esc(reqParts.join(", "))}</span>`
         : "";
       return `<div class="ab-card ${isSel ? "is-selected" : ""} ${isLocked ? "is-locked" : ""}" data-toggle-ab="${esc(ab.id)}" title="${esc((ab.details || []).join("\n"))}">
         <div class="ab-card-head">
@@ -772,7 +778,7 @@ export class CharacterCreator {
 
     el.innerHTML = `
       <div class="creator-card-head">
-        <h2>Class Trees &amp; Abilities <span class="head-sub">Cores + 27 Packet Candidate Abilities</span></h2>
+        <h2>Class Trees &amp; Abilities <span class="head-sub">Cores + ${(this.schema.class_trees?.abilities || []).length} Abilities</span></h2>
         <div class="tree-tabs">${tabsHtml}</div>
       </div>
       ${coreCardHtml}

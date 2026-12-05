@@ -15,7 +15,7 @@ An **action** is one of:
 - an **aim step** on a ranged attack (see [[Aim]]);
 - a **dash** (see [[Dash]]);
 - **helping the dying** (see [[Dying and Death#Helping the Dying|Helping the Dying]]);
-- **drawing a weapon** after attacking, shooting or casting on your turn, or outside your turn (see [[Drawing Weapons]]);
+- **drawing a weapon** after you move or take an action on your turn, or outside your turn (see [[Drawing Weapons]]);
 - **equipping or removing a shield** (see [[Shields]]).
 
 Each action costs its base **+1 stamina for every action you've taken since your last turn ended**. That number is your **escalation**.
@@ -31,7 +31,7 @@ These aren't actions. They don't add to your escalation, and your escalation doe
 - **the free aim die** that comes with every shot (see [[Aim]]);
 - **paying to avoid an opportunity attack**, and **making one** (see [[Opportunity Attacks]]);
 - **setting a hold** (see [[Holds]]);
-- **free drawing** on your turn before attacking, shooting or casting (see [[Drawing Weapons]]).
+- **free drawing** at the start of your turn before you move or take any action (see [[Drawing Weapons]]).
 
 Outside your turn, the only actions you can take are a dash and drawing a weapon (see [[Drawing Weapons]]).
 

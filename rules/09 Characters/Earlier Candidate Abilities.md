@@ -35,3 +35,7 @@ Shelved alongside the second melee weapon's +1 Melee Defense (see [[Not in This 
 ## Shelved 0.12.3 Candidates
 
 - **Covering Hold** (was Fighter Tier 1): while using a shield, a hold you set on an enemy also triggered when it made a melee attack on an ally next to you if the enemy was within your reach, letting you make the hold's opportunity attack after that attack resolved and ending the hold. Replaced by [[Candidate Abilities#Interpose|Interpose]] (see [[Not in This Version]]).
+
+## Shelved 0.13.4 Candidates
+
+- **Patient Opportunist** (was Rogue Tier 2): split [[Core Abilities#Opportunist|Opportunist]] across any number of dash phases between your turns and use the same `1 + Cunning` limit to set non-action holds on enemies during dash phases (including from freshly recovered stamina). Shelved in 0.13.4 because dash-phase holds recreated a mandatory "act in the dash phase right before your turn" ritual with [[Candidate Abilities#Steady Aim|Steady Aim]], bypassed [[Holds]]'s end-of-turn recovery gate, and removed [[Core Abilities#Poised Guard|Poised Guard]]'s advance-read gamble in multiclass builds (see [[Not in This Version]]).

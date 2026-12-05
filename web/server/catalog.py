@@ -300,7 +300,10 @@ def get_builtin_scenario_spec(scenario_id: str) -> dict[str, Any]:
     _reject_path_chars(scenario_id, "scenario")
     if scenario_id not in _library_scenario_ids():
         raise ConfigError(f"unknown library scenario {scenario_id!r}")
-    sc = load_scenario(_scenarios_dir() / f"{scenario_id}.toml")
+    path = _scenarios_dir() / f"{scenario_id}.toml"
+    sc = _load_library_scenario(path)
+    if sc is None:
+        sc = load_scenario(path)
     first_team = sc.combatants[0].team if sc.combatants else ""
     spec: dict[str, Any] = {
         "name": f"{sc.name} (Copy)",

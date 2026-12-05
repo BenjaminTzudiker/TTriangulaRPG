@@ -960,7 +960,7 @@ function renderScenarioMeta() {
     .map(([t, n]) => `${t}: ${n}`)
     .join(" vs ");
   const chips = [
-    ...(sc.source === "custom" ? ["Custom Scenario"] : []),
+    sc.source === "custom" ? "Custom Scenario" : "Library Scenario",
     sc.map && sc.map_size ? `Map: ${sc.map} (${sc.map_size[0]}×${sc.map_size[1]})` : "All-adjacent arena",
     `Teams: ${teamsTxt}`,
     `Default seed: ${sc.seed}`,
@@ -1044,10 +1044,14 @@ els.createRoomForm.addEventListener("submit", async (e) => {
   try {
     let payload;
     if (createMode === "scenario") {
+      const selectedId = els.scenarioSelect.value;
+      const allSc = [...(catalog?.custom_scenarios || []), ...(catalog?.scenarios || [])];
+      const scMeta = allSc.find((s) => s.id === selectedId);
+      const defaultTitle = scMeta?.source === "custom" ? scMeta.name : selectedId;
       payload = {
-        scenario: els.scenarioSelect.value,
+        scenario: selectedId,
         ruleset: els.rulesetSelect.value,
-        title: els.roomTitleInput.value.trim() || els.scenarioSelect.value,
+        title: els.roomTitleInput.value.trim() || defaultTitle,
         ai_delay_ms: Number(els.aiDelaySelect.value),
         player_id: identity.id,
         player_name: identity.name,

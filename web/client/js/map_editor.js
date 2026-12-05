@@ -586,19 +586,23 @@ export class MapEditor {
 
   _drawRangeBands(ctx) {
     const unit = this.combatants.find((u) => u.id === this.selectedUnitId);
-    if (!unit || !unit.weapon_ranged || !Array.isArray(unit.spawn)) return;
+    const hasThrown = Boolean(unit?.thrown_weapon && (unit?.thrown_band_width || 0) > 0);
+    if (!unit || (!unit.weapon_ranged && !hasThrown) || !Array.isArray(unit.spawn)) return;
+    const isThrownOnly = !unit.weapon_ranged && hasThrown;
     const [cx, cy] = unit.spawn;
     const t = this.tile;
     const ox = this.offsetX;
     const oy = this.offsetY;
-    const bw = unit.weapon_band_width || 0;
+    const bw = isThrownOnly ? unit.thrown_band_width || 0 : unit.weapon_band_width || 0;
     const rings = [];
     if (bw > 0) {
       const maxD = Math.max(cx, this.width - 1 - cx, cy, this.height - 1 - cy);
-      for (let b = 1; b <= 6; b++) {
+      const maxB = isThrownOnly ? 4 : 6;
+      for (let b = 1; b <= maxB; b++) {
         const r = b * bw;
         if (r > maxD + bw) break;
-        rings.push({ r, label: b === 1 ? "0" : `-${b - 1}` });
+        const lbl = b === 1 ? (isThrownOnly ? "T0" : "0") : `${isThrownOnly ? "T" : ""}-${(b - 1) * 2}`;
+        rings.push({ r, label: lbl });
       }
     } else if (unit.weapon_ranges?.length) {
       const labels = ["S", "M", "L"];
@@ -615,7 +619,9 @@ export class MapEditor {
       const x1 = ox + (cx + r + 1) * t;
       const y1 = oy + (cy + r + 1) * t;
       const alpha = Math.max(0.22, 0.55 - idx * 0.07);
-      ctx.strokeStyle = `rgba(110, 210, 255, ${alpha})`;
+      ctx.strokeStyle = isThrownOnly
+        ? `rgba(245, 196, 102, ${alpha})`
+        : `rgba(110, 210, 255, ${alpha})`;
       ctx.lineWidth = 1.4;
       ctx.setLineDash([5, 4]);
       ctx.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1);
@@ -625,7 +631,7 @@ export class MapEditor {
         const ly = Math.min(oy + this.height * t - 8, Math.max(oy + 10, oy + (cy + 0.5) * t));
         ctx.fillStyle = "rgba(12, 18, 28, 0.9)";
         ctx.fillRect(lx - 12, ly - 6, 24, 12);
-        ctx.fillStyle = "#9fe2ff";
+        ctx.fillStyle = isThrownOnly ? "#ffd98c" : "#9fe2ff";
         ctx.font = "700 9px monospace";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";

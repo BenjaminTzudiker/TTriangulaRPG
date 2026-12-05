@@ -722,6 +722,8 @@ export class ScenarioCreator {
         weapon_ranged: Boolean(card?.weapon_ranged),
         weapon_band_width: card?.weapon_band_width || 0,
         weapon_ranges: card?.weapon_ranges || [],
+        thrown_weapon: card?.thrown_weapon || null,
+        thrown_band_width: card?.thrown_band_width || 0,
       };
     });
     const zoneCells = this.draft.spec.zones?.[0]?.cells || [];

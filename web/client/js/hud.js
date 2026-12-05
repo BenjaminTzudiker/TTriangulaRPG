@@ -4,7 +4,8 @@
 const TEAM_COLORS = ["#38b6ff", "#ef6461", "#5ad47b", "#e5a93c"];
 
 const ABILITY_NOTES = {
-  second_wind: "recover now, skip next turn's recovery",
+  second_wind: "recover now (0s, +1 esc), skip next turn's recovery",
+  quick_throw: "free weapon draw after throwing",
   poised_guard: "hold stamina for prepaid perfect blocks",
   poised_guard_1: "1 prepaid perfect block from held stamina",
   poised_guard_2: "2 prepaid perfect blocks from held stamina",
@@ -455,8 +456,14 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
         tags.push({ text: wInfo, tip: "weapon" });
       } else if (u.has_unarmed) {
         tags.push({
-          text: `unarmed${u.weapon_damage ? ` (${u.weapon_damage})` : ""}`,
+          text: `${u.main_thrown ? "hand empty · " : ""}unarmed${u.weapon_damage ? ` (${u.weapon_damage})` : ""}`,
           tip: "weapon",
+        });
+      }
+      if (u.thrown_weapon && !u.weapon_ranged) {
+        tags.push({
+          text: `thrown ${u.thrown_weapon} b${u.thrown_base} · band ${u.thrown_band_width}`,
+          tip: u.thrown_hand === "off" ? "off_hand" : "weapon",
         });
       }
       if (u.off_hand) tags.push({ text: `off: ${u.off_hand}`, tip: "off_hand" });
@@ -866,6 +873,7 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
   const shootButtons = (f.shots || []).map((tid) => {
     const sp = hints.shot_previews?.[tid];
     const sub = sp ? ` (${sp.band}${sp.penalty ? ` -${sp.penalty}` : ""}${sp.required ? `, ≥${sp.required}a` : ""})` : "";
+    const verb = sp?.is_thrown ? `Throw ${sp.weapon_name || "weapon"} → ` : "Shoot ";
     const pills = (sp?.quotes || [])
       .slice(0, 5)
       .map((q) => {
@@ -875,7 +883,7 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
       .join("");
     const firstValid = sp?.quotes?.find((x) => x.aims >= (sp.required || 0)) || sp?.quotes?.[0];
     return `<div class="deck-group">
-      <button class="btn btn-sm btn-primary" data-act="shoot" data-target="${esc(tid)}" data-preview-stam="${firstValid?.total || 0}">Shoot ${esc(tid)}${esc(sub)} <kbd>S</kbd></button>
+      <button class="btn btn-sm btn-primary" data-act="shoot" data-target="${esc(tid)}" data-preview-stam="${firstValid?.total || 0}">${esc(verb)}${esc(tid)}${esc(sub)} <kbd>S</kbd></button>
       ${pills ? `<div class="step-strip">${pills}</div>` : ""}
     </div>`;
   });
@@ -887,7 +895,8 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
 
   const abilButtons = (f.abilities || []).map((a) => {
     const note = ABILITY_NOTES[a.name] ? ` — ${ABILITY_NOTES[a.name]}` : "";
-    return `<button class="btn btn-sm btn-teal" data-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${a.quote.total}s) <kbd>U</kbd></button>`;
+    const costTxt = a.name === "second_wind" ? `${a.quote.total}s · +1 esc` : `${a.quote.total}s`;
+    return `<button class="btn btn-sm btn-teal" data-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${costTxt}) <kbd>U</kbd></button>`;
   });
 
   const helpButtons = (f.help_targets || []).map(
@@ -1078,10 +1087,21 @@ function _renderAimDeck(deck, req, f, hints, ui, actions) {
       ${dmg ? `<span class="opt-dmg">${esc(fmtDmg(dmg))}</span>` : ""}
     </button>`;
   });
+  const isThrown = Boolean(f.thrown || hints.is_thrown);
+  const wName = f.weapon_name || hints.weapon_name || "weapon";
+  const aimTitle = isThrown
+    ? `Aim Throw (${wName}) · ${req.who} → ${f.target} (${f.band}, ${cov}${pen})`
+    : `Aim Shot · ${req.who} → ${f.target} (${f.band}, ${cov}${pen})`;
+  const aimSub = [
+    `Requires ≥ ${f.required || 0} aim(s) to hit`,
+    ...(hints.precise ? ["Precise: aim limit = max(die, FIN)"] : []),
+    ...(isThrown ? ["Throwing leaves that hand empty"] : []),
+    `Keys 0–${quotes.length - 1}`,
+  ].join(" · ");
   deck.innerHTML = `
     <div class="deck-header">
-      <div class="deck-title">Aim Shot · ${esc(req.who)} → ${esc(f.target)} (${esc(f.band)}, ${esc(cov)}${esc(pen)})</div>
-      <div class="deck-sub">Requires ≥ ${f.required || 0} aim(s) to hit · Keys 0–${quotes.length - 1}</div>
+      <div class="deck-title">${esc(aimTitle)}</div>
+      <div class="deck-sub">${esc(aimSub)}</div>
     </div>
     ${steadyHtml}
     <div class="deck-row">${cards.join("")}</div>`;
@@ -1383,16 +1403,21 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
     );
     const abils = (f.abilities || []).map((a) => {
       const note = ABILITY_NOTES[a.name] ? ` — ${ABILITY_NOTES[a.name]}` : "";
-      return `<button class="btn btn-sm btn-teal" data-dash-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${a.quote.total}s) <kbd>U</kbd></button>`;
+      const costTxt = a.name === "second_wind" ? `${a.quote.total}s · +1 esc` : `${a.quote.total}s`;
+      return `<button class="btn btn-sm btn-teal" data-dash-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${costTxt}) <kbd>U</kbd></button>`;
     });
     const atks = (f.targets || []).map(
       (t) =>
         `<button class="btn btn-sm btn-danger" data-dash-act="attack" data-target="${esc(t)}">Opportunist Attack ${esc(t)}</button>`
     );
-    const shots = (f.shots || []).map(
-      (t) =>
-        `<button class="btn btn-sm btn-primary" data-dash-act="shoot" data-target="${esc(t)}">Opportunist Shoot ${esc(t)}</button>`
-    );
+    const dashHints = req.hints || {};
+    const shots = (f.shots || []).map((t) => {
+      const sp = dashHints.shot_previews?.[t];
+      const lbl = sp?.is_thrown
+        ? `Opportunist Throw ${sp.weapon_name || "weapon"} → ${t}`
+        : `Opportunist Shoot ${t}`;
+      return `<button class="btn btn-sm btn-primary" data-dash-act="shoot" data-target="${esc(t)}">${esc(lbl)}</button>`;
+    });
     const stanceBtns = [];
     if (f.can_drop_prone) {
       const dpCost = f.drop_prone_cost ?? 0;
@@ -1645,14 +1670,19 @@ function _renderOffTurnDeck(deck, req, f, hints, ui, squad, actions) {
   );
   const abils = (f.abilities || []).map((a) => {
     const note = ABILITY_NOTES[a.name] ? ` — ${ABILITY_NOTES[a.name]}` : "";
-    return `<button class="btn btn-sm btn-teal" data-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${a.quote.total}s) <kbd>U</kbd></button>`;
+    const costTxt = a.name === "second_wind" ? `${a.quote.total}s · +1 esc` : `${a.quote.total}s`;
+    return `<button class="btn btn-sm btn-teal" data-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${costTxt}) <kbd>U</kbd></button>`;
   });
   const atks = (f.targets || []).map(
     (t) => `<button class="btn btn-sm btn-danger" data-act="attack" data-target="${esc(t)}">Opportunist Attack ${esc(t)}</button>`
   );
-  const shots = (f.shots || []).map(
-    (t) => `<button class="btn btn-sm btn-primary" data-act="shoot" data-target="${esc(t)}">Opportunist Shoot ${esc(t)}</button>`
-  );
+  const shots = (f.shots || []).map((t) => {
+    const sp = hints.shot_previews?.[t];
+    const lbl = sp?.is_thrown
+      ? `Opportunist Throw ${sp.weapon_name || "weapon"} → ${t}`
+      : `Opportunist Shoot ${t}`;
+    return `<button class="btn btn-sm btn-primary" data-act="shoot" data-target="${esc(t)}">${esc(lbl)}</button>`;
+  });
 
   const squadHtml =
     squad.length >= 2
@@ -2060,21 +2090,29 @@ function _renderDiveDeck(deck, req, f, ui, actions) {
 }
 
 function _renderReactDrawDeck(deck, req, f, actions) {
+  const isQuickThrow = f.reason === "quick_throw";
   const btns = (f.draws || []).map(
     (d, i) =>
       `<button class="option-card" data-draw="${esc(d.loadout)}" data-preview-stam="${d.quote.total}">
         <span class="opt-main">Draw ${esc(d.loadout)} <kbd>${i + 1}</kbd></span>
-        <span class="opt-sub">${d.quote.total} stam</span>
+        <span class="opt-sub">${isQuickThrow ? "0 stam · free" : `${d.quote.total} stam`}</span>
       </button>`
   );
+  const title = isQuickThrow
+    ? `Quick Throw · Free Weapon Draw (${req.who})`
+    : `Reaction Draw · ${f.attacker} rolled ${f.damage}${f.crit_dice ? ` (${f.crit_dice} crit!)` : ""}`;
+  const sub = isQuickThrow
+    ? "Draw a weapon into your free hand for 0 stamina (not an action), or Space to keep hand empty"
+    : "Draw a weapon before blocking, or Space to pass";
+  const passLabel = isQuickThrow ? "Keep Hand Empty" : "Pass";
   deck.innerHTML = `
     <div class="deck-header">
-      <div class="deck-title">Reaction Draw · ${esc(f.attacker)} rolled ${f.damage}${f.crit_dice ? ` (${f.crit_dice} crit!)` : ""}</div>
-      <div class="deck-sub">Draw a weapon before blocking, or Space to pass</div>
+      <div class="deck-title">${esc(title)}</div>
+      <div class="deck-sub">${esc(sub)}</div>
     </div>
     <div class="deck-row">
       ${btns.join("")}
-      <button class="btn btn-sm btn-primary" id="rdraw-pass">Pass <kbd>Space</kbd></button>
+      <button class="btn btn-sm btn-primary" id="rdraw-pass">${esc(passLabel)} <kbd>Space</kbd></button>
     </div>`;
   deck.querySelectorAll("[data-draw]").forEach((b) =>
     b.addEventListener("click", () => actions.submit({ action: "draw", loadout: b.dataset.draw }))

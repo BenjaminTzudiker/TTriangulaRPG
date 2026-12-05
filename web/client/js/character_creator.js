@@ -19,7 +19,7 @@ function defaultDraft(ruleset = "v0.13.3") {
     ruleset,
     build: {
       level: 1,
-      attributes: { STR: 1, AGI: 1, FIN: 1, INT: 0, WIL: 0, CUN: 0 },
+      attributes: { STR: 0, AGI: 0, FIN: 0, INT: 0, WIL: 0, CUN: 0 },
       cores: ["fighter"],
       abilities: [],
       budget: "check",
@@ -850,7 +850,10 @@ export class CharacterCreator {
             const dmgTxt = Object.entries(w.grips || {})
               .map(([g, d]) => `${g === "two" ? "2H" : "1H"}: ${d}`)
               .join(" / ");
-            return `<option value="${esc(w.name)}" ${lo.weapon === w.name ? "selected" : ""}>${esc(w.name)} (b${w.base} · ${dmgTxt})</option>`;
+            const thrownTxt = w.thrown
+              ? ` · Thrown b${w.thrown.base} ${w.thrown.damage}, band ${w.thrown.band_width}${w.thrown.properties?.includes("precise") ? ", precise" : ""}`
+              : "";
+            return `<option value="${esc(w.name)}" ${lo.weapon === w.name ? "selected" : ""}>${esc(w.name)} (b${w.base} · ${dmgTxt}${thrownTxt})</option>`;
           }),
         ].join("");
         const gripOpts = grips
@@ -867,7 +870,7 @@ export class CharacterCreator {
           ),
           ...oneHandMelee.map(
             (w) =>
-              `<option value="${esc(w.name)}" ${lo.off_hand === w.name ? "selected" : ""}>Off-hand: ${esc(w.name)} (b${w.base})</option>`
+              `<option value="${esc(w.name)}" ${lo.off_hand === w.name ? "selected" : ""}>Off-hand: ${esc(w.name)} (b${w.base}${w.thrown ? ` · thrown b${w.thrown.base}` : ""})</option>`
           ),
         ].join("");
 
@@ -1032,7 +1035,13 @@ export class CharacterCreator {
     let sheetHtml = `<div class="muted-text">Adjust gear or attributes to preview derived stats.</div>`;
     if (card) {
       const weaponDesc = card.weapon
-        ? `${card.weapon}${card.weapon_ranged ? ` (band ${card.weapon_band_width || "fixed"})` : ` (reach ${card.weapon_reach})`}`
+        ? `${card.weapon}${
+            card.weapon_ranged
+              ? ` (band ${card.weapon_band_width || "fixed"})`
+              : card.thrown_weapon && card.thrown_weapon === card.weapon
+              ? ` (reach ${card.weapon_reach} · thrown band ${card.thrown_band_width})`
+              : ` (reach ${card.weapon_reach})`
+          }`
         : card.has_unarmed
         ? "unarmed (free hand)"
         : "unarmed";

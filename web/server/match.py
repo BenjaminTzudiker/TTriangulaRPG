@@ -395,6 +395,9 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
         return f"{d['who']} regains {d['tokens']} returning stamina -> {d['stamina_after']}."
     if kind == "Drew":
         return f"{d['who']} switches loadout to {d['loadout']} ({d['cost']} stam)."
+    if kind == "WeaponThrown":
+        hand_txt = "off-hand" if d.get("hand") == "off" else "main hand"
+        return f"{d['who']} throws {d['weapon']} ({hand_txt} now empty)."
     if kind == "AbilityUsed":
         return f"{d['who']} uses {d['ability']} ({d['window']})."
     if kind == "ProneChanged":
@@ -1151,6 +1154,8 @@ class Room:
                     skip_next_recovery=c.skip_next_recovery,
                     opportunist_used=c.opportunist_used,
                     press_wound_used=c.press_wound_used,
+                    main_thrown=c.main_thrown,
+                    off_thrown=c.off_thrown,
                 )
             )
         return cards
@@ -1171,6 +1176,11 @@ class Room:
         abilities like Second Wind), look ahead past passing them to attach the upcoming
         `BlocksRequest` so the UI can present one unified defense menu."""
         if pending.kind not in ("react_draw", "ability"):
+            return None
+        if (
+            pending.kind == "react_draw"
+            and getattr(pending.request, "reason", "reaction") != "reaction"
+        ):
             return None
         if (
             pending.kind == "ability"

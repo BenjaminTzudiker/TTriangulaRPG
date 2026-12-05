@@ -61,7 +61,7 @@ from stamina_engine.core.errors import RulesError, Unaffordable
 from stamina_engine.core.mathx import even_count, odd_count, round_half_up
 from stamina_engine.grid.battlefield import Battlefield, Cell
 from stamina_engine.grid.geometry import distance
-from stamina_engine.grid.threat import primary_melee_weapon, threatened_by
+from stamina_engine.grid.threat import primary_melee_weapon, ranged_weapon_for, threatened_by
 from stamina_engine.model.derive import CombatProfile, LoadoutProfile, WeaponProfile, equipment_for
 from stamina_engine.model.equipment import EquipmentTable, load_table
 from stamina_engine.rules.components.defenses import V09Defenses
@@ -133,8 +133,17 @@ def _ability_details(
     for raw in v.profile.abilities:
         if raw == "fighter_core":
             if mode == "in_fight":
+                window_line = (
+                    "Window: outside your turn (dash phases or before declaring blocks), or at "
+                    "the start of your turn before moving or taking any action."
+                    if rules.resources.second_wind_at_turn_start()
+                    else (
+                        "Window: off-turn dash phases or before declaring blocks "
+                        "(not on your turn)."
+                    )
+                )
                 lines = [
-                    "Window: off-turn dash phases or before declaring blocks (not on your turn).",
+                    window_line,
                     f"Effect: recover +{v.profile.recovery} stamina now, then skip your next "
                     "end-of-turn recovery.",
                     "Cost: 0 stamina (immune to escalation & armor penalties); counts as an "
@@ -152,7 +161,10 @@ def _ability_details(
                         "spent": skip_next_recovery,
                         "status_note": "skip next rec" if skip_next_recovery else None,
                         "title": "Second Wind (Fighter Core)",
-                        "summary": "Pull your next turn's stamina recovery forward off-turn.",
+                        "summary": (
+                            "Pull your next turn's stamina recovery forward "
+                            "(0 stam, +1 escalation)."
+                        ),
                         "lines": lines,
                     }
                 )
@@ -863,6 +875,34 @@ def combatant_explanations(
             props.append(f"piercing {wp.piercing}")
         if props:
             lines.append("Properties: " + ", ".join(props))
+        if wp.thrown is not None and spec.thrown is not None:
+            tw = wp.thrown
+            pen = rules.ranged.range_penalty(2, 1)
+            qt_note = " (includes +1 Quick Throw)" if "quick_throw" in v.profile.abilities else ""
+            lines.append(
+                f"Thrown (1H ranged): {tw.base} stam/shot · {tw.damage} "
+                f"(formula: {spec.thrown.damage})"
+            )
+            lines.append(
+                f"Thrown band width: {tw.band_width} sq{qt_note} "
+                f"(−{pen} dmg per band beyond Band 1)"
+            )
+            td0 = _damage_summary(
+                ranged_totals(ranged_shot_dist(tw, 0, attrs.FIN, "band 1", rules, 0))
+            )
+            td2 = _damage_summary(
+                ranged_totals(ranged_shot_dist(tw, 2, attrs.FIN, "band 1", rules, 0))
+            )
+            lines.append(
+                f"Thrown Band 1 avg: 0 aim {td0['avg']} ({td0['min']}–{td0['max']}) · "
+                f"2 aims {td2['avg']} ({td2['min']}–{td2['max']})"
+            )
+            if tw.precise:
+                lines.append(
+                    "Precise (thrown): FIN counts like aim; "
+                    f"aim limit is max(die, FIN {attrs.FIN})."
+                )
+            lines.append("Throwing leaves that hand empty and counts as shooting for draws.")
         w_potential: list[str] = []
         if not wp.ranged and g.oa_cap is not None:
             w_potential.append("Held stamina on a target adds +N to your OA cap against them")
@@ -1011,10 +1051,10 @@ def combatant_explanations(
         },
         "skip_recovery": {
             "title": "Skipping Next Recovery",
-            "summary": "Second Wind was used off-turn; next end-of-turn recovery is skipped.",
+            "summary": "Second Wind was used; next end-of-turn recovery is skipped.",
             "lines": [
                 "You already took your stamina recovery early via Second Wind.",
-                "At the end of your next turn, you will skip stamina recovery.",
+                "At the end of your turn, you will skip stamina recovery.",
                 "Second Wind cannot be used again until that recovery has been skipped.",
             ],
         },
@@ -1066,6 +1106,8 @@ def combatant_card(
     skip_next_recovery: bool = False,
     opportunist_used: bool = False,
     press_wound_used: bool = False,
+    main_thrown: bool = False,
+    off_thrown: bool = False,
 ) -> dict[str, Any]:
     """Rich combatant view for interactive UIs, extending `wire.view` without breaking
     `Observation` visibility rules."""
@@ -1074,6 +1116,9 @@ def combatant_card(
     weapon = g.weapon
     melee_w = primary_melee_weapon(g)
     shown_w = weapon or melee_w
+    ranged_pick = ranged_weapon_for(g)
+    thrown_wp = ranged_pick[0] if (ranged_pick is not None and ranged_pick[0].is_thrown) else None
+    thrown_hand = ranged_pick[1] if thrown_wp is not None and ranged_pick is not None else None
     out.update(
         {
             "build": v.profile.build,
@@ -1101,6 +1146,14 @@ def combatant_card(
             "weapon_damage": str(shown_w.damage) if shown_w is not None else None,
             "weapon_ranges": list(weapon.ranges) if weapon is not None else [],
             "weapon_band_width": weapon.band_width if weapon is not None else 0,
+            "thrown_weapon": thrown_wp.name if thrown_wp is not None else None,
+            "thrown_hand": thrown_hand,
+            "thrown_base": thrown_wp.base if thrown_wp is not None else 0,
+            "thrown_damage": str(thrown_wp.damage) if thrown_wp is not None else None,
+            "thrown_band_width": thrown_wp.band_width if thrown_wp is not None else 0,
+            "thrown_precise": bool(thrown_wp.precise) if thrown_wp is not None else False,
+            "main_thrown": main_thrown,
+            "off_thrown": off_thrown,
             "initiative_bonus": g.initiative_bonus,
             "oa_cap": g.oa_cap,
             "off_hand": g.off_hand_weapon.name if g.off_hand_weapon is not None else None,
@@ -1337,25 +1390,34 @@ def _shot_previews_hint(
     *,
     max_spend: int | None = None,
 ) -> dict[str, dict[str, Any]]:
-    weapon = obs.me.gear.weapon
     trackers = obs.me.trackers
+    picked = ranged_weapon_for(obs.me.gear)
     if (
         not shots
-        or weapon is None
-        or not weapon.ranged
+        or picked is None
         or trackers is None
         or obs.field is None
         or obs.me.pos is None
     ):
         return {}
     pricing = Pricing(rules)
-    board = Board(obs, rules)
     prone_extra = (
         rules.movement.prone_stamina_extra()
         if (obs.me.prone and rules.movement.allows_prone())
         else 0
     )
     limit = obs.me.stamina if max_spend is None else min(obs.me.stamina, max_spend)
+    weapon, hand_used = picked
+    if (
+        pricing.ranged_attack(
+            weapon.base, 0, trackers, extra=obs.me.gear.armor_action_extra + prone_extra
+        ).total
+        > limit
+    ):
+        alt = ranged_weapon_for(obs.me.gear, "off")
+        if alt is not None:
+            weapon, hand_used = alt
+    board = Board(obs, rules)
     finesse = obs.me.gear.attributes.FIN
     aim_base_quotes: list[tuple[int, list[int], int]] = []
     while True:
@@ -1396,6 +1458,10 @@ def _shot_previews_hint(
             "required": required,
             "penalty": penalty,
             "quotes": quotes,
+            "is_thrown": weapon.is_thrown,
+            "weapon_name": weapon.name,
+            "hand": hand_used,
+            "precise": weapon.precise,
         }
     return out
 
@@ -1473,9 +1539,13 @@ def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
                 for k in range(1, len(req.quotes) + 1)
             ]
     elif isinstance(req, AimRequest):
-        weapon = obs.me.gear.weapon
+        picked = ranged_weapon_for(obs.me.gear, req.hand)
+        weapon = picked[0] if picked is not None else None
         if weapon is not None and weapon.ranged:
             hints["weapon_formula"] = str(weapon.damage)
+            hints["is_thrown"] = weapon.is_thrown
+            hints["weapon_name"] = weapon.name
+            hints["precise"] = weapon.precise
             fin = obs.me.gear.attributes.FIN
             max_k = max(len(req.quotes), len(req.steady_aim_quotes))
             hints["aim_damage"] = [
@@ -1527,7 +1597,10 @@ def encode_answer(kind: str, answer: object) -> dict[str, Any]:
         if isinstance(answer, Attack):
             return {"action": "attack", "target": answer.target}
         if isinstance(answer, Shoot):
-            return {"action": "shoot", "target": answer.target}
+            out_sh: dict[str, Any] = {"action": "shoot", "target": answer.target}
+            if answer.hand:
+                out_sh["hand"] = answer.hand
+            return out_sh
         if isinstance(answer, Move):
             out_mv: dict[str, Any] = {"action": "move", "path": [[x, y] for x, y in answer.path]}
             if answer.drop_prone:
@@ -1664,7 +1737,7 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
         if action == "attack":
             return Attack(_str(payload.get("target"), "target"))
         if action == "shoot":
-            return Shoot(_str(payload.get("target"), "target"))
+            return Shoot(_str(payload.get("target"), "target"), hand=str(payload.get("hand") or ""))
         if action == "move":
             return _decode_move(req.observation, req.moves, payload, rules)
         if action == "drop_prone":
@@ -1721,7 +1794,7 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
         if action == "attack":
             return Attack(_str(payload.get("target"), "target"))
         if action == "shoot":
-            return Shoot(_str(payload.get("target"), "target"))
+            return Shoot(_str(payload.get("target"), "target"), hand=str(payload.get("hand") or ""))
         if action in ("hold", "holds"):
             raw_tok = payload.get("tokens", {})
             if not isinstance(raw_tok, Mapping):

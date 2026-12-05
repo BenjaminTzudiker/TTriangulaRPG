@@ -45,11 +45,17 @@ CORE_DESCRIPTIONS: dict[str, dict[str, Any]] = {
     "fighter": {
         "name": "Fighter — Second Wind",
         "short": "Second Wind",
-        "summary": "Off-turn / reaction stamina recovery (skips next end-of-turn recovery).",
+        "summary": (
+            "Recover stamina outside your turn or at turn start "
+            "(0 stamina, +1 escalation, skips next recovery)."
+        ),
         "details": [
-            "Trigger in a dash phase or after an attack roll against you (before blocking).",
-            "Immediately recover stamina equal to your Recovery without escalating.",
-            "Skips your next end-of-turn recovery; cannot be used again until then.",
+            "Use outside your turn (dash phase or before blocking), or at the start of your "
+            "turn before you move or take any action.",
+            "Costs 0 stamina (escalation and armor STR shortfall don't add to it), but counts "
+            "as an action (+1 escalation until your next turn ends).",
+            "Immediately recover stamina equal to your Recovery; skips your next end-of-turn "
+            "recovery (cannot reuse until skipped).",
             "Unlocks the Fighter class tree (Tier 1 features + Tier 2/3 progression).",
         ],
     },
@@ -121,6 +127,18 @@ def builder_schema(ruleset_name: str | None = None) -> dict[str, Any]:
                 "grips": grips,
                 "one_hand_ok": "one" in grips,
                 "two_hand_ok": "two" in grips,
+                "thrown": (
+                    {
+                        "base": w.thrown.base,
+                        "damage": str(w.thrown.damage),
+                        "band_width": w.thrown.band_width,
+                        "properties": sorted(w.thrown.properties),
+                        "strength": w.thrown.strength,
+                        "piercing": w.thrown.piercing,
+                    }
+                    if w.thrown is not None and rules.ranged.allows_thrown()
+                    else None
+                ),
             }
         )
 
@@ -153,14 +171,25 @@ def builder_schema(ruleset_name: str | None = None) -> dict[str, Any]:
     cores: list[dict[str, Any]] = []
     for cid in CORE_TREES:
         meta = CORE_DESCRIPTIONS[cid]
+        summary = meta["summary"]
+        details = list(meta["details"])
+        if cid == "fighter" and not rules.resources.second_wind_at_turn_start():
+            summary = (
+                "Off-turn / reaction stamina recovery "
+                "(0 stamina, +1 escalation, skips next recovery)."
+            )
+            details[0] = (
+                "Trigger outside your turn (in a dash phase or after an attack roll against "
+                "you, before blocking)."
+            )
         profs = list(cores_toml.get(cid, {}).get("proficiencies", []))
         cores.append(
             {
                 "id": cid,
                 "name": meta["name"],
                 "short": meta["short"],
-                "summary": meta["summary"],
-                "details": meta["details"],
+                "summary": summary,
+                "details": details,
                 "proficiencies": profs,
             }
         )

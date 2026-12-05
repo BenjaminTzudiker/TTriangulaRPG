@@ -75,13 +75,31 @@ def _sample_map_text() -> str:
 def test_builder_schema_and_builtin_cloning() -> None:
     schema = builder_schema("v0.13.3")
     assert schema["ruleset"] == "v0.13.3"
-    assert schema["equipment_table"] == "v0_12_2"
+    assert schema["equipment_table"] == "v0_13_3"
     assert len(schema["cores"]) == 4
+    fighter_core = next(c for c in schema["cores"] if c["id"] == "fighter")
+    assert "+1 escalation" in fighter_core["summary"]
+    assert any("+1 escalation" in line for line in fighter_core["details"])
+    assert any("start of your turn" in line for line in fighter_core["details"])
     tree_ids = {ab["id"] for ab in schema["class_trees"]["abilities"]}
     assert tree_ids == set(TREE_ABILITIES.keys())
-    assert len(tree_ids) == 27
+    assert len(tree_ids) == 28
+    assert "quick_throw" in tree_ids
     assert set(schema["class_trees"]["by_tree"].keys()) == {"fighter", "rogue", "barbarian", "monk"}
-    assert any(w["name"] == "greatsword" and w["two_hand_ok"] for w in schema["weapons"])
+    weapons_by_name = {w["name"]: w for w in schema["weapons"]}
+    assert "greatsword" in weapons_by_name and weapons_by_name["greatsword"]["two_hand_ok"]
+    assert "rapier" in weapons_by_name and weapons_by_name["rapier"]["one_hand_ok"]
+    assert "javelin" in weapons_by_name and weapons_by_name["javelin"]["thrown"]["base"] == 4
+    assert weapons_by_name["dagger"]["thrown"]["base"] == 3
+    assert "precise" in weapons_by_name["dagger"]["thrown"]["properties"]
+    assert "greataxe" not in weapons_by_name
+    # Earlier preset still retains greataxe and pre-0.13.3 Second Wind wording
+    schema_132 = builder_schema("v0.13.2")
+    assert schema_132["equipment_table"] == "v0_12_2"
+    assert any(w["name"] == "greataxe" for w in schema_132["weapons"])
+    fighter_132 = next(c for c in schema_132["cores"] if c["id"] == "fighter")
+    assert "+1 escalation" in fighter_132["summary"]
+    assert not any("start of your turn" in line for line in fighter_132["details"])
     assert any(m["id"] == "chokepoint" for m in schema["maps"])
 
     b = get_builtin_build("l1_sample")

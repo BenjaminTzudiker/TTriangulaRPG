@@ -391,3 +391,108 @@ def test_candidate_abilities_wire_and_preview_cards() -> None:
     assert enc_push == {"action": "force_move", "dest": [3, 4]}
     assert decode_answer(fm_req, enc_push, rules) == push_ans
     assert decode_answer(fm_req, encode_answer("force_move", Pass()), rules) == Pass()
+
+
+def test_thrown_weapon_card_hints_and_quick_throw_flow(tmp_path: Path) -> None:
+    """Thrown weapons (javelin/dagger) expose thrown stats, tooltips, shot previews, AimRequest
+    hints, and Quick Throw free-draw prompts (never mistaken for pre-block defense)."""
+    from stamina_engine.model.build import Attributes, Build, Loadout
+    from stamina_engine.model.derive import derive
+    from stamina_engine.rules.ruleset import preset
+
+    from web.server.match import RoomManager
+
+    rules = preset("v0.13.3")
+    b = Build(
+        "thrower",
+        2,
+        Attributes(STR=2, AGI=0, FIN=1),
+        (
+            ("jav", Loadout(armor="none", weapon="javelin", grip="one", off_hand="shield")),
+            ("sword", Loadout(armor="none", weapon="longsword", grip="one", off_hand="shield")),
+        ),
+        ("fighter",),
+        abilities=("quick_throw",),
+        budget="ignore",
+    )
+    prof = derive(b, rules)
+    card = preview_combatant_card(prof, rules)
+    assert card["weapon"] == "javelin"
+    assert card["weapon_ranged"] is False
+    assert card["thrown_weapon"] == "javelin"
+    assert card["thrown_base"] == 4
+    assert card["thrown_band_width"] == 4  # 2 base + 1 Quick Throw + 1 odd(FIN)
+    assert any("Thrown" in line for line in card["explanations"]["weapon"]["lines"])
+    assert any("Quick Throw" in line for line in card["explanations"]["weapon"]["lines"])
+
+    # Live room throw -> AimRequest hints -> WeaponThrown log -> Quick Throw free draw prompt!
+    mgr = RoomManager(tmp_path)
+    room = mgr.create(
+        {
+            "name": "quick-throw-test",
+            "ruleset": "v0.13.3",
+            "seed": 3,
+            "ai_delay_ms": 0,
+            "player_id": "p1",
+            "player_name": "Hero",
+            "map_text": "........\n........\n........",
+            "combatants": [
+                {"id": "Q", "team": "A", "build": b.to_dict(), "spawn": [1, 1]},
+                {"id": "T", "team": "B", "build": "l1_sample", "spawn": [4, 1]},
+            ],
+            "seats": {
+                "Q": {"controller": "human", "player_id": "p1"},
+                "T": {"controller": "human", "player_id": "p1"},
+            },
+        }
+    )
+    def _sub(who: str, kind: str, ans: dict[str, Any]) -> dict[str, Any]:
+        return room.submit_answer("p1", [{"who": who, "kind": kind, "answer": ans}])
+
+    snap = room.start("p1")
+    for _ in range(12):
+        p = snap["pending"]
+        assert p is not None
+        if p.get("dash_phase") is not None:
+            snap = room.dash_intent("p1", "pass")
+            continue
+        req0 = p["request"]
+        if req0["kind"] == "turn" and req0["who"] == "Q":
+            break
+        if req0["kind"] == "off_turn":
+            snap = _sub(req0["who"], "off_turn", {"action": "pass"})
+        elif req0["kind"] == "turn":
+            snap = _sub(req0["who"], "turn", {"action": "end"})
+        elif req0["kind"] == "holds":
+            snap = _sub(req0["who"], "holds", {"tokens": {}})
+        else:
+            break
+    req = snap["pending"]["request"]
+    assert req["kind"] == "turn" and req["who"] == "Q"
+    assert "T" in req["fields"]["shots"]
+    sp = req["hints"]["shot_previews"]["T"]
+    assert sp["is_thrown"] is True and sp["weapon_name"] == "javelin"
+    snap = _sub("Q", "turn", {"action": "shoot", "target": "T"})
+    aim_req = snap["pending"]["request"]
+    assert aim_req["kind"] == "aim" and aim_req["fields"]["thrown"] is True
+    assert aim_req["hints"]["is_thrown"] is True and len(aim_req["hints"]["aim_damage"]) >= 1
+    snap = _sub("Q", "aim", {"aims": 0})
+    while snap["pending"] and snap["pending"]["request"]["who"] == "T":
+        treq = snap["pending"]["request"]
+        tk = treq["kind"]
+        if tk == "react":
+            snap = _sub("T", "react", {"action": "pass"})
+        elif tk == "blocks":
+            snap = _sub("T", "blocks", {"perfect": 0, "grazing": 0})
+        else:
+            snap = _sub("T", tk, {"action": "pass"})
+    # Q gets the Quick Throw free draw prompt (NOT consolidated into pre-block defense!)
+    qt_req = snap["pending"]["request"]
+    assert qt_req["kind"] == "react_draw" and qt_req["who"] == "Q"
+    assert snap["pending"].get("consolidated_defense") is None
+    assert qt_req["fields"]["reason"] == "quick_throw"
+    assert any(ev["event"] == "WeaponThrown" for ev in snap["events"])
+    snap = _sub("Q", "react_draw", {"action": "draw", "loadout": "sword"})
+    q_card = next(c for c in snap["combatants"] if c["id"] == "Q")
+    assert q_card["weapon"] == "longsword" and q_card["main_thrown"] is False
+

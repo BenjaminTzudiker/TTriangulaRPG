@@ -17,6 +17,7 @@ from stamina_engine.agents.decisions import (
     Attack,
     Draw,
     DropProne,
+    Holds,
     Move,
     OffTurnMove,
     Shoot,
@@ -28,6 +29,7 @@ from stamina_engine.engine.battle import Battle
 from stamina_engine.engine.procedures.melee import melee_attack
 from stamina_engine.engine.procedures.movement import move, move_options, stand_up, stand_up_cost
 from stamina_engine.engine.procedures.ranged import draw, draw_options, shoot, shot_targets
+from stamina_engine.grid.threat import primary_melee_weapon
 from stamina_engine.model.state import CombatantState
 
 cites = (
@@ -50,22 +52,33 @@ def window_order(b: Battle) -> tuple[str, ...]:
     return order
 
 
-def _opportunist_options(
-    b: Battle, c: CombatantState
-) -> tuple[tuple[str, ...], tuple[str, ...], int | None]:
-    """Rogue core (Opportunist, packet 0.12.0): once between each of your turns (including
-    the opening dash phase), act in a dash phase to make a melee attack or ranged shot
-    spending at most 1 + Cunning stamina in total."""
+def _opportunist_budget(b: Battle, c: CombatantState) -> int | None:
+    """Remaining Opportunist budget between turns, supporting Patient Opportunist's split pool."""
     if (
         b.rules.resources.core_abilities_mode() != "in_fight"
         or "rogue_core" not in c.profile.abilities
-        or c.opportunist_used
         or not c.active
     ):
+        return None
+    total = 1 + c.gear.attributes.CUN
+    if "patient_opportunist" in c.profile.abilities:
+        rem = total - c.opportunist_spent
+        return rem if rem > 0 else None
+    if c.opportunist_used:
+        return None
+    return total
+
+
+def _opportunist_options(
+    b: Battle, c: CombatantState
+) -> tuple[tuple[str, ...], tuple[str, ...], int | None]:
+    """Rogue core (Opportunist, packet 0.12.0) and Patient Opportunist (Rogue T2): act in a
+    dash phase to make a melee attack or ranged shot spending at most remaining 1 + Cunning."""
+    budget = _opportunist_budget(b, c)
+    if budget is None:
         return (), (), None
     from stamina_engine.engine.timeline import targets
 
-    budget = 1 + c.gear.attributes.CUN
     melee = targets(b, c, max_spend=budget)
     ranged = shot_targets(b, c, max_spend=budget)
     if not melee and not ranged:
@@ -73,12 +86,55 @@ def _opportunist_options(
     return melee, ranged, budget
 
 
-def _offer_off_turn(b: Battle, c: CombatantState, *, bundled: bool = False) -> bool:
+def _dash_hold_options(
+    b: Battle, c: CombatantState, *, opening: bool
+) -> tuple[tuple[str, ...], int, int, int, bool]:
+    """Dash-phase holds: Ready Poise (Monk T2, opening dash phase, up to 1 + WIL) and
+    Patient Opportunist (Rogue T2, any dash phase, shared 1 + CUN pool).
+    Returns (targets, total_limit, ready_poise_rem, patient_opp_rem, allow_reach_hold)."""
+    rule = b.rules.opportunity
+    if not rule.holds_on() or not c.active or c.stamina <= 0:
+        return (), 0, 0, 0, False
+    rp_rem = 0
+    if opening and "ready_poise" in c.profile.abilities:
+        rp_rem = max(0, (1 + c.gear.attributes.WIL) - c.ready_poise_spent)
+    po_rem = 0
+    if "patient_opportunist" in c.profile.abilities and "rogue_core" in c.profile.abilities:
+        po_rem = _opportunist_budget(b, c) or 0
+    limit = min(c.stamina, rp_rem + po_rem)
+    if limit <= 0:
+        return (), 0, 0, 0, False
+    targets_ = tuple(
+        o.id
+        for o in b.state.enemies_of(c)
+        if o.active
+        and (
+            b.field is None
+            or (
+                o.pos is not None
+                and (rule.holds_any_enemy() or c.id in b.arena.threatening(b.state, o, o.pos))
+            )
+        )
+    )
+    allow_reach = (
+        "hold_the_line" in c.profile.abilities and primary_melee_weapon(c.gear) is not None
+    )
+    if not targets_ and not allow_reach:
+        return (), 0, 0, 0, False
+    return targets_, limit, rp_rem, po_rem, allow_reach
+
+
+def _offer_off_turn(
+    b: Battle, c: CombatantState, *, bundled: bool = False, opening: bool = False
+) -> bool:
     """Offer `c` one off-turn decision; return True if `c` took an action (not Pass/withdrew)."""
     options = move_options(b, c, on_turn=False)
     draws = draw_options(b, c, on_turn=False) if b.field is not None else ()
     usable = abilities.options(b, c, "off_turn")
     opp_targets, opp_shots, budget = _opportunist_options(b, c)
+    hold_targets, hold_limit, rp_rem, _po_rem, allow_reach = _dash_hold_options(
+        b, c, opening=opening
+    )
     drop_cost: int | None = None
     if b.rules.movement.allows_prone() and not c.prone and b.field is not None:
         dash_extra = c.gear.armor_action_extra + c.gear.armor_dash_extra
@@ -96,6 +152,7 @@ def _offer_off_turn(b: Battle, c: CombatantState, *, bundled: bool = False) -> b
         and not usable
         and not opp_targets
         and not opp_shots
+        and hold_limit <= 0
         and not can_drop
         and stand_cost is None
     ):
@@ -115,6 +172,9 @@ def _offer_off_turn(b: Battle, c: CombatantState, *, bundled: bool = False) -> b
             stand_cost,
             drop_cost,
             bundled=bundled,
+            hold_targets=hold_targets,
+            hold_limit=hold_limit,
+            allow_reach_hold=allow_reach,
         )
     )
     if isinstance(answer, Move):
@@ -135,21 +195,51 @@ def _offer_off_turn(b: Battle, c: CombatantState, *, bundled: bool = False) -> b
     if isinstance(answer, UseAbility):
         abilities.use(b, c, answer.name, "off_turn")
         return True
+    if isinstance(answer, Holds):
+        total = 0
+        if answer.reach > 0:
+            b.ops.set_reach_hold(c, answer.reach)
+            total = answer.reach
+        else:
+            for tid, n in answer.tokens.items():
+                if n > 0:
+                    b.ops.set_hold(c, tid, n)
+                    total += n
+        rp_used = min(total, rp_rem)
+        if rp_used:
+            b.ops.spend_ready_poise(c, rp_used)
+            b.ops.ability_used(c, "ready_poise", "off_turn", 0)
+        po_used = total - rp_used
+        if po_used:
+            b.ops.spend_opportunist(c, po_used)
+            b.ops.ability_used(c, "patient_opportunist", "off_turn", 0)
+        return True
     if isinstance(answer, Attack):
-        def _mark_opp(actor: CombatantState = c) -> None:
-            b.ops.mark_opportunist(actor)
+        patient = "patient_opportunist" in c.profile.abilities
+
+        def _mark_opp(spent: int, actor: CombatantState = c, is_pat: bool = patient) -> None:
+            if is_pat:
+                b.ops.spend_opportunist(actor, spent)
+            else:
+                b.ops.mark_opportunist(actor)
             b.ops.ability_used(actor, "opportunist", "off_turn", 0)
 
         return melee_attack(
             b, c, b.state.get(answer.target), max_spend=budget, on_commit=_mark_opp
         )
     if isinstance(answer, Shoot):
-        def _mark_opp_shot(actor: CombatantState = c) -> None:
-            b.ops.mark_opportunist(actor)
+        patient = "patient_opportunist" in c.profile.abilities
+
+        def _mark_opp_shot(spent: int, actor: CombatantState = c, is_pat: bool = patient) -> None:
+            if is_pat:
+                b.ops.spend_opportunist(actor, spent)
+            else:
+                b.ops.mark_opportunist(actor)
             b.ops.ability_used(actor, "opportunist", "off_turn", 0)
 
         return shoot(
-            b, c, b.state.get(answer.target), max_spend=budget, on_commit=_mark_opp_shot
+            b, c, b.state.get(answer.target), max_spend=budget, on_commit=_mark_opp_shot,
+            hand=answer.hand,
         )
     return False
 
@@ -160,29 +250,33 @@ def off_turn_window(b: Battle, ended: CombatantState | None) -> None:
         return
     if b.field is None and b.rules.resources.core_abilities_mode() != "in_fight":
         return
+    opening = ended is None
     label = f"off-turn after {ended.id}" if ended is not None else "off-turn before the fight"
     with b.context.frame(label):
-        for _ in range(MAX_PASSES):
-            moved = False
-            for cid in window_order(b):
-                c = b.state.get(cid)
-                if not c.active:
-                    continue
-                acted = _offer_off_turn(b, c, bundled=False)
-                if b.outcome is not None:
+        try:
+            for _ in range(MAX_PASSES):
+                moved = False
+                for cid in window_order(b):
+                    c = b.state.get(cid)
+                    if not c.active:
+                        continue
+                    acted = _offer_off_turn(b, c, bundled=False, opening=opening)
+                    if b.outcome is not None:
+                        return
+                    if acted:
+                        moved = True
+                        if b.rules.off_turn.bundles_actions():
+                            for _ in range(MAX_PASSES):
+                                if b.outcome is not None or not c.active:
+                                    break
+                                if not _offer_off_turn(b, c, bundled=True, opening=opening):
+                                    break
+                            if b.outcome is not None:
+                                return
+                        if b.rules.off_turn.restarts():
+                            break  # 0.11.0+: after an activation finishes, highest init goes first
+                if not moved or not b.rules.off_turn.repeats():
                     return
-                if acted:
-                    moved = True
-                    if b.rules.off_turn.bundles_actions():
-                        for _ in range(MAX_PASSES):
-                            if b.outcome is not None or not c.active:
-                                break
-                            if not _offer_off_turn(b, c, bundled=True):
-                                break
-                        if b.outcome is not None:
-                            return
-                    if b.rules.off_turn.restarts():
-                        break  # 0.11.0+: after an activation finishes, highest init goes first
-            if not moved or not b.rules.off_turn.repeats():
-                return
-        raise EngineError(f"the window ({label}) didn't settle in {MAX_PASSES} passes")
+            raise EngineError(f"the window ({label}) didn't settle in {MAX_PASSES} passes")
+        finally:
+            b.ops.clear_all_tumbled()

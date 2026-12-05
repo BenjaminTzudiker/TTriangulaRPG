@@ -13,11 +13,16 @@ A move is a path the creature chose (readings in the Assumptions register):
   and the fight goes on, it enters the next square.
 """
 
+from stamina_engine.abilities.candidates_tree import effective_hold_on
 from stamina_engine.agents.decisions import AvoidOA, MoveOptions
 from stamina_engine.core.errors import Unaffordable
 from stamina_engine.engine.arena import bodies
 from stamina_engine.engine.battle import Battle
-from stamina_engine.engine.events import OpportunityAvoided, OpportunityProvoked
+from stamina_engine.engine.events import (
+    OpportunityAvoided,
+    OpportunityProvoked,
+    OpportunityUnavailable,
+)
 from stamina_engine.engine.procedures.opportunity import (
     OAContext,
     can_make_oa,
@@ -27,6 +32,7 @@ from stamina_engine.engine.procedures.opportunity import (
 from stamina_engine.grid.battlefield import Cell
 from stamina_engine.grid.pathing import Passage, reachable
 from stamina_engine.model.state import CombatantState
+from stamina_engine.rules.pricing import Quote
 
 cites = (
     "Packet: Free Movement",
@@ -196,11 +202,29 @@ def move(
             b.ops.bank(mover, -mover.banked)
 
 
-def leave(b: Battle, mover: CombatantState, square: Cell, on_turn: bool, oa: OAContext) -> None:
+def leave(
+    b: Battle,
+    mover: CombatantState,
+    square: Cell,
+    on_turn: bool,
+    oa: OAContext,
+    *,
+    skip_enemies: frozenset[str] = frozenset(),
+) -> None:
     """Leaving a threatened square provokes an OA from every enemy threatening it."""
     if not b.rules.opportunity.attacks_allowed():
         return
-    threatening = b.arena.threatening(b.state, mover, square)
+    raw_threatening = tuple(
+        e
+        for e in b.arena.threatening(b.state, mover, square)
+        if e not in mover.tumbled_past and e not in skip_enemies
+    )
+    if not raw_threatening:
+        return
+    intercepted = tuple(e for e in raw_threatening if b.state.get(e).no_oa_until_phase_end)
+    threatening = tuple(e for e in raw_threatening if not b.state.get(e).no_oa_until_phase_end)
+    for eid in intercepted:
+        b.ops.emit(OpportunityUnavailable(eid, mover.id, square, "no_oa_after_intercept"))
     if not threatening:
         return
     if b.rules.off_turn.order_mode() == "ascending_initiative":
@@ -208,8 +232,11 @@ def leave(b: Battle, mover: CombatantState, square: Cell, on_turn: bool, oa: OAC
     b.ops.emit(OpportunityProvoked(mover.id, square, threatening))
     caps = tuple(reach_cap(b, b.state.get(e), square) for e in threatening)
     holds = b.rules.opportunity.holds_on()
-    # The hold rule: an enemy's tokens on the mover are added to its price for this square.
-    extras = tuple(b.state.get(e).holds.get(mover.id, 0) if holds else 0 for e in threatening)
+    # The hold rule: an enemy's tokens on the mover (or reach_hold) add to its price here.
+    extras = tuple(
+        effective_hold_on(b, b.state.get(e), mover, in_reach=True) if holds else 0
+        for e in threatening
+    )
     if b.rules.opportunity.skips_unable_avoid():
         # Packet 0.11.1: if an enemy couldn't make even 1 step of an OA, you owe it nothing.
         idx = [
@@ -227,12 +254,15 @@ def leave(b: Battle, mover: CombatantState, square: Cell, on_turn: bool, oa: OAC
         )
     else:
         paid = avoid(b, mover, square, threatening, caps, on_turn, extras)
+    if paid and "tumble" in mover.profile.abilities:
+        b.ops.mark_tumbled(mover, paid)
     for eid, cap in zip(threatening, caps, strict=True):
         oa.left_within(eid, cap, paid=eid in paid)
-    if holds:  # a hold that is paid off ends
+    if holds:  # a hold that is paid off ends, unless the holder has Hard to Shake
         for eid in paid:
-            if mover.id in b.state.get(eid).holds:
-                b.ops.end_hold(b.state.get(eid), mover.id, "paid")
+            enemy = b.state.get(eid)
+            if mover.id in enemy.holds and "hard_to_shake" not in enemy.profile.abilities:
+                b.ops.end_hold(enemy, mover.id, "paid")
     for eid in threatening:
         if eid in paid:
             continue
@@ -241,7 +271,11 @@ def leave(b: Battle, mover: CombatantState, square: Cell, on_turn: bool, oa: OAC
         enemy = b.state.get(eid)
         if enemy.active:
             opportunity_attack(b, enemy, mover, square, oa)
-        if holds and mover.id in enemy.holds:  # its opportunity attack was triggered
+        if (
+            holds
+            and mover.id in enemy.holds
+            and "hard_to_shake" not in enemy.profile.abilities
+        ):  # its opportunity attack was triggered
             b.ops.end_hold(enemy, mover.id, "triggered")
 
 
@@ -256,7 +290,14 @@ def avoid(
 ) -> tuple[str, ...]:
     """Ask the mover which enemies to pay off; charge it. Not asked if it can pay no one."""
     debt = b.rules.opportunity.allows_debt()
-    affordable = _affordable_subsets(b, mover, caps, on_turn, extras)
+    tf_str = (
+        mover.gear.attributes.STR
+        if "tear_free" in mover.profile.abilities and mover.gear.attributes.STR > 0 and mover.hp > 1
+        else 0
+    )
+    max_hp_pay = (mover.hp - 1) if tf_str > 0 else 0
+    capacity = mover.stamina + max_hp_pay * tf_str
+    affordable = _affordable_subsets(b, mover, caps, on_turn, extras, capacity=capacity)
     if affordable <= 1 and not debt:
         return ()
     request = AvoidOA(
@@ -271,6 +312,8 @@ def avoid(
         mover.stamina,
         (2 ** len(enemies)) if debt else affordable,
         extras if any(extras) else (),
+        tear_free_str=tf_str,
+        max_hp_pay=max_hp_pay,
     )
     answer = b.broker.avoid(request)
     if not answer.enemies:
@@ -285,7 +328,19 @@ def avoid(
         extras=paid_extras,
     )
     b.ops.emit(OpportunityAvoided(mover.id, square, answer.enemies))
-    b.ops.spend(mover, quote, "avoid", allow_debt=debt)
+    if answer.hp_pay > 0:
+        stamina_due = max(0, quote.total - answer.hp_pay * tf_str)
+        if stamina_due > 0 or quote.advances > 0:
+            # Keep track advancement from the original quote while charging reduced stamina.
+            if stamina_due > 0:
+                b.ops.spend(
+                    mover, Quote((stamina_due,), quote.track), "avoid", allow_debt=debt
+                )
+            elif quote.advances > 0:
+                b.ops.spend(mover, Quote((0,), quote.track), "avoid", allow_debt=debt)
+        b.ops.injure(mover, answer.hp_pay, from_attack=False)
+    else:
+        b.ops.spend(mover, quote, "avoid", allow_debt=debt)
     return answer.enemies
 
 
@@ -295,9 +350,12 @@ def _affordable_subsets(
     caps: tuple[int | None, ...],
     on_turn: bool,
     extras: tuple[int, ...] = (),
+    *,
+    capacity: int | None = None,
 ) -> int:
     """How many subsets of the threatening enemies the mover could pay off (F11). Prices
     don't depend on which enemies, only on their caps, so this checks every subset."""
+    limit = mover.stamina if capacity is None else capacity
     n = len(caps)
     count = 0
     for mask in range(2**n):
@@ -306,6 +364,6 @@ def _affordable_subsets(
         quote = b.pricing.avoid_opportunity(
             len(chosen), caps=chosen, trackers=mover.trackers, on_turn=on_turn, extras=added
         )
-        if quote.total <= mover.stamina:
+        if quote.total <= limit:
             count += 1
     return count

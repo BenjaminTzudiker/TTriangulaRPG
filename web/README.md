@@ -22,7 +22,15 @@ Then open **http://127.0.0.1:8000** in your browser.
 
 - `--host 0.0.0.0` — listen on all interfaces for LAN play.
 - `--port 8000` — HTTP port (default `8000`).
-- `--data-dir web/rooms` — persist rooms as JSON files (`<room_id>.json`) so fights survive restarts and support async play-by-post (omit for in-memory only, or pass a directory).
+- `--data-dir <path>` — directory for persisted custom characters, custom scenarios, and rooms (defaults to gitignored `web/.data/`).
+- `--ephemeral` — run purely in-memory without reading or writing disk persistence.
+
+### Character Creator & Scenario Creator
+
+Use the top navigation bar (**Play & Rooms** | **Character Creator** | **Scenario Creator**):
+
+- **Character Creator (`/characters`):** Build characters across all 4 martial cores (Fighter, Rogue, Barbarian, Monk) and all **27 Packet Candidate Abilities** (Tiers 1–3) with live `sim/`-backed EP/AP budgets, prerequisite lock states, multi-loadout editor, derived character sheet with hover formula tooltips, optional **Ignore Budget (Sandbox / NPC)** mode, 1-click **Quick Test Duel**, and **JSON / TOML** import & export.
+- **Scenario Creator (`/scenarios`):** Paint custom grid maps (walls, low cover, pillars, exits, objective zones, Shift+Drag rectangle fill, 50-step Undo/Redo, map templates), place & drag custom or built-in characters with dynamic loadout selection and default Human/AI seats, preview live canonical `sim/` **Cover** and **Range** overlays, configure O1 objectives (`hold`, `reach`, `escape`), export as self-contained **JSON**, canonical **TOML**, or CLI-ready **ZIP** bundles (`se trace` / `se play`), and launch straight into a live room via **Save & Launch Room →**.
 
 ### Multiplayer & Assigning Characters
 

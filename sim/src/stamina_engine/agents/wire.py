@@ -31,6 +31,7 @@ KINDS = {
     "ReactDrawRequest": "react_draw",
     "AbilityRequest": "ability",
     "HoldRequest": "holds",
+    "ForcedMoveRequest": "force_move",
 }
 
 
@@ -97,6 +98,8 @@ def view(v: CombatantView) -> dict[str, Any]:
         out["piercing"] = weapon.piercing
     if v.holds:
         out["holds"] = dict(v.holds)
+    if v.reach_hold:
+        out["reach_hold"] = v.reach_hold
     if v.parked:
         out["returning"] = v.parked
     if v.trackers is not None:

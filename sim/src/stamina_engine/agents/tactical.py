@@ -47,6 +47,9 @@ from stamina_engine.agents.decisions import (
     DropProne,
     EndTurn,
     Flee,
+    ForcedMoveAnswer,
+    ForcedMoveRequest,
+    ForceMove,
     HoldRequest,
     Holds,
     Move,
@@ -221,7 +224,9 @@ class TacticalAgent:
         reachable_now = dist <= reach + free + me.gear.extra_squares_per_purchase
         allies_on = self._allies_on(board, v)
         held_by_ally = any(
-            o.team == me.team and o.status == "active" and o.holds.get(v.id, 0) > 0
+            o.team == me.team
+            and o.status == "active"
+            and (o.holds.get(v.id, 0) > 0 or o.reach_hold > 0)
             for o in obs.others
         )
         # Focus-fire enemies already engaged/held by an ally (unless out of reach) vs fresh
@@ -395,7 +400,7 @@ class TacticalAgent:
             step = self._toward(board, request.moves, g)
             if step is not None:
                 return step
-        if request.shots:
+        if request.shots and me.gear.weapon is not None and me.gear.weapon.ranged:
             tid = self._target_of(board, request.shots)
             if tid is not None:
                 self._plan = (obs.round, "shot")
@@ -1225,10 +1230,13 @@ class TacticalAgent:
     def aim(self, request: AimRequest) -> int:
         """The aim count with the best expected value, exactly: w x injury + the stamina the
         target spends + 10w x P(down), minus the shot's cost (a miss is all cost)."""
+        from stamina_engine.grid.threat import ranged_weapon_for
+
         obs = request.observation
         me, target = obs.me, obs.view(request.target)
-        weapon = me.gear.weapon
-        assert weapon is not None
+        picked = ranged_weapon_for(me.gear, request.hand)
+        assert picked is not None
+        weapon = picked[0]
         defense = target.gear.ranged_defense + (
             self.rules.movement.prone_ranged_defense() if target.prone else 0
         )
@@ -1322,6 +1330,48 @@ class TacticalAgent:
 
         return cost
 
+    def _intercept(self, request: DiveRequest) -> MoveAnswer:
+        """Intercept (Fighter T2): dash adjacent to an attacked ally if damage is meaningful
+        and the dash leaves comfortable stamina."""
+        if self.abilities is None or request.damage < 4:
+            return Pass()
+        obs = request.observation
+        me = obs.me
+        if obs.field is None or not request.moves.destinations:
+            return Pass()
+        board = Board(obs, self.rules)
+        route = board.route(
+            request.moves, list(request.moves.destinations), request.moves.max_squares
+        )
+        if route is None or not route.path:
+            return Pass()
+        move_cost = request.moves.price_by_length[len(route.path)]
+        if me.stamina - move_cost >= 3:
+            return Move(route.path)
+        return Pass()
+
+    def forced_move(self, request: ForcedMoveRequest) -> ForcedMoveAnswer:
+        """Shove (Barbarian T1 / Monk T2): push the wounded enemy to a legal destination."""
+        if self.abilities is None or not request.destinations:
+            return Pass()
+        obs = request.observation
+        if obs.field is None or obs.me.pos is None:
+            return Pass()
+        me_pos = obs.me.pos
+        # Push away from any objective zone the enemy might contest, else farthest from us.
+        zone_cells = [c for o in obs.objectives for c in o.cells]
+        if zone_cells:
+            dest = max(
+                request.destinations,
+                key=lambda d: (
+                    min(distance(d, z, self.rules.grid) for z in zone_cells),
+                    distance(d, me_pos, self.rules.grid),
+                ),
+            )
+        else:
+            dest = max(request.destinations, key=lambda d: distance(d, me_pos, self.rules.grid))
+        return ForceMove(dest)
+
     def ability(self, request: AbilityRequest) -> UseAbility | Pass:
         if self.abilities is None:
             return Pass()
@@ -1335,6 +1385,8 @@ class TacticalAgent:
         the reaction, Ranged Defense for moving), every square counts: diving for cover,
         closing in to block with Melee Defense, or backing away into a further band. It
         values only this shot's blocks, not where it ends up (Assumptions register)."""
+        if request.intercept_target is not None:
+            return self._intercept(request)
         if self.abilities is not None:
             step = self.abilities.withdrawal_move(request)
             if step is not None:
@@ -1444,10 +1496,24 @@ class TacticalAgent:
         return best[1] if best is not None else Pass()
 
     def react_draw(self, request: ReactDrawRequest) -> Draw | Pass:
-        """Step 4 (Reactions) off-turn draw (packet 0.12.1): draw a weapon if the higher
-        defense saves more on this attack's blocks than the draw's stamina and escalation."""
+        """Step 4 (Reactions) off-turn draw (packet 0.12.1), or Quick Throw free post-throw draw."""
         obs = request.observation
         me = obs.me
+        if request.reason == "quick_throw":
+            if not request.draws:
+                return Pass()
+
+            def _qt_rank(loadout_name: str) -> tuple[int, int, int]:
+                lo = me.profile.loadout(loadout_name)
+                w = lo.weapon
+                return (
+                    lo.melee_defense,
+                    1 if (w is not None and not w.ranged) else 0,
+                    w.damage.mean_x2 if w is not None else 0,
+                )
+
+            best_draw = max(request.draws, key=lambda d: _qt_rank(d.loadout))
+            return Draw(best_draw.loadout)
         attacker = obs.view(request.attacker)
         atk_weapon = attacker.gear.weapon
         pierce = atk_weapon.piercing if atk_weapon is not None else 0

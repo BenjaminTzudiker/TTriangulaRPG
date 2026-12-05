@@ -1,0 +1,1259 @@
+// Character Creator studio: 3-column tactical UI backed 100% by `sim/` via /api/characters/preview.
+
+import { api } from "./api.js";
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"]/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+  }[c]));
+}
+
+function defaultDraft(ruleset = "v0.13.3") {
+  return {
+    id: null,
+    name: "New Hero",
+    notes: "",
+    ruleset,
+    build: {
+      level: 1,
+      attributes: { STR: 0, AGI: 0, FIN: 0, INT: 0, WIL: 0, CUN: 0 },
+      cores: ["fighter"],
+      abilities: [],
+      budget: "check",
+      loadouts: {
+        main: { weapon: "longsword", grip: "one", off_hand: "shield", armor: "light" },
+      },
+    },
+  };
+}
+
+function deepClone(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+export class CharacterCreator {
+  constructor(rootEl, opts = {}) {
+    this.root = rootEl;
+    this.onToast = opts.onToast || (() => {});
+    this.onCatalogChanged = opts.onCatalogChanged || (async () => {});
+    this.onOpenRoom = opts.onOpenRoom || (async () => {});
+    this.onShowTooltip = opts.onShowTooltip || (() => {});
+    this.onHideTooltip = opts.onHideTooltip || (() => {});
+    this.getIdentity = opts.getIdentity || (() => ({ id: "p1", name: "Player" }));
+
+    this.schema = null;
+    this.catalog = null;
+    this.characters = [];
+    this.draft = defaultDraft();
+    this.dirty = false;
+    this.activeTree = "fighter";
+    this.previewLoadout = "main";
+    this.preview = null;
+    this.previewSeq = 0;
+    this.previewTimer = null;
+    this.search = "";
+    this.importOpen = false;
+    this.duelOpen = false;
+    this.duelOpponent = "l1_sample";
+    this.duelMap = "duel";
+    this.returnBanner = null; // { label, onReturn }
+    this._mounted = false;
+  }
+
+  async open(opts = {}) {
+    this.returnBanner = opts.returnBanner || null;
+    const cat = await api.catalog();
+    this.catalog = cat;
+    if (!this.schema || this.schema.ruleset !== this.draft.ruleset) {
+      this.schema = await api.builderSchema(this.draft.ruleset || cat.baseline_ruleset);
+    }
+    const { characters } = await api.listCharacters();
+    this.characters = characters || [];
+
+    if (opts.characterId) {
+      await this.loadCustom(opts.characterId);
+    } else if (opts.cloneBuiltin) {
+      await this.cloneBuiltin(opts.cloneBuiltin);
+    } else if (!this._mounted) {
+      this.draft = defaultDraft(cat.baseline_ruleset || "v0.13.3");
+      this.dirty = false;
+    }
+
+    this._mounted = true;
+    this._renderShell();
+    this._renderAll();
+    this.schedulePreview(0);
+  }
+
+  async refreshList() {
+    const [{ characters }, cat] = await Promise.all([api.listCharacters(), api.catalog()]);
+    this.characters = characters || [];
+    this.catalog = cat;
+    this._renderLibrary();
+  }
+
+  async loadCustom(id) {
+    try {
+      const rec = await api.getCharacter(id);
+      this.draft = {
+        id: rec.id,
+        name: rec.name || rec.id,
+        notes: rec.notes || "",
+        ruleset: rec.ruleset || this.catalog?.baseline_ruleset || "v0.13.3",
+        build: deepClone(rec.build),
+      };
+      this.dirty = false;
+      this.previewLoadout = Object.keys(this.draft.build.loadouts || {})[0] || "main";
+      if (!this.schema || this.schema.ruleset !== this.draft.ruleset) {
+        this.schema = await api.builderSchema(this.draft.ruleset);
+      }
+      if (this._mounted) {
+        this._renderAll();
+        this.schedulePreview(0);
+      }
+    } catch (err) {
+      this.onToast(`Could not load character: ${err.message}`);
+    }
+  }
+
+  async cloneBuiltin(name) {
+    try {
+      const rec = await api.getBuiltinBuild(name);
+      this.draft = {
+        id: null,
+        name: `${rec.name} (Copy)`,
+        notes: `Cloned from built-in build ${name}`,
+        ruleset: this.catalog?.baseline_ruleset || "v0.13.3",
+        build: deepClone(rec.build),
+      };
+      this.dirty = true;
+      this.previewLoadout = Object.keys(this.draft.build.loadouts || {})[0] || "main";
+      if (!this.schema || this.schema.ruleset !== this.draft.ruleset) {
+        this.schema = await api.builderSchema(this.draft.ruleset);
+      }
+      if (this._mounted) {
+        this._renderAll();
+        this.schedulePreview(0);
+      }
+      this.onToast(`Cloned built-in '${name}' into draft`, "info");
+    } catch (err) {
+      this.onToast(`Could not clone build: ${err.message}`);
+    }
+  }
+
+  startNew() {
+    this.draft = defaultDraft(this.catalog?.baseline_ruleset || "v0.13.3");
+    this.dirty = false;
+    this.previewLoadout = "main";
+    this._renderAll();
+    this.schedulePreview(0);
+  }
+
+  markDirty() {
+    this.dirty = true;
+    this.schedulePreview(90);
+  }
+
+  schedulePreview(delayMs = 90) {
+    clearTimeout(this.previewTimer);
+    this.previewTimer = setTimeout(() => this._fetchPreview(), delayMs);
+  }
+
+  async _fetchPreview() {
+    const seq = ++this.previewSeq;
+    try {
+      const res = await api.previewCharacter({
+        name: this.draft.name || "preview",
+        ruleset: this.draft.ruleset,
+        build: this.draft.build,
+      });
+      if (seq !== this.previewSeq) return;
+      this.preview = res;
+      const loNames = Object.keys(res.loadouts || {});
+      if (loNames.length && !res.loadouts[this.previewLoadout]) {
+        this.previewLoadout = loNames[0];
+      }
+      this._renderBudgets();
+      this._renderAttributes();
+      this._renderTrees();
+      this._renderPreviewPanel();
+    } catch (err) {
+      if (seq !== this.previewSeq) return;
+      this.preview = { valid: false, errors: [err.message], warnings: [], loadouts: {} };
+      this._renderPreviewPanel();
+    }
+  }
+
+  async saveCharacter({ saveAsCopy = false } = {}) {
+    try {
+      const payload = {
+        name: (this.draft.name || "").trim() || "Custom Hero",
+        notes: this.draft.notes || "",
+        ruleset: this.draft.ruleset,
+        build: this.draft.build,
+      };
+      let saved;
+      if (this.draft.id && !saveAsCopy) {
+        saved = await api.updateCharacter(this.draft.id, payload);
+      } else {
+        if (saveAsCopy) payload.name = `${payload.name} Copy`;
+        saved = await api.createCharacter(payload);
+      }
+      this.draft.id = saved.id;
+      this.draft.name = saved.name;
+      this.dirty = false;
+      await this.refreshList();
+      await this.onCatalogChanged();
+      this._renderIdentity();
+      this._renderPreviewPanel();
+      this.onToast(`Saved '${saved.name}' (${saved.id})`, "info");
+    } catch (err) {
+      this.onToast(`Save failed: ${err.message}`);
+    }
+  }
+
+  async deleteCurrent() {
+    if (!this.draft.id) return;
+    const id = this.draft.id;
+    const name = this.draft.name;
+    try {
+      await api.deleteCharacter(id);
+      this.draft.id = null;
+      this.dirty = true;
+      await this.refreshList();
+      await this.onCatalogChanged();
+      this._renderPreviewPanel();
+      this.onToast(`Deleted '${name}'`, "info");
+    } catch (err) {
+      this.onToast(`Delete failed: ${err.message}`);
+    }
+  }
+
+  exportDraft(format = "json") {
+    if (this.draft.id && !this.dirty) {
+      const a = document.createElement("a");
+      a.href = api.characterExportUrl(this.draft.id, format);
+      a.click();
+      return;
+    }
+    if (format === "toml") {
+      this.onToast("Save the character first to export canonical TOML", "info");
+      return;
+    }
+    const env = {
+      format: "ttriangularpg.character.v1",
+      id: this.draft.id || "draft_character",
+      name: this.draft.name || "Draft Character",
+      notes: this.draft.notes || "",
+      ruleset: this.draft.ruleset,
+      build: this.draft.build,
+    };
+    const blob = new Blob([JSON.stringify(env, null, 2) + "\n"], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(this.draft.id || "character").replace(/[^a-z0-9_-]/gi, "_")}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async launchQuickDuel() {
+    const identity = this.getIdentity();
+    const myBuild =
+      this.draft.id && !this.dirty
+        ? `custom:${this.draft.id}`
+        : { name: this.draft.id || "custom_hero", ...deepClone(this.draft.build) };
+    const oppBuild = this.duelOpponent || "l1_sample";
+    const mapChoice = this.duelMap || "duel";
+    const payload = {
+      name: `${this.draft.name || "Hero"} vs ${oppBuild.replace("custom:", "")}`,
+      title: `Spar: ${this.draft.name || "Hero"}`,
+      ruleset: this.draft.ruleset,
+      seed: Math.floor(Math.random() * 100000) + 1,
+      player_id: identity.id,
+      player_name: identity.name,
+      ai_delay_ms: 450,
+      combatants: [
+        {
+          id: "hero",
+          team: "party",
+          build: myBuild,
+          loadout: this.previewLoadout || Object.keys(this.draft.build.loadouts)[0] || "main",
+          default_controller: "human",
+          ...(mapChoice !== "duel" ? { spawn: [2, 3] } : {}),
+        },
+        {
+          id: "sparring_foe",
+          team: "foes",
+          build: oppBuild,
+          default_controller: "ai",
+          agent: {
+            kind: "tactical",
+            commit: "chipkill",
+            target: "smart",
+            holds: "smart",
+            dash: "proactive",
+            prone: "smart",
+            abilities: "use",
+          },
+          ...(mapChoice !== "duel" ? { spawn: [7, 3] } : {}),
+        },
+      ],
+    };
+    if (mapChoice === "duel") {
+      payload.arena = "all_adjacent";
+    } else if (mapChoice === "arena_cover") {
+      payload.arena = "map";
+      payload.map_name = "sparring_yard";
+      payload.map_text = [
+        "##########",
+        "#........#",
+        "#...==...#",
+        "#........#",
+        "#...oo...#",
+        "#........#",
+        "##########",
+      ].join("\n");
+    } else {
+      payload.arena = "map";
+      payload.map = mapChoice;
+      payload.combatants[0].spawn = "S";
+      payload.combatants[1].spawn = "W";
+    }
+    try {
+      const snap = await api.createRoom(payload);
+      this.duelOpen = false;
+      await this.onOpenRoom(snap.room.room_id);
+    } catch (err) {
+      this.onToast(`Quick Duel failed: ${err.message}`);
+    }
+  }
+
+  // --- Rendering ---------------------------------------------------------------------
+
+  _renderShell() {
+    this.root.innerHTML = `
+      <div class="creator-shell">
+        <aside class="creator-sidebar" id="cc-library"></aside>
+        <main class="creator-main" id="cc-editor">
+          <div id="cc-return-banner"></div>
+          <section class="creator-card" id="cc-identity"></section>
+          <section class="creator-card" id="cc-budgets"></section>
+          <section class="creator-card" id="cc-attrs"></section>
+          <section class="creator-card" id="cc-trees"></section>
+          <section class="creator-card" id="cc-loadouts"></section>
+        </main>
+        <aside class="creator-preview" id="cc-preview"></aside>
+      </div>
+      <div id="cc-import-modal" class="modal hidden"></div>
+    `;
+
+    // Wire live sheet hover tooltips in the preview pane
+    const prevEl = this.root.querySelector("#cc-preview");
+    prevEl.addEventListener("mousemove", (e) => {
+      const target = e.target.closest?.("[data-cc-tip]");
+      const card = this.preview?.loadouts?.[this.previewLoadout];
+      if (target && card?.explanations?.[target.dataset.ccTip]) {
+        this.onShowTooltip(target, card.explanations[target.dataset.ccTip], "left");
+      } else {
+        this.onHideTooltip();
+      }
+    });
+    prevEl.addEventListener("mouseleave", () => this.onHideTooltip());
+    prevEl.addEventListener("scroll", () => this.onHideTooltip());
+  }
+
+  _renderAll() {
+    this._renderReturnBanner();
+    this._renderLibrary();
+    this._renderIdentity();
+    this._renderBudgets();
+    this._renderAttributes();
+    this._renderTrees();
+    this._renderLoadouts();
+    this._renderPreviewPanel();
+    this._renderImportModal();
+  }
+
+  _renderReturnBanner() {
+    const el = this.root.querySelector("#cc-return-banner");
+    if (!el) return;
+    if (!this.returnBanner) {
+      el.innerHTML = "";
+      return;
+    }
+    el.innerHTML = `
+      <div class="return-banner">
+        <span>Editing character from Scenario Creator</span>
+        <button class="btn btn-sm btn-teal" id="cc-return-btn">← ${esc(this.returnBanner.label || "Back to Scenario")}</button>
+      </div>`;
+    el.querySelector("#cc-return-btn")?.addEventListener("click", () => {
+      const cb = this.returnBanner?.onReturn;
+      this.returnBanner = null;
+      cb?.();
+    });
+  }
+
+  _renderLibrary() {
+    const el = this.root.querySelector("#cc-library");
+    if (!el) return;
+    const q = this.search.trim().toLowerCase();
+    const customList = this.characters.filter(
+      (c) => !q || c.name.toLowerCase().includes(q) || c.id.toLowerCase().includes(q)
+    );
+    const builtinList = (this.catalog?.builds || []).filter(
+      (b) => !q || b.toLowerCase().includes(q)
+    );
+
+    const customHtml = customList.length
+      ? customList
+          .map((c) => {
+            const active = this.draft.id === c.id ? "active" : "";
+            const lvl = c.build?.level ?? 1;
+            const cores = (c.build?.cores || []).map((x) => x[0].toUpperCase()).join("");
+            const abCount = (c.build?.abilities || []).length;
+            const sub = `L${lvl}${cores ? ` · ${cores}` : ""}${abCount ? ` · ${abCount} ab` : ""}`;
+            return `<div class="lib-item ${active}" data-cc-load="${esc(c.id)}">
+              <div class="lib-item-main">
+                <div class="lib-item-title">${esc(c.name)}</div>
+                <div class="lib-item-sub">${esc(sub)}</div>
+              </div>
+              <button class="btn-icon" data-cc-del-id="${esc(c.id)}" title="Delete character">✕</button>
+            </div>`;
+          })
+          .join("")
+      : `<div class="lib-empty">No saved characters yet. Create one or import JSON/TOML.</div>`;
+
+    const builtinHtml = builtinList
+      .map(
+        (b) => `<div class="lib-item lib-item-builtin" data-cc-clone="${esc(b)}">
+          <div class="lib-item-main">
+            <div class="lib-item-title">${esc(b)}</div>
+            <div class="lib-item-sub">Built-in · click to clone</div>
+          </div>
+          <span class="badge">Clone</span>
+        </div>`
+      )
+      .join("");
+
+    el.innerHTML = `
+      <div class="lib-head">
+        <h3>Characters</h3>
+        <div class="lib-head-btns">
+          <button class="btn btn-sm btn-primary" id="cc-new-btn">+ New</button>
+          <button class="btn btn-sm btn-ghost" id="cc-import-btn" title="Import JSON or TOML">Import</button>
+        </div>
+      </div>
+      <input class="lib-search" id="cc-search" type="text" placeholder="Filter characters..." value="${esc(this.search)}" />
+      <div class="lib-scroll">
+        <div class="lib-section-label">Saved Custom (${customList.length})</div>
+        <div class="lib-list">${customHtml}</div>
+        <div class="lib-section-label">Built-in Library (${builtinList.length})</div>
+        <div class="lib-list">${builtinHtml}</div>
+      </div>
+    `;
+
+    el.querySelector("#cc-new-btn")?.addEventListener("click", () => this.startNew());
+    el.querySelector("#cc-import-btn")?.addEventListener("click", () => {
+      this.importOpen = true;
+      this._renderImportModal();
+    });
+    const searchEl = el.querySelector("#cc-search");
+    searchEl?.addEventListener("input", () => {
+      this.search = searchEl.value;
+      const caret = searchEl.selectionStart;
+      this._renderLibrary();
+      const again = this.root.querySelector("#cc-search");
+      if (again) {
+        again.focus();
+        again.setSelectionRange(caret, caret);
+      }
+    });
+    el.querySelectorAll("[data-cc-load]").forEach((row) => {
+      row.addEventListener("click", (e) => {
+        if (e.target.closest("[data-cc-del-id]")) return;
+        this.loadCustom(row.dataset.ccLoad);
+      });
+    });
+    el.querySelectorAll("[data-cc-del-id]").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const cid = btn.dataset.ccDelId;
+        try {
+          await api.deleteCharacter(cid);
+          if (this.draft.id === cid) {
+            this.draft.id = null;
+            this.dirty = true;
+          }
+          await this.refreshList();
+          await this.onCatalogChanged();
+          this._renderPreviewPanel();
+          this.onToast(`Deleted '${cid}'`, "info");
+        } catch (err) {
+          this.onToast(`Delete failed: ${err.message}`);
+        }
+      });
+    });
+    el.querySelectorAll("[data-cc-clone]").forEach((row) => {
+      row.addEventListener("click", () => this.cloneBuiltin(row.dataset.ccClone));
+    });
+  }
+
+  _renderIdentity() {
+    const el = this.root.querySelector("#cc-identity");
+    if (!el) return;
+    const rulesets = this.schema?.rulesets || this.catalog?.rulesets || [];
+    const rsOpts = rulesets
+      .map(
+        (r) =>
+          `<option value="${esc(r.name)}" ${r.name === this.draft.ruleset ? "selected" : ""}>${esc(r.name)}${r.baseline ? " (baseline)" : ""}</option>`
+      )
+      .join("");
+    const sandbox = this.draft.build.budget === "ignore";
+    const statusPill = this.draft.id
+      ? `<span class="badge badge-teal">${esc(this.draft.id)}${this.dirty ? " · unsaved" : ""}</span>`
+      : `<span class="badge">Unsaved Draft</span>`;
+
+    el.innerHTML = `
+      <div class="creator-card-head">
+        <h2>Identity &amp; Ruleset ${statusPill}</h2>
+        <label class="sandbox-toggle" title="Bypass EP, AP, and prerequisite budgets (ideal for custom NPCs and bosses)">
+          <input type="checkbox" id="cc-sandbox" ${sandbox ? "checked" : ""} />
+          <span>Ignore Budget (Sandbox / NPC)</span>
+        </label>
+      </div>
+      <div class="creator-form-grid">
+        <div class="field field-wide">
+          <label for="cc-name">Character Name</label>
+          <input id="cc-name" type="text" maxlength="48" value="${esc(this.draft.name)}" placeholder="e.g. Iron Vanguard" />
+        </div>
+        <div class="field field-narrow">
+          <label for="cc-level">Level</label>
+          <div class="num-stepper">
+            <button type="button" class="btn btn-sm" id="cc-lvl-dec">−</button>
+            <input id="cc-level" type="number" min="0" max="99" value="${this.draft.build.level}" />
+            <button type="button" class="btn btn-sm" id="cc-lvl-inc">+</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="cc-ruleset">RuleSet</label>
+          <select id="cc-ruleset">${rsOpts}</select>
+        </div>
+      </div>
+      <div class="field" style="margin-top:8px;">
+        <label for="cc-notes">Notes (optional)</label>
+        <input id="cc-notes" type="text" maxlength="200" value="${esc(this.draft.notes)}" placeholder="Role, tactics, or build concept..." />
+      </div>
+    `;
+
+    el.querySelector("#cc-name")?.addEventListener("input", (e) => {
+      this.draft.name = e.target.value;
+      this.markDirty();
+    });
+    el.querySelector("#cc-notes")?.addEventListener("input", (e) => {
+      this.draft.notes = e.target.value;
+      this.dirty = true;
+    });
+    const setLevel = (val) => {
+      this.draft.build.level = Math.max(0, Math.min(99, Math.floor(Number(val) || 0)));
+      const inp = el.querySelector("#cc-level");
+      if (inp) inp.value = String(this.draft.build.level);
+      this.markDirty();
+    };
+    el.querySelector("#cc-level")?.addEventListener("change", (e) => setLevel(e.target.value));
+    el.querySelector("#cc-lvl-dec")?.addEventListener("click", () => setLevel(this.draft.build.level - 1));
+    el.querySelector("#cc-lvl-inc")?.addEventListener("click", () => setLevel(this.draft.build.level + 1));
+
+    el.querySelector("#cc-sandbox")?.addEventListener("change", (e) => {
+      this.draft.build.budget = e.target.checked ? "ignore" : "check";
+      this.markDirty();
+    });
+    el.querySelector("#cc-ruleset")?.addEventListener("change", async (e) => {
+      this.draft.ruleset = e.target.value;
+      try {
+        this.schema = await api.builderSchema(this.draft.ruleset);
+        this._renderLoadouts();
+        this._renderTrees();
+      } catch (err) {
+        this.onToast(err.message);
+      }
+      this.markDirty();
+    });
+  }
+
+  _renderBudgets() {
+    const el = this.root.querySelector("#cc-budgets");
+    if (!el) return;
+    const b = this.preview?.budget;
+    if (!b) {
+      el.innerHTML = `<div class="muted-text">Calculating budgets from <code>sim/</code>...</div>`;
+      return;
+    }
+    const sandbox = b.mode === "ignore";
+    const epPct = b.ep_budget > 0 ? Math.min(100, Math.round((b.ep_spent / b.ep_budget) * 100)) : 100;
+    const apPct = b.ap_budget > 0 ? Math.min(100, Math.round((b.ap_spent / b.ap_budget) * 100)) : 100;
+    const epOver = !sandbox && b.ep_spent > b.ep_budget;
+    const apOver = !sandbox && b.ap_spent > b.ap_budget;
+
+    el.innerHTML = `
+      <div class="budget-grid">
+        <div class="budget-meter ${epOver ? "is-over" : ""}">
+          <div class="budget-row">
+            <span><strong>Expertise Points (EP)</strong> · triangular attribute costs</span>
+            <span class="mono"><strong>${b.ep_spent}</strong> / ${b.ep_budget}${sandbox ? " (sandbox)" : epOver ? ` (+${b.ep_spent - b.ep_budget} over)` : ` (${b.ep_remaining} left)`}</span>
+          </div>
+          <div class="meter-track"><div class="meter-fill ${epOver ? "fill-danger" : "fill-accent"}" style="width:${epPct}%"></div></div>
+        </div>
+        <div class="budget-meter ${apOver ? "is-over" : ""}">
+          <div class="budget-row">
+            <span><strong>Ability Points (AP)</strong> · next Core costs ${b.next_core_cost} AP, features 1 AP</span>
+            <span class="mono"><strong>${b.ap_spent}</strong> / ${b.ap_budget}${sandbox ? " (sandbox)" : apOver ? ` (+${b.ap_spent - b.ap_budget} over)` : ` (${b.ap_remaining} left)`}</span>
+          </div>
+          <div class="meter-track"><div class="meter-fill ${apOver ? "fill-danger" : "fill-teal"}" style="width:${apPct}%"></div></div>
+        </div>
+      </div>
+    `;
+  }
+
+  _renderAttributes() {
+    const el = this.root.querySelector("#cc-attrs");
+    if (!el) return;
+    const attrs = this.draft.build.attributes;
+    const hints = this.preview?.attr_hints || {};
+    const names = {
+      STR: "Strength",
+      AGI: "Agility",
+      FIN: "Finesse",
+      INT: "Intelligence",
+      WIL: "Willpower",
+      CUN: "Cunning",
+    };
+
+    const cards = ["STR", "AGI", "FIN", "INT", "WIL", "CUN"]
+      .map((k) => {
+        const val = attrs[k] ?? 0;
+        const h = hints[k];
+        const spent = h ? h.ep_spent : (val * (val + 1)) / 2;
+        const nextTxt =
+          h && h.next_ep != null
+            ? `+${h.next_ep} EP: ${h.next_note}`
+            : val >= 6
+            ? "Max (6)"
+            : `+${val + 1} EP`;
+        return `<div class="attr-card">
+          <div class="attr-card-top">
+            <span class="attr-code">${k}</span>
+            <span class="attr-name">${names[k]}</span>
+            <span class="attr-ep">${spent} EP</span>
+          </div>
+          <div class="attr-stepper">
+            <button type="button" class="btn btn-sm" data-attr-dec="${k}" ${val <= 0 ? "disabled" : ""}>−</button>
+            <span class="attr-val">${val}</span>
+            <button type="button" class="btn btn-sm" data-attr-inc="${k}" ${val >= 6 ? "disabled" : ""}>+</button>
+          </div>
+          <div class="attr-hint" title="${esc(nextTxt)}">${esc(nextTxt)}</div>
+        </div>`;
+      })
+      .join("");
+
+    el.innerHTML = `
+      <div class="creator-card-head">
+        <h2>Attributes <span class="head-sub">0–6 · Nth point costs N EP</span></h2>
+      </div>
+      <div class="attrs-grid">${cards}</div>
+    `;
+
+    el.querySelectorAll("[data-attr-dec]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const k = b.dataset.attrDec;
+        this.draft.build.attributes[k] = Math.max(0, (this.draft.build.attributes[k] || 0) - 1);
+        this._renderAttributes();
+        this.markDirty();
+      })
+    );
+    el.querySelectorAll("[data-attr-inc]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const k = b.dataset.attrInc;
+        this.draft.build.attributes[k] = Math.min(6, (this.draft.build.attributes[k] || 0) + 1);
+        this._renderAttributes();
+        this.markDirty();
+      })
+    );
+  }
+
+  _renderTrees() {
+    const el = this.root.querySelector("#cc-trees");
+    if (!el || !this.schema) return;
+    const cores = this.schema.cores || [];
+    const byTree = this.schema.class_trees?.by_tree || {};
+    const states = this.preview?.ability_states || {};
+    const ownedCores = new Set(this.draft.build.cores || []);
+    const ownedAbils = new Set(this.draft.build.abilities || []);
+
+    const tabsHtml = cores
+      .map((c) => {
+        const treeData = byTree[c.id] || {};
+        const allInTree = [
+          ...(treeData.tier1 || []),
+          ...(treeData.tier2_unlock || []),
+          ...(treeData.tier2 || []),
+          ...(treeData.tier3_unlock || []),
+          ...(treeData.tier3 || []),
+        ];
+        const pickedCount =
+          (ownedCores.has(c.id) ? 1 : 0) + allInTree.filter((a) => ownedAbils.has(a.id)).length;
+        const active = this.activeTree === c.id ? "active" : "";
+        return `<button type="button" class="tree-tab ${active} ${ownedCores.has(c.id) ? "has-core" : ""}" data-tree-tab="${esc(c.id)}">
+          <span>${esc(c.id[0].toUpperCase() + c.id.slice(1))}</span>
+          ${pickedCount > 0 ? `<span class="tree-count">${pickedCount}</span>` : ""}
+        </button>`;
+      })
+      .join("");
+
+    const activeCore = cores.find((c) => c.id === this.activeTree) || cores[0];
+    const hasCore = activeCore && ownedCores.has(activeCore.id);
+    const coreCostNext = this.preview?.budget?.next_core_cost ?? ownedCores.size + 1;
+    const coreCardHtml = activeCore
+      ? `<div class="core-banner ${hasCore ? "is-selected" : ""}" data-toggle-core="${esc(activeCore.id)}">
+          <div class="core-banner-main">
+            <div class="core-banner-title">
+              <span class="core-check">${hasCore ? "✓" : "+"}</span>
+              <strong>${esc(activeCore.name)}</strong>
+              <span class="badge ${hasCore ? "badge-teal" : "badge-accent"}">${hasCore ? "Core Owned" : `Take Core (${coreCostNext} AP)`}</span>
+            </div>
+            <div class="core-banner-sum">${esc(activeCore.summary)}</div>
+            <ul class="core-banner-details">
+              ${(activeCore.details || []).map((d) => `<li>${esc(d)}</li>`).join("")}
+            </ul>
+          </div>
+        </div>`
+      : "";
+
+    const renderAbilityCard = (ab) => {
+      const st = states[ab.id] || { status: ownedAbils.has(ab.id) ? "selected" : "available", reason: null };
+      const isSel = st.status === "selected";
+      const isLocked = st.status === "locked";
+      const crossTrees = (ab.trees || [])
+        .filter((t) => t.tree !== this.activeTree)
+        .map((t) => `${t.tree[0].toUpperCase() + t.tree.slice(1)} T${t.tier}`);
+      const unlockTag = ab.unlocks_tier
+        ? `<span class="badge badge-accent">Unlocks Tier ${ab.unlocks_tier}</span>`
+        : "";
+      const crossTag = crossTrees.length
+        ? `<span class="badge">Also ${esc(crossTrees.join(", "))}</span>`
+        : "";
+      const prereqTag = ab.prereqs?.length
+        ? `<span class="ab-prereq">Req: ${esc(ab.prereqs.join(", "))}</span>`
+        : "";
+      return `<div class="ab-card ${isSel ? "is-selected" : ""} ${isLocked ? "is-locked" : ""}" data-toggle-ab="${esc(ab.id)}" title="${esc((ab.details || []).join("\n"))}">
+        <div class="ab-card-head">
+          <span class="ab-card-name">${isSel ? "✓ " : isLocked ? "🔒 " : ""}${esc(ab.name)}</span>
+          <span class="ab-card-cost">${ab.cost} AP</span>
+        </div>
+        <div class="ab-card-tags">${unlockTag}${crossTag}${prereqTag}</div>
+        <div class="ab-card-sum">${esc(ab.summary)}</div>
+        ${isLocked && st.reason ? `<div class="ab-lock-reason">${esc(st.reason)}</div>` : ""}
+      </div>`;
+    };
+
+    const td = byTree[this.activeTree] || {};
+    const tierSection = (title, unlockList, list) => `
+      <div class="tier-block">
+        <div class="tier-label">${esc(title)}</div>
+        <div class="ab-grid">
+          ${(unlockList || []).map(renderAbilityCard).join("")}
+          ${(list || []).map(renderAbilityCard).join("")}
+        </div>
+      </div>
+    `;
+
+    el.innerHTML = `
+      <div class="creator-card-head">
+        <h2>Class Trees &amp; Abilities <span class="head-sub">Cores + 27 Packet Candidate Abilities</span></h2>
+        <div class="tree-tabs">${tabsHtml}</div>
+      </div>
+      ${coreCardHtml}
+      <div class="tiers-stack">
+        ${tierSection("Tier 1 (requires Core)", [], td.tier1)}
+        ${tierSection("Tier 2 (requires Tier 2 Unlock)", td.tier2_unlock, td.tier2)}
+        ${tierSection("Tier 3 (requires Tier 3 Unlock)", td.tier3_unlock, td.tier3)}
+      </div>
+    `;
+
+    el.querySelectorAll("[data-tree-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.activeTree = btn.dataset.treeTab;
+        this._renderTrees();
+      });
+    });
+    el.querySelector("[data-toggle-core]")?.addEventListener("click", () => {
+      const cid = activeCore.id;
+      const cur = new Set(this.draft.build.cores || []);
+      if (cur.has(cid)) cur.delete(cid);
+      else cur.add(cid);
+      this.draft.build.cores = [...cur];
+      this._renderTrees();
+      this.markDirty();
+    });
+    el.querySelectorAll("[data-toggle-ab]").forEach((card) => {
+      card.addEventListener("click", () => {
+        const aid = card.dataset.toggleAb;
+        const st = states[aid];
+        const cur = new Set(this.draft.build.abilities || []);
+        if (cur.has(aid)) {
+          cur.delete(aid);
+        } else {
+          if (st?.status === "locked" && this.draft.build.budget !== "ignore") {
+            this.onToast(st.reason || "Prerequisites not met", "info");
+            return;
+          }
+          cur.add(aid);
+        }
+        this.draft.build.abilities = [...cur];
+        this._renderTrees();
+        this.markDirty();
+      });
+    });
+  }
+
+  _renderLoadouts() {
+    const el = this.root.querySelector("#cc-loadouts");
+    if (!el || !this.schema) return;
+    const loadouts = this.draft.build.loadouts || {};
+    const names = Object.keys(loadouts);
+    const weapons = this.schema.weapons || [];
+    const armors = this.schema.armors || [];
+    const shields = this.schema.shields || [];
+    const wByName = new Map(weapons.map((w) => [w.name, w]));
+    const oneHandMelee = weapons.filter((w) => !w.ranged && w.one_hand_ok);
+
+    const rowsHtml = names
+      .map((loName, idx) => {
+        const lo = loadouts[loName];
+        const wSpec = lo.weapon ? wByName.get(lo.weapon) : null;
+        const grips = wSpec ? Object.keys(wSpec.grips || {}) : [];
+        const grip = grips.includes(lo.grip) ? lo.grip : grips[0] || "one";
+        const isTwo = Boolean(wSpec && grip === "two");
+
+        const armorOpts = armors
+          .map(
+            (a) =>
+              `<option value="${esc(a.name)}" ${lo.armor === a.name ? "selected" : ""}>${esc(a.name)} (Arm ${a.value}, STR ${a.strength_requirement}, Dash ${a.dash_cost}s)</option>`
+          )
+          .join("");
+        const weaponOpts = [
+          `<option value="" ${!lo.weapon ? "selected" : ""}>(Unarmed / Free Hands)</option>`,
+          ...weapons.map((w) => {
+            const dmgTxt = Object.entries(w.grips || {})
+              .map(([g, d]) => `${g === "two" ? "2H" : "1H"}: ${d}`)
+              .join(" / ");
+            const thrownTxt = w.thrown
+              ? ` · Thrown b${w.thrown.base} ${w.thrown.damage}, band ${w.thrown.band_width}${w.thrown.properties?.includes("precise") ? ", precise" : ""}`
+              : "";
+            return `<option value="${esc(w.name)}" ${lo.weapon === w.name ? "selected" : ""}>${esc(w.name)} (b${w.base} · ${dmgTxt}${thrownTxt})</option>`;
+          }),
+        ].join("");
+        const gripOpts = grips
+          .map(
+            (g) =>
+              `<option value="${esc(g)}" ${grip === g ? "selected" : ""}>${g === "two" ? "Two-Handed" : "One-Handed"} (${esc(wSpec.grips[g])})</option>`
+          )
+          .join("");
+        const offOpts = [
+          `<option value="" ${!lo.off_hand ? "selected" : ""}>(Free Hand)</option>`,
+          ...shields.map(
+            (s) =>
+              `<option value="${esc(s.name)}" ${lo.off_hand === s.name ? "selected" : ""}>Shield: ${esc(s.name)} (+${s.melee} MD / +${s.ranged} RD)</option>`
+          ),
+          ...oneHandMelee.map(
+            (w) =>
+              `<option value="${esc(w.name)}" ${lo.off_hand === w.name ? "selected" : ""}>Off-hand: ${esc(w.name)} (b${w.base}${w.thrown ? ` · thrown b${w.thrown.base}` : ""})</option>`
+          ),
+        ].join("");
+
+        return `<div class="loadout-row" data-lo-idx="${idx}">
+          <div class="loadout-row-head">
+            <input class="loadout-name-inp" type="text" value="${esc(loName)}" data-lo-rename="${esc(loName)}" maxlength="24" />
+            <div class="loadout-row-btns">
+              <button type="button" class="btn btn-sm ${this.previewLoadout === loName ? "btn-teal" : "btn-ghost"}" data-lo-preview="${esc(loName)}">${this.previewLoadout === loName ? "Previewing" : "Preview"}</button>
+              ${names.length > 1 ? `<button type="button" class="btn btn-sm btn-ghost" data-lo-remove="${esc(loName)}">Remove</button>` : ""}
+            </div>
+          </div>
+          <div class="loadout-fields">
+            <div class="field">
+              <label>Armor</label>
+              <select data-lo-field="armor" data-lo-name="${esc(loName)}">${armorOpts}</select>
+            </div>
+            <div class="field">
+              <label>Main Weapon</label>
+              <select data-lo-field="weapon" data-lo-name="${esc(loName)}">${weaponOpts}</select>
+            </div>
+            <div class="field">
+              <label>Grip</label>
+              <select data-lo-field="grip" data-lo-name="${esc(loName)}" ${!wSpec ? "disabled" : ""}>${wSpec ? gripOpts : `<option>—</option>`}</select>
+            </div>
+            <div class="field">
+              <label>Off-Hand</label>
+              <select data-lo-field="off_hand" data-lo-name="${esc(loName)}" ${isTwo ? "disabled" : ""}>${isTwo ? `<option value="">(Occupied by 2H)</option>` : offOpts}</select>
+            </div>
+          </div>
+        </div>`;
+      })
+      .join("");
+
+    el.innerHTML = `
+      <div class="creator-card-head">
+        <h2>Loadouts <span class="head-sub">First loadout is equipped at battle start</span></h2>
+        <button type="button" class="btn btn-sm btn-teal" id="cc-add-loadout">+ Add Loadout</button>
+      </div>
+      <div class="loadouts-stack">${rowsHtml}</div>
+    `;
+
+    el.querySelector("#cc-add-loadout")?.addEventListener("click", () => {
+      const baseArmor = loadouts[names[0]]?.armor || "light";
+      let candidate = "backup";
+      let n = 2;
+      while (loadouts[candidate]) {
+        n += 1;
+        candidate = `loadout_${n}`;
+      }
+      loadouts[candidate] = { weapon: "dagger", grip: "one", armor: baseArmor };
+      this._renderLoadouts();
+      this.markDirty();
+    });
+
+    el.querySelectorAll("[data-lo-preview]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        this.previewLoadout = btn.dataset.loPreview;
+        this._renderLoadouts();
+        this._renderPreviewPanel();
+      })
+    );
+
+    el.querySelectorAll("[data-lo-remove]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.loRemove;
+        delete loadouts[key];
+        if (this.previewLoadout === key) this.previewLoadout = Object.keys(loadouts)[0] || "main";
+        this._renderLoadouts();
+        this.markDirty();
+      })
+    );
+
+    el.querySelectorAll("[data-lo-rename]").forEach((inp) =>
+      inp.addEventListener("change", () => {
+        const oldName = inp.dataset.loRename;
+        const nextName = inp.value.trim().replace(/\s+/g, "_");
+        if (!nextName || nextName === oldName || loadouts[nextName]) {
+          inp.value = oldName;
+          return;
+        }
+        const rebuilt = {};
+        for (const [k, v] of Object.entries(loadouts)) {
+          rebuilt[k === oldName ? nextName : k] = v;
+        }
+        this.draft.build.loadouts = rebuilt;
+        if (this.previewLoadout === oldName) this.previewLoadout = nextName;
+        this._renderLoadouts();
+        this.markDirty();
+      })
+    );
+
+    el.querySelectorAll("[data-lo-field]").forEach((sel) =>
+      sel.addEventListener("change", () => {
+        const loName = sel.dataset.loName;
+        const field = sel.dataset.loField;
+        const lo = this.draft.build.loadouts[loName];
+        if (!lo) return;
+        const val = sel.value;
+        if (field === "armor") {
+          lo.armor = val;
+        } else if (field === "weapon") {
+          if (!val) {
+            delete lo.weapon;
+            delete lo.grip;
+          } else {
+            lo.weapon = val;
+            const ws = wByName.get(val);
+            const validGrips = ws ? Object.keys(ws.grips || {}) : ["one"];
+            if (!validGrips.includes(lo.grip)) lo.grip = validGrips[0] || "one";
+            if (lo.grip === "two") delete lo.off_hand;
+          }
+        } else if (field === "grip") {
+          lo.grip = val;
+          if (val === "two") delete lo.off_hand;
+        } else if (field === "off_hand") {
+          if (!val) delete lo.off_hand;
+          else lo.off_hand = val;
+        }
+        this._renderLoadouts();
+        this.markDirty();
+      })
+    );
+  }
+
+  _renderPreviewPanel() {
+    const el = this.root.querySelector("#cc-preview");
+    if (!el) return;
+    const p = this.preview;
+    const valid = Boolean(p?.valid);
+    const errors = p?.errors || [];
+    const warnings = p?.warnings || [];
+    const loadouts = p?.loadouts || {};
+    const loNames = Object.keys(loadouts);
+    const card = loadouts[this.previewLoadout] || loadouts[loNames[0]] || null;
+
+    const statusHtml = !p
+      ? `<div class="prev-status">Loading live sheet...</div>`
+      : valid
+      ? `<div class="prev-status is-valid">✓ ${this.draft.build.budget === "ignore" ? "Sandbox Build Ready" : "Legal Build"}</div>`
+      : `<div class="prev-status is-invalid">
+          <strong>Build Issues (${errors.length})</strong>
+          <ul>${errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>
+        </div>`;
+
+    const warnHtml = warnings.length
+      ? `<div class="prev-warnings">
+          <strong>Tactical Notes</strong>
+          <ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
+        </div>`
+      : "";
+
+    const loTabs =
+      loNames.length > 1
+        ? `<div class="prev-lo-tabs">${loNames
+            .map(
+              (n) =>
+                `<button type="button" class="btn btn-sm ${n === (card?.loadout || this.previewLoadout) ? "btn-teal" : "btn-ghost"}" data-prev-lo="${esc(n)}">${esc(n)}</button>`
+            )
+            .join("")}</div>`
+        : "";
+
+    let sheetHtml = `<div class="muted-text">Adjust gear or attributes to preview derived stats.</div>`;
+    if (card) {
+      const weaponDesc = card.weapon
+        ? `${card.weapon}${
+            card.weapon_ranged
+              ? ` (band ${card.weapon_band_width || "fixed"})`
+              : card.thrown_weapon && card.thrown_weapon === card.weapon
+              ? ` (reach ${card.weapon_reach} · thrown band ${card.thrown_band_width})`
+              : ` (reach ${card.weapon_reach})`
+          }`
+        : card.has_unarmed
+        ? "unarmed (free hand)"
+        : "unarmed";
+      const abPills = (card.ability_cards || [])
+        .map(
+          (a) =>
+            `<span class="ab-pill has-tip" data-cc-tip="ability:${esc(a.id)}">${esc(a.name)}</span>`
+        )
+        .join("");
+      sheetHtml = `
+        <div class="sheet-card">
+          <div class="sheet-card-head">
+            <div>
+              <div class="sheet-name">${esc(this.draft.name || "Hero")}</div>
+              <div class="sheet-sub">Level ${card.level} · ${esc(p.ruleset)} · hover stats for formulas</div>
+            </div>
+            <span class="badge badge-accent">${esc(card.loadout)}</span>
+          </div>
+          <div class="sheet-stats-grid">
+            <div class="stat-pill has-tip" data-cc-tip="hp"><span>Max HP</span><strong>${card.hp_max}</strong></div>
+            <div class="stat-pill has-tip" data-cc-tip="stamina"><span>Max Stam</span><strong>${card.stamina_max_full}</strong></div>
+            <div class="stat-pill has-tip" data-cc-tip="recovery"><span>Recovery</span><strong>+${card.recovery}</strong></div>
+            <div class="stat-pill has-tip" data-cc-tip="melee_defense"><span>Melee Def</span><strong>${card.melee_defense}</strong></div>
+            <div class="stat-pill has-tip" data-cc-tip="ranged_defense"><span>Ranged Def</span><strong>${card.ranged_defense}</strong></div>
+            <div class="stat-pill has-tip" data-cc-tip="armor"><span>Armor</span><strong>${card.armor} (${esc(card.armor_name)})</strong></div>
+            <div class="stat-pill has-tip" data-cc-tip="movement"><span>Move</span><strong>${card.movement} sq</strong></div>
+            <div class="stat-pill"><span>Init</span><strong>${card.initiative_bonus >= 0 ? "+" : ""}${card.initiative_bonus}</strong></div>
+            <div class="stat-pill"><span>OA Cap</span><strong>${card.oa_cap != null ? card.oa_cap : "∞"}</strong></div>
+          </div>
+          <div class="sheet-gear">
+            <div class="sheet-gear-row has-tip" data-cc-tip="weapon">
+              <span class="gear-label">Weapon</span>
+              <strong>${esc(weaponDesc)}</strong>
+              <span class="mono">${esc(card.weapon_damage || "—")} · b${card.weapon_base}</span>
+            </div>
+            ${
+              card.shield
+                ? `<div class="sheet-gear-row has-tip" data-cc-tip="shield"><span class="gear-label">Shield</span><strong>${esc(card.shield)}</strong></div>`
+                : ""
+            }
+            ${
+              card.off_hand
+                ? `<div class="sheet-gear-row has-tip" data-cc-tip="off_hand"><span class="gear-label">Off-Hand</span><strong>${esc(card.off_hand)}</strong></div>`
+                : ""
+            }
+          </div>
+          ${abPills ? `<div class="sheet-abils">${abPills}</div>` : ""}
+        </div>
+      `;
+    }
+
+    const oppOptions = [
+      ...(this.characters.length
+        ? [
+            `<optgroup label="Custom Characters">${this.characters
+              .map(
+                (c) =>
+                  `<option value="custom:${esc(c.id)}" ${this.duelOpponent === `custom:${c.id}` ? "selected" : ""}>${esc(c.name)} (L${c.build?.level ?? 1})</option>`
+              )
+              .join("")}</optgroup>`,
+          ]
+        : []),
+      `<optgroup label="Built-in Builds">${(this.catalog?.builds || [])
+        .map(
+          (b) =>
+            `<option value="${esc(b)}" ${this.duelOpponent === b ? "selected" : ""}>${esc(b)}</option>`
+        )
+        .join("")}</optgroup>`,
+    ].join("");
+
+    const duelBox = this.duelOpen
+      ? `<div class="quick-duel-box">
+          <div class="field">
+            <label>Sparring Opponent (AI)</label>
+            <select id="cc-duel-opp">${oppOptions}</select>
+          </div>
+          <div class="field">
+            <label>Arena</label>
+            <select id="cc-duel-map">
+              <option value="duel" ${this.duelMap === "duel" ? "selected" : ""}>All-Adjacent Duel</option>
+              <option value="arena_cover" ${this.duelMap === "arena_cover" ? "selected" : ""}>10×7 Sparring Yard (Cover)</option>
+              <option value="chokepoint" ${this.duelMap === "chokepoint" ? "selected" : ""}>Chokepoint Map</option>
+            </select>
+          </div>
+          <div class="duel-box-btns">
+            <button type="button" class="btn btn-sm btn-primary" id="cc-duel-go" ${!valid ? "disabled" : ""}>Launch Duel →</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="cc-duel-cancel">Cancel</button>
+          </div>
+        </div>`
+      : "";
+
+    el.innerHTML = `
+      <div class="preview-sticky">
+        <div class="creator-card-head">
+          <h3>Live Character Sheet</h3>
+          ${loTabs}
+        </div>
+        ${statusHtml}
+        ${warnHtml}
+        ${sheetHtml}
+        <div class="preview-actions">
+          <div class="action-row">
+            <button type="button" class="btn btn-primary" id="cc-save-btn" ${!valid ? "disabled" : ""}>${this.draft.id ? "Save Changes" : "Save Character"}</button>
+            ${this.draft.id ? `<button type="button" class="btn btn-ghost" id="cc-save-copy-btn" ${!valid ? "disabled" : ""}>Save Copy</button>` : ""}
+          </div>
+          <div class="action-row">
+            <button type="button" class="btn btn-sm btn-ghost" id="cc-exp-json">Export JSON</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="cc-exp-toml" ${!this.draft.id || this.dirty ? 'title="Save first to export TOML"' : ""}>Export TOML</button>
+            ${this.draft.id ? `<button type="button" class="btn btn-sm btn-danger" id="cc-del-btn">Delete</button>` : ""}
+          </div>
+          <button type="button" class="btn btn-teal btn-full" id="cc-duel-toggle" ${!valid ? "disabled" : ""}>⚔ Quick Test Duel →</button>
+          ${duelBox}
+        </div>
+      </div>
+    `;
+
+    el.querySelectorAll("[data-prev-lo]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        this.previewLoadout = btn.dataset.prevLo;
+        this._renderLoadouts();
+        this._renderPreviewPanel();
+      })
+    );
+    el.querySelector("#cc-save-btn")?.addEventListener("click", () => this.saveCharacter());
+    el.querySelector("#cc-save-copy-btn")?.addEventListener("click", () =>
+      this.saveCharacter({ saveAsCopy: true })
+    );
+    el.querySelector("#cc-del-btn")?.addEventListener("click", () => this.deleteCurrent());
+    el.querySelector("#cc-exp-json")?.addEventListener("click", () => this.exportDraft("json"));
+    el.querySelector("#cc-exp-toml")?.addEventListener("click", () => this.exportDraft("toml"));
+    el.querySelector("#cc-duel-toggle")?.addEventListener("click", () => {
+      this.duelOpen = !this.duelOpen;
+      this._renderPreviewPanel();
+    });
+    el.querySelector("#cc-duel-opp")?.addEventListener("change", (e) => {
+      this.duelOpponent = e.target.value;
+    });
+    el.querySelector("#cc-duel-map")?.addEventListener("change", (e) => {
+      this.duelMap = e.target.value;
+    });
+    el.querySelector("#cc-duel-cancel")?.addEventListener("click", () => {
+      this.duelOpen = false;
+      this._renderPreviewPanel();
+    });
+    el.querySelector("#cc-duel-go")?.addEventListener("click", () => this.launchQuickDuel());
+  }
+
+  _renderImportModal() {
+    const modal = this.root.querySelector("#cc-import-modal");
+    if (!modal) return;
+    if (!this.importOpen) {
+      modal.classList.add("hidden");
+      modal.innerHTML = "";
+      return;
+    }
+    modal.classList.remove("hidden");
+    modal.innerHTML = `
+      <div class="modal-card modal-card-narrow">
+        <div class="card-head">
+          <h2>Import Character (JSON or TOML)</h2>
+          <button type="button" class="btn btn-ghost btn-sm" id="cc-imp-close">✕</button>
+        </div>
+        <div class="form-stack">
+          <div class="field">
+            <label for="cc-imp-file">Choose a .json or .toml file</label>
+            <input id="cc-imp-file" type="file" accept=".json,.toml,application/json,text/plain" />
+          </div>
+          <div class="field">
+            <label for="cc-imp-text">Or paste JSON / build TOML directly</label>
+            <textarea id="cc-imp-text" rows="10" spellcheck="false" placeholder='{"name": "...", "build": {...}} or level = 1 ...'></textarea>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-primary" id="cc-imp-go">Import &amp; Open</button>
+            <span id="cc-imp-err" class="error-inline"></span>
+          </div>
+        </div>
+      </div>
+    `;
+    let chosenFilename = "";
+    const close = () => {
+      this.importOpen = false;
+      this._renderImportModal();
+    };
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) close();
+    });
+    modal.querySelector("#cc-imp-close")?.addEventListener("click", close);
+    modal.querySelector("#cc-imp-file")?.addEventListener("change", async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      chosenFilename = f.name;
+      const txt = await f.text();
+      modal.querySelector("#cc-imp-text").value = txt;
+    });
+    modal.querySelector("#cc-imp-go")?.addEventListener("click", async () => {
+      const text = modal.querySelector("#cc-imp-text").value;
+      const errEl = modal.querySelector("#cc-imp-err");
+      errEl.textContent = "";
+      try {
+        const saved = await api.importCharacter({
+          text,
+          filename: chosenFilename || undefined,
+          save: true,
+        });
+        await this.refreshList();
+        await this.onCatalogChanged();
+        close();
+        await this.loadCustom(saved.id);
+        this.onToast(`Imported '${saved.name}'`, "info");
+      } catch (err) {
+        errEl.textContent = err.message;
+      }
+    });
+  }
+}

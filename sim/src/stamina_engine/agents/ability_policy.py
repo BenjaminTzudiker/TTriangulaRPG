@@ -102,6 +102,19 @@ class AbilityPolicy:
             return fits(request.observation, option) and self._rogue(request)
         if window == "declare_attack" and name == "heavy_swing":
             return self._heavy_swing(request, option, pending)
+        if window == "declare_attack" and name == "cornered":
+            return True  # free final step against a holder is almost always strong
+        if window == "ally_attacked" and name == "interpose":
+            # Use Interpose when the ally faces meaningful damage and Fighter keeps >= 2 stam.
+            me = request.observation.me
+            return int(request.facts.get("damage", 0)) >= 3 and (
+                me.stamina - option.quote.total >= 2
+            )
+        if window == "resist_forced_move" and name == "stand_your_ground":
+            me = request.observation.me
+            return me.stamina - option.quote.total >= 3
+        if window == "drive_through" and name == "drive_through":
+            return True
         if window == "reactions" and name == "tactical_withdrawal":
             return self._withdraw(request, option)
         return False
@@ -143,7 +156,7 @@ class AbilityPolicy:
         """0.12.0 Fighter (Second Wind): recover before blocks when it saves at least w (one
         HP's worth) or prevents going down."""
         me = request.observation.me
-        set_aside = sum(me.holds.values()) + me.parked
+        set_aside = sum(me.holds.values()) + me.reach_hold + me.parked
         gain = max(0, min(me.profile.recovery, me.max_stamina - me.stamina - set_aside))
         if gain <= 0:
             return False
@@ -342,6 +355,16 @@ class AbilityPolicy:
                 )
                 if two < 2:
                     return UseAbility(option.name)
+            if (
+                option.name == "second_wind"
+                and weapon is not None
+                and not weapon.ranged
+                and me.trackers is not None
+            ):
+                set_aside = sum(me.holds.values()) + me.reach_hold + me.parked
+                gain = max(0, min(me.profile.recovery, me.max_stamina - me.stamina - set_aside))
+                if gain >= 2 and me.stamina <= me.profile.recovery:
+                    return UseAbility(option.name)
         return None
 
     # --- Tactical Withdrawal's move --------------------------------------------------
@@ -349,10 +372,14 @@ class AbilityPolicy:
     def withdrawal_move(self, request: DiveRequest) -> Move | Pass | None:
         """The move after paying for Tactical Withdrawal (a DiveRequest from a melee
         attacker): the cheapest square out of its reach. None if the request is a real dive
-        (a shot), for the agent's own dive logic."""
+        (a shot or throw), for the agent's own dive logic."""
         obs = request.observation
         weapon = obs.view(request.shooter).gear.weapon
-        if obs.field is None or (weapon is not None and weapon.ranged):
+        if (
+            obs.field is None
+            or (weapon is not None and weapon.ranged)
+            or any(f == "shot" or f.startswith("shot ") for f in request.context)
+        ):
             return None
         board = Board(obs, self.rules)
         safe = self._out_of_reach(board, request.shooter)

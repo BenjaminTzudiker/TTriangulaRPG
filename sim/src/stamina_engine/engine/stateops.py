@@ -37,6 +37,7 @@ from stamina_engine.engine.events import (
     Surrendered,
     TurnEnded,
     TurnStarted,
+    WeaponThrown,
 )
 from stamina_engine.grid.battlefield import Battlefield, Cell
 from stamina_engine.grid.geometry import distance, step_allowed
@@ -104,6 +105,8 @@ class StateOps:
             raise Unaffordable(f"{c.id}: {category} costs {quote.total}, has {c.stamina}")
         c.stamina -= quote.total - owed
         c.trackers = quote.after(c.trackers)
+        if self.state.turn_of == c.id and quote.advances:
+            c.acted_or_moved_this_turn = True
         self._emit(Spent(c.id, quote.total, category, quote.track.value, quote.parts, c.stamina))
         if owed:
             c.debt += owed
@@ -120,12 +123,26 @@ class StateOps:
         c.stamina += gained
         self._emit(Recovered(c.id, gained, amount - paid - gained, c.stamina))
 
-    def injure(self, c: CombatantState, damage: int) -> None:
+    def injure(self, c: CombatantState, damage: int, *, from_attack: bool = True) -> None:
         """Lose HP through the dying rule, then clamp stamina to the new maximum."""
         if damage <= 0:
             return
+        was_active = c.active
         c.dying = self.rules.dying.take_damage(c.dying, damage, hp_max=c.profile.hp_max)
         c.damage_taken.append(damage)
+        # Packet 0.13.3 (Unshaken): when a single attack costs you HP no greater than your Will
+        # (with Will > 0), your active holds don't end. Max-stamina clamping still runs as usual.
+        wil = c.gear.attributes.WIL
+        has_active_holds = bool(c.holds) or c.reach_hold > 0
+        unshaken_kept = (
+            has_active_holds
+            and c.active
+            and self.rules.opportunity.holds_break_on_injury()
+            and from_attack
+            and "unshaken" in c.profile.abilities
+            and wil > 0
+            and damage <= wil
+        )
         # Ready stamina and tokens together can't exceed the new maximum. By default the
         # excess comes off ready stamina first, then ended holds, then live ones (exp/holds:
         # an assumption); the tokens-first switch takes ended holds, live ones, then ready.
@@ -144,18 +161,47 @@ class StateOps:
                 c.holds[target] -= cut
                 over -= cut
             c.holds = {t: n for t, n in c.holds.items() if n > 0}
+            if c.reach_hold > 0 and over > 0:
+                cut = min(over, c.reach_hold)
+                c.reach_hold -= cut
+                over -= cut
             if tokens_first:
                 cut = min(over, c.stamina)
                 c.stamina -= cut
                 over -= cut
-        if c.holds and c.active and self.rules.opportunity.holds_break_on_injury():
+        if (
+            not unshaken_kept
+            and (c.holds or c.reach_hold > 0)
+            and c.active
+            and self.rules.opportunity.holds_break_on_injury()
+        ):
             for target in list(c.holds):  # a wounded holder drops its holds; tokens stay out
                 self.end_hold(c, target, "injured")
-        if not c.active and c.holds:  # a creature that goes down holds no one (assumption)
+            if c.reach_hold > 0:
+                self.end_reach_hold(c, "injured")
+        if not c.active and (c.holds or c.reach_hold > 0):
             for target in list(c.holds):
                 left = c.holds.pop(target)
                 c.parked += left
                 self._emit(HoldEnded(c.id, target, "holder_down", left))
+            if c.reach_hold > 0:
+                left = c.reach_hold
+                c.reach_hold = 0
+                c.parked += left
+                self._emit(HoldEnded(c.id, "*", "holder_down", left))
+        if was_active and not c.active:
+            # Packet (Release the Breath): held stamina on a downed enemy returns to ready at once.
+            for holder in self.state.combatants:
+                if (
+                    holder is not c
+                    and holder.active
+                    and "release_the_breath" in holder.profile.abilities
+                    and c.id in holder.holds
+                ):
+                    amt = holder.holds.pop(c.id)
+                    holder.stamina += amt
+                    self._emit(HoldEnded(holder.id, c.id, "target_down_ready", 0))
+                    self._emit(HoldsReturned(holder.id, amt, holder.stamina))
         self._emit(Injured(c.id, damage, c.hp, c.dying.shock, c.stamina, c.status.value))
 
     def dying_roll(self, c: CombatantState, total: int) -> None:
@@ -193,8 +239,14 @@ class StateOps:
         c.banked = 0
         c.used_weapon = False
         c.bow_hands = False
+        c.acted_or_moved_this_turn = False
         c.step_costs = []
         c.press_wound_used = False
+        c.attacked_enemies_turn = set()
+        c.many_hands_used = 0
+        c.tumbled_past = set()
+        for o in self.state.combatants:
+            o.cornered_used = False
         self.state.turn_of = c.id
         self.state.acted = self.state.acted | {c.id}
         self._emit(TurnStarted(c.id, self.state.round))
@@ -203,8 +255,48 @@ class StateOps:
         if self.rules.off_turn.unified():
             c.trackers = Trackers(0, 0, c.trackers.strain)
         c.opportunist_used = False
+        c.opportunist_spent = 0
+        for o in self.state.combatants:
+            o.tumbled_past = set()
+            o.no_oa_until_phase_end = False
         self.state.turn_of = None
         self._emit(TurnEnded(c.id))
+
+    def mark_tumbled(self, c: CombatantState, enemies: tuple[str, ...]) -> None:
+        """Tumble: enemies paid to avoid a movement OA are covered for the rest of this phase."""
+        if enemies:
+            c.tumbled_past.update(enemies)
+            self._bump()
+
+    def set_no_oa(self, c: CombatantState) -> None:
+        """Intercept (Fighter T2): cannot make OAs for the rest of this turn or dash phase."""
+        if not c.no_oa_until_phase_end:
+            c.no_oa_until_phase_end = True
+            self._bump()
+
+    def clear_phase_flags(self) -> None:
+        """Clear per-dash-phase Tumble coverage and Intercept no-OA flags."""
+        changed = False
+        for o in self.state.combatants:
+            if o.tumbled_past or o.no_oa_until_phase_end:
+                o.tumbled_past = set()
+                o.no_oa_until_phase_end = False
+                changed = True
+        if changed:
+            self._bump()
+
+    def clear_all_tumbled(self) -> None:
+        """Alias clearing per-dash-phase flags at the end of a dash phase."""
+        self.clear_phase_flags()
+
+    def record_melee_target(
+        self, c: CombatantState, target_id: str, *, used_many_hands: bool = False
+    ) -> None:
+        """Many Hands: track enemies attacked this turn and escalation freezes used (max 2)."""
+        c.attacked_enemies_turn.add(target_id)
+        if used_many_hands:
+            c.many_hands_used += 1
+        self._bump()
 
     # --- holds (packet 0.11.1+) ------------------------------------------------------
 
@@ -214,9 +306,43 @@ class StateOps:
             return
         back = c.set_aside
         c.holds = {}
+        c.reach_hold = 0
         c.parked = 0
         c.stamina += back
         self._emit(HoldsReturned(c.id, back, c.stamina))
+
+    def set_reach_hold(self, c: CombatantState, tokens: int) -> None:
+        """Hold the Line (Fighter T3): hold ready stamina across your entire melee reach."""
+        if tokens <= 0:
+            return
+        if not c.active:
+            raise RulesError(f"{c.id} is {c.status.value} and can't hold")
+        if tokens > c.stamina:
+            raise Unaffordable(f"{c.id}: reach hold of {tokens}, has {c.stamina}")
+        c.stamina -= tokens
+        c.reach_hold += tokens
+        self._emit(HoldSet(c.id, "*", tokens, c.stamina))
+
+    def spend_reach_hold(self, c: CombatantState, tokens: int) -> None:
+        """Spend held stamina from a Hold the Line reach hold."""
+        if tokens <= 0:
+            return
+        if tokens > c.reach_hold:
+            raise RulesError(f"{c.id} has {c.reach_hold} reach hold, not {tokens}")
+        c.reach_hold -= tokens
+        ended = c.reach_hold == 0
+        self._emit(HoldSpent(c.id, "*", tokens))
+        if ended:
+            self._emit(HoldEnded(c.id, "*", "spent", 0))
+
+    def end_reach_hold(self, c: CombatantState, reason: str) -> None:
+        """End a Hold the Line reach hold; remaining tokens become returning stamina."""
+        left = c.reach_hold
+        if left <= 0:
+            return
+        c.reach_hold = 0
+        c.parked += left
+        self._emit(HoldEnded(c.id, "*", reason, left))
 
     def set_hold(self, c: CombatantState, target: str, tokens: int) -> None:
         """Set ready stamina aside as tokens on an enemy."""
@@ -277,7 +403,24 @@ class StateOps:
         if not c.active:
             raise RulesError(f"{c.id} is {c.status.value} and can't draw")
         c.loadout = loadout
+        c.main_thrown = False
+        c.off_thrown = False
         self._emit(Drew(c.id, loadout, cost))
+
+    def throw_weapon(self, c: CombatantState, weapon: str, hand: str) -> None:
+        """Packet 0.13.3: throwing a held weapon leaves that hand empty."""
+        if not c.active:
+            raise RulesError(f"{c.id} is {c.status.value} and can't throw")
+        if hand == "off":
+            c.off_thrown = True
+        elif hand == "main":
+            if c.main_thrown:
+                c.off_thrown = True
+            else:
+                c.main_thrown = True
+        else:
+            raise EngineError(f"unknown throw hand {hand!r}")
+        self._emit(WeaponThrown(c.id, weapon, hand))
 
     # --- abilities -----------------------------------------------------------------
 
@@ -325,6 +468,23 @@ class StateOps:
     def mark_opportunist(self, c: CombatantState) -> None:
         """0.12.0 Rogue core (Opportunist): used between turns."""
         c.opportunist_used = True
+        self._bump()
+
+    def spend_opportunist(self, c: CombatantState, amount: int) -> None:
+        """Patient Opportunist (Rogue T2): count stamina spent or held against 1 + CUN."""
+        if amount > 0:
+            c.opportunist_spent += amount
+            self._bump()
+
+    def spend_ready_poise(self, c: CombatantState, amount: int) -> None:
+        """Ready Poise (Monk T2): count stamina held in the opening dash phase against 1 + WIL."""
+        if amount > 0:
+            c.ready_poise_spent += amount
+            self._bump()
+
+    def mark_cornered(self, c: CombatantState) -> None:
+        """Cornered (Barbarian T3): used once this turn."""
+        c.cornered_used = True
         self._bump()
 
     def mark_press_wound(self, c: CombatantState) -> None:
@@ -439,6 +599,8 @@ class StateOps:
         c.free_move_left -= take_free
         c.banked -= squares - take_free
         c.prone = False
+        if self.state.turn_of == c.id:
+            c.acted_or_moved_this_turn = True
         self._emit(ProneChanged(c.id, False))
 
     def move_to(self, c: CombatantState, cell: Cell, how: str, squares: int = 1) -> None:
@@ -469,6 +631,8 @@ class StateOps:
         frm = c.pos
         c.pos = cell
         self.state.moving = c.id
+        if self.state.turn_of == c.id:
+            c.acted_or_moved_this_turn = True
         self._emit(Moved(c.id, frm, cell, how))
 
     def bank(self, c: CombatantState, squares: int) -> None:
@@ -548,8 +712,10 @@ class StateOps:
                 raise EngineError(f"{c.id}: stamina {c.stamina} outside 0..{top}")
             if c.active and c.stamina + c.set_aside > top:
                 raise EngineError(f"{c.id}: stamina {c.stamina} + {c.set_aside} set aside > {top}")
-            if c.parked < 0 or any(n <= 0 for n in c.holds.values()):
-                raise EngineError(f"{c.id}: bad holds {c.holds} / {c.parked}")
+            if c.parked < 0 or c.reach_hold < 0 or any(n <= 0 for n in c.holds.values()):
+                raise EngineError(
+                    f"{c.id}: bad holds {c.holds} / reach {c.reach_hold} / {c.parked}"
+                )
             if c.debt < 0:
                 raise EngineError(f"{c.id}: debt {c.debt} below 0")
             if self.rules.dying.uses_shock() and c.dying.in_shock and c.dying.shock <= 0:

@@ -111,13 +111,18 @@ ROGUE = register(
 
 
 def _second_wind_usable(b: "Battle", c: "CombatantState", window: str, facts: Facts) -> bool:
-    """Fighter (Second Wind): when it isn't your turn, recover normal recovery now and skip
-    your next end-of-turn recovery (can't reuse until skipped). Costs 0 stamina, counts as
-    an action (+1 escalation until your next turn ends)."""
+    """Fighter (Second Wind): outside your turn—or (Packet 0.13.3+) at the start of your turn
+    before you move or take any action—recover normal recovery now and skip your next
+    end-of-turn recovery (can't reuse until skipped). Costs 0 stamina, counts as an action
+    (+1 escalation until your next turn ends)."""
+    if c.skip_next_recovery or (c.stamina + c.set_aside) >= b.ops.max_stamina(c):
+        return False
+    if b.state.turn_of != c.id:
+        return True
     return (
-        b.state.turn_of != c.id
-        and not c.skip_next_recovery
-        and (c.stamina + c.set_aside) < b.ops.max_stamina(c)
+        window == "turn"
+        and b.rules.resources.second_wind_at_turn_start()
+        and not c.acted_or_moved_this_turn
     )
 
 
@@ -129,7 +134,7 @@ def _second_wind_apply(b: "Battle", c: "CombatantState", window: str, facts: Fac
 SECOND_WIND = register(
     Ability(
         "second_wind",
-        frozenset({"off_turn", "before_blocks"}),
+        frozenset({"turn", "off_turn", "before_blocks"}),
         strain=0,
         stamina=0,
         usable=_second_wind_usable,
@@ -140,21 +145,28 @@ SECOND_WIND = register(
 )
 
 
+def _press_wound_amount(c: "CombatantState", facts: Facts) -> int:
+    if "relentless_fury" in c.profile.abilities and "max_step_cost" in facts:
+        return int(facts["max_step_cost"])
+    return int(facts.get("weapon_base", 0))
+
+
 def _press_wound_usable(b: "Battle", c: "CombatantState", window: str, facts: Facts) -> bool:
     """Barbarian (Press the Wound): once on your turn, when a melee attack you make deals
-    at least 1 HP damage to an enemy, recover stamina equal to your weapon's base cost."""
+    at least 1 HP damage to an enemy, recover stamina equal to your weapon's base cost
+    (or, with Relentless Fury, the attack's most expensive step)."""
     return (
         b.state.turn_of == c.id
         and not c.press_wound_used
         and int(facts.get("injury", 0)) >= 1
-        and int(facts.get("weapon_base", 0)) > 0
+        and _press_wound_amount(c, facts) > 0
         and (c.stamina + c.set_aside) < b.ops.max_stamina(c)
     )
 
 
 def _press_wound_apply(b: "Battle", c: "CombatantState", window: str, facts: Facts) -> None:
     b.ops.mark_press_wound(c)
-    b.ops.recover(c, int(facts["weapon_base"]))
+    b.ops.recover(c, _press_wound_amount(c, facts))
 
 
 PRESS_THE_WOUND = register(
@@ -165,7 +177,7 @@ PRESS_THE_WOUND = register(
         stamina=0,
         usable=_press_wound_usable,
         apply=_press_wound_apply,
-        cites=("Packet: Core Abilities",),
+        cites=("Packet: Core Abilities", "Packet: Candidate Abilities"),
     )
 )
 
@@ -175,18 +187,28 @@ def _poised_guard_usable(
 ) -> Callable[["Battle", "CombatantState", str, Facts], bool]:
     def check(b: "Battle", c: "CombatantState", window: str, facts: Facts) -> bool:
         """Monk (Poised Guard): when an enemy you hold makes a melee attack on you (including
-        an OA), spend held stamina on it for up to 2 non-escalating perfect blocks. Under
-        0.12.0–0.12.3 requires unarmored + no shield (1 held per block); under 0.12.4 costs
-        1 + armor tier + 2 for a shield held stamina per block."""
-        if bool(facts.get("ranged", 0)) or int(facts.get("damage", 0)) <= 0:
+        an OA) — or a ranged attack if you have Deflect Missiles — spend held stamina on it for
+        up to 2 non-escalating perfect blocks. Under 0.12.0–0.12.3 requires unarmored + no shield
+        (1 held per block); under 0.12.4 costs 1 + armor tier + 2 for a shield held stamina per
+        block."""
+        if int(facts.get("damage", 0)) <= 0:
+            return False
+        if bool(facts.get("ranged", 0)) and "deflect_missiles" not in c.profile.abilities:
             return False
         unit = b.rules.resources.poised_guard_block_cost(c.gear.armor, c.gear.shield is not None)
         if unit is None:
             return False
         if c.prone:
             unit += b.rules.movement.prone_stamina_extra()
-        attacker = str(facts.get("attacker", ""))
-        return c.holds.get(attacker, 0) >= n * unit
+        attacker_id = str(facts.get("attacker", ""))
+        from stamina_engine.abilities.candidates_tree import effective_hold_on
+
+        held = (
+            effective_hold_on(b, c, b.state.get(attacker_id))
+            if attacker_id
+            else 0
+        )
+        return held >= n * unit
 
     return check
 
@@ -199,7 +221,9 @@ def _poised_guard_apply(
         assert unit is not None
         if c.prone:
             unit += b.rules.movement.prone_stamina_extra()
-        b.ops.spend_hold(c, str(facts["attacker"]), n * unit)
+        from stamina_engine.abilities.candidates_tree import spend_effective_hold
+
+        spend_effective_hold(b, c, str(facts["attacker"]), n * unit)
 
     return apply
 

@@ -1,0 +1,524 @@
+"""Class trees and the 28 Packet candidate abilities (Packet: Class Trees, Candidate Abilities).
+
+Authoritative catalog of martial class trees (Fighter, Rogue, Barbarian, Monk), tier
+unlocks, prerequisites, AP costs, and rules descriptions. Used by `model/build.py` for
+validation and by `web/` for the Character Creator and live arena cards.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass
+
+cites = (
+    "Packet: Class Trees",
+    "Packet: Core Abilities",
+    "Packet: Candidate Abilities",
+    "Packet: Earlier Candidate Abilities",
+    "Packet: Costs",
+)
+
+CORE_TREES: tuple[str, ...] = ("fighter", "rogue", "barbarian", "monk")
+
+# Legacy pre-0.11.2 exploratory abilities kept for M5 parity/oracle tests (not shown in trees).
+LEGACY_CANDIDATE_ABILITIES: frozenset[str] = frozenset(
+    {"heavy_swing", "tactical_withdrawal", "riposte"}
+)
+
+
+@dataclass(frozen=True)
+class TreeAbilitySpec:
+    id: str
+    name: str
+    trees: tuple[tuple[str, int], ...]  # ((tree_name, tier), ...)
+    summary: str
+    details: tuple[str, ...]
+    unlocks_tier: int | None = None  # 2 or 3 for a tree's Tier N unlock ability
+    prereqs: tuple[str, ...] = ()  # explicit ability prerequisites beyond tier unlock
+    cost: int = 1
+
+
+_SPECS: tuple[TreeAbilitySpec, ...] = (
+    # --- Fighter (Tier 1 -> Tier 3) ---
+    TreeAbilitySpec(
+        id="great_weapon_training",
+        name="Great Weapon Training",
+        trees=(("fighter", 1),),
+        summary="Heavy melee weapons (base 3) gain +1 reach.",
+        details=(
+            "Heavy melee weapons (base cost 3) reach 1 square further (e.g., greatsword "
+            "reaches 2).",
+            "Also widens the squares you threaten for opportunity attacks and holds.",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="interpose",
+        name="Interpose",
+        trees=(("fighter", 1),),
+        summary="Action (base 1): lend your shield's defense bonus to an adjacent ally.",
+        details=(
+            "While using a shield, when an adjacent ally is targeted by a melee or ranged attack "
+            "(after roll and any ranged dive, before blocks), spend a base-1 action "
+            "(+ escalation + armor STR shortfall).",
+            "Grants the ally your shield's bonus (+1 MD at STR 2+, +1 RD at STR 1+) without "
+            "removing your own.",
+            "One Interpose per attack; does not stack with a shield the ally already uses.",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="quick_throw",
+        name="Quick Throw",
+        trees=(("fighter", 1), ("rogue", 1)),
+        summary="Thrown weapons gain +1 sq band width; free weapon draw right after throwing.",
+        details=(
+            "Your Thrown weapons (dagger, javelin) gain +1 square to their range band width.",
+            "Immediately after throwing a weapon you are holding, you may draw a weapon for free "
+            "(0 stamina and not an action, even though you just shot).",
+            "Requires a free hand (such as the hand you just threw with); shields still follow "
+            "normal equip rules.",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="battle_ready",
+        name="Battle-Ready",
+        trees=(("fighter", 2),),
+        unlocks_tier=2,
+        summary="Fighter Tier 2 unlock: draw any weapon or change grip after acting or off-turn.",
+        details=(
+            "May draw any weapon or change a weapon's grip after attacking/shooting on your turn, "
+            "in a dash phase, or in step 4 (Reactions) of an attack.",
+            "Still an action costing the weapon's base cost + escalation (+ armor STR shortfall).",
+            "Shields still follow normal on-turn equip/remove rules.",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="sweep",
+        name="Sweep",
+        trees=(("fighter", 2), ("barbarian", 1)),
+        summary="Heavy weapon: sweep step 1 across up to STR adjacent arc squares (+2 stam each).",
+        details=(
+            "Make the first step of a normal heavy-weapon (base 3) melee attack a contiguous "
+            "clockwise/counterclockwise arc at the same distance from you.",
+            "Up to STR extra squares (+2 non-action stamina each, empty or occupied); stops at a "
+            "wall or pillar and hits allies too.",
+            "Roll step 1 once; every swept creature blocks it separately. Later steps apply only "
+            "to the primary target.",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="hard_to_shake",
+        name="Hard to Shake",
+        trees=(("fighter", 2),),
+        summary="Your holds do not end when a held creature leaves squares in your reach.",
+        details=(
+            "Every square a held creature leaves in your reach costs 1 + held stamina to avoid, "
+            "and your OAs can keep spending that hold.",
+            "Holds still end if you lose HP, spend all held stamina, or when held stamina "
+            "returns at turn end.",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="intercept",
+        name="Intercept",
+        trees=(("fighter", 2),),
+        prereqs=("interpose",),
+        summary="Dash adjacent to an attacked ally and apply Interpose as part of the final dash.",
+        details=(
+            "Prerequisite: Interpose. While using a shield, after an attack roll (and ranged "
+            "dive) on a non-adjacent ally, dash 1+ times to end adjacent and apply Interpose for "
+            "no extra action/stamina.",
+            "Follows normal dash movement and OAs; if downed/stopped before arriving, Interpose "
+            "doesn't apply.",
+            "After moving with Intercept, you cannot make opportunity attacks for the rest of "
+            "the current turn or dash phase.",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="steady_aim",
+        name="Steady Aim",
+        trees=(("fighter", 2), ("rogue", 1)),
+        summary="Spend stamina held on your target to pay for non-escalating aim steps.",
+        details=(
+            "When shooting a creature you hold, spend held stamina to pay for aim steps.",
+            "Each aim step paid entirely from held stamina costs 1 + current escalation (after "
+            "the shot) + armor/prone extras and does not add to escalation.",
+            "Spent held stamina is gone; the hold ends only if reduced to 0.",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="stand_your_ground",
+        name="Stand Your Ground",
+        trees=(("fighter", 3),),
+        unlocks_tier=3,
+        summary="Fighter Tier 3 unlock: spend 2 non-action stam/sq to resist Forced Movement.",
+        details=(
+            "When Forced Movement would move you, spend 2 stamina per square (not an action, no "
+            "escalation) to stay in your square instead.",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="hold_the_line",
+        name="Hold the Line",
+        trees=(("fighter", 3),),
+        prereqs=("hard_to_shake",),
+        summary="Hold your entire melee reach instead of individual creatures.",
+        details=(
+            "Prerequisite: Hard to Shake. At the end of your turn, put ready stamina into a "
+            "single hold covering every enemy in your reach.",
+            "Leaving any square in reach costs 1 + held stamina; OAs can spend from it and "
+            "whatever remains still covers your whole reach.",
+            "Persists across leaving reach; ends when you lose HP (subject to Unshaken).",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="unshaken",
+        name="Unshaken",
+        trees=(("fighter", 3),),
+        summary="Attacks dealing HP loss ≤ your Will do not end your active holds.",
+        details=(
+            "When a single attack costs you HP no greater than your Will (and Will > 0), your "
+            "active holds don't end.",
+            "With Will 0, any HP loss still ends your holds; if a single attack costs more HP "
+            "than your Will, all holds end as usual.",
+            "Held stamina still counts toward maximum stamina: if a wound drops max stamina "
+            "below ready + held + returning, excess stamina is still dropped regardless of Will.",
+        ),
+    ),
+    # --- Rogue (Tier 1 -> Tier 3) ---
+    TreeAbilitySpec(
+        id="riposte",
+        name="Riposte",
+        trees=(("rogue", 1), ("monk", 2)),
+        summary="Make an immediate OA when perfect blocks alone stop a melee attack in reach.",
+        details=(
+            "When you stop all damage of an enemy's melee attack (not an OA) with perfect blocks "
+            "alone (≥1 perfect, 0 grazing, 0 to armor) and the attacker is in melee reach, "
+            "immediately make an OA.",
+            "Follows normal OA rules (not an action; cap + held stamina).",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="tumble",
+        name="Tumble",
+        trees=(("rogue", 1), ("monk", 1)),
+        summary="Paying an enemy for a movement OA covers all movement OAs from it this phase.",
+        details=(
+            "Once you pay an enemy to avoid a movement-triggered OA (including its hold tax), "
+            "you don't pay it again for movement OAs for the rest of the current turn or dash "
+            "phase—even against Hard to Shake.",
+            "Does not cover non-movement OA triggers such as shooting in melee.",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="quick_hands",
+        name="Quick Hands",
+        trees=(("rogue", 2),),
+        unlocks_tier=2,
+        summary="Rogue Tier 2 unlock: drawing a Quick-draw weapon costs 1 flat non-action stamina.",
+        details=(
+            "Drawing a Quick-draw weapon (dagger, shortsword) after attacking/shooting or "
+            "outside your turn costs 1 stamina and isn't an action (no escalation or armor "
+            "STR-shortfall tax).",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="patient_opportunist",
+        name="Patient Opportunist",
+        trees=(("rogue", 2),),
+        summary="Split Opportunist across dash phases and set dash-phase holds within 1 + CUN.",
+        details=(
+            "Split your Opportunist stamina budget (1 + Cunning) across any number of dash "
+            "phases between your turns.",
+            "May also spend that same limit to set non-action holds on enemies during dash "
+            "phases.",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="duck_and_roll",
+        name="Duck and Roll",
+        trees=(("rogue", 3),),
+        unlocks_tier=3,
+        summary="Rogue Tier 3 unlock: diving into open ground counts as half cover (+1 defense).",
+        details=(
+            "When you react to a ranged attack with a dash (dive) and end in no cover, count as "
+            "having half cover (+1 defense) on top of the dive's +1 Ranged Defense.",
+        ),
+    ),
+    # --- Monk (Tier 1 -> Tier 3) ---
+    TreeAbilitySpec(
+        id="martial_artist",
+        name="Martial Artist",
+        trees=(("monk", 1),),
+        summary="Both hands free: 1d4+1+(STR/AGI/FIN) unarmed, melee MD, 1+FIN unarmed OA cap.",
+        details=(
+            "While both hands are free: unarmed strikes deal 1d4 + 1 + max(STR, AGI, FIN) per "
+            "step.",
+            "Count as wielding a melee weapon for Melee Defense (+1 + even FIN).",
+            "Unarmed OAs don't require held stamina and use an OA cap of 1 + FIN (every point) "
+            "+ held stamina.",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="many_hands",
+        name="Many Hands",
+        trees=(("monk", 1),),
+        summary="First melee step on each new enemy after the first doesn't escalate (max 2/turn).",
+        details=(
+            "On your turn, the first melee attack step against each enemy after the first enemy "
+            "you attack this turn still pays normal stamina, but doesn't raise your escalation "
+            "(up to twice per turn).",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="long_stride",
+        name="Long Stride",
+        trees=(("monk", 1), ("barbarian", 2)),
+        summary="Your Movement increases by +1 square.",
+        details=("Adds +1 square to your free Movement (can exceed 8 squares).",),
+    ),
+    TreeAbilitySpec(
+        id="ready_poise",
+        name="Ready Poise",
+        trees=(("monk", 2),),
+        unlocks_tier=2,
+        summary="Monk Tier 2 unlock: hold up to 1 + WIL stamina during the opening dash phase.",
+        details=(
+            "During the opening dash phase before the first turn of a fight, act in initiative "
+            "order to hold up to 1 + Will ready stamina on enemies (non-action).",
+            "Satisfies dash-phase priority commitment (if ≥1 stamina held) and bundles with "
+            "dashes/draws.",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="deflect_missiles",
+        name="Deflect Missiles",
+        trees=(("monk", 2),),
+        summary="Poised Guard also works against ranged attacks from enemies you hold.",
+        details=(
+            "Extends Poised Guard (up to 2 non-escalating perfect blocks paid from held "
+            "stamina) to ranged attacks made by an enemy you hold.",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="release_the_breath",
+        name="Release the Breath",
+        trees=(("monk", 3),),
+        unlocks_tier=3,
+        summary="Monk Tier 3 unlock: held stamina on a downed enemy returns to ready immediately.",
+        details=(
+            "When an enemy you hold goes down (incapacitated or dead), stamina held on it "
+            "returns directly to ready stamina instead of returning stamina.",
+        ),
+    ),
+    # --- Barbarian (Tier 1 -> Tier 3) ---
+    TreeAbilitySpec(
+        id="brawler",
+        name="Brawler",
+        trees=(("barbarian", 1),),
+        summary="Both hands free: 1d6+1+STR unarmed, melee weapon MD, normal unarmed OAs.",
+        details=(
+            "While both hands are free: unarmed strikes deal 1d6 + 1 + STR per step.",
+            "Count as wielding a melee weapon for Melee Defense (+1 + even FIN).",
+            "Unarmed OAs don't require held stamina (paid from held first, then ready stamina).",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="shove",
+        name="Shove",
+        trees=(("barbarian", 1), ("monk", 2)),
+        summary="Once per melee attack that deals HP damage, push a target (STR ≤ yours) 1 sq.",
+        details=(
+            "Once per attack, when your melee attack deals ≥1 HP damage to a creature whose "
+            "Strength is no higher than yours, you may force-move it 1 square (not closer to "
+            "you).",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="tear_free",
+        name="Tear Free",
+        trees=(("barbarian", 2),),
+        unlocks_tier=2,
+        summary="Barbarian Tier 2 unlock: pay OA avoidance in HP (1 HP covers up to STR stamina).",
+        details=(
+            "When paying to avoid opportunity attacks (including hold tax), pay some or all in "
+            "HP: each HP covers up to your Strength in stamina.",
+            "Cannot take you below 1 HP; losing HP this way ends your holds and lowers max "
+            "stamina (blocks/armor don't apply).",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="cornered",
+        name="Cornered",
+        trees=(("barbarian", 3),),
+        unlocks_tier=3,
+        summary="Barbarian Tier 3 unlock: once/turn, +1 free final step vs a holder.",
+        details=(
+            "Once per turn, when attacking a creature that holds you (paying ≥1 step), add one "
+            "extra step to the end of the attack for 0 stamina.",
+            "Still counts as an action (adds +1 escalation for anything done after the attack).",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="drive_through",
+        name="Drive Through",
+        trees=(("barbarian", 3),),
+        prereqs=("shove",),
+        summary="When you Shove a target, freely step into the adjacent square it left.",
+        details=(
+            "Prerequisite: Shove. When Shove moves a creature and the square it left is adjacent "
+            "to you, you may immediately step into it for free.",
+            "Doesn't provoke an OA from the shoved creature (other enemies can still provoke as "
+            "usual).",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="relentless_fury",
+        name="Relentless Fury",
+        trees=(("barbarian", 3),),
+        summary="Press the Wound recovers your attack's most expensive step instead of base cost.",
+        details=(
+            "Upgrades Press the Wound to recover stamina equal to the stamina cost of the most "
+            "expensive step of the wounding attack (including escalation).",
+        ),
+    ),
+)
+
+TREE_ABILITIES: dict[str, TreeAbilitySpec] = {spec.id: spec for spec in _SPECS}
+
+TIER_UNLOCKS: dict[tuple[str, int], str] = {
+    (spec.trees[0][0], spec.unlocks_tier): spec.id
+    for spec in _SPECS
+    if spec.unlocks_tier is not None
+}
+
+
+def is_known_ability(ability_id: str) -> bool:
+    return ability_id in TREE_ABILITIES or ability_id in LEGACY_CANDIDATE_ABILITIES
+
+
+def is_tree_ability_active(ability_id: str, *, in_fight_cores: bool) -> bool:
+    """Whether `ability_id` is costed and prerequisite-checked as a Packet class tree ability.
+
+    Under pre-0.12.0 strain presets, legacy `"riposte"` remains uncosted and un-treed for M5
+    parity; under 0.12.0+ (`in_fight_cores=True`), `"riposte"` is the Packet Rogue T1 / Monk T2
+    candidate ability.
+    """
+    if ability_id not in TREE_ABILITIES:
+        return False
+    return not (ability_id == "riposte" and not in_fight_cores)
+
+
+def tree_ability_cost(abilities: Sequence[str], *, in_fight_cores: bool = True) -> int:
+    """Total AP cost of Packet class-tree abilities (1 AP each; Packet: Costs)."""
+    return sum(
+        TREE_ABILITIES[aid].cost
+        for aid in abilities
+        if is_tree_ability_active(aid, in_fight_cores=in_fight_cores)
+    )
+
+
+def _tree_requirement_met(
+    tree: str,
+    tier: int,
+    unlocks_tier: int | None,
+    cores: Collection[str],
+    abilities: Collection[str],
+) -> bool:
+    if unlocks_tier == 2 or (unlocks_tier is None and tier == 1):
+        return tree in cores
+    if unlocks_tier == 3 or (unlocks_tier is None and tier == 2):
+        t2 = TIER_UNLOCKS[(tree, 2)]
+        return tree in cores and t2 in abilities
+    if unlocks_tier is None and tier == 3:
+        t2 = TIER_UNLOCKS[(tree, 2)]
+        t3 = TIER_UNLOCKS[(tree, 3)]
+        return tree in cores and t2 in abilities and t3 in abilities
+    return False
+
+
+def _requirement_label(tree: str, tier: int, unlocks_tier: int | None) -> str:
+    tname = tree.capitalize()
+    if unlocks_tier == 2 or (unlocks_tier is None and tier == 1):
+        return f"{tname} core"
+    if unlocks_tier == 3 or (unlocks_tier is None and tier == 2):
+        t2 = TREE_ABILITIES[TIER_UNLOCKS[(tree, 2)]].name
+        return f"{tname} Tier 2 ({t2})"
+    t3 = TREE_ABILITIES[TIER_UNLOCKS[(tree, 3)]].name
+    return f"{tname} Tier 3 ({t3})"
+
+
+def missing_prereqs(
+    ability_id: str, cores: Collection[str], abilities: Collection[str]
+) -> list[str]:
+    """Return human-readable missing prerequisites for a tree ability, or [] if legal."""
+    spec = TREE_ABILITIES.get(ability_id)
+    if spec is None:
+        return []
+    problems: list[str] = []
+    for req in spec.prereqs:
+        if req not in abilities:
+            req_name = TREE_ABILITIES[req].name if req in TREE_ABILITIES else req
+            problems.append(f"{spec.name} requires {req_name}")
+    if not any(
+        _tree_requirement_met(tree, tier, spec.unlocks_tier, cores, abilities)
+        for tree, tier in spec.trees
+    ):
+        opts = " or ".join(_requirement_label(t, r, spec.unlocks_tier) for t, r in spec.trees)
+        problems.append(f"{spec.name} requires {opts}")
+    return problems
+
+
+def validate_tree_abilities(
+    cores: Sequence[str],
+    abilities: Sequence[str],
+    *,
+    check_prereqs: bool = True,
+    in_fight_cores: bool = True,
+) -> list[str]:
+    """Validate ability names, duplicates, and (when check_prereqs=True) class tree prereqs."""
+    errors: list[str] = []
+    seen: set[str] = set()
+    for aid in abilities:
+        if aid in seen:
+            errors.append(f"ability {aid!r} is listed twice")
+            continue
+        seen.add(aid)
+        if not is_known_ability(aid):
+            errors.append(f"unknown ability {aid!r}")
+            continue
+        if check_prereqs and is_tree_ability_active(aid, in_fight_cores=in_fight_cores):
+            errors.extend(missing_prereqs(aid, cores, abilities))
+    return errors
+
+
+def tree_schema() -> dict[str, object]:
+    """Structured class-tree catalog for UI / API consumers."""
+    by_tree: dict[str, dict[str, list[dict[str, object]]]] = {
+        t: {"tier1": [], "tier2_unlock": [], "tier2": [], "tier3_unlock": [], "tier3": []}
+        for t in CORE_TREES
+    }
+    abilities_list: list[dict[str, object]] = []
+    for spec in _SPECS:
+        row: dict[str, object] = {
+            "id": spec.id,
+            "name": spec.name,
+            "trees": [{"tree": t, "tier": r} for t, r in spec.trees],
+            "unlocks_tier": spec.unlocks_tier,
+            "prereqs": list(spec.prereqs),
+            "cost": spec.cost,
+            "summary": spec.summary,
+            "details": list(spec.details),
+        }
+        abilities_list.append(row)
+        for tree, tier in spec.trees:
+            if spec.unlocks_tier == 2:
+                by_tree[tree]["tier2_unlock"].append(row)
+            elif spec.unlocks_tier == 3:
+                by_tree[tree]["tier3_unlock"].append(row)
+            else:
+                by_tree[tree][f"tier{tier}"].append(row)
+    return {
+        "trees": list(CORE_TREES),
+        "by_tree": by_tree,
+        "abilities": abilities_list,
+    }

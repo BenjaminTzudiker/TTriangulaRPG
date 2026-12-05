@@ -3,8 +3,10 @@
 import { api, getPlayerIdentity, savePlayerName } from "./api.js";
 import { sfx } from "./audio.js";
 import { TacticalBoard } from "./board.js";
+import { CharacterCreator } from "./character_creator.js";
 import { bindHotkeys } from "./hotkeys.js";
 import { renderCombatLog, renderCommandDeck, renderRoster, renderTopBar } from "./hud.js";
+import { ScenarioCreator } from "./scenario_creator.js";
 
 const DEFAULT_MATCH_SPEC = {
   name: "custom-chokepoint-clash",
@@ -42,8 +44,14 @@ const ui = {
   draftPath: [],
   dropProneAfterMove: false,
   draftHolds: {},
+  draftReachHold: 0,
+  draftDashHolds: {},
+  draftDashReachHold: 0,
+  draftSweepIdx: -1,
+  draftSteadyAim: true,
   draftAvoid: [],
   draftOaHeldCap: null,
+  draftTearFreeHp: 0,
   draftBlock: null,
   showManualBlocks: false,
   helpOpen: false,
@@ -51,8 +59,17 @@ const ui = {
 };
 
 const els = {
+  appNav: document.getElementById("app-nav"),
+  appNavTabs: document.getElementById("app-nav-tabs"),
+  navBrandHome: document.getElementById("nav-brand-home"),
+  homeGotoCharacters: document.getElementById("home-goto-characters"),
+  homeGotoScenarios: document.getElementById("home-goto-scenarios"),
+  homeCloneScenarioBtn: document.getElementById("home-clone-scenario-btn"),
   homeView: document.getElementById("home-view"),
+  characterView: document.getElementById("character-view"),
+  scenarioView: document.getElementById("scenario-view"),
   arenaView: document.getElementById("arena-view"),
+  globalToast: document.getElementById("global-toast"),
   playerNameInput: document.getElementById("player-name-input"),
   createModeTabs: document.getElementById("create-mode-tabs"),
   scenarioModeFields: document.getElementById("scenario-mode-fields"),
@@ -98,6 +115,7 @@ const els = {
   gameoverOverlay: document.getElementById("gameover-overlay"),
   gameoverText: document.getElementById("gameover-text"),
   overUndoBtn: document.getElementById("over-undo-btn"),
+  overEditScenarioBtn: document.getElementById("over-edit-scenario-btn"),
   overExportSessionBtn: document.getElementById("over-export-session-btn"),
   overExportJsonBtn: document.getElementById("over-export-json-btn"),
   rematchBtn: document.getElementById("rematch-btn"),
@@ -111,11 +129,14 @@ const els = {
 };
 
 function showToast(msg, kind = "error") {
-  els.toastBanner.textContent = msg;
-  els.toastBanner.classList.remove("hidden", "info");
-  if (kind === "info") els.toastBanner.classList.add("info");
+  const target = currentRoomId !== null ? els.toastBanner : els.globalToast || els.toastBanner;
+  const other = target === els.toastBanner ? els.globalToast : els.toastBanner;
+  if (other) other.classList.add("hidden");
+  target.textContent = msg;
+  target.classList.remove("hidden", "info");
+  if (kind === "info") target.classList.add("info");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => els.toastBanner.classList.add("hidden"), 2800);
+  toastTimer = setTimeout(() => target.classList.add("hidden"), 2800);
 }
 
 function decisionSeconds() {
@@ -148,8 +169,14 @@ function resetDraftsForPrompt(snap) {
   ui.draftPath = [];
   ui.dropProneAfterMove = false;
   ui.draftHolds = {};
+  ui.draftReachHold = 0;
+  ui.draftDashHolds = {};
+  ui.draftDashReachHold = 0;
+  ui.draftSweepIdx = -1;
+  ui.draftSteadyAim = true;
   ui.draftAvoid = [];
   ui.draftOaHeldCap = null;
+  ui.draftTearFreeHp = 0;
   ui.showManualBlocks = false;
   ui.draftBlock =
     effReq?.kind === "blocks" ? { perfect: effReq.fields.free_perfect || 0, grazing: 0 } : null;
@@ -587,6 +614,7 @@ const board = new TacticalBoard(els.canvas, els.canvasTooltip, {
   onClickAttackTarget: (tid) => actions.submit({ action: "attack", target: tid }),
   onClickShootTarget: (tid) => actions.submit({ action: "shoot", target: tid }),
   onClickHelpTarget: (tid) => actions.submit({ action: "help", target: tid }),
+  onClickForceMoveDest: (dest) => actions.submit({ action: "force_move", dest }),
   onClickHoldTarget: (tid) => actions.adjustHold(tid, 1),
   onDropHoldChip: (tid) => actions.adjustHold(tid, 1),
   onRightClickUnit: (tid) => {
@@ -721,23 +749,41 @@ function redraw() {
 
 // --- Routing & Room Lifecycle --------------------------------------------------------
 
-async function openRoom(roomId, pushUrl = true) {
+function setActiveView(view) {
+  const inArena = view === "arena";
+  els.appNav?.classList.toggle("hidden", inArena);
+  els.homeView.classList.toggle("hidden", view !== "home");
+  els.characterView?.classList.toggle("hidden", view !== "characters");
+  els.scenarioView?.classList.toggle("hidden", view !== "scenarios");
+  els.arenaView.classList.toggle("hidden", !inArena);
+  els.appNavTabs?.querySelectorAll("[data-nav]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.nav === view);
+  });
+}
+
+function leaveActiveRoom() {
   if (unsubscribeSSE) {
     unsubscribeSSE();
     unsubscribeSSE = null;
   }
+  currentRoomId = null;
+  snapshot = null;
+  ui.coverData = null;
+  coverCache.clear();
+  hideSheetTooltip();
+}
+
+async function openRoom(roomId, pushUrl = true) {
+  leaveActiveRoom();
   currentRoomId = roomId;
   lastPromptKey = null;
   lastAudioEventCount = 0;
-  ui.coverData = null;
-  coverCache.clear();
 
   if (pushUrl) {
     history.pushState({ roomId }, "", `/room/${encodeURIComponent(roomId)}`);
   }
 
-  els.homeView.classList.add("hidden");
-  els.arenaView.classList.remove("hidden");
+  setActiveView("arena");
 
   try {
     const snap = await api.joinRoom(roomId, identity.id, identity.name);
@@ -757,21 +803,82 @@ async function openRoom(roomId, pushUrl = true) {
 }
 
 async function goHome(pushUrl = true) {
-  if (unsubscribeSSE) {
-    unsubscribeSSE();
-    unsubscribeSSE = null;
-  }
-  currentRoomId = null;
-  snapshot = null;
-  ui.coverData = null;
-  coverCache.clear();
-  hideSheetTooltip();
+  leaveActiveRoom();
   if (pushUrl) {
     history.pushState({}, "", "/");
   }
-  els.arenaView.classList.add("hidden");
-  els.homeView.classList.remove("hidden");
+  setActiveView("home");
+  try {
+    const cat = await api.catalog();
+    populateCatalog(cat);
+  } catch {
+    // keep cached catalog
+  }
   await refreshRooms();
+}
+
+const characterCreator = new CharacterCreator(els.characterView, {
+  onToast: showToast,
+  onCatalogChanged: async () => {
+    try {
+      populateCatalog(await api.catalog());
+    } catch {
+      // ignore
+    }
+  },
+  onOpenRoom: (roomId) => openRoom(roomId, true),
+  onShowTooltip: (targetEl, info, side) => showTooltipForInfo(targetEl, info, side),
+  onHideTooltip: hideSheetTooltip,
+  getIdentity: () => identity,
+});
+
+async function openCharacterCreator(opts = {}, pushUrl = true) {
+  leaveActiveRoom();
+  if (pushUrl) {
+    const url = opts.characterId
+      ? `/characters/${encodeURIComponent(opts.characterId)}`
+      : "/characters";
+    history.pushState({ view: "characters", id: opts.characterId || null }, "", url);
+  }
+  setActiveView("characters");
+  await characterCreator.open(opts);
+}
+
+const scenarioCreator = new ScenarioCreator(els.scenarioView, {
+  onToast: showToast,
+  onCatalogChanged: async () => {
+    try {
+      populateCatalog(await api.catalog());
+    } catch {
+      // ignore
+    }
+  },
+  onOpenRoom: (roomId) => openRoom(roomId, true),
+  onEditCharacter: (charId) => {
+    openCharacterCreator(
+      {
+        characterId: charId,
+        returnBanner: {
+          label: "Back to Scenario",
+          onReturn: () => openScenarioCreator({}, true),
+        },
+      },
+      true
+    );
+  },
+  getIdentity: () => identity,
+});
+
+async function openScenarioCreator(opts = {}, pushUrl = true) {
+  leaveActiveRoom();
+  if (pushUrl) {
+    const url = opts.scenarioId
+      ? `/scenarios/${encodeURIComponent(opts.scenarioId)}`
+      : "/scenarios";
+    history.pushState({ view: "scenarios", id: opts.scenarioId || null }, "", url);
+  }
+  setActiveView("scenarios");
+  await scenarioCreator.open(opts);
 }
 
 async function refreshRooms() {
@@ -801,14 +908,26 @@ async function refreshRooms() {
 }
 
 function populateCatalog(cat) {
+  const prevScenario = els.scenarioSelect.value;
   catalog = cat;
-  els.scenarioSelect.innerHTML = cat.scenarios
-    .map((s) => {
-      const sz = s.map_size ? `${s.map_size[0]}×${s.map_size[1]}` : "all-adj";
-      const obj = s.objectives.length ? ` · ${s.objectives[0].kind}` : "";
-      return `<option value="${s.id}">${s.id} (${sz}${obj})</option>`;
-    })
-    .join("");
+  const customScenarios = cat.custom_scenarios || [];
+  const fmtOpt = (s) => {
+    const sz = s.map_size ? `${s.map_size[0]}×${s.map_size[1]}` : "all-adj";
+    const obj = s.objectives?.length ? ` · ${s.objectives[0].kind}` : "";
+    const label = s.source === "custom" ? `${s.name} (${sz}${obj})` : `${s.id} (${sz}${obj})`;
+    return `<option value="${s.id}">${label}</option>`;
+  };
+  if (customScenarios.length) {
+    els.scenarioSelect.innerHTML = `
+      <optgroup label="Custom Scenarios (${customScenarios.length})">${customScenarios.map(fmtOpt).join("")}</optgroup>
+      <optgroup label="Library Scenarios (${cat.scenarios.length})">${cat.scenarios.map(fmtOpt).join("")}</optgroup>
+    `;
+  } else {
+    els.scenarioSelect.innerHTML = cat.scenarios.map(fmtOpt).join("");
+  }
+  if (prevScenario && [...els.scenarioSelect.options].some((o) => o.value === prevScenario)) {
+    els.scenarioSelect.value = prevScenario;
+  }
   els.rulesetSelect.innerHTML = cat.rulesets
     .map((r) => {
       const tag = r.baseline ? " (baseline)" : "";
@@ -823,28 +942,64 @@ function populateCatalog(cat) {
       `<option value="__scenario__">Scenario Default</option>`,
     ].join("");
   }
-  els.specJson.value = JSON.stringify(
-    { ...DEFAULT_MATCH_SPEC, ruleset: catalog.baseline_ruleset || DEFAULT_MATCH_SPEC.ruleset },
-    null,
-    2,
-  );
+  if (!els.specJson.value.trim()) {
+    els.specJson.value = JSON.stringify(
+      { ...DEFAULT_MATCH_SPEC, ruleset: catalog.baseline_ruleset || DEFAULT_MATCH_SPEC.ruleset },
+      null,
+      2,
+    );
+  }
   renderScenarioMeta();
 }
 
 function renderScenarioMeta() {
-  const sc = catalog?.scenarios.find((s) => s.id === els.scenarioSelect.value);
+  const all = [...(catalog?.custom_scenarios || []), ...(catalog?.scenarios || [])];
+  const sc = all.find((s) => s.id === els.scenarioSelect.value);
   if (!sc) return;
-  const teamsTxt = Object.entries(sc.teams)
+  const teamsTxt = Object.entries(sc.teams || {})
     .map(([t, n]) => `${t}: ${n}`)
     .join(" vs ");
   const chips = [
-    sc.map ? `Map: ${sc.map} (${sc.map_size[0]}×${sc.map_size[1]})` : "All-adjacent arena",
+    sc.source === "custom" ? "Custom Scenario" : "Library Scenario",
+    sc.map && sc.map_size ? `Map: ${sc.map} (${sc.map_size[0]}×${sc.map_size[1]})` : "All-adjacent arena",
     `Teams: ${teamsTxt}`,
     `Default seed: ${sc.seed}`,
-    ...(sc.objectives.length ? [`Objective: ${sc.objectives[0].kind} (${sc.objectives[0].team})`] : []),
+    ...(sc.objectives?.length ? [`Objective: ${sc.objectives[0].kind} (${sc.objectives[0].team})`] : []),
   ];
   els.scenarioMeta.innerHTML = chips.map((c) => `<span class="meta-chip">${c}</span>`).join("");
 }
+
+// --- Top Navigation Wiring -----------------------------------------------------------
+els.navBrandHome?.addEventListener("click", () => goHome(true));
+els.homeGotoCharacters?.addEventListener("click", () => openCharacterCreator({}, true));
+els.homeGotoScenarios?.addEventListener("click", () => openScenarioCreator({}, true));
+els.homeCloneScenarioBtn?.addEventListener("click", () => {
+  const val = els.scenarioSelect?.value || "";
+  if (!val) {
+    openScenarioCreator({}, true);
+  } else if (val.startsWith("custom:")) {
+    openScenarioCreator({ scenarioId: val.slice(7) }, true);
+  } else {
+    openScenarioCreator({ cloneBuiltin: val }, true);
+  }
+});
+els.overEditScenarioBtn?.addEventListener("click", async () => {
+  if (!currentRoomId) return;
+  try {
+    const remix = await api.getRoomSpec(currentRoomId);
+    await openScenarioCreator({ remixSpec: remix }, true);
+  } catch (err) {
+    showToast(`Could not open scenario in editor: ${err.message}`);
+  }
+});
+els.appNavTabs?.querySelectorAll("[data-nav]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const dest = btn.dataset.nav;
+    if (dest === "home") goHome(true);
+    else if (dest === "characters") openCharacterCreator({}, true);
+    else if (dest === "scenarios") openScenarioCreator({}, true);
+  });
+});
 
 // --- Event Wiring --------------------------------------------------------------------
 
@@ -889,10 +1044,14 @@ els.createRoomForm.addEventListener("submit", async (e) => {
   try {
     let payload;
     if (createMode === "scenario") {
+      const selectedId = els.scenarioSelect.value;
+      const allSc = [...(catalog?.custom_scenarios || []), ...(catalog?.scenarios || [])];
+      const scMeta = allSc.find((s) => s.id === selectedId);
+      const defaultTitle = scMeta?.source === "custom" ? scMeta.name : selectedId;
       payload = {
-        scenario: els.scenarioSelect.value,
+        scenario: selectedId,
         ruleset: els.rulesetSelect.value,
-        title: els.roomTitleInput.value.trim() || els.scenarioSelect.value,
+        title: els.roomTitleInput.value.trim() || defaultTitle,
         ai_delay_ms: Number(els.aiDelaySelect.value),
         player_id: identity.id,
         player_name: identity.name,
@@ -968,7 +1127,8 @@ els.overExportJsonBtn.addEventListener("click", () => {
 els.rematchBtn.addEventListener("click", async () => {
   if (!snapshot) return;
   try {
-    const sc = catalog?.scenarios.find((s) => s.name === snapshot.room.scenario);
+    const allSc = [...(catalog?.custom_scenarios || []), ...(catalog?.scenarios || [])];
+    const sc = allSc.find((s) => s.name === snapshot.room.scenario);
     const payload = sc
       ? {
           scenario: sc.id,
@@ -1025,12 +1185,7 @@ function hideSheetTooltip() {
   els.sheetTooltip.classList.add("hidden");
 }
 
-function showSheetTooltip(targetEl) {
-  if (!snapshot) return;
-  const uid = targetEl.dataset.tipUnit;
-  const key = targetEl.dataset.tipKey;
-  const unit = (snapshot.combatants || []).find((u) => u.id === uid);
-  const info = unit?.explanations?.[key];
+function showTooltipForInfo(targetEl, info, anchorSide = "right") {
   if (!info) {
     hideSheetTooltip();
     return;
@@ -1051,14 +1206,27 @@ function showSheetTooltip(targetEl) {
   `;
   els.sheetTooltip.classList.remove("hidden");
 
-  // Anchor cleanly just to the right of the left sidebar so it never covers the hovered stat.
   const rect = targetEl.getBoundingClientRect();
-  const sidebarRect = els.rosterList.getBoundingClientRect();
   const tipRect = els.sheetTooltip.getBoundingClientRect();
-  const left = Math.min(window.innerWidth - tipRect.width - 10, sidebarRect.right + 10);
+  let left;
+  if (anchorSide === "left") {
+    left = Math.max(10, rect.left - tipRect.width - 12);
+  } else {
+    const sidebarRect = els.rosterList?.getBoundingClientRect();
+    const baseRight = sidebarRect && sidebarRect.width > 0 ? sidebarRect.right : rect.right;
+    left = Math.min(window.innerWidth - tipRect.width - 10, baseRight + 10);
+  }
   const top = Math.max(10, Math.min(window.innerHeight - tipRect.height - 10, rect.top - 4));
   els.sheetTooltip.style.left = `${left}px`;
   els.sheetTooltip.style.top = `${top}px`;
+}
+
+function showSheetTooltip(targetEl) {
+  if (!snapshot) return;
+  const uid = targetEl.dataset.tipUnit;
+  const key = targetEl.dataset.tipKey;
+  const unit = (snapshot.combatants || []).find((u) => u.id === uid);
+  showTooltipForInfo(targetEl, unit?.explanations?.[key], "right");
 }
 
 els.rosterList.addEventListener("mousemove", (e) => {
@@ -1084,10 +1252,34 @@ bindHotkeys(
   actions
 );
 
+async function routeFromPath(pushUrl = false) {
+  const path = window.location.pathname;
+  const roomMatch = path.match(/^\/room\/([^/]+)/);
+  if (roomMatch) {
+    await openRoom(decodeURIComponent(roomMatch[1]), pushUrl);
+    return;
+  }
+  const charMatch = path.match(/^\/characters(?:\/([^/]+))?\/?$/);
+  if (charMatch) {
+    await openCharacterCreator(
+      { characterId: charMatch[1] ? decodeURIComponent(charMatch[1]) : null },
+      pushUrl
+    );
+    return;
+  }
+  const scenMatch = path.match(/^\/scenarios(?:\/([^/]+))?\/?$/);
+  if (scenMatch) {
+    await openScenarioCreator(
+      { scenarioId: scenMatch[1] ? decodeURIComponent(scenMatch[1]) : null },
+      pushUrl
+    );
+    return;
+  }
+  await goHome(pushUrl);
+}
+
 window.addEventListener("popstate", () => {
-  const m = window.location.pathname.match(/^\/room\/([^/]+)/);
-  if (m) openRoom(decodeURIComponent(m[1]), false);
-  else goHome(false);
+  routeFromPath(false);
 });
 
 // --- Bootstrap -----------------------------------------------------------------------
@@ -1099,12 +1291,7 @@ async function boot() {
   } catch (err) {
     showToast(`Failed to load catalog: ${err.message}`);
   }
-  const m = window.location.pathname.match(/^\/room\/([^/]+)/);
-  if (m) {
-    await openRoom(decodeURIComponent(m[1]), false);
-  } else {
-    await goHome(false);
-  }
+  await routeFromPath(false);
 }
 
 boot();

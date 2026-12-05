@@ -5,13 +5,36 @@ from __future__ import annotations
 import json
 import mimetypes
 import queue
+from collections.abc import Mapping
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
-from web.server.catalog import catalog
+from stamina_engine.core.errors import BudgetError, ConfigError
+from stamina_engine.experiments.scenario import scenario_to_toml
+
+from web.server.builder import (
+    builder_schema,
+    preview_character,
+    preview_cover,
+    preview_scenario,
+)
+from web.server.catalog import (
+    catalog,
+    get_builtin_build,
+    get_builtin_scenario_spec,
+    scenario_from_match_spec,
+)
+from web.server.library import (
+    export_character_json,
+    export_character_toml,
+    export_scenario_json,
+    export_scenario_zip,
+    parse_imported_character,
+    parse_imported_scenario,
+)
 from web.server.match import RoomError, RoomManager
 
 CLIENT_DIR = Path(__file__).resolve().parents[1] / "client"
@@ -101,7 +124,14 @@ class ArenaHandler(BaseHTTPRequestHandler):
 
     def _serve_static(self, rel_path: str) -> None:
         clean = rel_path.lstrip("/")
-        if not clean or clean.startswith("room/"):
+        if (
+            not clean
+            or clean.startswith("room/")
+            or clean == "characters"
+            or clean.startswith("characters/")
+            or clean == "scenarios"
+            or clean.startswith("scenarios/")
+        ):
             clean = "index.html"
         target = (self.server.client_dir / clean).resolve()
         try:
@@ -171,7 +201,123 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True})
                 return
             if path == "/api/catalog":
-                self._send_json(catalog())
+                self._send_json(catalog(self.server.manager.library))
+                return
+            if path == "/api/builder/schema":
+                self._send_json(builder_schema(qs.get("ruleset")))
+                return
+            if path.startswith("/api/builds/"):
+                bname = unquote(path.removeprefix("/api/builds/").strip("/"))
+                self._send_json(get_builtin_build(bname))
+                return
+            if path == "/api/characters":
+                self._send_json({"characters": self.server.manager.library.list_characters()})
+                return
+            if path.startswith("/api/characters/"):
+                tail = path.removeprefix("/api/characters/").strip("/")
+                parts = [unquote(p) for p in tail.split("/")]
+                cid = parts[0]
+                lib = self.server.manager.library
+                try:
+                    rec = lib.get_character(cid)
+                except KeyError as exc:
+                    raise RoomError(f"character {cid!r} not found", 404) from exc
+                if len(parts) == 1:
+                    self._send_json(rec)
+                    return
+                if len(parts) == 2 and parts[1] == "export":
+                    fmt = qs.get("format", "json").lower()
+                    if fmt == "toml":
+                        text = export_character_toml(rec).encode("utf-8")
+                        self._send_bytes(
+                            text,
+                            status=200,
+                            content_type="application/toml; charset=utf-8",
+                            extra_headers={
+                                "Content-Disposition": f'attachment; filename="{cid}.toml"'
+                            },
+                        )
+                    else:
+                        blob = (
+                            json.dumps(export_character_json(rec), indent=2) + "\n"
+                        ).encode("utf-8")
+                        self._send_bytes(
+                            blob,
+                            status=200,
+                            content_type="application/json; charset=utf-8",
+                            extra_headers={
+                                "Content-Disposition": f'attachment; filename="{cid}.json"'
+                            },
+                        )
+                    return
+                self._send_json({"error": "unknown API route"}, status=404)
+                return
+            if path == "/api/scenarios":
+                self._send_json({"scenarios": self.server.manager.library.list_scenarios()})
+                return
+            if path.startswith("/api/scenarios/builtin/"):
+                bid = unquote(path.removeprefix("/api/scenarios/builtin/").strip("/"))
+                self._send_json(get_builtin_scenario_spec(bid))
+                return
+            if path.startswith("/api/scenarios/"):
+                tail = path.removeprefix("/api/scenarios/").strip("/")
+                parts = [unquote(p) for p in tail.split("/")]
+                sid = parts[0]
+                lib = self.server.manager.library
+                try:
+                    rec = lib.get_scenario(sid)
+                except KeyError as exc:
+                    raise RoomError(f"scenario {sid!r} not found", 404) from exc
+                if len(parts) == 1:
+                    self._send_json(rec)
+                    return
+                if len(parts) == 2 and parts[1] == "export":
+                    fmt = qs.get("format", "json").lower()
+                    if fmt == "toml":
+                        sc, _ = scenario_from_match_spec(rec["spec"], lib)
+                        text = scenario_to_toml(sc).encode("utf-8")
+                        self._send_bytes(
+                            text,
+                            status=200,
+                            content_type="application/toml; charset=utf-8",
+                            extra_headers={
+                                "Content-Disposition": f'attachment; filename="{sid}.toml"'
+                            },
+                        )
+                    elif fmt == "zip":
+                        sc, _ = scenario_from_match_spec(rec["spec"], lib)
+                        custom_ids: set[str] = set()
+                        for entry in rec["spec"].get("combatants", []):
+                            bref = entry.get("build")
+                            if isinstance(bref, str) and bref.startswith("custom:"):
+                                custom_ids.add(bref.removeprefix("custom:"))
+                            elif isinstance(bref, dict):
+                                custom_ids.add(
+                                    str(bref.get("name") or f"{entry.get('id', 'unit')}_build")
+                                )
+                        data = export_scenario_zip(sc, custom_ids)
+                        self._send_bytes(
+                            data,
+                            status=200,
+                            content_type="application/zip",
+                            extra_headers={
+                                "Content-Disposition": f'attachment; filename="{sid}_bundle.zip"'
+                            },
+                        )
+                    else:
+                        blob = (
+                            json.dumps(export_scenario_json(rec, lib), indent=2) + "\n"
+                        ).encode("utf-8")
+                        self._send_bytes(
+                            blob,
+                            status=200,
+                            content_type="application/json; charset=utf-8",
+                            extra_headers={
+                                "Content-Disposition": f'attachment; filename="{sid}.json"'
+                            },
+                        )
+                    return
+                self._send_json({"error": "unknown API route"}, status=404)
                 return
             if path == "/api/rooms":
                 self._send_json({"rooms": self.server.manager.list_rooms()})
@@ -187,6 +333,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     return
                 if len(parts) == 2 and parts[1] == "stream":
                     self._serve_sse(room_id, player_id, gm)
+                    return
+                if len(parts) == 2 and parts[1] == "spec":
+                    room = self.server.manager.get(room_id)
+                    self._send_json(room.export_editor_spec())
                     return
                 if len(parts) == 2 and parts[1] == "cover":
                     room = self.server.manager.get(room_id)
@@ -219,6 +369,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
             self._serve_static(path)
         except RoomError as exc:
             self._send_json({"error": exc.message}, status=exc.status)
+        except (ConfigError, BudgetError) as exc:
+            self._send_json({"error": str(exc)}, status=400)
         except Exception as exc:
             self._send_json({"error": f"internal error: {exc}"}, status=500)
 
@@ -227,6 +379,83 @@ class ArenaHandler(BaseHTTPRequestHandler):
         path = parsed.path
         try:
             body = self._read_json()
+            lib = self.server.manager.library
+
+            if path == "/api/characters/preview":
+                self._send_json(preview_character(body))
+                return
+            if path == "/api/characters/import":
+                raw_text = body.get("text")
+                raw_in: Mapping[str, Any] | str = raw_text if isinstance(raw_text, str) else body
+                fname = str(body["filename"]) if body.get("filename") else None
+                parsed_c = parse_imported_character(raw_in, filename=fname)
+                if body.get("save") is False:
+                    self._send_json(parsed_c)
+                    return
+                # Allocate a fresh id if an imported id already exists (unless overwrite=True)
+                target_cid: str | None = None
+                if parsed_c.get("id") and (
+                    bool(body.get("overwrite")) or not lib.has_character(str(parsed_c["id"]))
+                ):
+                    target_cid = str(parsed_c["id"])
+                else:
+                    parsed_c.pop("id", None)
+                saved = lib.save_character(parsed_c, cid=target_cid)
+                self._send_json(saved, status=201)
+                return
+            if path == "/api/characters":
+                prev = preview_character(body)
+                if not prev["valid"]:
+                    raise RoomError("; ".join(prev["errors"]), 400)
+                saved = lib.save_character(body)
+                self._send_json(saved, status=201)
+                return
+
+            if path == "/api/scenarios/preview":
+                self._send_json(preview_scenario(body, lib))
+                return
+            if path == "/api/scenarios/cover":
+                self._send_json(preview_cover(body))
+                return
+            if path == "/api/scenarios/import":
+                raw_text_s = body.get("text")
+                raw_in_s: Mapping[str, Any] | str = (
+                    raw_text_s if isinstance(raw_text_s, str) else body
+                )
+                fname = str(body["filename"]) if body.get("filename") else None
+                parsed_s, bundled_chars = parse_imported_scenario(raw_in_s, filename=fname)
+                imported_chars: list[str] = []
+                if bool(body.get("import_bundled", True)):
+                    for bcid, bdata in bundled_chars.items():
+                        if not lib.has_character(bcid) or bool(body.get("overwrite_bundled")):
+                            lib.save_character(bdata, cid=bcid)
+                            imported_chars.append(bcid)
+                if body.get("save") is False:
+                    self._send_json(
+                        {"scenario": parsed_s, "imported_characters": imported_chars}
+                    )
+                    return
+                target_sid: str | None = None
+                if parsed_s.get("id") and (
+                    bool(body.get("overwrite")) or not lib.has_scenario(str(parsed_s["id"]))
+                ):
+                    target_sid = str(parsed_s["id"])
+                else:
+                    parsed_s.pop("id", None)
+                saved_s = lib.save_scenario(parsed_s, sid=target_sid)
+                self._send_json(
+                    {**saved_s, "imported_characters": imported_chars},
+                    status=201,
+                )
+                return
+            if path == "/api/scenarios":
+                prev_s = preview_scenario(body, lib)
+                if not prev_s["valid"]:
+                    raise RoomError("; ".join(prev_s["errors"]), 400)
+                saved_s = lib.save_scenario(body)
+                self._send_json(saved_s, status=201)
+                return
+
             if path == "/api/rooms":
                 room = self.server.manager.create(body)
                 pid = str(body["player_id"]) if body.get("player_id") else None
@@ -321,5 +550,78 @@ class ArenaHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "unknown API route"}, status=404)
         except RoomError as exc:
             self._send_json({"error": exc.message}, status=exc.status)
+        except (ConfigError, BudgetError) as exc:
+            self._send_json({"error": str(exc)}, status=400)
+        except Exception as exc:
+            self._send_json({"error": f"internal error: {exc}"}, status=500)
+
+    def do_PUT(self) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path
+        try:
+            body = self._read_json()
+            lib = self.server.manager.library
+            if path.startswith("/api/characters/"):
+                tail = path.removeprefix("/api/characters/").strip("/")
+                parts = [unquote(p) for p in tail.split("/")]
+                if len(parts) == 1:
+                    cid = parts[0]
+                    prev = preview_character(body)
+                    if not prev["valid"]:
+                        raise RoomError("; ".join(prev["errors"]), 400)
+                    saved = lib.save_character(body, cid=cid)
+                    self._send_json(saved)
+                    return
+            if path.startswith("/api/scenarios/"):
+                tail = path.removeprefix("/api/scenarios/").strip("/")
+                parts = [unquote(p) for p in tail.split("/")]
+                if len(parts) == 1:
+                    sid = parts[0]
+                    prev_s = preview_scenario(body, lib)
+                    if not prev_s["valid"]:
+                        raise RoomError("; ".join(prev_s["errors"]), 400)
+                    saved_s = lib.save_scenario(body, sid=sid)
+                    self._send_json(saved_s)
+                    return
+            self._send_json({"error": "unknown API route"}, status=404)
+        except RoomError as exc:
+            self._send_json({"error": exc.message}, status=exc.status)
+        except (ConfigError, BudgetError) as exc:
+            self._send_json({"error": str(exc)}, status=400)
+        except Exception as exc:
+            self._send_json({"error": f"internal error: {exc}"}, status=500)
+
+    def do_DELETE(self) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path
+        try:
+            lib = self.server.manager.library
+            if path.startswith("/api/characters/"):
+                tail = path.removeprefix("/api/characters/").strip("/")
+                parts = [unquote(p) for p in tail.split("/")]
+                if len(parts) == 1:
+                    cid = parts[0]
+                    try:
+                        lib.delete_character(cid)
+                    except KeyError as exc:
+                        raise RoomError(f"character {cid!r} not found", 404) from exc
+                    self._send_json({"deleted": cid})
+                    return
+            if path.startswith("/api/scenarios/"):
+                tail = path.removeprefix("/api/scenarios/").strip("/")
+                parts = [unquote(p) for p in tail.split("/")]
+                if len(parts) == 1:
+                    sid = parts[0]
+                    try:
+                        lib.delete_scenario(sid)
+                    except KeyError as exc:
+                        raise RoomError(f"scenario {sid!r} not found", 404) from exc
+                    self._send_json({"deleted": sid})
+                    return
+            self._send_json({"error": "unknown API route"}, status=404)
+        except RoomError as exc:
+            self._send_json({"error": exc.message}, status=exc.status)
+        except (ConfigError, BudgetError) as exc:
+            self._send_json({"error": str(exc)}, status=400)
         except Exception as exc:
             self._send_json({"error": f"internal error: {exc}"}, status=500)

@@ -17,7 +17,13 @@ def test_se_table() -> None:
     assert "| MD 4, armor 2 | 2 | 5 | 12 | 23 | 38 |" in one.output
     eight = invoke(["table", "8"])
     assert eight.exit_code == 0
-    assert "Greataxe 2d6 + 9 (base 3) | 5.33" in eight.output
+    assert "Greatsword 1d12 + 8 (base 3) | 4.83" in eight.output
+    assert "Rapier 1d8 + 4 (base 2) | 4.25" in eight.output
+    assert "Javelin 1d6 + 5 (base 2) | 4.25" in eight.output
+    assert "Greataxe" not in eight.output
+    eight_132 = invoke(["table", "8", "--ruleset", "v0.13.2"])
+    assert eight_132.exit_code == 0
+    assert "Greataxe 2d6 + 9 (base 3) | 5.33" in eight_132.output
     assert invoke(["table", "4"]).exit_code != 0
     assert "RuleSet v0.13.3 " in eight.output and "source " in eight.output  # the baseline
 

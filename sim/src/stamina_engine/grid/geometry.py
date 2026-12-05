@@ -93,6 +93,57 @@ def forced_move_squares(
     )
 
 
+def _chebyshev_ring(origin: Cell, radius: int) -> tuple[Cell, ...]:
+    """Every square at Chebyshev distance `radius` from `origin`, clockwise from top-left."""
+    ox, oy = origin
+    out: list[Cell] = []
+    for dx in range(-radius, radius + 1):
+        out.append((ox + dx, oy - radius))
+    for dy in range(-radius + 1, radius + 1):
+        out.append((ox + radius, oy + dy))
+    for dx in range(radius - 1, -radius - 1, -1):
+        out.append((ox + dx, oy + radius))
+    for dy in range(radius - 1, -radius, -1):
+        out.append((ox - radius, oy + dy))
+    return tuple(out)
+
+
+def sweep_arcs(
+    field: Battlefield,
+    origin: Cell,
+    primary: Cell,
+    max_extra: int,
+    rule: GridRule,
+) -> tuple[tuple[Cell, ...], ...]:
+    """Sweep (Fighter T2 / Barbarian T1): legal extra-square arcs starting next to `primary`
+    at the same Chebyshev distance from `origin`, clockwise or counterclockwise, up to
+    `max_extra` squares, stopping before any wall, pillar, or map edge."""
+    _check_metric(rule)
+    r = distance(origin, primary, rule)
+    if r <= 0 or max_extra <= 0:
+        return ()
+    ring = _chebyshev_ring(origin, r)
+    try:
+        idx = ring.index(primary)
+    except ValueError:
+        return ()
+    cap = min(max_extra, len(ring) - 1)
+    arcs: list[tuple[Cell, ...]] = []
+    seen: set[tuple[Cell, ...]] = set()
+    for direction in (1, -1):
+        path: list[Cell] = []
+        for step in range(1, cap + 1):
+            cell = ring[(idx + direction * step) % len(ring)]
+            if not field.in_bounds(cell) or field.tall(cell):
+                break
+            path.append(cell)
+            arc = tuple(path)
+            if arc not in seen:
+                seen.add(arc)
+                arcs.append(arc)
+    return tuple(arcs)
+
+
 def crosses_inside(p: Cell, q: Cell, box: tuple[int, int, int, int]) -> bool:
     """Does segment p-q pass through the open box (x0, x1) x (y0, y1)? Points and box are in
     the same integer coordinates (geometry uses doubled ones, los.py square corners)."""

@@ -23,6 +23,8 @@ from stamina_engine.model.equipment import library_tables
 from stamina_engine.model.objectives import ObjectiveSpec, Zone
 from stamina_engine.rules.ruleset import BASELINE, PRESETS, RuleSet, preset
 
+from web.server.library import CustomLibrary, build_from_sanitized, validate_slug
+
 AI_PRESETS: list[dict[str, Any]] = [
     {
         "id": "tactical_v2",
@@ -266,13 +268,206 @@ def list_builds() -> list[str]:
     return sorted(p.stem for p in folder.glob("*.toml"))
 
 
-def catalog() -> dict[str, Any]:
+def get_builtin_build(name: str) -> dict[str, Any]:
+    """Return a built-in library build in Character Creator format (for cloning)."""
+    _reject_path_chars(name, "build")
+    if name not in set(list_builds()):
+        raise ConfigError(f"unknown library build {name!r}")
+    b = load_build(name)
+    return {
+        "id": name,
+        "name": name.replace("_", " ").replace("-", " ").title(),
+        "source": "builtin",
+        "ruleset": BASELINE,
+        "notes": "",
+        "build": b.to_dict(),
+    }
+
+
+def _normalized_map_text(field: Battlefield) -> str:
+    """Render a Battlefield's terrain using only canonical terrain chars (`.`/`#`/`=`/`o`/`>`),
+    stripping spawn letters so canvas editors have clean terrain + explicit `[x, y]` spawns."""
+    sym = {"floor": ".", "wall": "#", "low": "=", "pillar": "o", "exit": ">"}
+    lines: list[str] = []
+    for y in range(field.height):
+        row_chars = [sym.get(field.terrain((x, y)).name, ".") for x in range(field.width)]
+        lines.append("".join(row_chars))
+    return "\n".join(lines)
+
+
+def get_builtin_scenario_spec(scenario_id: str) -> dict[str, Any]:
+    """Return a built-in library scenario normalized into Scenario Creator format (for cloning)."""
+    _reject_path_chars(scenario_id, "scenario")
+    if scenario_id not in _library_scenario_ids():
+        raise ConfigError(f"unknown library scenario {scenario_id!r}")
+    path = _scenarios_dir() / f"{scenario_id}.toml"
+    sc = _load_library_scenario(path)
+    if sc is None:
+        sc = load_scenario(path)
+    first_team = sc.combatants[0].team if sc.combatants else ""
+    spec: dict[str, Any] = {
+        "name": f"{sc.name} (Copy)",
+        "ruleset": sc.rules.name,
+        "round_cap": sc.round_cap,
+        "seed": sc.seed,
+        "arena": sc.arena,
+        "combatants": [
+            {
+                "id": c.id,
+                "team": c.team,
+                "build": c.build.name,
+                "loadout": c.loadout or c.build.loadouts[0][0],
+                "spawn": list(c.pos) if c.pos is not None else None,
+                "default_controller": "human" if c.team == first_team else "ai",
+                "agent": c.agent if isinstance(c.agent, str) else dict(c.agent),
+            }
+            for c in sc.combatants
+        ],
+        "zones": [
+            {"id": z.id, "cells": [list(cell) for cell in z.cells]} for z in sc.zones
+        ],
+        "objectives": [
+            {
+                "id": o.id,
+                "kind": o.kind,
+                "team": o.team,
+                "who": list(o.who),
+                "zone": o.zone.id if o.zone is not None else None,
+                "deadline": o.deadline,
+                "count": o.count,
+                "control": o.control,
+                "score": o.score,
+                "rounds": o.rounds,
+            }
+            for o in sc.objectives
+        ],
+    }
+    if sc.battlefield is not None:
+        spec["map_name"] = sc.battlefield.name
+        spec["map_text"] = _normalized_map_text(sc.battlefield)
+    return {
+        "id": scenario_id,
+        "name": f"{sc.name} (Copy)",
+        "source": "builtin",
+        "notes": "",
+        "spec": spec,
+    }
+
+
+def _custom_scenario_summary(
+    record: Mapping[str, Any],
+    library: CustomLibrary | None = None,
+) -> dict[str, Any]:
+    raw_spec = record.get("spec")
+    spec: Mapping[str, Any] = raw_spec if isinstance(raw_spec, Mapping) else {}
+    raw_combs_obj = spec.get("combatants")
+    raw_combs: list[Any] = raw_combs_obj if isinstance(raw_combs_obj, list) else []
+    teams: dict[str, int] = {}
+    combatants_out: list[dict[str, Any]] = []
+    for entry in raw_combs:
+        if not isinstance(entry, Mapping):
+            continue
+        cid = str(entry.get("id") or "")
+        team = str(entry.get("team") or cid)
+        teams[team] = teams.get(team, 0) + 1
+        b = entry.get("build")
+        if isinstance(b, str):
+            bname = b
+        elif isinstance(b, Mapping):
+            bname = str(b.get("name") or "inline")
+        else:
+            bname = "custom"
+        combatants_out.append(
+            {
+                "id": cid,
+                "team": team,
+                "build": bname,
+                "agent": entry.get("agent", {"kind": "tactical", "commit": "chipkill"}),
+            }
+        )
+    map_size: list[int] | None = None
+    has_map = bool(spec.get("map_text") or spec.get("map"))
+    arena = str(spec.get("arena") or ("map" if has_map else "all_adjacent"))
+    if arena == "map" and spec.get("map_text"):
+        rows = [
+            r
+            for r in str(spec["map_text"]).splitlines()
+            if r.strip() and not r.startswith(";")
+        ]
+        if rows:
+            map_size = [len(rows[0]), len(rows)]
+    elif arena == "map" and spec.get("map") and str(spec["map"]) in set(library_maps()):
+        try:
+            f = load_map(str(spec["map"]))
+            map_size = [f.width, f.height]
+        except ConfigError:
+            pass
+    raw_objs = spec.get("objectives")
+    objs: list[Any] = raw_objs if isinstance(raw_objs, list) else []
+    map_label = (
+        str(spec.get("map_name") or spec.get("map") or ("custom" if arena == "map" else ""))
+        or None
+    )
+    return {
+        "id": f"custom:{record['id']}",
+        "custom_id": record["id"],
+        "source": "custom",
+        "name": str(record.get("name") or record["id"]),
+        "arena": arena,
+        "map": map_label,
+        "map_size": map_size,
+        "ruleset": str(spec.get("ruleset") or BASELINE),
+        "round_cap": int(spec.get("round_cap", 30)),
+        "seed": int(spec.get("seed", 1)),
+        "teams": teams,
+        "combatants": combatants_out,
+        "objectives": [
+            {
+                "id": str(o.get("id", "")),
+                "kind": str(o.get("kind", "")),
+                "team": str(o.get("team", "")),
+                "deadline": int(o.get("deadline", spec.get("round_cap", 30))),
+            }
+            for o in objs
+            if isinstance(o, Mapping)
+        ],
+    }
+
+
+def catalog(library: CustomLibrary | None = None) -> dict[str, Any]:
+    builtin_scenarios = [{**s, "source": "builtin"} for s in list_scenarios()]
+    custom_scenarios = (
+        [_custom_scenario_summary(r, library) for r in library.list_scenarios()]
+        if library is not None
+        else []
+    )
+    custom_characters = (
+        [
+            {
+                "id": r["id"],
+                "ref": f"custom:{r['id']}",
+                "name": r["name"],
+                "source": "custom",
+                "level": r.get("build", {}).get("level", 1),
+                "cores": r.get("build", {}).get("cores", []),
+                "abilities": r.get("build", {}).get("abilities", []),
+                "loadouts": list((r.get("build", {}).get("loadouts") or {}).keys()),
+                "ruleset": r.get("ruleset", BASELINE),
+                "updated_at": r.get("updated_at", 0),
+            }
+            for r in library.list_characters()
+        ]
+        if library is not None
+        else []
+    )
     return {
         "baseline_ruleset": BASELINE,
-        "scenarios": list_scenarios(),
+        "scenarios": builtin_scenarios,
+        "custom_scenarios": custom_scenarios,
         "rulesets": list_rulesets(),
         "maps": library_maps(),
         "builds": list_builds(),
+        "custom_characters": custom_characters,
         "ai_presets": AI_PRESETS,
     }
 
@@ -307,12 +502,130 @@ def _take_spawn(
     return _cell(spec, f"{who}.spawn")
 
 
-def scenario_from_match_spec(spec: Mapping[str, Any]) -> tuple[Scenario, int]:
-    """Build a `(Scenario, seed)` from either a library scenario reference or an inline
-    JSON Match Spec (the MegaMek/MekHQ entry point). All library references are strictly
-    allowlisted so untrusted HTTP callers cannot traverse the filesystem."""
+def _resolve_build_spec(
+    cid: str,
+    build_spec: object,
+    known_builds: set[str],
+    library: CustomLibrary | None,
+) -> Build:
+    if isinstance(build_spec, str):
+        if build_spec.startswith("custom:"):
+            custom_id = build_spec.removeprefix("custom:")
+            validate_slug(custom_id, "custom build")
+            if library is None or not library.has_character(custom_id):
+                raise ConfigError(f"{cid}: unknown custom character {custom_id!r}")
+            return library.get_character_build(custom_id)
+        _reject_path_chars(build_spec, "build")
+        if build_spec not in known_builds:
+            raise ConfigError(f"{cid}: unknown library build {build_spec!r}")
+        return load_build(build_spec)
+    if isinstance(build_spec, Mapping):
+        bname = str(build_spec.get("name") or f"{cid}_build")
+        clean_src = {k: v for k, v in build_spec.items() if k != "name"}
+        return build_from_sanitized(bname, clean_src)
+    raise ConfigError(f"{cid}: 'build' must be a build name, 'custom:<id>', or inline build object")
+
+
+def resolve_match_spec(
+    spec: Mapping[str, Any],
+    library: CustomLibrary | None = None,
+) -> dict[str, Any]:
+    """Expand any `custom:<id>` scenario or build references into a self-contained frozen
+    Match Spec dict so active rooms, undo replays, and saved rooms remain immutable even
+    if the user later edits or deletes custom characters or scenarios."""
+    out: dict[str, Any] = dict(spec)
+    scenario_id = spec.get("scenario")
+    if isinstance(scenario_id, str) and scenario_id.startswith("custom:"):
+        sid = scenario_id.removeprefix("custom:")
+        validate_slug(sid, "custom scenario")
+        if library is None or not library.has_scenario(sid):
+            raise ConfigError(f"unknown custom scenario {sid!r}")
+        rec = library.get_scenario(sid)
+        base_spec = dict(rec["spec"])
+        # Merge caller overrides (ruleset, seed, round_cap, title, ai_agent, seats, ai_delay_ms)
+        merged: dict[str, Any] = dict(base_spec)
+        for k in (
+            "ruleset",
+            "seed",
+            "round_cap",
+            "title",
+            "ai_agent",
+            "ai_delay_ms",
+            "player_id",
+            "player_name",
+        ):
+            if spec.get(k) is not None:
+                merged[k] = spec[k]
+        # Default seats from scenario combatants' `default_controller` unless caller overrode.
+        raw_caller_seats = spec.get("seats")
+        caller_seats: Mapping[str, Any] = (
+            raw_caller_seats if isinstance(raw_caller_seats, Mapping) else {}
+        )
+        default_seats: dict[str, dict[str, Any]] = {}
+        for entry in merged.get("combatants", []):
+            if not isinstance(entry, Mapping):
+                continue
+            cid = str(entry.get("id") or "")
+            dc = entry.get("default_controller")
+            if cid and dc in ("human", "ai"):
+                seat_def: dict[str, Any] = {"controller": str(dc)}
+                if entry.get("agent") is not None and not merged.get("ai_agent"):
+                    seat_def["ai_agent"] = entry["agent"]
+                default_seats[cid] = seat_def
+        if default_seats or caller_seats:
+            merged["seats"] = {**default_seats, **dict(caller_seats)}
+        if not merged.get("title"):
+            merged["title"] = rec.get("name") or sid
+        out = merged
+
+    # Inline any `custom:<id>` builds in `combatants` so room snapshots are frozen.
+    if isinstance(out.get("combatants"), list):
+        frozen_combs: list[Any] = []
+        default_seats_inline: dict[str, dict[str, Any]] = {}
+        for entry in out["combatants"]:
+            if not isinstance(entry, Mapping):
+                frozen_combs.append(entry)
+                continue
+            cdict = dict(entry)
+            bref = cdict.get("build")
+            if isinstance(bref, str) and bref.startswith("custom:"):
+                cid_slug = bref.removeprefix("custom:")
+                validate_slug(cid_slug, "custom build")
+                if library is None or not library.has_character(cid_slug):
+                    raise ConfigError(
+                        f"{cdict.get('id', '?')}: unknown custom character {cid_slug!r}"
+                    )
+                crec = library.get_character(cid_slug)
+                cdict["build"] = {"name": cid_slug, **dict(crec["build"])}
+            if cdict.get("id") and cdict.get("default_controller") in ("human", "ai"):
+                seat_def = {"controller": str(cdict["default_controller"])}
+                if cdict.get("agent") is not None and not out.get("ai_agent"):
+                    seat_def["ai_agent"] = cdict["agent"]
+                default_seats_inline[str(cdict["id"])] = seat_def
+            frozen_combs.append(cdict)
+        out["combatants"] = frozen_combs
+        if default_seats_inline:
+            raw_existing = out.get("seats")
+            existing_seats: Mapping[str, Any] = (
+                raw_existing if isinstance(raw_existing, Mapping) else {}
+            )
+            out["seats"] = {**default_seats_inline, **dict(existing_seats)}
+    return out
+
+
+def scenario_from_match_spec(
+    spec: Mapping[str, Any],
+    library: CustomLibrary | None = None,
+) -> tuple[Scenario, int]:
+    """Build a `(Scenario, seed)` from a library scenario reference, a `custom:<id>`
+    scenario, or an inline JSON Match Spec (the MegaMek/MekHQ entry point). All library
+    references are strictly allowlisted so untrusted HTTP callers cannot traverse the
+    filesystem."""
     scenario_id = spec.get("scenario")
     if isinstance(scenario_id, str) and scenario_id:
+        if scenario_id.startswith("custom:"):
+            resolved = resolve_match_spec(spec, library)
+            return scenario_from_match_spec(resolved, library)
         _reject_path_chars(scenario_id, "scenario")
         if scenario_id not in _library_scenario_ids():
             raise ConfigError(f"unknown library scenario {scenario_id!r}")
@@ -335,14 +648,18 @@ def scenario_from_match_spec(spec: Mapping[str, Any]) -> tuple[Scenario, int]:
     round_cap = max(1, min(200, int(spec.get("round_cap", 30))))
     seed = int(spec.get("seed", 1))
     legend = {str(k): str(v) for k, v in dict(spec.get("legend", {})).items()}
+    arena_hint = str(spec.get("arena") or "")
     field: Battlefield | None = None
-    if spec.get("map_text"):
-        field = parse_map(str(spec["map_text"]), str(spec.get("map_name") or "inline"), legend)
-    elif spec.get("map"):
-        map_name = _reject_path_chars(str(spec["map"]), "map")
-        if map_name not in set(library_maps()):
-            raise ConfigError(f"unknown library map {map_name!r}")
-        field = load_map(map_name, None, legend)
+    if arena_hint != "all_adjacent":
+        if spec.get("map_text"):
+            field = parse_map(
+                str(spec["map_text"]), str(spec.get("map_name") or "inline"), legend
+            )
+        elif spec.get("map"):
+            map_name = _reject_path_chars(str(spec["map"]), "map")
+            if map_name not in set(library_maps()):
+                raise ConfigError(f"unknown library map {map_name!r}")
+            field = load_map(map_name, None, legend)
 
     raw_combatants = spec.get("combatants")
     if not isinstance(raw_combatants, list) or not raw_combatants:
@@ -357,17 +674,14 @@ def scenario_from_match_spec(spec: Mapping[str, Any]) -> tuple[Scenario, int]:
         if not cid:
             raise ConfigError("combatant missing 'id'")
         team = str(entry.get("team") or cid)
-        build_spec = entry.get("build")
-        if isinstance(build_spec, str):
-            _reject_path_chars(build_spec, "build")
-            if build_spec not in known_builds:
-                raise ConfigError(f"{cid}: unknown library build {build_spec!r}")
-            build: Build = load_build(build_spec)
-        else:
-            raise ConfigError(f"{cid}: 'build' must be a library build name")
+        build = _resolve_build_spec(cid, entry.get("build"), known_builds, library)
         agent: AgentSpec = entry.get("agent") or {"kind": "tactical", "commit": "chipkill"}
         loadout = str(entry.get("loadout") or "")
-        pos = _take_spawn(field, entry.get("spawn"), used_spawns, cid)
+        pos = (
+            _take_spawn(field, entry.get("spawn"), used_spawns, cid)
+            if field is not None
+            else None
+        )
         combatants.append(CombatantSpec(cid, team, build, agent, loadout, pos))
 
     equipment = str(spec.get("equipment") or "")

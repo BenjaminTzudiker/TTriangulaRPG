@@ -1,6 +1,8 @@
 """derive(build, ruleset) -> CombatProfile. Armor penalties first, then every formula."""
 
-from dataclasses import dataclass
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
 
 from stamina_engine.core.dice import Dice
 from stamina_engine.core.errors import ConfigError
@@ -16,6 +18,7 @@ cites = (
     "Packet: Weapon Table",
     "Packet: Weapon Properties",
     "Packet: Range Bands",
+    "Packet: Candidate Abilities",
     "Ledger EQ-1",
     "Ledger EQ-2",
     "Ledger EQ-5",
@@ -66,6 +69,8 @@ class WeaponProfile:
     band_width: int = 0  # the wielder's band width (linear bands); 0 or less can't shoot
     piercing: int = 0  # armor the weapon ignores (Piercing N)
     precise: bool = False  # Precise: the aim limit is at least the wielder's Finesse
+    thrown: WeaponProfile | None = None  # Packet 0.13.3: thrown ranged attack profile
+    is_thrown: bool = False  # True on the derived thrown ranged WeaponProfile itself
 
 
 @dataclass(frozen=True)
@@ -88,6 +93,10 @@ class LoadoutProfile:
     armor_action_extra: int = 0  # +1 stamina per action per STR below armor req (Packet 0.12.1)
     armor_dash_extra: int = 0  # extra stamina per dash from armor (0.12.2: med +1, heavy +2)
     unarmed: WeaponProfile | None = None  # free-hand unarmed strike (Packet 0.12.4)
+    unarmed_oa_free: bool = False  # Martial Artist / Brawler: unarmed OAs don't require hold
+    unarmed_oa_cap: int | None = None  # Martial Artist: 1 + FIN unarmed OA cap (when capped)
+    shield_melee_bonus: int = 0  # Active shield MD bonus (0 if no shield or STR too low)
+    shield_ranged_bonus: int = 0  # Active shield RD bonus (0 if no shield or STR too low)
 
 
 @dataclass(frozen=True)
@@ -103,6 +112,7 @@ class CombatProfile:
     loadouts: tuple[LoadoutProfile, ...]
     ruleset_digest: str
     abilities: tuple[str, ...] = ()  # each core's ability ("fighter_core"...) and candidates
+    thrown_variants: tuple[tuple[tuple[str, bool, bool], LoadoutProfile], ...] = ()
 
     @property
     def main(self) -> LoadoutProfile:
@@ -113,6 +123,18 @@ class CombatProfile:
             if lo.name == name:
                 return lo
         raise KeyError(name)
+
+    def loadout_state(
+        self, name: str, main_thrown: bool = False, off_thrown: bool = False
+    ) -> LoadoutProfile:
+        """Current LoadoutProfile, accounting for any hand emptied by throwing a weapon."""
+        if not main_thrown and not off_thrown:
+            return self.loadout(name)
+        key = (name, main_thrown, off_thrown)
+        for k, profile in self.thrown_variants:
+            if k == key:
+                return profile
+        raise KeyError(key)
 
 
 def resolve_damage(
@@ -159,6 +181,7 @@ def _weapon_profile(
     proficient: frozenset[str],
     rules: RuleSet,
     table: EquipmentTable,
+    abilities: tuple[str, ...] = (),
 ) -> WeaponProfile:
     r = rules.ranged
     if weapon.ranged and r.uses_band_width() and weapon.band_width <= 0:
@@ -170,6 +193,27 @@ def _weapon_profile(
         raise ConfigError(
             f"{weapon.name} has no short / medium / long ranges, which {rules.name}'s range "
             "bands need; use an equipment table with v0.9's bows (v0_9)"
+        )
+    thrown_profile: WeaponProfile | None = None
+    if weapon.thrown is not None and r.allows_thrown() and r.uses_band_width():
+        ts = weapon.thrown
+        qt_bonus = 1 if "quick_throw" in abilities else 0
+        thrown_profile = WeaponProfile(
+            name=weapon.name,
+            grip="one",
+            base=ts.base,
+            reach=0,
+            ranged=True,
+            quick_draw=weapon.quick_draw,
+            proficient=weapon.name in proficient,
+            damage=resolve_damage(ts.damage, attrs, table.step_floor, table.str_cap),
+            crit_widen=rules.crit.widen(attrs.FIN),
+            ranges=(),
+            light="light" in weapon.properties,
+            band_width=r.band_width(ts.band_width + qt_bonus, attrs.FIN, attrs.STR, ts.strength),
+            piercing=ts.piercing,
+            precise=ts.precise,
+            is_thrown=True,
         )
     return WeaponProfile(
         name=weapon.name,
@@ -190,6 +234,7 @@ def _weapon_profile(
         ),
         piercing=weapon.piercing,
         precise=weapon.precise,
+        thrown=thrown_profile,
     )
 
 
@@ -213,25 +258,70 @@ def _loadout_profile(
     if held is not None and held.strength_requirement:
         # A heavy shield's Strength requirement penalizes separately from armor's.
         attrs = penalized(attrs, held.strength_requirement, held.penalty_per_point)
+    abilities = build.abilities
     main = (
-        _weapon_profile(table.weapon(lo.weapon), lo.grip, attrs, proficient, rules, table)
+        _weapon_profile(
+            table.weapon(lo.weapon), lo.grip, attrs, proficient, rules, table, abilities
+        )
         if lo.weapon is not None
         else None
     )
+    if (
+        main is not None
+        and not main.ranged
+        and main.base == 3
+        and "great_weapon_training" in abilities
+    ):
+        main = replace(main, reach=main.reach + 1)
     shield = table.shield(lo.off_hand) if lo.off_hand and table.is_shield(lo.off_hand) else None
     off = (
-        _weapon_profile(table.weapon(lo.off_hand), "one", attrs, proficient, rules, table)
+        _weapon_profile(
+            table.weapon(lo.off_hand), "one", attrs, proficient, rules, table, abilities
+        )
         if lo.off_hand is not None and shield is None
         else None
     )
     req_prof = rules.defenses.requires_proficiency()
-    proficient_melee = main is not None and (not req_prof or main.proficient) and not main.ranged
+    both_hands_free = lo.weapon is None and lo.off_hand is None
+    has_ma = "martial_artist" in abilities
+    has_brawler = "brawler" in abilities
+    unarmed_trained = both_hands_free and (has_ma or has_brawler)
+    proficient_melee = (
+        main is not None and (not req_prof or main.proficient) and not main.ranged
+    ) or unarmed_trained
     second = off is not None and (not req_prof or off.proficient) and not off.ranged
     shield_md = shield.melee if (shield and shield.melee_strength <= attrs.STR) else 0
     shield_rd = shield.ranged if (shield and shield.ranged_strength <= attrs.STR) else 0
     has_free_hand = not (main is not None and main.grip == "two") and not (
         main is not None and (shield is not None or off is not None)
     )
+    unarmed_damage: Damage | None = None
+    if unarmed_trained:
+        choices: list[Damage] = []
+        if has_brawler:
+            choices.append(
+                resolve_damage(
+                    DamageExpr.parse("1d6 + 1 + STR"), attrs, table.step_floor, table.str_cap
+                )
+            )
+        if has_ma:
+            choices.append(
+                resolve_damage(
+                    DamageExpr.parse("1d4 + 1 + max(STR, AGI, FIN)"),
+                    attrs,
+                    table.step_floor,
+                    table.str_cap,
+                )
+            )
+        unarmed_damage = max(choices, key=lambda dm: dm.mean_x2)
+    elif rules.defenses.has_free_hand_unarmed() and has_free_hand:
+        unarmed_damage = Damage(
+            dice=(),
+            flat=1 + attrs.STR,
+            chosen=("STR",),
+            step_floor=table.step_floor,
+            limit_flat=1 + attrs.STR,
+        )
     unarmed = (
         WeaponProfile(
             name="unarmed",
@@ -240,21 +330,22 @@ def _loadout_profile(
             reach=1,
             ranged=False,
             quick_draw=False,
-            proficient=False,
-            damage=Damage(
-                dice=(),
-                flat=1 + attrs.STR,
-                chosen=("STR",),
-                step_floor=table.step_floor,
-                limit_flat=1 + attrs.STR,
-            ),
+            proficient=unarmed_trained,
+            damage=unarmed_damage,
             crit_widen=rules.crit.widen(attrs.FIN),
             light=True,
         )
-        if rules.defenses.has_free_hand_unarmed() and has_free_hand
+        if unarmed_damage is not None
         else None
     )
     oa_base = main.base if main is not None else (unarmed.base if unarmed is not None else 0)
+    base_oa_cap = rules.opportunity.cap(attrs.FIN, oa_base)
+    unarmed_oa_cap = (
+        1 + attrs.FIN
+        if (both_hands_free and has_ma and base_oa_cap is not None)
+        else None
+    )
+    oa_cap = unarmed_oa_cap if (main is None and unarmed_oa_cap is not None) else base_oa_cap
     d, mv = rules.defenses, rules.movement
     return LoadoutProfile(
         name=name,
@@ -281,21 +372,27 @@ def _loadout_profile(
         dodge_defense=d.dodge(
             attrs.AGI, armor.agility_step, armor_name=armor.name, strength=attrs.STR
         ),
-        movement=mv.free_movement(attrs.AGI),
+        movement=mv.free_movement(attrs.AGI) + (1 if "long_stride" in abilities else 0),
         squares_per_purchase=mv.squares_per_purchase(attrs.AGI),
         initiative_bonus=rules.turn_order.initiative_bonus(attrs.AGI, attrs.CUN),
-        oa_cap=rules.opportunity.cap(attrs.FIN, oa_base),
+        oa_cap=oa_cap,
         extra_squares_per_purchase=mv.extra_squares_per_purchase(attrs.AGI),
         armor_action_extra=armor_action_extra,
         armor_dash_extra=armor_dash_extra,
         unarmed=unarmed,
+        unarmed_oa_free=unarmed_trained,
+        unarmed_oa_cap=unarmed_oa_cap,
+        shield_melee_bonus=shield_md,
+        shield_ranged_bonus=shield_rd,
     )
 
 
 def equipment_for(rules: RuleSet) -> str:
     """The packet's equipment table for a RuleSet:
     - v0_9 whenever v0.9's three-range bows are used (v0.9–v0.9.3, minus_d6 variants);
-    - v0_12_2 from packet 0.12.2 on (v0_12_1 plus melee flat damage bonuses equal to weapon
+    - v0_13_3 from packet 0.13.3 on (v0_12_2 plus Thrown Dagger, Javelin, Rapier; Greataxe
+      temporarily removed);
+    - v0_12_2 for packets 0.12.2–0.13.2 (v0_12_1 plus melee flat damage bonuses equal to weapon
       base cost: +1 light, +2 medium, +3 heavy; bows unchanged);
     - v0_12_1 for packet 0.12.1 (v0_12 plus tiered shield Strength requirements);
     - v0_12 from packet 0.11.1 through 0.12.0 (0.10.0's bows and shield, plus spear reach
@@ -308,9 +405,54 @@ def equipment_for(rules: RuleSet) -> str:
         return "v0_10"
     if rules.ranged.draw_rules_mode() == "v0_12_1":
         if rules.defenses.melee_base_bonus() >= 2:
+            if rules.ranged.allows_thrown():
+                return "v0_13_3"
             return "v0_12_2"
         return "v0_12_1"
     return "v0_12"
+
+
+def _thrown_variants(
+    build: Build,
+    proficient: frozenset[str],
+    rules: RuleSet,
+    table: EquipmentTable,
+) -> tuple[tuple[tuple[str, bool, bool], LoadoutProfile], ...]:
+    """Pre-derive hand-emptied LoadoutProfiles for loadouts holding Thrown weapons."""
+    if not rules.ranged.allows_thrown():
+        return ()
+    variants: list[tuple[tuple[str, bool, bool], LoadoutProfile]] = []
+    for name, lo in build.loadouts:
+        main_w = table.weapon(lo.weapon) if lo.weapon is not None else None
+        is_sh = bool(lo.off_hand and table.is_shield(lo.off_hand))
+        off_w = table.weapon(lo.off_hand) if (lo.off_hand is not None and not is_sh) else None
+        main_t = main_w is not None and main_w.is_thrown
+        off_t = off_w is not None and off_w.is_thrown
+        if main_t:
+            if off_w is not None:
+                rem = Loadout(armor=lo.armor, weapon=lo.off_hand, grip="one", off_hand=None)
+                vname = f"{name} (1H)"
+            else:
+                rem = Loadout(armor=lo.armor, weapon=None, grip="one", off_hand=lo.off_hand)
+                vname = f"{name} (empty)"
+            variants.append(
+                ((name, True, False), _loadout_profile(vname, rem, build, proficient, rules, table))
+            )
+        if off_t:
+            rem = Loadout(armor=lo.armor, weapon=lo.weapon, grip=lo.grip, off_hand=None)
+            vname = f"{name} (1H)" if lo.weapon is not None else f"{name} (empty)"
+            variants.append(
+                ((name, False, True), _loadout_profile(vname, rem, build, proficient, rules, table))
+            )
+        if main_t and off_t:
+            rem = Loadout(armor=lo.armor, weapon=None, grip="one", off_hand=None)
+            variants.append(
+                (
+                    (name, True, True),
+                    _loadout_profile(f"{name} (empty)", rem, build, proficient, rules, table),
+                )
+            )
+    return tuple(variants)
 
 
 def derive(build: Build, rules: RuleSet, table: EquipmentTable | None = None) -> CombatProfile:
@@ -334,4 +476,5 @@ def derive(build: Build, rules: RuleSet, table: EquipmentTable | None = None) ->
         ),
         ruleset_digest=rules.digest(),
         abilities=tuple(f"{core}_core" for core in build.cores) + build.abilities,
+        thrown_variants=_thrown_variants(build, proficient, rules, table),
     )

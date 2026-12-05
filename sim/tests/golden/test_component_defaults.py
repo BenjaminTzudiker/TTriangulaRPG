@@ -46,7 +46,7 @@ PRESET_DIGESTS = {
     "v0.13.0": "4badaec77898",  # 0.13.0 direct_hp dying, prone_enabled, reaction_dive_prone
     "v0.13.1": "e73fb415ebca",  # 0.13.1 off_turn.bundle_actions = true
     "v0.13.2": "1dc9e6f154d2",  # 0.13.2 ranged.range_measured = declaration, reaction_purchases = 1
-    "v0.13.3": "99f3310fa4d0",  # 0.13.3 opportunity.hold_spend_order = choice
+    "v0.13.3": "6f8359546002",  # 0.13.3 OA hold choice, thrown weapons, turn-start Second Wind
     "review-candidate": "d99bdcba96f4",
     "review-sim": "4179c8ac37bc",
 }

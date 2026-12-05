@@ -16,6 +16,7 @@ during the move.
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from stamina_engine.abilities.candidates_tree import effective_hold_on, spend_effective_hold
 from stamina_engine.agents.decisions import OAOption, TakeOA
 from stamina_engine.core.errors import Unaffordable
 from stamina_engine.engine.battle import Battle
@@ -29,6 +30,8 @@ from stamina_engine.engine.procedures.melee import (
     declare_blocks,
     faced_armor,
     lose_hp,
+    offer_interpose_and_intercept,
+    offer_shove,
     reactions,
     roll,
 )
@@ -96,14 +99,24 @@ def _reaching(b: Battle, attacker: CombatantState, square: Cell) -> list[tuple[s
     ]
 
 
-def _held_only(b: Battle, slot: str) -> bool:
-    """Packet 0.12.4 (Unarmed Strikes): an unarmed OA is paid entirely from held stamina."""
+def _held_only(b: Battle, attacker: CombatantState, slot: str) -> bool:
+    """Packet 0.12.4 (Unarmed Strikes): an unarmed OA is paid entirely from held stamina,
+    unless Martial Artist or Brawler frees both-hands-free unarmed OAs."""
+    if slot == "unarmed" and attacker.gear.unarmed_oa_free:
+        return False
     return slot == "unarmed" and b.rules.defenses.unarmed_oa_needs_hold()
 
 
-def _slot_cap(b: Battle, slot: str, fin: int, w: WeaponProfile) -> int | None:
-    """The cap for one weapon slot before held stamina: 0 for a held-only unarmed OA."""
-    return 0 if _held_only(b, slot) else b.pricing.oa_cap(fin, w.base)
+def _slot_cap(
+    b: Battle, attacker: CombatantState, slot: str, fin: int, w: WeaponProfile
+) -> int | None:
+    """The cap for one weapon slot before held stamina: 0 for a held-only unarmed OA,
+    1 + FIN for Martial Artist unarmed OAs."""
+    if _held_only(b, attacker, slot):
+        return 0
+    if slot == "unarmed" and attacker.gear.unarmed_oa_cap is not None:
+        return attacker.gear.unarmed_oa_cap
+    return b.pricing.oa_cap(fin, w.base)
 
 
 def reach_cap(b: Battle, attacker: CombatantState, square: Cell) -> int | None:
@@ -112,7 +125,7 @@ def reach_cap(b: Battle, attacker: CombatantState, square: Cell) -> int | None:
     fin = attacker.gear.attributes.FIN
     if b.rules.opportunity.cap(fin) is None:
         return None
-    caps = [_slot_cap(b, slot, fin, w) for slot, w in _reaching(b, attacker, square)]
+    caps = [_slot_cap(b, attacker, slot, fin, w) for slot, w in _reaching(b, attacker, square)]
     return max((c for c in caps if c is not None), default=0)
 
 
@@ -128,17 +141,25 @@ def can_make_oa(
     """Can attacker make at least 1 step of an OA on square? Under public stamina, checks
     both cap and stamina; under hidden stamina, checks cap only (so avoidance never leaks
     hidden stamina)."""
-    if not attacker.active:
+    if not attacker.active or attacker.no_oa_until_phase_end:
         return False
     per_square = b.rules.opportunity.per_square()
     fin = attacker.gear.attributes.FIN
-    tokens = attacker.holds.get(target.id, 0) if b.rules.opportunity.holds_on() else 0
+    tokens = (
+        effective_hold_on(b, attacker, target, in_reach=True)
+        if b.rules.opportunity.holds_on()
+        else 0
+    )
     prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
     public = b.rules.information.stamina_visibility() == "public"
     stam = attacker.stamina if public else None
     for slot, w in _reaching(b, attacker, square):
-        held_only = _held_only(b, slot)
-        cap = 0 if held_only else oa.available(attacker.id, _slot_cap(b, slot, fin, w), per_square)
+        held_only = _held_only(b, attacker, slot)
+        cap = (
+            0
+            if held_only
+            else oa.available(attacker.id, _slot_cap(b, attacker, slot, fin, w), per_square)
+        )
         try:
             b.pricing.opportunity_attack(
                 w.base,
@@ -164,13 +185,21 @@ def _unable_reason(
         return "no_weapon"
     per_square = b.rules.opportunity.per_square()
     fin = attacker.gear.attributes.FIN
-    tokens = attacker.holds.get(target.id, 0) if b.rules.opportunity.holds_on() else 0
+    tokens = (
+        effective_hold_on(b, attacker, target, in_reach=True)
+        if b.rules.opportunity.holds_on()
+        else 0
+    )
     prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
-    if tokens == 0 and all(_held_only(b, slot) for slot, _w in reaching):
+    if tokens == 0 and all(_held_only(b, attacker, slot) for slot, _w in reaching):
         return "needs_hold"
     for slot, w in reaching:
-        held_only = _held_only(b, slot)
-        cap = 0 if held_only else oa.available(attacker.id, _slot_cap(b, slot, fin, w), per_square)
+        held_only = _held_only(b, attacker, slot)
+        cap = (
+            0
+            if held_only
+            else oa.available(attacker.id, _slot_cap(b, attacker, slot, fin, w), per_square)
+        )
         try:
             b.pricing.opportunity_attack(
                 w.base,
@@ -191,16 +220,31 @@ def _unable_reason(
 def opportunity_attack(
     b: Battle, attacker: CombatantState, target: CombatantState, square: Cell, oa: OAContext
 ) -> None:
+    if not attacker.active:
+        return
+    if attacker.no_oa_until_phase_end:
+        b.ops.emit(
+            OpportunityUnavailable(attacker.id, target.id, square, "no_oa_after_intercept")
+        )
+        return
     per_square = b.rules.opportunity.per_square()
     fin = attacker.gear.attributes.FIN
-    # Hold rule: tokens on target add to cap (held-first in <=0.13.2, choice in 0.13.3+).
-    tokens = attacker.holds.get(target.id, 0) if b.rules.opportunity.holds_on() else 0
+    # Hold rule: tokens on target (or reach_hold) add to cap (held-first <=0.13.2, choice 0.13.3+).
+    tokens = (
+        effective_hold_on(b, attacker, target, in_reach=True)
+        if b.rules.opportunity.holds_on()
+        else 0
+    )
     prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
     options = []
     caps = {}
     for slot, w in _reaching(b, attacker, square):
-        held_only = _held_only(b, slot)
-        cap = 0 if held_only else oa.available(attacker.id, _slot_cap(b, slot, fin, w), per_square)
+        held_only = _held_only(b, attacker, slot)
+        cap = (
+            0
+            if held_only
+            else oa.available(attacker.id, _slot_cap(b, attacker, slot, fin, w), per_square)
+        )
         quotes = []
         k = 1
         while True:
@@ -253,7 +297,7 @@ def opportunity_attack(
         b.ops.emit(OpportunityDeclared(attacker.id, target.id, answer.weapon, answer.steps))
         used = min(tokens, quote.total) if answer.use_held is None else answer.use_held
         if used:
-            b.ops.spend_hold(attacker, target.id, used)
+            spend_effective_hold(b, attacker, target.id, used)
             if quote.total > used:
                 b.ops.spend(attacker, Quote((quote.total - used,), quote.track), "opportunity")
         else:
@@ -261,6 +305,16 @@ def opportunity_attack(
         oa.spend(attacker.id, quote.total - used)
         attack = roll(b, attacker, weapon, answer.steps)
         reactions(b, attacker, target, attack, weapon, allow_withdrawal=False)
-        blocks = declare_blocks(b, attacker, target, attack, armor=faced_armor(target, weapon))
-        outcome = armor_and_crits(b, attacker, target, attack, blocks, pierce=weapon.piercing)
+        interpose_bonus = offer_interpose_and_intercept(
+            b, attacker, target, attack, use_melee=True
+        )
+        defense = target.gear.melee_defense + interpose_bonus
+        blocks = declare_blocks(
+            b, attacker, target, attack, defense=defense, armor=faced_armor(target, weapon)
+        )
+        outcome = armor_and_crits(
+            b, attacker, target, attack, blocks, defense=defense, pierce=weapon.piercing
+        )
         lose_hp(b, target, outcome)
+        if b.outcome is None and outcome.injury >= 1:
+            offer_shove(b, attacker, [target])

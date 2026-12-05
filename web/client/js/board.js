@@ -395,12 +395,22 @@ export class TacticalBoard {
           this._enqueueFloat(ev.attacker, this._unitPos(u), txt, "#8796aa");
         }
       } else if (k === "HoldSet" && ev.tokens > 0) {
-        const u = byId.get(ev.target);
-        if (u) this._enqueueFloat(ev.target, this._unitPos(u), `HELD ${ev.tokens}`, "#f5c35e");
+        if (ev.target === "*") {
+          const u = byId.get(ev.who);
+          if (u) this._enqueueFloat(ev.who, this._unitPos(u), `HOLD REACH ${ev.tokens}`, "#f5c35e");
+        } else {
+          const u = byId.get(ev.target);
+          if (u) this._enqueueFloat(ev.target, this._unitPos(u), `HELD ${ev.tokens}`, "#f5c35e");
+        }
       } else if (k === "Drew") {
         const u = byId.get(ev.who);
         if (u) {
           this._enqueueFloat(ev.who, this._unitPos(u), `DRAW ${ev.loadout}`, "#9bc4ff");
+        }
+      } else if (k === "WeaponThrown") {
+        const u = byId.get(ev.who);
+        if (u) {
+          this._enqueueFloat(ev.who, this._unitPos(u), `THREW ${ev.weapon}`, "#ffd56b");
         }
       } else if (k === "AbilityUsed") {
         const u = byId.get(ev.who);
@@ -637,6 +647,14 @@ export class TacticalBoard {
       }
     }
 
+    if (req && cell && req.kind === "force_move") {
+      const dests = req.fields?.destinations || [];
+      if (dests.some((d) => d[0] === cell[0] && d[1] === cell[1])) {
+        this.cb.onClickForceMoveDest?.(cell);
+        return;
+      }
+    }
+
     if (req && cell && req.fields?.moves) {
       this.cb.onClickTile?.(cell, shiftKey);
       return;
@@ -681,7 +699,8 @@ export class TacticalBoard {
         const sp = req.hints?.shot_previews?.[this.hoverUnitId];
         if (sp) {
           const covName = ["no cover", "half cover", "3/4 cover"][sp.cover] || "";
-          lines.push(`Shoot ${this.hoverUnitId}: ${sp.distance} sq · ${sp.band} · ${covName}`);
+          const verb = sp.is_thrown ? `Throw ${sp.weapon_name || "weapon"} → ` : "Shoot ";
+          lines.push(`${verb}${this.hoverUnitId}: ${sp.distance} sq · ${sp.band} · ${covName}`);
           const q0 = sp.quotes?.find((x) => x.aims >= (sp.required || 0)) || sp.quotes?.[0];
           if (q0) {
             const dmgTxt = q0.damage ? ` · avg ${q0.damage.avg} (${q0.damage.min}–${q0.damage.max})` : "";
@@ -691,6 +710,14 @@ export class TacticalBoard {
         } else {
           lines.push(`Shoot ${this.hoverUnitId}`);
         }
+      }
+    }
+
+    if (req && this.hoverCell && req.kind === "force_move") {
+      const dests = req.fields?.destinations || [];
+      if (dests.some((d) => d[0] === this.hoverCell[0] && d[1] === this.hoverCell[1])) {
+        interactive = true;
+        lines.push(`Push ${req.fields.target} to (${this.hoverCell[0]}, ${this.hoverCell[1]})`);
       }
     }
 
@@ -741,8 +768,13 @@ export class TacticalBoard {
         }
         const cond = conds.length ? ` · ${conds.join(" · ")}` : "";
         const ctrl = own ? ` · ${own.controlLabel}` : "";
+        const weapLabel = u.weapon || (u.main_thrown ? "empty hand (unarmed)" : "unarmed");
+        const thrownTag =
+          u.thrown_weapon && !u.weapon_ranged
+            ? ` · Thrown ${u.thrown_weapon} band ${u.thrown_band_width}`
+            : "";
         lines.push(`${u.id} (${u.build})${cond} · HP ${u.hp}/${u.hp_max} · Stam ${stam}`);
-        lines.push(`MD ${u.melee_defense} · RD ${u.ranged_defense}${u.prone ? "+1" : ""} · Arm ${u.armor} · ${u.weapon || "unarmed"}${ctrl}`);
+        lines.push(`MD ${u.melee_defense} · RD ${u.ranged_defense}${u.prone ? "+1" : ""} · Arm ${u.armor} · ${weapLabel}${thrownTag}${ctrl}`);
       }
     }
 
@@ -1102,12 +1134,16 @@ export class TacticalBoard {
     const map = snap.map;
     if (!map) return;
     const units = snap.combatants || [];
+    const hasBands = (x) =>
+      x.status === "active" &&
+      Boolean(x.pos) &&
+      (Boolean(x.weapon_ranged) || (Boolean(x.thrown_weapon) && (x.thrown_band_width || 0) > 0));
     const reqUnit = req
-      ? units.find((x) => x.id === req.who && x.status === "active" && x.weapon_ranged && x.pos)
+      ? units.find((x) => x.id === req.who && hasBands(x))
       : null;
 
-    // If controlling a ranged unit and hovering a reachable move square (or plotting a path),
-    // keep focus on that unit and shift the range bands dynamically to the preview destination!
+    // If controlling a ranged or thrown-weapon unit and hovering a reachable move square
+    // (or plotting a path), keep focus on that unit and shift the range bands dynamically!
     let u = null;
     let origin = null;
     let isPreviewOrigin = false;
@@ -1129,9 +1165,7 @@ export class TacticalBoard {
       const candidates = [ui.hoveredRosterUnit, this.hoverUnitId, req?.who, snap.turn_of];
       for (const cid of candidates) {
         if (!cid) continue;
-        const found = units.find(
-          (x) => x.id === cid && x.status === "active" && x.weapon_ranged && x.pos
-        );
+        const found = units.find((x) => x.id === cid && hasBands(x));
         if (found) {
           u = found;
           origin = found.pos;
@@ -1141,17 +1175,21 @@ export class TacticalBoard {
     }
     if (!u || !origin) return;
 
-    const mode = snap.room?.ranged_band_mode || "linear";
+    const isThrownOnly = !u.weapon_ranged && Boolean(u.thrown_weapon);
+    const mode = isThrownOnly ? "linear" : snap.room?.ranged_band_mode || "linear";
     const penStep = snap.room?.ranged_band_penalty || 2;
     const [cx, cy] = origin;
     const maxR = Math.max(map.width, map.height);
     const rings = [];
 
     if (mode === "linear") {
-      const bw = u.weapon_band_width || u.band_width || 0;
+      const bw = isThrownOnly
+        ? u.thrown_band_width || 0
+        : u.weapon_band_width || u.band_width || 0;
       if (bw <= 0) return;
-      for (let k = 1; k * bw < maxR; k++) {
-        rings.push({ r: k * bw, label: `-${k * penStep}` });
+      const maxRings = isThrownOnly ? 4 : 12;
+      for (let k = 1; k <= maxRings && k * bw < maxR; k++) {
+        rings.push({ r: k * bw, label: `${isThrownOnly ? "T" : ""}-${k * penStep}` });
       }
     } else {
       const names = ["S", "M", "L"];
@@ -1179,9 +1217,15 @@ export class TacticalBoard {
       const y1 = oy + (cy + r + 1) * t;
       const baseAlpha = isPreviewOrigin ? 0.58 : 0.42;
       const alpha = Math.max(0.2, baseAlpha - idx * 0.06);
-      ctx.strokeStyle = isPreviewOrigin
-        ? `rgba(88, 224, 255, ${alpha})`
-        : `rgba(140, 200, 255, ${alpha})`;
+      if (isThrownOnly) {
+        ctx.strokeStyle = isPreviewOrigin
+          ? `rgba(255, 224, 118, ${alpha})`
+          : `rgba(245, 196, 102, ${alpha})`;
+      } else {
+        ctx.strokeStyle = isPreviewOrigin
+          ? `rgba(88, 224, 255, ${alpha})`
+          : `rgba(140, 200, 255, ${alpha})`;
+      }
       ctx.lineWidth = isPreviewOrigin ? 1.6 : 1.25;
       ctx.setLineDash(isPreviewOrigin ? [6, 3] : [4, 4]);
       ctx.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1);
@@ -1198,9 +1242,15 @@ export class TacticalBoard {
         const tw = ctx.measureText(label).width + 6;
         ctx.fillStyle = "rgba(12, 18, 28, 0.9)";
         ctx.fillRect(lx - tw / 2, ly - 6, tw, 12);
-        ctx.fillStyle = isPreviewOrigin
-          ? `rgba(130, 240, 255, ${Math.min(0.98, alpha + 0.45)})`
-          : `rgba(175, 222, 255, ${Math.min(0.95, alpha + 0.5)})`;
+        if (isThrownOnly) {
+          ctx.fillStyle = isPreviewOrigin
+            ? `rgba(255, 236, 150, ${Math.min(0.98, alpha + 0.45)})`
+            : `rgba(255, 214, 130, ${Math.min(0.95, alpha + 0.5)})`;
+        } else {
+          ctx.fillStyle = isPreviewOrigin
+            ? `rgba(130, 240, 255, ${Math.min(0.98, alpha + 0.45)})`
+            : `rgba(175, 222, 255, ${Math.min(0.95, alpha + 0.5)})`;
+        }
         ctx.fillText(label, lx, ly + 0.5);
       }
     });
@@ -1250,9 +1300,47 @@ export class TacticalBoard {
   }
 
   _drawMoveOverlay(ctx, req, ui, tactical) {
-    if (!req || !req.fields?.moves) return;
-    const moves = req.fields.moves;
+    if (!req) return;
     const t = this.tile;
+
+    // Shove / ForcedMove destination squares
+    if (req.kind === "force_move" && req.fields?.destinations?.length) {
+      for (const [x, y] of req.fields.destinations) {
+        const px = this.offsetX + x * t;
+        const py = this.offsetY + y * t;
+        ctx.fillStyle = "rgba(56, 217, 192, 0.25)";
+        ctx.fillRect(px + 2, py + 2, t - 4, t - 4);
+        ctx.strokeStyle = "rgba(56, 217, 192, 0.9)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px + 2.5, py + 2.5, t - 5, t - 5);
+        if (t >= 26) {
+          ctx.fillStyle = "#8bf3e3";
+          ctx.font = "700 10px monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("PUSH", px + t / 2, py + t / 2);
+        }
+      }
+    }
+
+    // Selected Sweep arc cells preview
+    if (req.kind === "steps" && typeof ui?.draftSweepIdx === "number" && ui.draftSweepIdx >= 0) {
+      const arc = req.fields?.sweep_arcs?.[ui.draftSweepIdx];
+      if (arc?.cells?.length) {
+        for (const [x, y] of arc.cells) {
+          const px = this.offsetX + x * t;
+          const py = this.offsetY + y * t;
+          ctx.fillStyle = "rgba(232, 84, 84, 0.24)";
+          ctx.fillRect(px + 2, py + 2, t - 4, t - 4);
+          ctx.strokeStyle = "rgba(245, 195, 94, 0.95)";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(px + 2.5, py + 2.5, t - 5, t - 5);
+        }
+      }
+    }
+
+    if (!req.fields?.moves) return;
+    const moves = req.fields.moves;
     const prices = moves.price_by_length || [];
     const coverAfter = req.fields.cover_after || {};
     const baseCover = req.fields.cover ?? 0;
@@ -1386,6 +1474,60 @@ export class TacticalBoard {
       ctx.restore();
     };
 
+    const drawReachHold = (holder, count, highlight) => {
+      const p = this.visualPos.get(holder.id) || this._unitPos(holder);
+      if (!p || count <= 0) return;
+      const cells = snap.all_threats?.[holder.id] || [];
+      if (cells.length) {
+        ctx.save();
+        const fill = highlight ? "rgba(245, 195, 94, 0.16)" : "rgba(245, 195, 94, 0.08)";
+        const stroke = highlight ? "rgba(245, 195, 94, 0.72)" : "rgba(245, 195, 94, 0.38)";
+        const t = this.tile;
+        ctx.setLineDash([4, 3]);
+        for (const [x, y] of cells) {
+          const px = this.offsetX + x * t;
+          const py = this.offsetY + y * t;
+          ctx.fillStyle = fill;
+          ctx.fillRect(px + 2, py + 2, t - 4, t - 4);
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = highlight ? 1.5 : 1;
+          ctx.strokeRect(px + 2.5, py + 2.5, t - 5, t - 5);
+        }
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      const c = this._cellCenterPx(p.x, p.y);
+      const rad = Math.max(18, this.tile * 0.48);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, rad, 0, Math.PI * 2);
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = highlight ? "#ffd570" : "rgba(245, 195, 94, 0.9)";
+      ctx.lineWidth = highlight ? 2.6 : 2;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Prominent "R:N" amber badge at top of ring
+      const pillTxt = `R:${count}`;
+      ctx.font = "700 9.5px monospace";
+      const pw = Math.max(24, ctx.measureText(pillTxt).width + 8);
+      const ph = 14;
+      const px = c.x - pw / 2;
+      const py = c.y - rad - ph / 2;
+      ctx.beginPath();
+      ctx.roundRect(px, py, pw, ph, 6);
+      ctx.fillStyle = "#2b2110";
+      ctx.fill();
+      ctx.strokeStyle = "#f5c35e";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = "#ffe5a3";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(pillTxt, c.x, py + ph / 2 + 0.5);
+      ctx.restore();
+    };
+
     for (const u of units) {
       for (const [tid, n] of Object.entries(u.holds || {})) {
         if (n <= 0) continue;
@@ -1394,19 +1536,30 @@ export class TacticalBoard {
         const hi = this.hoverUnitId === u.id || this.hoverUnitId === tid;
         drawArc(u, target, n, hi);
       }
+      if ((u.reach_hold || 0) > 0) {
+        const hi = this.hoverUnitId === u.id || ui.hoveredRosterUnit === u.id;
+        drawReachHold(u, u.reach_hold, hi);
+      }
     }
 
-    // Draft holds preview during HoldRequest
+    // Draft holds preview during HoldRequest (including Hold the Line reach hold)
     const req = this._activeReq();
-    if (req && req.kind === "holds" && ui.draftHolds) {
+    if (req && req.kind === "holds") {
       const me = byId.get(req.who);
       if (me) {
-        for (const [tid, n] of Object.entries(ui.draftHolds)) {
-          if (n <= 0) continue;
-          const target = byId.get(tid);
-          if (target) drawArc(me, target, n, true);
+        if ((ui.draftReachHold || 0) > 0) {
+          drawReachHold(me, ui.draftReachHold, true);
+        } else if (ui.draftHolds) {
+          for (const [tid, n] of Object.entries(ui.draftHolds)) {
+            if (n <= 0) continue;
+            const target = byId.get(tid);
+            if (target) drawArc(me, target, n, true);
+          }
         }
       }
+    } else if (req && req.kind === "off_turn" && (ui.draftDashReachHold || 0) > 0) {
+      const me = byId.get(req.who);
+      if (me) drawReachHold(me, ui.draftDashReachHold, true);
     }
   }
 
@@ -1610,7 +1763,7 @@ export class TacticalBoard {
             dash: [7, 4],
             curve: 12,
             alpha: 0.9,
-            label: "➶ AIM",
+            label: f.thrown ? "➶ THROW" : "➶ AIM",
             badgeBg: "rgba(38, 28, 12, 0.92)",
           });
         }
@@ -1623,16 +1776,7 @@ export class TacticalBoard {
     const pFrom = posOf(req.who);
     const pTo = posOf(this.hoverUnitId);
     if (!pFrom || !pTo) return;
-    if ((f.shots || []).includes(this.hoverUnitId)) {
-      this._drawDirectedArc(ctx, pFrom, pTo, {
-        color: "#ffd56b",
-        width: 2.2,
-        dash: [6, 4],
-        alpha: 0.88,
-        label: "➶",
-        badgeBg: "rgba(38, 28, 12, 0.9)",
-      });
-    } else if ((f.targets || []).includes(this.hoverUnitId) && req.kind !== "holds") {
+    if ((f.targets || []).includes(this.hoverUnitId) && req.kind !== "holds") {
       this._drawDirectedArc(ctx, pFrom, pTo, {
         color: "#ff6b6b",
         width: 2.4,
@@ -1640,6 +1784,16 @@ export class TacticalBoard {
         alpha: 0.88,
         label: "⚔",
         badgeBg: "rgba(42, 14, 18, 0.9)",
+      });
+    } else if ((f.shots || []).includes(this.hoverUnitId)) {
+      const sp = req.hints?.shot_previews?.[this.hoverUnitId];
+      this._drawDirectedArc(ctx, pFrom, pTo, {
+        color: "#ffd56b",
+        width: 2.2,
+        dash: [6, 4],
+        alpha: 0.88,
+        label: sp?.is_thrown ? "➶ THROW" : "➶",
+        badgeBg: "rgba(38, 28, 12, 0.9)",
       });
     } else if ((f.help_targets || []).includes(this.hoverUnitId)) {
       this._drawDirectedArc(ctx, pFrom, pTo, {
@@ -2016,7 +2170,8 @@ export class TacticalBoard {
           ctx.fillStyle = "rgba(255, 110, 110, 0.72)";
           ctx.fillRect(bx, sy, 1, 4);
         } else {
-          const heldTotal = Object.values(u.holds || {}).reduce((a, b) => a + b, 0);
+          const heldTotal =
+            Object.values(u.holds || {}).reduce((a, b) => a + b, 0) + (u.reach_hold || 0);
           const retTotal = u.returning || 0;
           const readyRem = Math.max(0, u.stamina - stamSpend);
           const spendShown = Math.min(u.stamina, stamSpend);

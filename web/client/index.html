@@ -8,6 +8,25 @@
 </head>
 <body>
   <div id="app" class="app">
+    <!-- SHARED TOP NAVIGATION (Home, Character Creator, Scenario Creator) -->
+    <header id="app-nav" class="app-nav">
+      <div class="app-nav-left">
+        <div class="brand-compact" id="nav-brand-home" title="Play & Rooms">
+          <div class="brand-mark brand-mark-sm">▲</div>
+          <span class="brand-title">TTriangulaRPG</span>
+        </div>
+        <nav class="app-nav-tabs" id="app-nav-tabs">
+          <button class="nav-tab active" data-nav="home">Play &amp; Rooms</button>
+          <button class="nav-tab" data-nav="characters">Character Creator</button>
+          <button class="nav-tab" data-nav="scenarios">Scenario Creator</button>
+        </nav>
+      </div>
+      <div class="callsign-box callsign-box-inline">
+        <label for="player-name-input">Callsign</label>
+        <input id="player-name-input" type="text" maxlength="28" placeholder="Your name" />
+      </div>
+    </header>
+
     <!-- HOME / LOBBY BROWSER -->
     <section id="home-view" class="home-view hidden">
       <header class="home-header">
@@ -18,9 +37,9 @@
             <p class="subtitle">Tactical Stamina Combat Arena · Powered by <code>stamina_engine</code></p>
           </div>
         </div>
-        <div class="callsign-box">
-          <label for="player-name-input">Callsign</label>
-          <input id="player-name-input" type="text" maxlength="28" placeholder="Your name" />
+        <div class="home-quick-links">
+          <button type="button" class="btn btn-sm" id="home-goto-characters">✦ Character Creator</button>
+          <button type="button" class="btn btn-sm" id="home-goto-scenarios">✦ Scenario Creator</button>
         </div>
       </header>
 
@@ -29,7 +48,7 @@
           <div class="card-head">
             <h2>New Combat Room</h2>
             <div class="seg-tabs" id="create-mode-tabs">
-              <button class="seg-tab active" data-mode="scenario">Library Scenario</button>
+              <button class="seg-tab active" data-mode="scenario">Scenario</button>
               <button class="seg-tab" data-mode="spec">Match Spec JSON</button>
             </div>
           </div>
@@ -37,7 +56,10 @@
           <form id="create-room-form" class="form-stack">
             <div id="scenario-mode-fields">
               <div class="field">
-                <label for="scenario-select">Scenario</label>
+                <div class="label-row">
+                  <label for="scenario-select">Scenario</label>
+                  <button type="button" class="link-btn" id="home-clone-scenario-btn" title="Open or clone this scenario in Scenario Creator">Edit / Clone in Creator →</button>
+                </div>
                 <select id="scenario-select"></select>
                 <div id="scenario-meta" class="meta-strip"></div>
               </div>
@@ -96,6 +118,12 @@
         </div>
       </div>
     </section>
+
+    <!-- CHARACTER CREATOR -->
+    <section id="character-view" class="creator-view hidden"></section>
+
+    <!-- SCENARIO CREATOR -->
+    <section id="scenario-view" class="creator-view hidden"></section>
 
     <!-- ACTIVE ROOM / TACTICAL ARENA -->
     <section id="arena-view" class="arena-view hidden">
@@ -187,6 +215,7 @@
               <div id="gameover-text" class="stage-banner-body"></div>
               <div class="stage-banner-actions">
                 <button id="over-undo-btn" class="btn btn-ghost btn-sm">Undo Last <kbd>Z</kbd></button>
+                <button id="over-edit-scenario-btn" class="btn btn-ghost btn-sm">Open in Scenario Creator</button>
                 <button id="over-export-session-btn" class="btn btn-ghost btn-sm">session.jsonl</button>
                 <button id="over-export-json-btn" class="btn btn-ghost btn-sm">Match JSON</button>
                 <button id="rematch-btn" class="btn btn-primary btn-sm">Rematch (New Seed)</button>
@@ -211,7 +240,8 @@
       </div>
     </section>
 
-    <!-- FLOATING CHARACTER SHEET TOOLTIP -->
+    <!-- GLOBAL TOAST & FLOATING CHARACTER SHEET TOOLTIP -->
+    <div id="global-toast" class="toast-banner global-toast hidden"></div>
     <div id="sheet-tooltip" class="sheet-tooltip hidden"></div>
 
     <!-- HOTKEY HELP MODAL -->

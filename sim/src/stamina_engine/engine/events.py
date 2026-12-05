@@ -289,6 +289,15 @@ class Drew(Event):
 
 
 @dataclass(frozen=True)
+class WeaponThrown(Event):
+    """A held Thrown weapon was thrown, leaving that hand empty (Packet 0.13.3)."""
+
+    who: str
+    weapon: str
+    hand: str  # "main" or "off"
+
+
+@dataclass(frozen=True)
 class Surrendered(Event):
     who: str
 

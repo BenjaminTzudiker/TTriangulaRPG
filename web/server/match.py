@@ -34,7 +34,12 @@ from stamina_engine.provenance import collect
 from stamina_engine.rules.pricing import Pricing
 from stamina_engine.rules.ruleset import RuleSet
 
-from web.server.catalog import scenario_from_match_spec
+from web.server.catalog import (
+    _normalized_map_text,
+    resolve_match_spec,
+    scenario_from_match_spec,
+)
+from web.server.library import CustomLibrary
 from web.server.protocol import (
     battlefield_wire,
     combatant_card,
@@ -57,6 +62,7 @@ _AGENT_METHODS = frozenset(
         "react_draw",
         "ability",
         "holds",
+        "forced_move",
     }
 )
 
@@ -374,18 +380,24 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
     if kind == "OpportunityAvoided":
         return f"{d['mover']} pays off {', '.join(d['enemies'])}."
     if kind == "HoldSet":
+        tgt = "entire reach" if d["target"] == "*" else d["target"]
         return (
-            f"{d['who']} holds {d['tokens']} stamina on {d['target']} "
+            f"{d['who']} holds {d['tokens']} stamina on {tgt} "
             f"(ready {d['stamina_after']})."
         )
     if kind == "HoldEnded":
-        return f"{d['who']}'s hold on {d['target']} ends ({d['reason']})."
+        tgt = "entire reach" if d["target"] == "*" else d["target"]
+        return f"{d['who']}'s hold on {tgt} ends ({d['reason']})."
     if kind == "HoldSpent":
-        return f"{d['who']} spends {d['tokens']} held stamina on {d['target']}."
+        tgt = "entire reach" if d["target"] == "*" else d["target"]
+        return f"{d['who']} spends {d['tokens']} held stamina on {tgt}."
     if kind == "HoldsReturned":
         return f"{d['who']} regains {d['tokens']} returning stamina -> {d['stamina_after']}."
     if kind == "Drew":
         return f"{d['who']} switches loadout to {d['loadout']} ({d['cost']} stam)."
+    if kind == "WeaponThrown":
+        hand_txt = "off-hand" if d.get("hand") == "off" else "main hand"
+        return f"{d['who']} throws {d['weapon']} ({hand_txt} now empty)."
     if kind == "AbilityUsed":
         return f"{d['who']} uses {d['ability']} ({d['window']})."
     if kind == "ProneChanged":
@@ -577,11 +589,13 @@ class Room:
         os.replace(tmp, path)
 
     @classmethod
-    def load_file(cls, path: Path, data_dir: Path) -> Room:
+    def load_file(
+        cls, path: Path, data_dir: Path, library: CustomLibrary | None = None
+    ) -> Room:
         data = json.loads(path.read_text())
         spec = dict(data["spec"])
         spec["seed"] = int(data["seed"])
-        scenario, seed = scenario_from_match_spec(spec)
+        scenario, seed = scenario_from_match_spec(spec, library)
         room = cls(
             room_id=str(data["room_id"]),
             title=str(data.get("title") or scenario.name),
@@ -661,12 +675,12 @@ class Room:
     @staticmethod
     def _is_silent_ai(kind: str, encoded: Mapping[str, Any]) -> bool:
         """True for invisible AI bookkeeping/no-ops that shouldn't burn an animation beat."""
-        if kind in ("off_turn", "react", "react_draw", "ability"):
+        if kind in ("off_turn", "react", "react_draw", "ability", "force_move"):
             return encoded.get("action") == "pass"
         if kind == "turn":
             return encoded.get("action") == "end"
         if kind == "holds":
-            return not encoded.get("tokens")
+            return not encoded.get("tokens") and not int(encoded.get("reach", 0))
         if kind == "avoid":
             return not encoded.get("enemies")
         if kind == "take_oa":
@@ -678,7 +692,7 @@ class Room:
         if fn is None:
             if pending.kind == "holds":
                 return {"tokens": {}}
-            if pending.kind == "react_draw":
+            if pending.kind in ("react_draw", "force_move"):
                 return {"action": "pass"}
             raise RulesError(f"AI agent lacks handler {pending.method!r}")
         try:
@@ -1140,6 +1154,8 @@ class Room:
                     skip_next_recovery=c.skip_next_recovery,
                     opportunist_used=c.opportunist_used,
                     press_wound_used=c.press_wound_used,
+                    main_thrown=c.main_thrown,
+                    off_thrown=c.off_thrown,
                 )
             )
         return cards
@@ -1160,6 +1176,11 @@ class Room:
         abilities like Second Wind), look ahead past passing them to attach the upcoming
         `BlocksRequest` so the UI can present one unified defense menu."""
         if pending.kind not in ("react_draw", "ability"):
+            return None
+        if (
+            pending.kind == "react_draw"
+            and getattr(pending.request, "reason", "reaction") != "reaction"
+        ):
             return None
         if (
             pending.kind == "ability"
@@ -2112,6 +2133,79 @@ class Room:
                 "events": [json.loads(e.to_json()) for e in battle.log],
             }
 
+    def export_editor_spec(self) -> dict[str, Any]:
+        """Return an editor-ready normalized scenario spec for 'Open in Scenario Creator'."""
+        with self.lock:
+            sc = self.scenario
+            first_team = sc.combatants[0].team if sc.combatants else ""
+            raw_combs_obj = self.spec.get("combatants")
+            raw_combs: list[Any] = raw_combs_obj if isinstance(raw_combs_obj, list) else []
+            raw_by_id = {
+                str(e.get("id")): e
+                for e in raw_combs
+                if isinstance(e, Mapping) and e.get("id")
+            }
+            combs: list[dict[str, Any]] = []
+            for c in sc.combatants:
+                raw_e = raw_by_id.get(c.id, {})
+                b_ref: Any = raw_e.get("build") if isinstance(raw_e, Mapping) else None
+                if b_ref is None:
+                    b_ref = c.build.name
+                seat = self.seats.get(c.id)
+                combs.append(
+                    {
+                        "id": c.id,
+                        "team": c.team,
+                        "build": b_ref,
+                        "loadout": c.loadout or c.build.loadouts[0][0],
+                        "spawn": list(c.pos) if c.pos is not None else None,
+                        "default_controller": (
+                            seat.controller
+                            if seat is not None
+                            else ("human" if c.team == first_team else "ai")
+                        ),
+                        "agent": (
+                            seat.ai_agent
+                            if seat is not None
+                            else (c.agent if isinstance(c.agent, str) else dict(c.agent))
+                        ),
+                    }
+                )
+            spec_out: dict[str, Any] = {
+                "name": f"{sc.name} (Remix)",
+                "ruleset": sc.rules.name,
+                "round_cap": sc.round_cap,
+                "seed": self.seed,
+                "arena": sc.arena,
+                "combatants": combs,
+                "zones": [
+                    {"id": z.id, "cells": [list(cell) for cell in z.cells]} for z in sc.zones
+                ],
+                "objectives": [
+                    {
+                        "id": o.id,
+                        "kind": o.kind,
+                        "team": o.team,
+                        "who": list(o.who),
+                        "zone": o.zone.id if o.zone is not None else None,
+                        "deadline": o.deadline,
+                        "count": o.count,
+                        "control": o.control,
+                        "score": o.score,
+                        "rounds": o.rounds,
+                    }
+                    for o in sc.objectives
+                ],
+            }
+            if sc.battlefield is not None:
+                spec_out["map_name"] = sc.battlefield.name
+                spec_out["map_text"] = _normalized_map_text(sc.battlefield)
+            return {
+                "name": spec_out["name"],
+                "notes": f"Remixed from room {self.room_id}",
+                "spec": spec_out,
+            }
+
     def export_session_jsonl(self) -> str:
         """Export a `session.jsonl` file directly readable by `se load --session`."""
         with self.lock:
@@ -2166,16 +2260,17 @@ class Room:
 
 
 class RoomManager:
-    """In-memory + optional JSON-on-disk registry of active multiplayer rooms."""
+    """In-memory + optional JSON-on-disk registry of active multiplayer rooms and custom library."""
 
     def __init__(self, data_dir: Path | None = None) -> None:
         self.data_dir = data_dir
+        self.library = CustomLibrary(data_dir)
         self._lock = threading.RLock()
         self._rooms: dict[str, Room] = {}
         if data_dir is not None and data_dir.exists():
             for path in sorted(data_dir.glob("*.json")):
                 try:
-                    room = Room.load_file(path, data_dir)
+                    room = Room.load_file(path, data_dir, self.library)
                     self._rooms[room.room_id] = room
                 except (ConfigError, RulesError, OSError, KeyError, ValueError) as exc:
                     print(
@@ -2200,18 +2295,19 @@ class RoomManager:
 
     def create(self, payload: Mapping[str, Any]) -> Room:
         try:
-            scenario, seed = scenario_from_match_spec(payload)
+            resolved_spec = resolve_match_spec(payload, self.library)
+            scenario, seed = scenario_from_match_spec(resolved_spec, self.library)
         except ConfigError as exc:
             raise RoomError(str(exc), 400) from exc
         room_id = secrets.token_hex(3)
-        title = str(payload.get("title") or scenario.name)
+        title = str(payload.get("title") or resolved_spec.get("title") or scenario.name)
         ai_delay_ms = int(payload.get("ai_delay_ms", 450))
         creator_id = str(payload["player_id"]) if payload.get("player_id") else None
         creator_name = str(payload["player_name"]) if payload.get("player_name") else None
         room = Room(
             room_id=room_id,
             title=title,
-            spec=dict(payload),
+            spec=resolved_spec,
             scenario=scenario,
             seed=seed,
             ai_delay_ms=ai_delay_ms,

@@ -256,14 +256,36 @@ export function bindHotkeys(getContext, actions) {
       if (kind === "steps") {
         if ((n > 0 || !pending.must_commit) && n <= (f.quotes?.length || 0)) {
           e.preventDefault();
-          actions.submit({ steps: n });
+          const sweepIdx = typeof ui.draftSweepIdx === "number" ? ui.draftSweepIdx : -1;
+          const arc = sweepIdx >= 0 ? f.sweep_arcs?.[sweepIdx] : null;
+          if (n > 0 && arc) {
+            actions.submit({ steps: n, sweep_cells: arc.cells });
+          } else {
+            actions.submit({ steps: n });
+          }
         }
         return;
       }
       if (kind === "aim") {
-        if (n < (f.quotes?.length || 0)) {
+        const hasSteady = (f.steady_aim_quotes || []).length > 0 && (f.steady_aim_held || 0) > 0;
+        const useHold = hasSteady && ui.draftSteadyAim !== false;
+        const quotes = useHold ? f.steady_aim_quotes : f.quotes || [];
+        if (n < quotes.length) {
           e.preventDefault();
-          actions.submit({ aims: n });
+          const payload = { aims: n };
+          if (useHold) payload.use_hold = true;
+          actions.submit(payload);
+        }
+        return;
+      }
+      if (kind === "force_move") {
+        const dests = f.destinations || [];
+        if (n === 0) {
+          e.preventDefault();
+          actions.submit({ action: "pass" });
+        } else if (n >= 1 && n <= dests.length) {
+          e.preventDefault();
+          actions.submit({ action: "force_move", dest: dests[n - 1] });
         }
         return;
       }
@@ -336,19 +358,23 @@ export function bindHotkeys(getContext, actions) {
         }
         return;
       }
-      if (kind === "react" || kind === "react_draw" || kind === "ability") {
+      if (kind === "react" || kind === "react_draw" || kind === "ability" || kind === "force_move") {
         e.preventDefault();
         actions.submit({ action: "pass" });
         return;
       }
       if (kind === "holds") {
         e.preventDefault();
-        actions.submit({ tokens: ui.draftHolds || {} });
+        const reachVal = f.allow_reach_hold ? Math.min(f.stamina || 0, ui.draftReachHold || 0) : 0;
+        if (reachVal > 0) actions.submit({ tokens: {}, reach: reachVal });
+        else actions.submit({ tokens: ui.draftHolds || {} });
         return;
       }
       if (kind === "avoid") {
         e.preventDefault();
-        actions.submit({ enemies: [...(ui.draftAvoid || [])] });
+        const payload = { enemies: [...(ui.draftAvoid || [])] };
+        if ((ui.draftTearFreeHp || 0) > 0) payload.hp_pay = ui.draftTearFreeHp;
+        actions.submit(payload);
         return;
       }
       if (kind === "take_oa") {

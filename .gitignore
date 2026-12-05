@@ -228,5 +228,6 @@ __marimo__/
 # The compiled packet (tools/check_rules.py --compile packet.md): the notes are the source
 /packet.md
 
-# Local persisted web arena rooms (--data-dir web/rooms)
+# Local persisted web arena rooms (--data-dir web/rooms) and default creators library (web/.data/)
 web/rooms/
+web/.data/

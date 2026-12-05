@@ -108,6 +108,8 @@ TABLE8_WEAPONS = (
     ("Shortsword", "shortsword", "one"),
     ("Longsword 1H", "longsword", "one"),
     ("Longsword 2H", "longsword", "two"),
+    ("Rapier", "rapier", "one"),
+    ("Javelin", "javelin", "one"),
     ("Greatsword", "greatsword", "two"),
     ("Greataxe", "greataxe", "two"),
 )
@@ -115,9 +117,16 @@ TABLE8_WEAPONS = (
 
 def table8(rules: RuleSet, table: EquipmentTable | None = None) -> tuple[Table8Row, ...]:
     """Mean damage per stamina by commitment for STR 2, AGI 1, FIN 1."""
+    from stamina_engine.model.derive import equipment_for
+    from stamina_engine.model.equipment import load_table
+
     pricing = Pricing(rules)
+    resolved = table or load_table(equipment_for(rules))
+    available = {w.name for w in resolved.weapons}
     rows = []
     for label, weapon, grip in TABLE8_WEAPONS:
+        if weapon not in available:
+            continue
         build = Build(
             "table8",
             1,
@@ -125,7 +134,7 @@ def table8(rules: RuleSet, table: EquipmentTable | None = None) -> tuple[Table8R
             (("m", Loadout(weapon=weapon, grip=grip)),),
             ("fighter",),
         )
-        w = derive(build, rules, table).main.weapon
+        w = derive(build, rules, resolved).main.weapon
         assert w is not None
         per_step = mean_per_step(w, rules)
         ratios = tuple(

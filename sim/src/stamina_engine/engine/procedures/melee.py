@@ -6,7 +6,17 @@ An opportunity attack (M2) is this procedure with off-turn pricing and the OA ca
 from collections.abc import Callable
 
 from stamina_engine.abilities import framework as abilities
-from stamina_engine.agents.decisions import BlocksRequest, Commitment
+from stamina_engine.agents.decisions import (
+    BlocksRequest,
+    CommitChoice,
+    Commitment,
+    DiveRequest,
+    ForcedMoveRequest,
+    ForceMove,
+    Move,
+    MoveOptions,
+    SweepArc,
+)
 from stamina_engine.engine.battle import Battle
 from stamina_engine.engine.events import (
     AttackAvoided,
@@ -15,12 +25,14 @@ from stamina_engine.engine.events import (
     AttackRolled,
     BlocksDeclared,
 )
+from stamina_engine.grid.battlefield import Cell
+from stamina_engine.grid.geometry import distance, forced_move_squares, step_allowed, sweep_arcs
 from stamina_engine.grid.threat import primary_melee_weapon
 from stamina_engine.model.derive import WeaponProfile
 from stamina_engine.model.state import CombatantState
 from stamina_engine.rules.block_solver import block_options
 from stamina_engine.rules.exchange import AttackRoll, Blocks, Outcome, resolve, roll_attack
-from stamina_engine.rules.pricing import Quote
+from stamina_engine.rules.pricing import Quote, Track
 
 cites = (
     "Packet: Attack Procedure",
@@ -44,17 +56,26 @@ def melee_attack(
     attacker: CombatantState,
     target: CombatantState,
     max_spend: int | None = None,
-    on_commit: Callable[[], None] | None = None,
+    on_commit: Callable[[int], None] | None = None,
 ) -> bool:
     """Step 1, declaring the target, came with the TurnCommand (or OffTurnMove for Rogue's
     Opportunist). Returns True if the attack was declared and paid, False if withdrawn."""
     weapon = primary_melee_weapon(attacker.gear)
     assert weapon is not None
     with b.context.frame(f"attack {attacker.id}->{target.id}"):
-        heavy = abilities.window(b, attacker, "declare_attack", {"target": target.id})
-        heavy_extra = 1 if heavy == "heavy_swing" else 0
+        declared_ability = abilities.window(b, attacker, "declare_attack", {"target": target.id})
+        heavy_extra = 1 if declared_ability == "heavy_swing" else 0
+        use_cornered = declared_ability == "cornered"
         prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
-        steps = declare_steps(
+        many_hands_active = (
+            b.state.turn_of == attacker.id
+            and "many_hands" in attacker.profile.abilities
+            and target.team != attacker.team
+            and bool(attacker.attacked_enemies_turn)
+            and target.id not in attacker.attacked_enemies_turn
+            and attacker.many_hands_used < 2
+        )
+        commit_info = declare_steps(
             b,
             attacker,
             target,
@@ -62,33 +83,142 @@ def melee_attack(
             heavy_extra + attacker.gear.armor_action_extra + prone_extra,
             max_spend=max_spend,
             on_commit=on_commit,
+            freeze_first_step=many_hands_active,
+            use_cornered=use_cornered,
         )
-        if steps is None:
+        if commit_info is None:
             return False
+        steps, max_step_cost, sweep_cells = commit_info
+        if b.state.turn_of == attacker.id and target.team != attacker.team:
+            b.ops.record_melee_target(attacker, target.id, used_many_hands=many_hands_active)
         attack = roll(b, attacker, weapon, steps)
-        if reactions(b, attacker, target, attack, weapon):
-            return True  # the target got out of reach
-        blocks = declare_blocks(b, attacker, target, attack, armor=faced_armor(target, weapon))
-        outcome = armor_and_crits(
-            b, attacker, target, attack, blocks, pierce=2 * heavy_extra + weapon.piercing
-        )
-        lose_hp(b, target, outcome)
+        step1_attack = AttackRoll((attack.steps[0],)) if sweep_cells else attack
+        # Collect swept secondary targets before primary resolution mutates positions/status.
+        swept_targets: list[CombatantState] = []
+        if sweep_cells and b.field is not None:
+            seen_ids = {attacker.id, target.id}
+            for cell in sweep_cells:
+                for occ in b.state.at(cell):
+                    if occ.active and occ.id not in seen_ids:
+                        seen_ids.add(occ.id)
+                        swept_targets.append(occ)
+        wounded_all: list[CombatantState] = []
+        wounded_enemy = False
+        if not reactions(b, attacker, target, attack, weapon):
+            interpose_bonus = offer_interpose_and_intercept(
+                b, attacker, target, attack, use_melee=True
+            )
+            defense = target.gear.melee_defense + interpose_bonus
+            blocks = declare_blocks(
+                b, attacker, target, attack, defense=defense, armor=faced_armor(target, weapon)
+            )
+            outcome = armor_and_crits(
+                b,
+                attacker,
+                target,
+                attack,
+                blocks,
+                defense=defense,
+                pierce=2 * heavy_extra + weapon.piercing,
+            )
+            lose_hp(b, target, outcome)
+            if outcome.injury >= 1:
+                wounded_all.append(target)
+                if target.team != attacker.team:
+                    wounded_enemy = True
+            if blocks.perfect and b.outcome is None:
+                riposte(b, target, attacker, blocks=blocks, outcome=outcome)
+        # Resolve swept creatures against step 1 only (Packet: Sweep).
+        for secondary in swept_targets:
+            if b.outcome is not None or not secondary.active:
+                continue
+            with b.context.frame(f"sweep {attacker.id}->{secondary.id}"):
+                if reactions(b, attacker, secondary, step1_attack, weapon):
+                    continue
+                s_interpose = offer_interpose_and_intercept(
+                    b, attacker, secondary, step1_attack, use_melee=True
+                )
+                s_def = secondary.gear.melee_defense + s_interpose
+                s_blocks = declare_blocks(
+                    b,
+                    attacker,
+                    secondary,
+                    step1_attack,
+                    defense=s_def,
+                    armor=faced_armor(secondary, weapon),
+                )
+                s_out = armor_and_crits(
+                    b,
+                    attacker,
+                    secondary,
+                    step1_attack,
+                    s_blocks,
+                    defense=s_def,
+                    pierce=2 * heavy_extra + weapon.piercing,
+                )
+                lose_hp(b, secondary, s_out)
+                if s_out.injury >= 1:
+                    wounded_all.append(secondary)
+                    if secondary.team != attacker.team:
+                        wounded_enemy = True
+                if s_blocks.perfect and b.outcome is None:
+                    riposte(b, secondary, attacker, blocks=s_blocks, outcome=s_out)
         if (
             b.outcome is None
-            and outcome.injury >= 1
+            and wounded_enemy
             and attacker.active
             and b.state.turn_of == attacker.id
-            and target.team != attacker.team
         ):
             abilities.window(
                 b,
                 attacker,
                 "on_melee_wound",
-                {"target": target.id, "weapon_base": weapon.base, "injury": outcome.injury},
+                {
+                    "target": target.id,
+                    "weapon_base": weapon.base,
+                    "max_step_cost": max_step_cost,
+                    "injury": 1,
+                },
             )
-        if blocks.perfect and b.outcome is None:
-            riposte(b, target, attacker)
+        if b.outcome is None and wounded_all:
+            offer_shove(b, attacker, wounded_all)
         return True
+
+
+def _build_sweep_arcs(
+    b: Battle,
+    attacker: CombatantState,
+    target: CombatantState,
+    weapon: WeaponProfile,
+    min_step_cost: int,
+    limit: int,
+) -> tuple[SweepArc, ...]:
+    """Legal Sweep arcs (Fighter T2 / Barbarian T1) affordable with at least 1 step."""
+    if (
+        "sweep" not in attacker.profile.abilities
+        or weapon.ranged
+        or weapon.base != 3
+        or attacker.gear.attributes.STR <= 0
+        or b.field is None
+        or attacker.pos is None
+        or target.pos is None
+    ):
+        return ()
+    raw = sweep_arcs(
+        b.field, attacker.pos, target.pos, attacker.gear.attributes.STR, b.rules.grid
+    )
+    out: list[SweepArc] = []
+    for cells in raw:
+        extra_cost = 2 * len(cells)
+        if min_step_cost + extra_cost > limit:
+            continue
+        hit_ids: list[str] = []
+        for cell in cells:
+            for occ in b.state.at(cell):
+                if occ.active and occ.id not in (attacker.id, target.id):
+                    hit_ids.append(occ.id)
+        out.append(SweepArc(cells, extra_cost, tuple(hit_ids)))
+    return tuple(out)
 
 
 def declare_steps(
@@ -98,38 +228,63 @@ def declare_steps(
     weapon: WeaponProfile,
     extra: int = 0,
     max_spend: int | None = None,
-    on_commit: Callable[[], None] | None = None,
-) -> int | None:
-    """Step 2: declare every step before rolling, and pay base + escalation each."""
+    on_commit: Callable[[int], None] | None = None,
+    freeze_first_step: bool = False,
+    use_cornered: bool = False,
+) -> tuple[int, int, tuple[Cell, ...]] | None:
+    """Step 2: declare every step (and optional Sweep arc) before rolling.
+    Returns (total_steps, max_step_cost, sweep_cells) or None if withdrawn."""
     limit = attacker.stamina if max_spend is None else min(attacker.stamina, max_spend)
     quotes: list[Quote] = []
     while True:
         quote = b.pricing.melee_attack(
-            weapon.base, len(quotes) + 1, attacker.trackers, light=weapon.light, extra=extra
+            weapon.base,
+            len(quotes) + 1,
+            attacker.trackers,
+            light=weapon.light,
+            extra=extra,
+            freeze_first_step=freeze_first_step,
         )
         if quote.total > limit:
             break
         quotes.append(quote)
+    arcs = (
+        _build_sweep_arcs(b, attacker, target, weapon, quotes[0].total, limit)
+        if quotes
+        else ()
+    )
     request = Commitment(
         attacker.id,
         b.observe(attacker.id),
         b.context.path(),
         target.id,
         tuple(quotes),
+        sweep_arcs=arcs,
+        stamina=limit,
     )
-    steps = b.broker.commitment(request)
+    choice = b.broker.commitment(request)
+    steps = choice.steps if isinstance(choice, CommitChoice) else choice
+    sweep_cells = choice.sweep_cells if isinstance(choice, CommitChoice) else ()
     if steps == 0:
         return None  # declaration withdrawn
+    paid_quote = quotes[steps - 1]
+    sweep_cost = 2 * len(sweep_cells)
     if on_commit is not None:
-        on_commit()
-    b.ops.emit(AttackDeclared(attacker.id, target.id, steps))
-    b.ops.spend(attacker, quotes[steps - 1], "attack")
+        on_commit(paid_quote.total + sweep_cost)
+    total_steps = steps + (1 if use_cornered else 0)
+    b.ops.emit(AttackDeclared(attacker.id, target.id, total_steps))
+    b.ops.spend(attacker, paid_quote, "attack")
+    if sweep_cost:
+        b.ops.spend(attacker, Quote((sweep_cost,), Track.NONE), "sweep")
+    if use_cornered:
+        b.ops.mark_cornered(attacker)
+        b.ops.spend(attacker, Quote((0,), Track.ON_TURN), "ability:cornered")
     if b.state.turn_of == attacker.id:
         b.ops.use_weapon(attacker)
-        b.ops.record_steps(attacker, quotes[steps - 1].parts)
+        b.ops.record_steps(attacker, paid_quote.parts)
     elif b.rules.ranged.draw_rules_mode() == "v0_12_1":
         b.ops.use_weapon(attacker)
-    return steps
+    return total_steps, max(paid_quote.parts, default=0), sweep_cells
 
 
 def roll(b: Battle, attacker: CombatantState, weapon: WeaponProfile, steps: int) -> AttackRoll:
@@ -190,10 +345,234 @@ def reactions(
     return False
 
 
-def riposte(b: Battle, defender: CombatantState, attacker: CombatantState) -> None:
-    """Riposte (a candidate ability): an opportunity attack after a perfect block."""
+def offer_interpose_and_intercept(
+    b: Battle,
+    attacker: CombatantState,
+    target: CombatantState,
+    attack: AttackRoll,
+    *,
+    use_melee: bool,
+) -> int:
+    """Interpose (Fighter T1) & Intercept (Fighter T2): after an attack roll (and ranged dive)
+    and before target declares blocks, an eligible shield-bearing ally may lend its shield
+    defense bonus (+1 MD at STR 2+ or +1 RD at STR 1+) to an unshielded ally. At most one
+    Interpose applies per attack. Returns the defense bonus granted (0 or 1+)."""
+    if b.outcome is not None or not target.active or target.gear.shield is not None:
+        return 0
+    order = b.state.order or tuple(c.id for c in b.state.combatants)
+    for aid in order:
+        if b.outcome is not None or not target.active:
+            return 0
+        ally = b.state.get(aid)
+        if ally.id == target.id or ally.team != target.team or not ally.active:
+            continue
+        if ally.gear.shield is None:
+            continue
+        bonus = ally.gear.shield_melee_bonus if use_melee else ally.gear.shield_ranged_bonus
+        if bonus <= 0:
+            continue
+        adjacent = (
+            True
+            if b.field is None
+            else (
+                ally.pos is not None
+                and target.pos is not None
+                and distance(ally.pos, target.pos, b.rules.grid) <= 1
+            )
+        )
+        if adjacent and "interpose" in ally.profile.abilities:
+            facts: dict[str, int | str] = {
+                "target": target.id,
+                "attacker": attacker.id,
+                "damage": attack.total,
+                "crit_dice": attack.crit_dice,
+                "use_melee": int(use_melee),
+                "bonus": bonus,
+            }
+            if abilities.window(b, ally, "ally_attacked", facts) == "interpose":
+                return bonus
+        elif (
+            not adjacent
+            and "intercept" in ally.profile.abilities
+            and b.field is not None
+            and ally.pos is not None
+            and target.pos is not None
+        ):
+            from stamina_engine.engine.procedures.movement import move, move_options
+
+            moves = move_options(b, ally, on_turn=False)
+            if moves is None:
+                continue
+            adj_dests = {
+                d: n
+                for d, n in moves.destinations.items()
+                if distance(d, target.pos, b.rules.grid) <= 1
+            }
+            if not adj_dests:
+                continue
+            filtered = MoveOptions(
+                moves.start,
+                False,
+                moves.max_squares,
+                moves.price_by_length,
+                adj_dests,
+                moves.no_entry,
+                moves.no_stop,
+            )
+            with b.context.frame(f"intercept {ally.id}->{target.id}"):
+                req = DiveRequest(
+                    ally.id,
+                    b.observe(ally.id),
+                    b.context.path(),
+                    attacker.id,
+                    attack.total,
+                    attack.crit_dice,
+                    0,
+                    filtered,
+                    {},
+                    intercept_target=target.id,
+                )
+                ans = b.broker.dive(req)
+                if isinstance(ans, Move) and ans.path:
+                    move(b, ally, ans.path, on_turn=False, drop_prone=ans.drop_prone)
+                    if ally.active:
+                        b.ops.set_no_oa(ally)
+                        b.ops.ability_used(ally, "intercept", "ally_attacked", 0)
+                    if (
+                        b.outcome is None
+                        and ally.active
+                        and target.active
+                        and ally.pos is not None
+                        and target.pos is not None
+                        and distance(ally.pos, target.pos, b.rules.grid) <= 1
+                    ):
+                        return bonus
+    return 0
+
+
+def offer_shove(
+    b: Battle, attacker: CombatantState, wounded: list[CombatantState]
+) -> None:
+    """Shove (Barbarian T1 / Monk T2), Stand Your Ground (Fighter T3), and Drive Through
+    (Barbarian T3): once per attack, push a wounded target (STR <= yours) 1 square."""
+    if (
+        "shove" not in attacker.profile.abilities
+        or b.outcome is not None
+        or not attacker.active
+        or b.field is None
+        or attacker.pos is None
+    ):
+        return
+    for target in wounded:
+        if b.outcome is not None or not attacker.active:
+            return
+        if not target.active or target.pos is None:
+            continue
+        if target.gear.attributes.STR > attacker.gear.attributes.STR:
+            continue
+        occupied = frozenset(
+            o.pos
+            for o in b.state.combatants
+            if o.pos is not None
+            and o is not target
+            and (o.active or b.rules.grid.bodies_block_stop())
+        )
+        dests = forced_move_squares(b.field, b.rules.grid, attacker.pos, target.pos, occupied)
+        if not dests:
+            continue
+        with b.context.frame(f"shove {attacker.id}->{target.id}"):
+            req = ForcedMoveRequest(
+                attacker.id,
+                b.observe(attacker.id),
+                b.context.path(),
+                target.id,
+                target.pos,
+                dests,
+                ability="shove",
+            )
+            ans = b.broker.forced_move(req)
+            if not isinstance(ans, ForceMove):
+                continue
+            resisted = (
+                abilities.window(
+                    b,
+                    target,
+                    "resist_forced_move",
+                    {
+                        "by": attacker.id,
+                        "dest_x": ans.dest[0],
+                        "dest_y": ans.dest[1],
+                        "squares": 1,
+                    },
+                )
+                == "stand_your_ground"
+            )
+            if resisted:
+                return  # Shove used for this attack; resisted, so no Drive Through
+            old_pos = target.pos
+            b.ops.force_move(target, ans.dest, attacker.id)
+            if b.objectives:
+                b.check_end()
+            # Drive Through (Barbarian T3): freely step into the adjacent vacated square.
+            can_drive = (
+                b.outcome is None
+                and attacker.active
+                and attacker.pos is not None
+                and "drive_through" in attacker.profile.abilities
+                and distance(attacker.pos, old_pos, b.rules.grid) == 1
+                and step_allowed(b.field, attacker.pos, old_pos, b.rules.grid.corner_mode())
+                and not any(
+                    o.active or b.rules.grid.bodies_block_stop() for o in b.state.at(old_pos)
+                )
+            )
+            if (
+                can_drive
+                and abilities.window(
+                    b,
+                    attacker,
+                    "drive_through",
+                    {"target": target.id, "dest_x": old_pos[0], "dest_y": old_pos[1]},
+                )
+                == "drive_through"
+            ):
+                from stamina_engine.engine.procedures.movement import leave
+                from stamina_engine.engine.procedures.opportunity import OAContext
+
+                assert attacker.pos is not None
+                leave(
+                    b,
+                    attacker,
+                    attacker.pos,
+                    on_turn=(b.state.turn_of == attacker.id),
+                    oa=OAContext(),
+                    skip_enemies=frozenset({target.id}),
+                )
+                if b.outcome is None and attacker.active:
+                    b.ops.move_to(attacker, old_pos, "off_turn", squares=0)
+                    b.ops.end_move(attacker)
+                    if b.objectives:
+                        b.check_end()
+            return  # Shove is once per attack
+
+
+def riposte(
+    b: Battle,
+    defender: CombatantState,
+    attacker: CombatantState,
+    *,
+    blocks: Blocks | None = None,
+    outcome: Outcome | None = None,
+) -> None:
+    """Riposte (candidate ability): under 0.12.0+ (Packet: Candidate Abilities), triggers when
+    perfect blocks alone stop all damage (≥1 perfect, 0 grazing, 0 to armor) of a non-OA melee
+    attack within melee reach; under earlier strain presets, triggers after any perfect block."""
     if "riposte" not in defender.profile.abilities or not defender.active or not attacker.active:
         return
+    if b.rules.resources.core_abilities_mode() == "in_fight":
+        if blocks is None or outcome is None:
+            return
+        if blocks.perfect <= 0 or blocks.grazing > 0 or outcome.through_blocks > 0:
+            return
     from stamina_engine.engine.procedures.opportunity import OAContext, opportunity_attack
 
     with b.context.frame(f"riposte {defender.id}"):

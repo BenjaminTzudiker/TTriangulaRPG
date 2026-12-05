@@ -413,7 +413,7 @@ class ScriptedAgent:
         g = goal(obs) if self.objective == "first" else None
         if g is not None and g.pursue and g.counts:
             return self._pursue(request, g)
-        if request.shots:
+        if request.shots and obs.me.gear.weapon is not None and obs.me.gear.weapon.ranged:
             shots = request.shots
             if g is not None and not g.pursue:
                 shots = tuple(denier_order(obs, self.rules, g, shots))[:1]
@@ -501,7 +501,9 @@ class ScriptedAgent:
 
     def dive(self, request: DiveRequest) -> MoveAnswer:
         """Scripted agents never dive for cover; with abilities on, they make Tactical
-        Withdrawal's move."""
+        Withdrawal's move or Intercept if affordable."""
+        if request.intercept_target is not None:
+            return Pass()
         if self.abilities is not None:
             step = self.abilities.withdrawal_move(request)
             if step is not None:

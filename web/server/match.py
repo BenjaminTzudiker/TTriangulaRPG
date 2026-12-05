@@ -10,7 +10,7 @@ import secrets
 import sys
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -288,11 +288,330 @@ def _validate_answer(who: str, method: str, req: object, answer: object, pricing
 
 
 def format_event(e: Event, *, uses_shock: bool = True) -> dict[str, Any]:
-    """Serialize an Event to JSON plus a crisp human-readable summary for the combat log."""
+    """Serialize a single Event to JSON plus a crisp human-readable summary."""
     raw: dict[str, Any] = json.loads(e.to_json())
     kind = str(raw.get("event", ""))
     summary = _event_summary(kind, raw, uses_shock=uses_shock)
     return {**raw, "summary": summary}
+
+
+def _fmt_parts(parts: Sequence[Any] | None) -> str:
+    if not parts or len(parts) < 2 or len(parts) > 6:
+        return ""
+    return f" [{'+'.join(str(int(p)) for p in parts)}]"
+
+
+def _fmt_spend_detail(
+    *,
+    amount: int = 0,
+    parts: Sequence[Any] | None = None,
+    before: int | None = None,
+    after: int | None = None,
+    held: int = 0,
+    debt: int = 0,
+    label: str = "stam",
+) -> str:
+    """Format a compact stamina spend breakdown with starting -> ending values."""
+    parts_txt = _fmt_parts(parts)
+    debt_txt = f", +{debt} debt" if debt > 0 else ""
+    trans = f", {before} -> {after}" if before is not None and after is not None else ""
+    if held > 0 and amount > 0:
+        return (
+            f"-{held + amount} {label} ({held} held + {amount} ready)"
+            f"{trans}{debt_txt}"
+        )
+    if held > 0:
+        return f"-{held} held {label}"
+    if amount == 0:
+        return f"0 {label}{trans}"
+    return f"-{amount} {label}{parts_txt}{trans}{debt_txt}"
+
+
+def format_event_log(events: Sequence[Event], *, uses_shock: bool = True) -> list[dict[str, Any]]:
+    """Serialize an entire event log, pairing action events with their immediate `Spent`,
+    `HoldSpent`, and `Indebted` records so compact and full logs both show exact stamina
+    costs and starting -> ending values."""
+    raws: list[dict[str, Any]] = [json.loads(e.to_json()) for e in events]
+    n = len(raws)
+    out: list[dict[str, Any]] = []
+
+    def _spend_info(idx: int) -> tuple[int, list[int], int, int, int]:
+        """Return `(amount, parts, before, after, owed)` for a `Spent` event at `idx`."""
+        sp = raws[idx]
+        amt = int(sp["amount"])
+        after = int(sp["stamina_after"])
+        owed = 0
+        if (
+            idx + 1 < n
+            and raws[idx + 1].get("event") == "Indebted"
+            and raws[idx + 1].get("who") == sp.get("who")
+        ):
+            owed = int(raws[idx + 1]["owed"])
+        before = after + amt - owed
+        parts = [int(p) for p in sp.get("parts") or ()]
+        return amt, parts, before, after, owed
+
+    for i, d in enumerate(raws):
+        kind = str(d.get("event", ""))
+        summary: str | None = None
+
+        if kind == "Spent":
+            amt, parts, before, after, owed = _spend_info(i)
+            parts_txt = _fmt_parts(parts)
+            debt_txt = f", +{owed} debt" if owed > 0 else ""
+            summary = (
+                f"{d['who']} spends {amt} stam{parts_txt} "
+                f"({d['category']}, {before} -> {after}{debt_txt})."
+            )
+
+        elif kind == "OpportunityAvoided":
+            mover = str(d["mover"])
+            enemies = ", ".join(d["enemies"])
+            if (
+                i + 1 < n
+                and raws[i + 1].get("event") == "Spent"
+                and raws[i + 1].get("who") == mover
+                and raws[i + 1].get("category") == "avoid"
+            ):
+                amt, parts, before, after, owed = _spend_info(i + 1)
+                detail = _fmt_spend_detail(
+                    amount=amt, parts=parts, before=before, after=after, debt=owed
+                )
+                summary = f"{mover} pays off {enemies} ({detail})."
+
+        elif kind == "AttackDeclared":
+            atk = str(d["attacker"])
+            s = "s" if d["steps"] != 1 else ""
+            if (
+                i + 1 < n
+                and raws[i + 1].get("event") == "Spent"
+                and raws[i + 1].get("who") == atk
+                and raws[i + 1].get("category") == "attack"
+            ):
+                amt, parts, before, after, owed = _spend_info(i + 1)
+                sweep_note = ""
+                if (
+                    i + 2 < n
+                    and raws[i + 2].get("event") == "Spent"
+                    and raws[i + 2].get("who") == atk
+                    and raws[i + 2].get("category") == "sweep"
+                ):
+                    sw_amt, _, _, sw_after, _ = _spend_info(i + 2)
+                    amt += sw_amt
+                    after = sw_after
+                    sweep_note = f", +{sw_amt} sweep"
+                detail = _fmt_spend_detail(
+                    amount=amt, parts=parts, before=before, after=after, debt=owed
+                )
+                summary = (
+                    f"{atk} attacks {d['target']} "
+                    f"({d['steps']} step{s}, {detail}{sweep_note})."
+                )
+
+        elif kind == "OpportunityDeclared":
+            atk = str(d["attacker"])
+            s = "s" if d["steps"] != 1 else ""
+            held = 0
+            ready_info: tuple[int, list[int], int, int, int] | None = None
+            j = i + 1
+            while j < n:
+                ev = raws[j]
+                ek = str(ev.get("event", ""))
+                if ek == "HoldSpent" and ev.get("who") == atk:
+                    held += int(ev["tokens"])
+                    j += 1
+                    continue
+                if ek == "HoldEnded" and ev.get("who") == atk and ev.get("reason") == "spent":
+                    j += 1
+                    continue
+                if ek == "Spent" and ev.get("who") == atk and ev.get("category") == "opportunity":
+                    ready_info = _spend_info(j)
+                break
+            if held > 0 or ready_info is not None:
+                if ready_info is not None:
+                    amt, parts, before, after, owed = ready_info
+                    detail = _fmt_spend_detail(
+                        amount=amt, parts=parts, before=before, after=after, held=held, debt=owed
+                    )
+                else:
+                    detail = _fmt_spend_detail(held=held)
+                summary = (
+                    f"{atk} makes an OA on {d['target']} "
+                    f"({d['steps']} step{s}, {d['weapon']}, {detail})."
+                )
+
+        elif kind == "ShotDeclared":
+            shooter = str(d["shooter"])
+            cov = {0: "no cover", 1: "half cover", 2: "3/4 cover"}.get(
+                int(d["cover"]), str(d["cover"])
+            )
+            held = 0
+            ready_info = None
+            thrown_wpn: str | None = None
+            j = i + 1
+            while j < n:
+                ev = raws[j]
+                ek = str(ev.get("event", ""))
+                if ek == "HoldSpent" and ev.get("who") == shooter:
+                    held += int(ev["tokens"])
+                    j += 1
+                    continue
+                if ek == "HoldEnded" and ev.get("who") == shooter and ev.get("reason") == "spent":
+                    j += 1
+                    continue
+                if ek == "Spent" and ev.get("who") == shooter and ev.get("category") == "shot":
+                    ready_info = _spend_info(j)
+                    j += 1
+                    continue
+                if ek == "WeaponThrown" and ev.get("who") == shooter:
+                    thrown_wpn = str(ev["weapon"])
+                break
+            verb = f"throws {thrown_wpn} at" if thrown_wpn else "shoots"
+            if held > 0 or ready_info is not None:
+                if ready_info is not None:
+                    amt, parts, before, after, owed = ready_info
+                    detail = _fmt_spend_detail(
+                        amount=amt, parts=parts, before=before, after=after, held=held, debt=owed
+                    )
+                else:
+                    detail = _fmt_spend_detail(held=held)
+                summary = (
+                    f"{shooter} {verb} {d['target']} "
+                    f"({d['aims']} aim, {d['band']}, {cov}, {detail})."
+                )
+            elif thrown_wpn:
+                summary = (
+                    f"{shooter} {verb} {d['target']} "
+                    f"({d['aims']} aim, {d['band']}, {cov})."
+                )
+
+        elif kind == "BlocksDeclared":
+            defender = str(d["defender"])
+            if (
+                i + 1 < n
+                and raws[i + 1].get("event") == "Spent"
+                and raws[i + 1].get("who") == defender
+                and raws[i + 1].get("category") == "block"
+            ):
+                amt, parts, before, after, owed = _spend_info(i + 1)
+                detail = _fmt_spend_detail(
+                    amount=amt, parts=parts, before=before, after=after, debt=owed
+                )
+                summary = (
+                    f"{defender} blocks: {d['perfect']} perfect, {d['grazing']} grazing "
+                    f"({detail})."
+                )
+            elif int(d["perfect"]) == 0 and int(d["grazing"]) == 0:
+                summary = f"{defender} blocks: 0 perfect, 0 grazing (0 stam)."
+
+        elif kind == "Moved":
+            who = str(d["who"])
+            verb_m = {"free": "moves", "extra": "strides", "off_turn": "dashes"}
+            how = verb_m.get(str(d["how"]), "moves")
+            if (
+                i > 0
+                and raws[i - 1].get("event") == "Spent"
+                and raws[i - 1].get("who") == who
+                and raws[i - 1].get("category") in ("extra_move", "off_turn_move")
+            ):
+                amt, parts, before, after, owed = _spend_info(i - 1)
+                lbl = "move stam" if raws[i - 1].get("category") == "extra_move" else "stam"
+                detail = _fmt_spend_detail(
+                    amount=amt, parts=parts, before=before, after=after, debt=owed, label=lbl
+                )
+                summary = f"{who} {how} {d['frm']} -> {d['to']} ({detail})."
+
+        elif kind == "Dived":
+            target = str(d["target"])
+            cov = {0: "no cover", 1: "half cover", 2: "3/4 cover"}.get(
+                int(d["cover"]), str(d["cover"])
+            )
+            for back in (i - 1, i - 2):
+                if (
+                    back >= 0
+                    and raws[back].get("event") == "Spent"
+                    and raws[back].get("who") == target
+                    and raws[back].get("category") == "off_turn_move"
+                ):
+                    amt, parts, before, after, owed = _spend_info(back)
+                    detail = _fmt_spend_detail(
+                        amount=amt, parts=parts, before=before, after=after, debt=owed
+                    )
+                    summary = f"{target} reacts into {cov} ({detail})."
+                    break
+
+        elif kind == "ProneChanged":
+            who = str(d["who"])
+            act = "drops prone" if d.get("prone") else "stands up"
+            if (
+                i > 0
+                and raws[i - 1].get("event") == "Spent"
+                and raws[i - 1].get("who") == who
+                and raws[i - 1].get("category")
+                in ("extra_move", "off_turn_move", "stand_up", "drop_prone")
+            ):
+                amt, parts, before, after, owed = _spend_info(i - 1)
+                detail = _fmt_spend_detail(
+                    amount=amt, parts=parts, before=before, after=after, debt=owed
+                )
+                summary = f"{who} {act} ({detail})."
+
+        elif kind == "Drew":
+            who = str(d["who"])
+            for adj in (i - 1, i + 1):
+                if (
+                    0 <= adj < n
+                    and raws[adj].get("event") == "Spent"
+                    and raws[adj].get("who") == who
+                    and raws[adj].get("category") == "draw"
+                ):
+                    amt, parts, before, after, owed = _spend_info(adj)
+                    detail = _fmt_spend_detail(
+                        amount=amt, parts=parts, before=before, after=after, debt=owed
+                    )
+                    summary = f"{who} switches loadout to {d['loadout']} ({detail})."
+                    break
+
+        elif kind == "AbilityUsed":
+            who = str(d["who"])
+            abil = str(d["ability"])
+            for adj in (i - 1, i + 1):
+                if (
+                    0 <= adj < n
+                    and raws[adj].get("event") == "Spent"
+                    and raws[adj].get("who") == who
+                    and str(raws[adj].get("category", "")).startswith("ability:")
+                ):
+                    amt, parts, before, after, owed = _spend_info(adj)
+                    detail = _fmt_spend_detail(
+                        amount=amt, parts=parts, before=before, after=after, debt=owed
+                    )
+                    summary = f"{who} uses {abil} ({d['window']}, {detail})."
+                    break
+
+        elif kind == "DyingHelped":
+            helper = str(d["helper"])
+            res = "stabilizes" if d["succeeded"] else "fails to stabilize"
+            for adj in (i - 1, i + 1):
+                if (
+                    0 <= adj < n
+                    and raws[adj].get("event") == "Spent"
+                    and raws[adj].get("who") == helper
+                    and raws[adj].get("category") == "help"
+                ):
+                    amt, parts, before, after, owed = _spend_info(adj)
+                    detail = _fmt_spend_detail(
+                        amount=amt, parts=parts, before=before, after=after, debt=owed
+                    )
+                    summary = (
+                        f"{helper} {res} {d['target']} (roll {d['total']}, {detail})."
+                    )
+                    break
+
+        if summary is None:
+            summary = _event_summary(kind, d, uses_shock=uses_shock)
+        out.append({**d, "summary": summary})
+    return out
 
 
 def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) -> str:
@@ -357,20 +676,46 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
     if kind == "BlocksDeclared":
         return f"{d['defender']} blocks: {d['perfect']} perfect, {d['grazing']} grazing."
     if kind == "AttackResolved":
+        bits: list[str] = []
+        tb = int(d.get("through_blocks", 0))
+        lk = int(d.get("leaked", 0))
+        if tb > 0:
+            bits.append(f"{tb} unblocked")
+        if lk > 0:
+            bits.append(f"{lk} grazing")
+        hit_str = " + ".join(bits) if bits else "all blocked"
+        mods = [f"{d['armor_applied']} armor"]
+        if int(d.get("crit_dice", 0)) > 0:
+            mods.append(f"{d['crit_dice']} crit")
+        detail = f"{d['damage']} dmg: {hit_str}, {', '.join(mods)}"
         if d["injury"] > 0:
-            return f"{d['target']} takes {d['injury']} injury (after {d['armor_applied']} armor)."
-        return f"{d['target']} stops {d['attacker']}'s strike (0 injury)."
+            return f"{d['target']} takes {d['injury']} injury ({detail})."
+        return f"{d['target']} stops {d['attacker']}'s strike (0 injury; {detail})."
     if kind == "Injured":
+        dmg = int(d["damage"])
+        hp_after = int(d["hp_after"])
+        hp_before = hp_after + dmg
         st = f" [{d['status_after']}]" if d["status_after"] != "active" else ""
         return (
-            f"{d['who']} loses {d['damage']} HP "
-            f"(HP {d['hp_after']}, stam {d['stamina_after']}){st}."
+            f"{d['who']} loses {dmg} HP "
+            f"(HP {hp_before} -> {hp_after}, stam {d['stamina_after']}){st}."
         )
     if kind == "Spent":
-        return f"{d['who']} spends {d['amount']} stam ({d['category']}, left {d['stamina_after']})."
+        amt = int(d["amount"])
+        after = int(d["stamina_after"])
+        before = after + amt
+        parts_txt = _fmt_parts(d.get("parts"))
+        return f"{d['who']} spends {amt} stam{parts_txt} ({d['category']}, {before} -> {after})."
+    if kind == "Indebted":
+        return f"{d['who']} takes {d['owed']} stamina debt (debt {d['debt_after']})."
+    if kind == "DebtPaid":
+        return f"{d['who']} pays off {d['amount']} stamina debt (debt {d['debt_after']})."
     if kind == "Recovered":
-        wasted = f" ({d['wasted']} capped)" if d["wasted"] else ""
-        return f"{d['who']} recovers +{d['amount']} stam -> {d['stamina_after']}{wasted}."
+        amt = int(d["amount"])
+        after = int(d["stamina_after"])
+        before = after - amt
+        wasted = f", {d['wasted']} capped" if d["wasted"] else ""
+        return f"{d['who']} recovers +{amt} stam ({before} -> {after}{wasted})."
     if kind == "RecoverySkipped":
         return f"{d['who']} skips recovery ({d['reason']})."
     if kind == "OpportunityProvoked":
@@ -381,18 +726,23 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
         return f"{d['mover']} pays off {', '.join(d['enemies'])}."
     if kind == "HoldSet":
         tgt = "entire reach" if d["target"] == "*" else d["target"]
-        return (
-            f"{d['who']} holds {d['tokens']} stamina on {tgt} "
-            f"(ready {d['stamina_after']})."
-        )
+        tok = int(d["tokens"])
+        after = int(d["stamina_after"])
+        before = after + tok
+        return f"{d['who']} holds {tok} stam on {tgt} (ready {before} -> {after})."
     if kind == "HoldEnded":
         tgt = "entire reach" if d["target"] == "*" else d["target"]
-        return f"{d['who']}'s hold on {tgt} ends ({d['reason']})."
+        rem = int(d.get("remaining", 0))
+        rem_txt = f", {rem} returning" if rem > 0 else ""
+        return f"{d['who']}'s hold on {tgt} ends ({d['reason']}{rem_txt})."
     if kind == "HoldSpent":
         tgt = "entire reach" if d["target"] == "*" else d["target"]
-        return f"{d['who']} spends {d['tokens']} held stamina on {tgt}."
+        return f"{d['who']} spends {d['tokens']} held stam on {tgt}."
     if kind == "HoldsReturned":
-        return f"{d['who']} regains {d['tokens']} returning stamina -> {d['stamina_after']}."
+        tok = int(d["tokens"])
+        after = int(d["stamina_after"])
+        before = after - tok
+        return f"{d['who']} regains {tok} returning stam ({before} -> {after})."
     if kind == "Drew":
         return f"{d['who']} switches loadout to {d['loadout']} ({d['cost']} stam)."
     if kind == "WeaponThrown":
@@ -2052,9 +2402,9 @@ class Room:
                 "objectives": objectives,
                 "combatants": self._combatants_view_locked(battle, player_id, gm=gm),
                 "all_threats": self._all_threats_locked(battle),
-                "events": [
-                    format_event(e, uses_shock=battle.rules.dying.uses_shock()) for e in battle.log
-                ],
+                "events": format_event_log(
+                    battle.log, uses_shock=battle.rules.dying.uses_shock()
+                ),
                 "pending": pending_wire,
                 "result": result_wire,
             }

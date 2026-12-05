@@ -496,3 +496,78 @@ def test_thrown_weapon_card_hints_and_quick_throw_flow(tmp_path: Path) -> None:
     q_card = next(c for c in snap["combatants"] if c["id"] == "Q")
     assert q_card["weapon"] == "longsword" and q_card["main_thrown"] is False
 
+
+def test_format_event_log_includes_costs_and_before_after_numbers() -> None:
+    """Combat log summaries report exact stamina/HP deltas and before -> after values even in
+    compact mode where standalone `Spent` lines are hidden."""
+    from stamina_engine.engine.events import (
+        AttackDeclared,
+        AttackResolved,
+        BlocksDeclared,
+        HoldEnded,
+        HoldSet,
+        HoldSpent,
+        HoldsReturned,
+        Injured,
+        Moved,
+        OpportunityAvoided,
+        OpportunityDeclared,
+        Recovered,
+        ShotDeclared,
+        Spent,
+        WeaponThrown,
+    )
+
+    from web.server.match import format_event_log
+
+    events = [
+        Spent("Barbarian", 2, "off_turn_move", "on_turn", (2,), 14),
+        Moved("Barbarian", (8, 5), (9, 4), "off_turn"),
+        AttackDeclared("Reinholt", "Fighter", 3),
+        Spent("Reinholt", 12, "attack", "on_turn", (3, 4, 5), 11),
+        BlocksDeclared("Fighter", 2, 1, 0),
+        Spent("Fighter", 4, "block", "none", (1, 2, 1), 11),
+        AttackResolved("Reinholt", "Fighter", 59, 1, 0, 13, 1, 13),
+        Injured("Fighter", 13, -1, 0, 0, "incapacitated"),
+        HoldSet("Reinholt", "*", 3, 8),
+        Recovered("Reinholt", 7, 0, 15),
+        OpportunityAvoided("Duelist", (4, 5), ("Reinholt",)),
+        Spent("Duelist", 4, "avoid", "none", (4,), 9),
+        OpportunityDeclared("Reinholt", "Duelist", "main", 1),
+        HoldSpent("Reinholt", "*", 2),
+        HoldEnded("Reinholt", "*", "spent", 0),
+        Spent("Reinholt", 2, "opportunity", "none", (2,), 13),
+        HoldsReturned("Lune", 2, 3),
+        ShotDeclared("Hero", "Foe", 0, "band 1", 0),
+        Spent("Hero", 5, "shot", "on_turn", (5,), 8),
+        WeaponThrown("Hero", "javelin", "main"),
+    ]
+    formatted = format_event_log(events, uses_shock=False)
+    by_event = {e["event"]: e["summary"] for e in formatted}
+
+    assert by_event["Moved"] == "Barbarian dashes [8, 5] -> [9, 4] (-2 stam, 16 -> 14)."
+    assert by_event["AttackDeclared"] == (
+        "Reinholt attacks Fighter (3 steps, -12 stam [3+4+5], 23 -> 11)."
+    )
+    assert by_event["BlocksDeclared"] == (
+        "Fighter blocks: 2 perfect, 1 grazing (-4 stam [1+2+1], 15 -> 11)."
+    )
+    assert by_event["AttackResolved"] == (
+        "Fighter takes 13 injury (59 dmg: 13 grazing, 1 armor, 1 crit)."
+    )
+    assert by_event["Injured"] == "Fighter loses 13 HP (HP 12 -> -1, stam 0) [incapacitated]."
+    assert by_event["HoldSet"] == "Reinholt holds 3 stam on entire reach (ready 11 -> 8)."
+    assert by_event["Recovered"] == "Reinholt recovers +7 stam (8 -> 15)."
+    assert by_event["OpportunityAvoided"] == "Duelist pays off Reinholt (-4 stam, 13 -> 9)."
+    assert by_event["OpportunityDeclared"] == (
+        "Reinholt makes an OA on Duelist (1 step, main, -4 stam (2 held + 2 ready), 15 -> 13)."
+    )
+    assert by_event["HoldsReturned"] == "Lune regains 2 returning stam (1 -> 3)."
+    assert by_event["ShotDeclared"] == (
+        "Hero throws javelin at Foe (0 aim, band 1, no cover, -5 stam, 13 -> 8)."
+    )
+    # Full (non-compact) Spent lines also show starting -> ending stamina.
+    avoid_spent = formatted[11]["summary"]
+    assert avoid_spent == "Duelist spends 4 stam (avoid, 13 -> 9)."
+
+

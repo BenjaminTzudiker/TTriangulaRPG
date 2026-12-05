@@ -8,7 +8,7 @@ import { renderCombatLog, renderCommandDeck, renderRoster, renderTopBar } from "
 
 const DEFAULT_MATCH_SPEC = {
   name: "custom-chokepoint-clash",
-  ruleset: "v0.13.2",
+  ruleset: "v0.13.3",
   map: "chokepoint",
   seed: 42,
   combatants: [
@@ -42,6 +42,7 @@ const ui = {
   dropProneAfterMove: false,
   draftHolds: {},
   draftAvoid: [],
+  draftOaHeldCap: null,
   draftBlock: null,
   showManualBlocks: false,
   helpOpen: false,
@@ -147,6 +148,7 @@ function resetDraftsForPrompt(snap) {
   ui.dropProneAfterMove = false;
   ui.draftHolds = {};
   ui.draftAvoid = [];
+  ui.draftOaHeldCap = null;
   ui.showManualBlocks = false;
   ui.draftBlock =
     effReq?.kind === "blocks" ? { perfect: effReq.fields.free_perfect || 0, grazing: 0 } : null;
@@ -517,6 +519,10 @@ const actions = {
   toggleHelp(force = null) {
     ui.helpOpen = force !== null ? force : !ui.helpOpen;
     els.helpModal.classList.toggle("hidden", !ui.helpOpen);
+  },
+
+  rerender() {
+    redraw();
   },
 };
 

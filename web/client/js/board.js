@@ -372,10 +372,26 @@ export class TacticalBoard {
         }
       } else if (k === "OpportunityProvoked") {
         const u = byId.get(ev.mover);
-        if (u) this._enqueueFloat(ev.mover, this._unitPos(u), "OA!", "#ff9b54");
+        if (u) this._enqueueFloat(ev.mover, this._unitPos(u), "PROVOKES OA", "#ffb86c");
       } else if (k === "OpportunityAvoided" && (ev.enemies || []).length > 0) {
         const u = byId.get(ev.mover);
         if (u) this._enqueueFloat(ev.mover, this._unitPos(u), "AVOIDED OA", "#72e8d4");
+      } else if (k === "OpportunityDeclined") {
+        const u = byId.get(ev.attacker);
+        if (u) this._enqueueFloat(ev.attacker, this._unitPos(u), "DECLINED OA", "#a9bacf");
+      } else if (k === "OpportunityUnavailable") {
+        const u = byId.get(ev.attacker);
+        if (u) {
+          const shortTag = {
+            no_stamina: "STAM",
+            cap_too_low: "CAP",
+            needs_hold: "HOLD",
+            no_oa_after_intercept: "INTERCEPT",
+            no_weapon: "NO WPN",
+          }[ev.reason];
+          const txt = shortTag ? `CAN'T OA (${shortTag})` : "CAN'T OA";
+          this._enqueueFloat(ev.attacker, this._unitPos(u), txt, "#8796aa");
+        }
       } else if (k === "HoldSet" && ev.tokens > 0) {
         const u = byId.get(ev.target);
         if (u) this._enqueueFloat(ev.target, this._unitPos(u), `HELD ${ev.tokens}`, "#f5c35e");
@@ -1841,18 +1857,41 @@ export class TacticalBoard {
         const stamSpend = preview && preview.who === u.id ? preview.stamCost || 0 : 0;
         const pulse = 0.68 + 0.32 * Math.sin(now / 180);
 
-        // HP bar with hover injury preview
-        ctx.fillStyle = "rgba(0,0,0,0.8)";
-        ctx.fillRect(bx, by, bw, 4);
+        // HP bar with hover injury preview; below 0 HP climbs back up toward -Max HP (death)
         const hpMax = Math.max(1, u.hp_max);
-        const hpRem = Math.max(0, u.hp - hpLoss);
-        const hpRemW = bw * Math.max(0, Math.min(1, hpRem / hpMax));
-        const hpLossW = bw * Math.max(0, Math.min(1 - hpRem / hpMax, Math.min(Math.max(0, u.hp), hpLoss) / hpMax));
-        ctx.fillStyle = "#e85454";
-        ctx.fillRect(bx, by, hpRemW, 4);
-        if (hpLossW > 0) {
-          ctx.fillStyle = `rgba(255, 177, 66, ${pulse})`;
-          ctx.fillRect(bx + hpRemW, by, hpLossW, 4);
+        if (u.hp <= 0) {
+          const deathAbs = Math.max(1, Math.abs(u.hp_death ?? -hpMax));
+          const negNow = Math.max(0, -u.hp);
+          const negW = bw * Math.max(0, Math.min(1, negNow / deathAbs));
+          const negLossW =
+            hpLoss > 0 ? bw * Math.max(0, Math.min(1 - negNow / deathAbs, hpLoss / deathAbs)) : 0;
+          ctx.fillStyle = "rgba(44, 10, 20, 0.9)";
+          ctx.fillRect(bx, by, bw, 4);
+          if (negW > 0) {
+            ctx.fillStyle = u.dying
+              ? `rgba(232, 42, 108, ${0.72 + 0.28 * pulse})`
+              : "#c9854a";
+            ctx.fillRect(bx, by, negW, 4);
+          }
+          if (negLossW > 0) {
+            ctx.fillStyle = `rgba(255, 177, 66, ${pulse})`;
+            ctx.fillRect(bx + negW, by, negLossW, 4);
+          }
+          ctx.strokeStyle = u.dying ? "rgba(255, 82, 130, 0.7)" : "rgba(201, 133, 74, 0.55)";
+          ctx.lineWidth = 0.8;
+          ctx.strokeRect(bx, by, bw, 4);
+        } else {
+          ctx.fillStyle = "rgba(0,0,0,0.8)";
+          ctx.fillRect(bx, by, bw, 4);
+          const hpRem = Math.max(0, u.hp - hpLoss);
+          const hpRemW = bw * Math.max(0, Math.min(1, hpRem / hpMax));
+          const hpLossW = bw * Math.max(0, Math.min(1 - hpRem / hpMax, Math.min(Math.max(0, u.hp), hpLoss) / hpMax));
+          ctx.fillStyle = "#e85454";
+          ctx.fillRect(bx, by, hpRemW, 4);
+          if (hpLossW > 0) {
+            ctx.fillStyle = `rgba(255, 177, 66, ${pulse})`;
+            ctx.fillRect(bx + hpRemW, by, hpLossW, 4);
+          }
         }
 
         // Stamina bar scaled to full-HP max stamina, with spend preview & injured-cap zone.

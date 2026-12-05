@@ -316,7 +316,23 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
         return f"{d['attacker']} attacks {d['target']} ({d['steps']} step{s})."
     if kind == "OpportunityDeclared":
         s = "s" if d["steps"] != 1 else ""
-        return f"{d['attacker']} takes an OA on {d['target']} ({d['steps']} step{s})."
+        return (
+            f"{d['attacker']} makes an OA on {d['target']} "
+            f"({d['steps']} step{s}, {d['weapon']})."
+        )
+    if kind == "OpportunityDeclined":
+        return f"{d['attacker']} declines OA against {d['target']}."
+    if kind == "OpportunityUnavailable":
+        reason_map = {
+            "no_stamina": "not enough stamina",
+            "cap_too_low": "weapon cost exceeds OA cap",
+            "needs_hold": "unarmed OA requires a hold",
+            "no_oa_after_intercept": "used Intercept this phase",
+            "no_weapon": "no melee weapon in reach",
+            "unavailable": "unable to make an OA",
+        }
+        reason_txt = reason_map.get(str(d.get("reason", "")), str(d.get("reason", "")))
+        return f"{d['attacker']} cannot make OA against {d['target']} ({reason_txt})."
     if kind == "ShotDeclared":
         cov = {0: "no cover", 1: "half cover", 2: "3/4 cover"}.get(int(d["cover"]), str(d["cover"]))
         return f"{d['shooter']} shoots {d['target']} ({d['aims']} aim, {d['band']}, {cov})."
@@ -352,7 +368,9 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
     if kind == "RecoverySkipped":
         return f"{d['who']} skips recovery ({d['reason']})."
     if kind == "OpportunityProvoked":
-        return f"{d['mover']} provokes OAs leaving {d['square']} from {', '.join(d['enemies'])}."
+        return (
+            f"{d['mover']} provokes OA check at {d['square']} from {', '.join(d['enemies'])}."
+        )
     if kind == "OpportunityAvoided":
         return f"{d['mover']} pays off {', '.join(d['enemies'])}."
     if kind == "HoldSet":
@@ -417,6 +435,7 @@ class Room:
         data_dir: Path | None = None,
         creator_id: str | None = None,
         creator_name: str | None = None,
+        persist: bool = True,
     ) -> None:
         self.room_id = room_id
         self.title = title
@@ -514,7 +533,8 @@ class Room:
                 )
 
         self._build_lobby_preview_locked()
-        self._persist_locked()
+        if persist:
+            self._persist_locked()
 
     # --- subscriptions & persistence -------------------------------------------------
 
@@ -570,6 +590,7 @@ class Room:
             seed=seed,
             ai_delay_ms=int(data.get("ai_delay_ms", 450)),
             data_dir=data_dir,
+            persist=False,
         )
         with room.lock:
             room.created_at = float(data.get("created_at", time.time()))

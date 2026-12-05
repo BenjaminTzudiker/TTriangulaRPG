@@ -179,3 +179,80 @@ def test_hints_and_dest_shorthand() -> None:
 
     with pytest.raises(RulesError):
         decode_answer(treq, {"action": "bogus"}, scenario.rules)
+
+
+def test_oa_hold_choice_protocol_and_event_summaries() -> None:
+    from stamina_engine.agents.decisions import OAOption, OATake, Observation, TakeOA
+    from stamina_engine.engine.events import OpportunityDeclined, OpportunityUnavailable
+    from stamina_engine.model.build import load_build
+    from stamina_engine.model.derive import derive
+    from stamina_engine.rules.pricing import Quote, Track
+    from stamina_engine.rules.ruleset import preset
+
+    from web.server.match import format_event
+
+    v133 = preset("v0.13.3")
+    v132 = preset("v0.13.2")
+    prof = derive(load_build("l1_sample"), v133)
+    combatant_view = _dummy_view("a", prof)
+    obs = Observation(
+        round=1,
+        order=("a", "b"),
+        me=combatant_view,
+        others=(_dummy_view("b", prof),),
+        field=None,
+    )
+    req = TakeOA(
+        who="a",
+        observation=obs,
+        context=(),
+        target="b",
+        leaving=(1, 1),
+        cap=2,
+        options=(OAOption("main", "longsword", (Quote((2,), Track.NONE),), ready_cap=2),),
+        tokens=3,
+        allow_hold_choice=True,
+        ready_stamina=6,
+    )
+    assert encode_answer("take_oa", OATake("main", 1, use_held=0)) == {
+        "weapon": "main",
+        "steps": 1,
+        "use_held": 0,
+    }
+    assert decode_answer(req, {"weapon": "main", "steps": 1, "use_held": 0}, v133) == OATake(
+        "main", 1, use_held=0
+    )
+    assert decode_answer(req, {"weapon": "main", "steps": 1}, v133) == OATake("main", 1, None)
+
+    card_133 = combatant_card(combatant_view, rules=v133)
+    card_132 = combatant_card(combatant_view, rules=v132)
+    assert "choose" in " ".join(card_133["explanations"]["holds"]["lines"])
+    assert "spent before Ready" in " ".join(card_132["explanations"]["holds"]["lines"])
+
+    dec = format_event(OpportunityDeclined("a", "b", (1, 1)))
+    assert "declines OA" in dec["summary"]
+    unav = format_event(OpportunityUnavailable("a", "b", (1, 1), "cap_too_low"))
+    assert "cannot make OA" in unav["summary"] and "OA cap" in unav["summary"]
+
+
+def _dummy_view(cid: str, prof: Any) -> Any:
+    from stamina_engine.agents.decisions import CombatantView
+    from stamina_engine.rules.pricing import FRESH
+
+    return CombatantView(
+        id=cid,
+        team="red" if cid == "a" else "blue",
+        profile=prof,
+        gear=prof.loadouts[0],
+        hp=prof.hp_max,
+        max_stamina=prof.stamina_max,
+        stamina=prof.start_stamina,
+        stamina_exact=True,
+        status="active",
+        trackers=FRESH,
+        pos=(1, 1),
+        holds={},
+        parked=0,
+        free_move_left=prof.loadouts[0].movement,
+        banked=0,
+    )

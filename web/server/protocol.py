@@ -950,7 +950,13 @@ def combatant_explanations(
             "summary": "Stamina committed onto an enemy to punish movement and boost OAs.",
             "lines": [
                 "Adds +N to the target's cost to avoid your OA on the first square it leaves.",
-                "Adds +N to your OA stamina cap against that target (spent before Ready stamina).",
+                (
+                    "Adds +N to your OA stamina cap against that target (you choose how much "
+                    "comes from held vs Ready stamina, up to your base OA cap from Ready)."
+                    if rules.opportunity.allows_hold_spend_choice()
+                    else "Adds +N to your OA stamina cap against that target (spent before "
+                    "Ready stamina)."
+                ),
                 "Unspent held stamina returns to Ready at the end of your next turn.",
             ],
         },
@@ -1483,7 +1489,10 @@ def encode_answer(kind: str, answer: object) -> dict[str, Any]:
     elif kind == "avoid" and isinstance(answer, Avoid):
         return {"enemies": list(answer.enemies)}
     elif kind == "take_oa" and isinstance(answer, OATake):
-        return {"weapon": answer.weapon, "steps": answer.steps}
+        out_oa: dict[str, Any] = {"weapon": answer.weapon, "steps": answer.steps}
+        if answer.use_held is not None:
+            out_oa["use_held"] = answer.use_held
+        return out_oa
     elif kind == "react_draw":
         if isinstance(answer, Draw):
             return {"action": "draw", "loadout": answer.loadout}
@@ -1625,7 +1634,9 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
             return OATake()
         default_weapon = req.options[0].weapon if req.options else "main"
         weapon = str(payload.get("weapon") or default_weapon)
-        return OATake(weapon, steps)
+        raw_held = payload.get("use_held")
+        use_held = _int(raw_held, "use_held") if raw_held is not None else None
+        return OATake(weapon, steps, use_held=use_held)
 
     if isinstance(req, DiveRequest):
         action = _str(payload.get("action"), "action")

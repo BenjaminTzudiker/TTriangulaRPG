@@ -874,9 +874,40 @@ kbd {
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+.bar-track.is-negative {
+  background: #1b0a10;
+  border-color: rgba(232, 42, 108, 0.45);
+}
+
 .bar-fill-hp {
   background: linear-gradient(90deg, #c93838, #ef5c5c);
   height: 100%;
+}
+
+.bar-fill-hp-dying {
+  background: repeating-linear-gradient(
+    -45deg,
+    #e6326b,
+    #e6326b 4px,
+    #a81845 4px,
+    #a81845 8px
+  );
+  height: 100%;
+  animation: pulsePreview 1.1s ease-in-out infinite alternate;
+}
+
+.bar-fill-hp-stable {
+  background: linear-gradient(90deg, #9c6234, #cf8a4e);
+  height: 100%;
+}
+
+.bar-fill-hp-dead {
+  background: linear-gradient(90deg, #5e111e, #8c192c);
+  height: 100%;
+}
+
+.bar-val-neg {
+  color: #ff7ba5;
 }
 
 .bar-fill-hp-loss {
@@ -1502,6 +1533,19 @@ kbd {
 
 .log-line.oa {
   color: #ffad7a;
+}
+
+.log-line.oa-muted {
+  color: #8f9eb3;
+  font-style: italic;
+}
+
+.oa-hold-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 
 .log-line.spent {

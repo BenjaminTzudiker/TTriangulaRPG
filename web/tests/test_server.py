@@ -57,7 +57,7 @@ def _simple_answer(req: dict[str, Any]) -> dict[str, Any]:
 
 def test_catalog_and_inline_match_spec(tmp_path: Path) -> None:
     cat = catalog()
-    assert cat["baseline_ruleset"] == "v0.13.2"
+    assert cat["baseline_ruleset"] == "v0.13.3"
     assert any(s["id"] == "party_3v3" for s in cat["scenarios"])
     assert "chokepoint" in cat["maps"]
     assert "l1_sample" in cat["builds"]
@@ -256,7 +256,7 @@ def test_http_and_sse_roundtrip(tmp_path: Path) -> None:
             assert r.status == 200
 
         cat = http_json("GET", "/api/catalog")
-        assert cat["baseline_ruleset"] == "v0.13.2"
+        assert cat["baseline_ruleset"] == "v0.13.3"
 
         created = http_json(
             "POST",
@@ -896,7 +896,7 @@ def test_cover_from_cell_and_dying_vs_stabilized_flags(tmp_path: Path) -> None:
     room = mgr.create(
         {
             "name": "cover-and-dying-test",
-            "ruleset": "v0.13.2",
+            "ruleset": "v0.13.3",
             "seed": 5,
             "ai_delay_ms": 0,
             "player_id": "alice",

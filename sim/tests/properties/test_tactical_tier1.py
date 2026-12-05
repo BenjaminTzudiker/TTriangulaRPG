@@ -572,3 +572,150 @@ def test_second_wind_respects_aim_limit_and_piercing() -> None:
     assert len(seen) == 1
     assert seen[0].facts["limit"] == 2
     assert seen[0].facts["armor"] == 1
+
+
+def test_tactical_v2_does_not_run_through_reach_hold_screen_to_reach_backliner() -> None:
+    """Regression (session_991b40): when a reach-2 frontliner with Hold the Line screens a
+    backliner, tactical_v2 must engage the frontliner (or approach at 0 exposure) instead of
+    burning 8+ OA avoidance stamina walking through the screen twice."""
+    from stamina_engine.agents.grid_view import Board
+    from stamina_engine.model.build import Attributes, Build, Loadout
+
+    arena = (
+        "############\n"
+        "#..........#\n"
+        "#..........#\n"
+        "#....==....#\n"
+        "#....==....#\n"
+        "#..........#\n"
+        "#..........#\n"
+        "############"
+    )
+    rules = preset("v0.13.3")
+    field = parse_map(arena, "test")
+    reach_guard_build = Build(
+        name="reach_guard",
+        level=15,
+        attributes=Attributes(STR=3, AGI=1, FIN=2),
+        loadouts=(("main", Loadout(armor="heavy", weapon="spear", grip="two")),),
+        cores=("fighter",),
+    )
+    entrants = [
+        Entrant(
+            "guard",
+            "A",
+            derive(reach_guard_build, rules),
+            make_agent("tactical_v2", rules),
+            pos=(3, 3),
+        ),
+        Entrant(
+            "backliner",
+            "A",
+            derive(load_build("l1_archer"), rules),
+            make_agent("tactical_v2", rules),
+            pos=(1, 2),
+        ),
+        Entrant(
+            "duelist",
+            "B",
+            derive(load_build("l1_duelist"), rules),
+            make_agent("tactical_v2", rules),
+            pos=(8, 2),
+        ),
+        Entrant(
+            "barbarian",
+            "B",
+            derive(load_build("l1_barbarian"), rules),
+            make_agent("tactical_v2", rules),
+            pos=(9, 4),
+        ),
+    ]
+    b = Battle(rules, entrants, Streams(7), seed=7, field=field, check=True)
+    for e in entrants:
+        if e.pos is not None:
+            b.ops.place(b.state.get(e.id), e.pos)
+    b.state.order = ("guard", "backliner", "duelist", "barbarian")
+    b.state.round = 1
+    guard = b.state.get("guard")
+    assert guard.gear.weapon is not None and guard.gear.weapon.reach == 2
+    guard.stamina = 15
+    guard.reach_hold = 3
+    backliner = b.state.get("backliner")
+    backliner.stamina = 11
+
+    # 1. Both Duelist and Barbarian engage `guard` (1 OA = 4 stam) rather than running through
+    #    two 4-stam OAs (8+ stam) to reach `backliner`.
+    for who in ("duelist", "barbarian"):
+        c = b.state.get(who)
+        c.free_move_left = c.gear.movement
+        moves = move_options(b, c, on_turn=True)
+        assert moves is not None
+        ag = make_agent("tactical_v2", b.rules)
+        obs = b.observe(who)
+        ans = ag.turn_command(
+            TurnCommand(who, obs, ("round 1", f"turn {who}"), targets=(), moves=moves)
+        )
+        assert isinstance(ans, Move)
+        assert distance(ans.path[-1], (3, 3), b.rules.grid) == 1
+        rt = Board(obs, b.rules).routes(moves, moves.max_squares, include_holds=True)[ans.path[-1]]
+        assert int(rt.exposure) <= 4
+
+    # 2. If the screen hold is too expensive even for 1 OA (reach_hold = 6 -> 7 stam OA),
+    #    `_approach` moves along a 0-exposure path and never pays OA stamina without attacking!
+    guard.reach_hold = 6
+    for who in ("duelist", "barbarian"):
+        c = b.state.get(who)
+        c.free_move_left = c.gear.movement
+        moves = move_options(b, c, on_turn=True)
+        assert moves is not None
+        ag = make_agent("tactical_v2", b.rules)
+        obs = b.observe(who)
+        ans = ag.turn_command(
+            TurnCommand(who, obs, ("round 1", f"turn {who}"), targets=(), moves=moves)
+        )
+        assert isinstance(ans, Move)
+        rt = Board(obs, b.rules).routes(moves, c.gear.movement, include_holds=True)[ans.path[-1]]
+        assert rt.exposure == 0
+        assert not Board(obs, b.rules).threatening(ans.path[-1])
+
+
+def test_tactical_v2_respects_hold_screen_but_slips_past_unheld_guard_for_archer() -> None:
+    """With a 3-hold reach-1 guard blocking a healthy archer, tactical_v2 attacks the guard
+    at 0 exposure; if the guard has 0 hold (1 stam OA), it still dives onto the archer."""
+    arena = "#####\n#...#\n#...#\n#...#\n#####"
+    b = _battle(
+        arena,
+        [
+            ("guard", "A", "l1_sample", (2, 2)),
+            ("archer", "A", "l1_archer", (1, 1)),
+            ("hero", "B", "l1_duelist", (3, 2)),
+        ],
+    )
+    hero = b.state.get("hero")
+    hero.free_move_left = hero.gear.movement
+    guard = b.state.get("guard")
+    archer = b.state.get("archer")
+    guard.stamina = 15
+    archer.stamina = 10
+
+    # With a 3-hold on guard (4 stam OA to pass), hero stays at 0 exposure and attacks guard!
+    guard.reach_hold = 3
+    moves = move_options(b, hero, on_turn=True)
+    assert moves is not None
+    ag = make_agent("tactical_v2", b.rules)
+    obs = b.observe("hero")
+    ans_held = ag.turn_command(
+        TurnCommand("hero", obs, ("round 1", "turn hero"), targets=("guard",), moves=moves)
+    )
+    assert not isinstance(ans_held, Move)
+
+    # With 0 hold on guard (only 1 stam OA to slip past), hero can dive onto the unengaged archer.
+    guard.reach_hold = 0
+    ag2 = make_agent("tactical_v2", b.rules)
+    obs2 = b.observe("hero")
+    ans_free = ag2.turn_command(
+        TurnCommand("hero", obs2, ("round 1", "turn hero"), targets=("guard",), moves=moves)
+    )
+    assert isinstance(ans_free, Move)
+    assert distance(ans_free.path[-1], (1, 1), b.rules.grid) == 1
+

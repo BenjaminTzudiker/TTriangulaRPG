@@ -210,18 +210,99 @@ class TacticalAgent:
         d_me = (active.index(obs.me.id) - start) % n
         return d_enemy < d_me
 
-    def _smart_target_key(self, board: Board, v: CombatantView) -> tuple[int, int, int, int, str]:
-        """Lower tuple = higher priority target (Tier 1): focus fire first (dogpile enemies
-        already threatened/held by allies to collapse their stamina and remove enemy turns),
-        preferring reachable targets, low stamina/HP, unengaged archers when no focus target
-        exists, and enemies acting sooner in initiative."""
+    def _attack_route_ok(
+        self,
+        me: CombatantView,
+        target: CombatantView,
+        exposure: Fraction | int,
+        price: int,
+    ) -> bool:
+        """Guard against burning huge OA/travel stamina to poke a healthy screened target."""
+        if not self._hold_aware or exposure <= 0:
+            return True
+        total = int(exposure) + price
+        killable = target.hp <= 5 or target.stamina <= 3
+        if killable:
+            return total <= (me.stamina * 2) // 3
+        return total <= me.stamina // 2 and int(exposure) < 6
+
+    def _best_attack_route(
+        self, board: Board, tid: str, moves: MoveOptions | None
+    ) -> (
+        tuple[tuple[Fraction | int, ...], Cell | None, tuple[Cell, ...], Fraction | int, int]
+        | None
+    ):
+        """Best acceptable route to an attack square on `tid` (or standing in place if already
+        in reach). Returns `(sort_key, dest_cell, path, exposure, price)` or None."""
+        me, target = board.me, board.obs.view(tid)
+        weapon = primary_melee_weapon(me.gear)
+        if weapon is None or weapon.ranged or target.pos is None or me.pos is None:
+            return None
+        spots = attack_squares(board.field, self.rules, weapon.reach, target.pos)
+        best: (
+            tuple[
+                tuple[Fraction | int, ...], Cell | None, tuple[Cell, ...], Fraction | int, int
+            ]
+            | None
+        ) = None
+        if me.pos in spots and self._steps_with(board.obs, tid, 0) > 0:
+            eng = board.engagers(me.pos)
+            key: tuple[Fraction | int, ...] = (
+                (2 * eng, 0, eng, 0) if self._hold_aware else (eng, 0, 0)
+            )
+            best = (key, None, (), 0, 0)
+        if moves is not None:
+            free = (me.free_move_left or 0) + (me.banked or 0)
+            per_dash = max(1, me.gear.extra_squares_per_purchase)
+            dash_is_action = self.rules.movement.extra_is_action()
+            routes = board.routes(moves, moves.max_squares, include_holds=self._hold_aware)
+            for s in sorted(spots & set(moves.destinations)):
+                route = routes.get(s)
+                if route is None:
+                    continue
+                price = moves.price_by_length[len(route.path)]
+                if not self._attack_route_ok(me, target, route.exposure, price):
+                    continue
+                extra_sq = max(0, len(route.path) - free)
+                dashes = -(-extra_sq // per_dash) if (dash_is_action and extra_sq > 0) else 0
+                if (
+                    self._steps_with(
+                        board.obs, tid, int(price) + int(route.exposure), extra_actions=dashes
+                    )
+                    <= 0
+                ):
+                    continue
+                eng = board.engagers(s, moved=True)
+                cost = route.exposure + price
+                if self._hold_aware:
+                    key = (cost + 2 * eng, cost, eng, len(route.path))
+                else:
+                    key = (eng, cost, len(route.path))
+                if best is None or key < best[0]:
+                    best = (key, s, route.path, route.exposure, price)
+        return best
+
+    def _smart_target_key(
+        self, board: Board, v: CombatantView, moves: MoveOptions | None = None
+    ) -> tuple[int, int, int, int, str]:
+        """Lower tuple = higher priority target (Tier 1): prefer targets we can cleanly reach
+        and attack this turn without blowing our stamina pool on OA avoidance, focus-firing
+        allies' targets, weak/prone foes, unengaged shooters, and enemies acting sooner."""
         obs, me = board.obs, board.me
         assert me.pos is not None
         weapon = primary_melee_weapon(me.gear)
         reach = weapon.reach if (weapon is not None and not weapon.ranged) else 1
         dist = distance(me.pos, v.pos, self.rules.grid) if v.pos is not None else 0
         free = (me.free_move_left or 0) + (me.banked or 0)
-        reachable_now = dist <= reach + free + me.gear.extra_squares_per_purchase
+        route_pen = 0
+        if moves is not None and weapon is not None and not weapon.ranged:
+            atk = self._best_attack_route(board, v.id, moves)
+            reachable_now = atk is not None
+            if atk is not None:
+                _, _, _, exp, price = atk
+                route_pen = 3 * int(exp) + 2 * price
+        else:
+            reachable_now = dist <= reach + free + me.gear.extra_squares_per_purchase
         allies_on = self._allies_on(board, v)
         held_by_ally = any(
             o.team == me.team
@@ -229,21 +310,19 @@ class TacticalAgent:
             and (o.holds.get(v.id, 0) > 0 or o.reach_hold > 0)
             for o in obs.others
         )
-        # Focus-fire enemies already engaged/held by an ally (unless out of reach) vs fresh
-        # targets. Within a tier, drain the lowest-stamina / lowest-HP foe first!
-        focus_rank = -(allies_on + int(held_by_ally)) if reachable_now else 0
-        # If no ally is engaging anyone yet, gently favor an unengaged reachable shooter
-        # or whoever acts sooner in initiative.
         bonus = 0
+        if reachable_now:
+            bonus -= 5 * (allies_on + int(held_by_ally))
         if v.prone:
             bonus -= 3
-        if is_shooter(v) and reachable_now and (v.pos is None or board.engagers(v.pos) == 0):
+        if is_shooter(v) and reachable_now and allies_on == 0:
             bonus -= 4
         if self._turns_until(obs, me.id, v.id) <= 2:
             bonus -= 2
-        return (focus_rank, v.stamina + bonus, v.hp, dist, v.id)
+        unreach = 0 if reachable_now else 1
+        return (unreach, v.stamina + bonus + route_pen, v.hp, dist, v.id)
 
-    def _target(self, board: Board) -> str | None:
+    def _target(self, board: Board, moves: MoveOptions | None = None) -> str | None:
         enemies = board.enemies()
         if not enemies:
             return None
@@ -259,7 +338,7 @@ class TacticalAgent:
         if self.target_mode == "focus":
             return min(enemies, key=lambda v: (-self._allies_on(board, v), v.stamina, v.hp)).id
         if self.target_mode == "smart":
-            return min(enemies, key=lambda v: self._smart_target_key(board, v)).id
+            return min(enemies, key=lambda v: self._smart_target_key(board, v, moves)).id
         return min(enemies, key=lambda v: (v.stamina, v.hp)).id
 
     def _allies_on(self, board: Board, enemy: CombatantView) -> int:
@@ -362,7 +441,7 @@ class TacticalAgent:
                 if step is not None:
                     return step
             return EndTurn()
-        tid = self._target(board)
+        tid = self._target(board, request.moves)
         if tid is None:
             return EndTurn()
         if tid in request.targets and stage == "moved":
@@ -645,34 +724,11 @@ class TacticalAgent:
             return self._recover_step(board, moves)
         spots = attack_squares(board.field, self.rules, weapon.reach, target.pos)
         here = me.pos in spots
-        best: tuple[tuple[int, Fraction | int, int], Cell | None, tuple[Cell, ...]] | None = None
-        if here:
-            best = ((board.engagers(me.pos), 0, 0), None, ())
-        if moves is not None:
-            free = (me.free_move_left or 0) + (me.banked or 0)
-            per_dash = max(1, me.gear.extra_squares_per_purchase)
-            dash_is_action = self.rules.movement.extra_is_action()
-            for s in sorted(spots & set(moves.destinations)):
-                route = board.route(
-                    moves, [s], moves.max_squares, include_holds=self._hold_aware
-                )
-                if route is None:
-                    continue
-                price = moves.price_by_length[len(route.path)]
-                extra_sq = max(0, len(route.path) - free)
-                dashes = -(-extra_sq // per_dash) if (dash_is_action and extra_sq > 0) else 0
-                if (
-                    self._steps_with(
-                        board.obs, tid, int(price) + int(route.exposure), extra_actions=dashes
-                    )
-                    <= 0
-                ):
-                    continue
-                key = (board.engagers(s, moved=True), route.exposure + price, len(route.path))
-                if best is None or key < best[0]:
-                    best = (key, s, route.path)
+        best = self._best_attack_route(board, tid, moves)
         if best is not None:
             return Move(best[2]) if best[2] else None
+        if here:
+            return None
         return self._approach(board, target.pos, moves)
 
     def _recover_step(self, board: Board, moves: MoveOptions | None) -> Move | None:
@@ -714,12 +770,40 @@ class TacticalAgent:
         return Move(best[1]) if best is not None else None
 
     def _approach(self, board: Board, goal: Cell | None, moves: MoveOptions | None) -> Move | None:
-        """Free movement only, to the reachable square closest to goal."""
+        """Free movement only, to the reachable square closest to goal. Under Tier 1
+        (`_hold_aware`), never pays OA exposure just to approach without attacking and avoids
+        parking inside an enemy's reach without threatening anyone back."""
         me = board.me
         if moves is None or goal is None or me.pos is None:
             return None
         free = (me.free_move_left or 0) + (me.banked or 0)
+        if free <= 0:
+            return None
         now = distance(me.pos, goal, self.rules.grid)
+        if self._hold_aware:
+            routes = board.routes(moves, free, include_holds=True)
+            enemy_cells = {e.pos for e in board.enemies() if e.pos is not None}
+            best_safe: tuple[tuple[int, bool, int, int, int, Cell], tuple[Cell, ...]] | None = None
+            for c, rt in routes.items():
+                if not rt.path or rt.exposure != 0:
+                    continue
+                d = distance(c, goal, self.rules.grid)
+                if d >= now:
+                    continue
+                threatened = bool(board.threatening(c))
+                threatens_back = bool(board.attack_spots(c) & enemy_cells)
+                eff_d = d + (2 if threatened and not threatens_back else 0)
+                key = (
+                    eff_d,
+                    threatened and not threatens_back,
+                    board.shot_exposure(c),
+                    board.engagers(c, moved=True),
+                    len(rt.path),
+                    c,
+                )
+                if best_safe is None or key < best_safe[0]:
+                    best_safe = (key, rt.path)
+            return Move(best_safe[1]) if best_safe is not None else None
         options = [c for c, n in moves.destinations.items() if n <= free]
         if not options:
             return None
@@ -730,7 +814,7 @@ class TacticalAgent:
         )
         if distance(pick, goal, self.rules.grid) >= now:
             return None
-        route = board.route(moves, [pick], free, include_holds=self._hold_aware)
+        route = board.route(moves, [pick], free)
         return Move(route.path) if route is not None else None
 
     def _after_attack(self, board: Board, moves: MoveOptions) -> Move | None:
@@ -760,17 +844,25 @@ class TacticalAgent:
                         if theirs < distance(c, foe.pos, self.rules.grid) <= weapon.reach
                     ]
                     if good:
-                        pick = min(
-                            good,
-                            key=lambda c: (
-                                board.engagers(c, moved=True),
-                                moves.destinations[c],
-                                c,
-                            ),
-                        )
-                        route = board.route(moves, [pick], free)
-                        if route is not None:
-                            return Move(route.path)
+                        routes = board.routes(moves, free, include_holds=self._hold_aware)
+                        if self._hold_aware:
+                            good = [
+                                c
+                                for c in good
+                                if (r := routes.get(c)) is not None and r.exposure == 0
+                            ]
+                        if good:
+                            pick = min(
+                                good,
+                                key=lambda c: (
+                                    board.engagers(c, moved=True),
+                                    moves.destinations[c],
+                                    c,
+                                ),
+                            )
+                            route = routes.get(pick)
+                            if route is not None:
+                                return Move(route.path)
         engaged = board.engagers(me.pos)
         if engaged >= 2:
             better = []

@@ -548,6 +548,12 @@ kbd {
   color: #ffe0a3;
 }
 
+.status-off-balance {
+  background: rgba(224, 96, 56, 0.22);
+  border-color: rgba(255, 142, 92, 0.68);
+  color: #ffd0b8;
+}
+
 .status-dying {
   background: rgba(214, 48, 49, 0.24);
   border-color: rgba(255, 107, 107, 0.72);

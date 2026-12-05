@@ -2,7 +2,7 @@
 # attacker at a time can reach it.
 [scenario]
 name = "one-v-three-corridor"
-ruleset = "v0.13.3"
+ruleset = "v0.13.4"
 map = "corridor"
 round_cap = 20
 trials = 500

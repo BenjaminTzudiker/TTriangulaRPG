@@ -73,7 +73,7 @@ class Dice:
 
 
 def test_v0_13_0_settings_and_backward_compat() -> None:
-    assert BASELINE == "v0.13.3"
+    assert BASELINE == "v0.13.4"
     assert equipment_for(RULES) == "v0_12_2"
     assert RULES.dying.variant == "direct_hp"
     assert not RULES.dying.uses_shock()

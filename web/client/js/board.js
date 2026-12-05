@@ -636,6 +636,10 @@ export class TacticalBoard {
           this.cb.onClickAttackTarget?.(unit.id);
           return;
         }
+        if (req.kind === "off_turn" && req.hints?.opportunist_slip_by_target?.[unit.id]?.length) {
+          this.cb.onClickSlipTarget?.(unit.id);
+          return;
+        }
         if ((f.shots || []).includes(unit.id)) {
           this.cb.onClickShootTarget?.(unit.id);
           return;
@@ -644,6 +648,14 @@ export class TacticalBoard {
           this.cb.onClickHelpTarget?.(unit.id);
           return;
         }
+      }
+    }
+
+    if (req && cell && req.kind === "off_turn" && this.uiState?.draftSlipTarget) {
+      const slipCells = req.hints?.opportunist_slip_by_target?.[this.uiState.draftSlipTarget] || [];
+      if (slipCells.some((d) => d[0] === cell[0] && d[1] === cell[1])) {
+        this.cb.onClickSlipDest?.(this.uiState.draftSlipTarget, cell);
+        return;
       }
     }
 
@@ -1303,8 +1315,9 @@ export class TacticalBoard {
     if (!req) return;
     const t = this.tile;
 
-    // Shove / ForcedMove destination squares
+    // Shove / Duelist Footwork / ForcedMove destination squares
     if (req.kind === "force_move" && req.fields?.destinations?.length) {
+      const fmTag = req.fields?.ability === "duelist_footwork" ? "STEP" : "PUSH";
       for (const [x, y] of req.fields.destinations) {
         const px = this.offsetX + x * t;
         const py = this.offsetY + y * t;
@@ -1318,9 +1331,31 @@ export class TacticalBoard {
           ctx.font = "700 10px monospace";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText("PUSH", px + t / 2, py + t / 2);
+          ctx.fillText(fmTag, px + t / 2, py + t / 2);
         }
       }
+    }
+
+    // Opportunist free slip destination squares (when selecting a slip square for a target)
+    if (req.kind === "off_turn" && ui?.draftSlipTarget) {
+      const slipCells = req.hints?.opportunist_slip_by_target?.[ui.draftSlipTarget] || [];
+      for (const [x, y] of slipCells) {
+        const px = this.offsetX + x * t;
+        const py = this.offsetY + y * t;
+        ctx.fillStyle = "rgba(232, 84, 84, 0.26)";
+        ctx.fillRect(px + 2, py + 2, t - 4, t - 4);
+        ctx.strokeStyle = "rgba(255, 130, 120, 0.95)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px + 2.5, py + 2.5, t - 5, t - 5);
+        if (t >= 26) {
+          ctx.fillStyle = "#ffd6d2";
+          ctx.font = "700 10px monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("SLIP", px + t / 2, py + t / 2);
+        }
+      }
+      return;
     }
 
     // Selected Sweep arc cells preview
@@ -1369,7 +1404,14 @@ export class TacticalBoard {
       ctx.strokeRect(px + 2.5, py + 2.5, t - 5, t - 5);
 
       if (t >= 32 && tactical) {
-        if (betterCover) {
+        const meleeDive = req.kind === "react" ? req.fields?.melee_dive_bonus || 0 : 0;
+        if (meleeDive > 0) {
+          ctx.fillStyle = "#8bf3e3";
+          ctx.font = "700 9px monospace";
+          ctx.textAlign = "right";
+          ctx.textBaseline = "top";
+          ctx.fillText(`+${meleeDive}MD`, px + t - 3, py + 3);
+        } else if (betterCover) {
           ctx.fillStyle = "#8bf3e3";
           ctx.font = "700 10px monospace";
           ctx.textAlign = "right";
@@ -2034,6 +2076,24 @@ export class TacticalBoard {
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(badgeText, px, py + 0.5);
+      }
+
+      // Off-Balance condition badge at bottom-right shoulder (non-hold OAs disabled)
+      if (active && u.off_balance && this.tile >= 24) {
+        const bx = c.x + r * 0.72;
+        const by = c.y + r * 0.72;
+        ctx.fillStyle = "#c85232";
+        ctx.strokeStyle = "#0c1016";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(bx - 13, by - 7, 26, 14, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#fff1e6";
+        ctx.font = "700 8px monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("O-B", bx, by + 0.5);
       }
 
       // Skip-recovery badge at bottom-left shoulder (Second Wind used; next recovery skipped)

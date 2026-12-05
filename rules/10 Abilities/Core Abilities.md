@@ -1,5 +1,7 @@
 ---
-up: "[[Class Trees]]"
+up: "[[Playtest Packet]]"
+prev: "[[Character Creation]]"
+next: "[[Abilities]]"
 ---
 # Core Abilities
 
@@ -33,14 +35,17 @@ Outside your turn, or at the start of your turn before you move or take any acti
 
 ## Opportunist
 
-*Status: Locked (intent and mechanism: acting out of turn in a dash phase—including the opening dash phase—bundled with dashes and other dash-phase actions, under a stamina cap; Rogue core); Numbers placeholder (1 + Cunning cap)*
+*Status: Locked (intent and mechanism: acting out of turn in a dash phase—including the opening dash phase—bundled with dashes and other dash-phase actions, under a stamina cap; Rogue core); Mechanism open (built-in free slip before a melee Opportunist attack); Numbers placeholder (2 + Cunning cap; dash-distance slip)*
 
 **Class:** Rogue.
 
-Once between each of your turns—including in the **opening dash phase** before the first turn of a fight—you may use Opportunist during a dash phase (see [[Dash#The Dash Phase]]) in the same initiative order as dashing (and may combine it with dashes, weapon draws, or other dash-phase actions in the same uninterrupted activation): make a melee attack or a ranged shot (with any aim steps), spending at most **1 + your Cunning** stamina in total on the attack or shot and its aim steps (including escalation). Every action you take counts toward your escalation as usual until your next turn ends.
+Once between each of your turns—including in the **opening dash phase** before the first turn of a fight—you may use Opportunist during a dash phase (see [[Dash#The Dash Phase]]) in the same initiative order as dashing (and may combine it with dashes, weapon draws, or other dash-phase actions in the same uninterrupted activation): make a melee attack or a ranged shot (with any aim steps), spending at most **2 + your Cunning** stamina in total on the attack or shot and its aim steps (including escalation). Every action you take counts toward your escalation as usual until your next turn ends.
+- **Slip in (melee):** before making a melee attack with Opportunist, you may move up to your **dash distance** (1 square, +1 per odd Agility value; see [[Dash]]) without dashing, as long as you end with your target within your melee reach. This movement costs no stamina and isn't an action (doesn't add to your escalation), though normal [[Opportunity Attacks]] still apply.
 
 > [!note] Intent
-> Replaces the earlier First Move draft (which enabled Cunning-0 dips and collided with future initiative work) with a clean mid-round positioning-and-strike identity that sets Rogue apart from stamina-efficiency cores. The stamina cap (counting escalation) deliberately steers the core toward light blades and smaller bows rather than heavy weapons and heavy bows. Bundling Opportunist with dashes, draws and other dash-phase actions is an intentional power bump alongside uniform dash-phase rules, though the exact cap and how dash-in / Opportunist / dash-out (or pop-out-shoot-retreat) plays out remain to be tested.
+> Replaces the earlier First Move draft (which enabled Cunning-0 dips and collided with future initiative work) with a clean mid-round positioning-and-strike identity that sets Rogue apart from stamina-efficiency cores. Bumping the cap from `1 + Cunning` to `2 + Cunning` lets a Level-1 `Cunning 1` Rogue fire a shortbow, throw a dagger, or make a 2-step shortsword attack without spending 3 of 5 starting Expertise on Cunning, while still keeping `Cunning 0` dips off bows and heavy weapons. Adding the built-in melee dash-distance slip addresses playtest feedback that `Opportunist` went unused whenever stepping into reach required a dash (which double-taxed both the cap and the upcoming turn's escalation), without reopening pre-turn dash-phase rituals or kiting abuse since it is melee-only and must end in reach of the target.
+>
+> **Open:** Whether the built-in melee slip stays in the core ability or later shifts to a Rogue tier feature, and whether `Opportunist` stays the only core keyed directly off an attribute.
 
 ## Press the Wound
 
@@ -51,9 +56,9 @@ Once between each of your turns—including in the **opening dash phase** before
 Once on your turn, when a melee attack you make deals at least 1 HP damage to an enemy (after blocks and armor), recover stamina equal to your weapon's base cost (up to your maximum).
 
 > [!note] Intent
-> Replaced the earlier Reckless draft (whose −2 stamina floor let a Turn-1 four-step heavy opener down a fresh fighter most of the time). Aims for an aggressive Barbarian core that doesn't spend the Barbarian's own HP as a resource, staying close in feel to the earlier strain-based Barbarian core while gated on wounding an enemy instead of strain. Refunding weapon base cost keeps the Tier-0 core bounded and leaning toward heavier weapons, leaving largest-step scaling to [[Candidate Abilities#Relentless Fury|Relentless Fury]].
+> Replaced the earlier Reckless draft (whose −2 stamina floor let a Turn-1 four-step heavy opener down a fresh fighter most of the time). Aims for an aggressive Barbarian core that doesn't spend the Barbarian's own HP as a resource, staying close in feel to the earlier strain-based Barbarian core while gated on wounding an enemy instead of strain. Refunding weapon base cost keeps the Tier-0 core bounded and leaning toward heavier weapons, leaving largest-step scaling to [[Abilities#Relentless Fury|Relentless Fury]].
 >
-> **Open:** Still exploratory overall—triggering a core ability off dealing HP damage is thematic, but not settled as the right hook for a core ability. Also open: its low 1-stamina payoff with base-1 weapons and unarmed strikes such as [[Candidate Abilities#Brawler|Brawler]].
+> **Open:** Still exploratory overall—triggering a core ability off dealing HP damage is thematic, but not settled as the right hook for a core ability. Also open: its low 1-stamina payoff with base-1 weapons and unarmed strikes such as [[Abilities#Brawler|Brawler]].
 
 ## Poised Guard
 

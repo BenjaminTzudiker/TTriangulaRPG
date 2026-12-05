@@ -47,6 +47,7 @@ class CombatantView:
     free_move_left: int | None = None  # only for the observer itself
     banked: int | None = None  # only for the observer itself
     prone: bool = False  # public condition (Packet 0.13.0)
+    off_balance: bool = False  # public status: ready-stamina OAs disabled (Packet 0.13.4)
 
 
 @dataclass(frozen=True)
@@ -167,6 +168,7 @@ class TurnCommand:
 @dataclass(frozen=True)
 class Attack:
     target: str
+    slip_path: tuple[Cell, ...] = ()  # 0.13.4 Opportunist free melee slip path before attacking
 
 
 @dataclass(frozen=True)
@@ -267,6 +269,8 @@ class OffTurnMove:
     hold_targets: tuple[str, ...] = ()  # Ready Poise / Patient Opportunist hold targets
     hold_limit: int = 0  # max ready stamina that can be held in this dash phase
     allow_reach_hold: bool = False  # Hold the Line (Fighter T3) in dash phases
+    opportunist_slip: MoveOptions | None = None  # 0.13.4 free dash-distance melee slip options
+    opportunist_slip_targets: Mapping[Cell, tuple[str, ...]] = field(default_factory=dict)
 
     @property
     def option_count(self) -> int:
@@ -384,6 +388,7 @@ class DiveRequest:
     dive_prone_cost: int | None = None
     stand_up_cost: int | None = None  # 0.13.0: spend 2 movement squares via dashes to stand up
     intercept_target: str | None = None  # Intercept (Fighter T2): ally id being intercepted for
+    melee_dive_bonus: int = 0  # Slip Away (+1) / Clean Escape (+2) Step-4 melee dive bonus (0.13.4)
 
     @property
     def option_count(self) -> int:
@@ -534,6 +539,7 @@ class Commitment:
     quotes: tuple[Quote, ...]
     sweep_arcs: tuple[SweepArc, ...] = ()
     stamina: int = 0  # available spend limit when sweep_arcs is non-empty
+    allow_withdraw: bool = True  # False after Opportunist free melee slip (0.13.4)
 
     @property
     def max_steps(self) -> int:

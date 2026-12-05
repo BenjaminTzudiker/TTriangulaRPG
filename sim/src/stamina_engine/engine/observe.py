@@ -35,6 +35,7 @@ def _view(
         free_move_left=c.free_move_left if own else None,
         banked=c.banked if own else None,
         prone=c.prone,
+        off_balance=c.off_balance_turns > 0,
     )
 
 

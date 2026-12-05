@@ -1486,13 +1486,24 @@ class TacticalAgent:
         return Pass()
 
     def forced_move(self, request: ForcedMoveRequest) -> ForcedMoveAnswer:
-        """Shove (Barbarian T1 / Monk T2): push the wounded enemy to a legal destination."""
+        """Shove (Barbarian T1 / Monk T2) or Duelist Fencing Footwork (Fighter/Rogue T1)."""
         if self.abilities is None or not request.destinations:
             return Pass()
         obs = request.observation
         if obs.field is None or obs.me.pos is None:
             return Pass()
         me_pos = obs.me.pos
+        if request.ability == "duelist_footwork":
+            board = Board(obs, self.rules)
+            cur_eng = board.engagers(me_pos)
+            better = [
+                d
+                for d in request.destinations
+                if board.engagers(d, moved=True) < cur_eng
+            ]
+            if not better:
+                return Pass()
+            return ForceMove(min(better, key=lambda d: board.engagers(d, moved=True)))
         # Push away from any objective zone the enemy might contest, else farthest from us.
         zone_cells = [c for o in obs.objectives for c in o.cells]
         if zone_cells:
@@ -1522,6 +1533,8 @@ class TacticalAgent:
         values only this shot's blocks, not where it ends up (Assumptions register)."""
         if request.intercept_target is not None:
             return self._intercept(request)
+        if request.melee_dive_bonus > 0 and self.abilities is None:
+            return Pass()
         if self.abilities is not None:
             step = self.abilities.withdrawal_move(request)
             if step is not None:
@@ -1578,11 +1591,22 @@ class TacticalAgent:
         cur_eng = board.engagers(me.pos) if smart_dive else 0
         shooter_me = is_shooter(me)
         best: tuple[Fraction, MoveAnswer] | None = None
-        for c, level in request.cover_after.items():
+        dest_iter = (
+            request.cover_after.items()
+            if request.cover_after
+            else ((c, 0) for c in request.moves.destinations)
+        )
+        for c, level in dest_iter:
             route = routes.get(c)
             if route is None or (not given and level <= request.cover):
                 continue
             spend = route.total
+            if request.melee_dive_bonus > 0:
+                # Leaving the attacker's reach doesn't provoke from the attacker unless held.
+                attacker_v = obs.view(request.shooter)
+                held = attacker_v.holds.get(me.id, 0) + attacker_v.reach_hold
+                if held == 0 and request.shooter in board.threatening(me.pos):
+                    spend = max(Fraction(0), spend - 1)
             if smart_dive and int(spend) > me.stamina:
                 continue
             damage = request.damage_after.get(c, request.damage)

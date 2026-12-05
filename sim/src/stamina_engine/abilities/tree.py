@@ -7,14 +7,18 @@ validation and by `web/` for the Character Creator and live arena cards.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from stamina_engine.rules.ruleset import RuleSet
 
 cites = (
     "Packet: Class Trees",
     "Packet: Core Abilities",
-    "Packet: Candidate Abilities",
-    "Packet: Earlier Candidate Abilities",
+    "Packet: Abilities",
+    "Packet: Earlier and Shelved Abilities",
     "Packet: Costs",
 )
 
@@ -27,6 +31,212 @@ LEGACY_CANDIDATE_ABILITIES: frozenset[str] = frozenset(
 
 
 @dataclass(frozen=True)
+class CoreAbilitySpec:
+    """Canonical ruleset-aware description of a class core ability."""
+
+    id: str  # "fighter", "rogue", "barbarian", "monk"
+    ability_key: str  # "fighter_core", ...
+    name: str  # "Fighter — Second Wind"
+    short: str  # "Second Wind"
+    title: str  # "Second Wind (Fighter Core)"
+    summary: str
+    details: tuple[str, ...]
+    active: bool = True
+
+
+def core_ability_spec(tree: str, rules: RuleSet) -> CoreAbilitySpec:
+    """Return the canonical, ruleset-accurate description for `tree`'s core ability."""
+    mode = rules.resources.core_abilities_mode()
+    cap_name = tree.capitalize()
+    key = f"{tree}_core"
+
+    if mode == "off":
+        return CoreAbilitySpec(
+            id=tree,
+            ability_key=key,
+            name=f"{cap_name} Core",
+            short=f"{cap_name} Core",
+            title=f"{cap_name} Core (inactive)",
+            summary="Core abilities are disabled in this ruleset.",
+            details=("Class core abilities are turned off under this ruleset preset.",),
+            active=False,
+        )
+
+    if mode == "strain":
+        strain_map: dict[str, tuple[str, tuple[str, ...]]] = {
+            "fighter": (
+                "Spend strain for an immediate stamina recovery.",
+                (
+                    "Window: on your turn, off-turn, or before declaring blocks.",
+                    "Cost: 3 strain · Recover your normal stamina recovery now.",
+                ),
+            ),
+            "rogue": (
+                "Take your turn early between turns, or delay it.",
+                (
+                    "Window: between turns or at the start of your turn.",
+                    "Cost: 3 strain · Jump into initiative now, or delay until later.",
+                ),
+            ),
+            "barbarian": (
+                "Spend 1 strain on your turn to refund your largest attack step.",
+                (
+                    "Window: on your turn after making a melee attack.",
+                    "Cost: 1 strain · Recover the biggest attack step paid this turn.",
+                ),
+            ),
+            "monk": (
+                "Spend 1 strain so perfect blocks don't escalate this attack.",
+                (
+                    "Window: before declaring blocks.",
+                    "Cost: 1 strain · Perfect blocks cost a flat 1 stamina this attack.",
+                ),
+            ),
+        }
+        summary, details = strain_map[tree]
+        return CoreAbilitySpec(
+            id=tree,
+            ability_key=key,
+            name=f"{cap_name} Core",
+            short=f"{cap_name} Core",
+            title=f"{cap_name} Core (Strain)",
+            summary=summary,
+            details=details,
+            active=True,
+        )
+
+    # in_fight (Packet 0.12.0+)
+    if tree == "fighter":
+        if rules.resources.second_wind_at_turn_start():
+            summary = (
+                "Recover stamina outside your turn or at turn start "
+                "(0 stamina, +1 escalation, skips next recovery)."
+            )
+            window = (
+                "Window: outside your turn (dash phases or before declaring blocks), or at the "
+                "start of your turn before you move or take any action."
+            )
+        else:
+            summary = (
+                "Off-turn / reaction stamina recovery "
+                "(0 stamina, +1 escalation, skips next recovery)."
+            )
+            window = (
+                "Window: outside your turn (in a dash phase or after an attack roll against "
+                "you, before declaring blocks — not on your turn)."
+            )
+        return CoreAbilitySpec(
+            id=tree,
+            ability_key=key,
+            name="Fighter — Second Wind",
+            short="Second Wind",
+            title="Second Wind (Fighter Core)",
+            summary=summary,
+            details=(
+                window,
+                "Effect: recover your normal recovery amount now, then skip your next "
+                "end-of-turn recovery (cannot reuse until skipped).",
+                "Cost: 0 stamina (escalation and armor STR-shortfall penalties don't add to it), "
+                "but counts as an action (+1 escalation until your next turn ends).",
+            ),
+        )
+
+    if tree == "rogue":
+        cap_base = rules.resources.opportunist_cap_base()
+        has_slip = rules.resources.opportunist_has_melee_slip()
+        if rules.off_turn.bundles_actions():
+            summary = (
+                f"Make a melee attack or shot during a dash phase "
+                f"(budget {cap_base} + CUN, 1/round"
+                + ("; free melee slip" if has_slip else "")
+                + ")."
+            )
+            window = (
+                "Window: once between each of your turns (including the opening dash phase), "
+                "during a dash phase; may be combined with dashes, weapon draws, or other "
+                "dash-phase actions in one uninterrupted activation."
+            )
+        else:
+            summary = (
+                f"Make a melee attack or shot during a dash phase instead of dashing "
+                f"({cap_base} + CUN)."
+            )
+            window = (
+                "Window: once between each of your turns (including the opening dash phase), "
+                "during a dash phase instead of dashing."
+            )
+        details_list = [
+            window,
+            f"Effect: make a melee attack or ranged shot (with any aim steps), spending at "
+            f"most {cap_base} + Cunning stamina total on the attack/shot and its aims (including "
+            "escalation).",
+        ]
+        if has_slip:
+            details_list.append(
+                "Slip in (melee): before making a melee attack with Opportunist, you may move up "
+                "to your dash distance without dashing (0 stamina, not an action), ending with "
+                "your target in melee reach (normal OAs still apply)."
+            )
+        details_list.append(
+            "Every action taken counts toward your escalation until your next turn ends."
+        )
+        return CoreAbilitySpec(
+            id=tree,
+            ability_key=key,
+            name="Rogue — Opportunist",
+            short="Opportunist",
+            title="Opportunist (Rogue Core)",
+            summary=summary,
+            details=tuple(details_list),
+        )
+
+    if tree == "barbarian":
+        return CoreAbilitySpec(
+            id=tree,
+            ability_key=key,
+            name="Barbarian — Press the Wound",
+            short="Press the Wound",
+            title="Press the Wound (Barbarian Core)",
+            summary="Recover your melee weapon's base cost when a melee attack deals HP damage.",
+            details=(
+                "Window: once on your turn, when a melee attack you make deals at least 1 HP "
+                "damage to an enemy (after blocks and armor).",
+                "Effect: recover stamina equal to your weapon's base cost (up to your maximum "
+                "stamina; upgraded by Relentless Fury to the attack's most expensive step).",
+                "Cost: 0 stamina and not an action (does not add to escalation).",
+            ),
+        )
+
+    if tree == "monk":
+        unarmored_only = rules.resources.poised_guard_block_cost(1, False) is None
+        cost_line = (
+            "Cost: 1 held stamina per perfect block (requires unarmored and no shield)."
+            if unarmored_only
+            else (
+                "Cost: 1 held stamina per perfect block, +1 per armor tier (light 2, medium 3, "
+                "heavy 4) and +2 if using a shield, stacking."
+            )
+        )
+        return CoreAbilitySpec(
+            id=tree,
+            ability_key=key,
+            name="Monk — Poised Guard",
+            short="Poised Guard",
+            title="Poised Guard (Monk Core)",
+            summary="Spend held stamina on an attacker for up to 2 non-escalating perfect blocks.",
+            details=(
+                "Window: before declaring blocks against a melee attack (including an OA) from "
+                "an enemy you hold (extended to ranged attacks by Deflect Missiles).",
+                "Effect: spend stamina held on that attacker to buy up to 2 perfect blocks "
+                "without escalating your remaining perfect blocks.",
+                cost_line,
+            ),
+        )
+
+    raise KeyError(f"unknown core tree {tree!r}")
+
+
+@dataclass(frozen=True)
 class TreeAbilitySpec:
     id: str
     name: str
@@ -35,7 +245,10 @@ class TreeAbilitySpec:
     details: tuple[str, ...]
     unlocks_tier: int | None = None  # 2 or 3 for a tree's Tier N unlock ability
     prereqs: tuple[str, ...] = ()  # explicit ability prerequisites beyond tier unlock
+    attr_prereqs: tuple[tuple[str, int], ...] = ()  # OR-gated attr prereqs, e.g. INT 3 or WIL 3
     cost: int = 1
+    added_in: str = "v0_13_3"  # catalog version introduced
+    shelved_in: str | None = None  # catalog version shelved, if any
 
 
 _SPECS: tuple[TreeAbilitySpec, ...] = (
@@ -79,14 +292,30 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         ),
     ),
     TreeAbilitySpec(
+        id="duelist",
+        name="Duelist",
+        trees=(("fighter", 1), ("rogue", 1)),
+        summary="1H light/medium melee + empty off-hand: +1 Movement & 1-sq OA-free sidestep.",
+        details=(
+            "While wielding a light or medium melee weapon (base cost 1 or 2) in one hand and "
+            "nothing else: your free Movement on your turn is +1 square.",
+            "Fencing footwork: once on your turn, immediately after making a melee attack against "
+            "an enemy, spend all remaining free movement (enough to enter the square) to step 1 "
+            "square without provoking an OA from that enemy unless it holds you.",
+        ),
+        added_in="v0_13_4",
+    ),
+    TreeAbilitySpec(
         id="battle_ready",
         name="Battle-Ready",
         trees=(("fighter", 2),),
         unlocks_tier=2,
-        summary="Fighter Tier 2 unlock: draw any weapon or change grip after acting or off-turn.",
+        summary=(
+            "Fighter Tier 2 unlock: draw any weapon or change grip after moving/acting or off-turn."
+        ),
         details=(
-            "May draw any weapon or change a weapon's grip after attacking/shooting on your turn, "
-            "in a dash phase, or in step 4 (Reactions) of an attack.",
+            "May draw any weapon or change a weapon's grip after moving or taking an action on "
+            "your turn, in a dash phase, or in step 4 (Reactions) of an attack.",
             "Still an action costing the weapon's base cost + escalation (+ armor STR shortfall).",
             "Shields still follow normal on-turn equip/remove rules.",
         ),
@@ -216,9 +445,9 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         unlocks_tier=2,
         summary="Rogue Tier 2 unlock: drawing a Quick-draw weapon costs 1 flat non-action stamina.",
         details=(
-            "Drawing a Quick-draw weapon (dagger, shortsword) after attacking/shooting or "
-            "outside your turn costs 1 stamina and isn't an action (no escalation or armor "
-            "STR-shortfall tax).",
+            "Drawing a Quick-draw weapon (dagger, shortsword) after moving or taking an action on "
+            "your turn, or outside your turn, costs 1 stamina and isn't an action (no escalation "
+            "or armor STR-shortfall tax).",
         ),
     ),
     TreeAbilitySpec(
@@ -232,6 +461,37 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "May also spend that same limit to set non-action holds on enemies during dash "
             "phases.",
         ),
+        shelved_in="v0_13_4",
+    ),
+    TreeAbilitySpec(
+        id="off_balance",
+        name="Off-Balance",
+        trees=(("rogue", 2),),
+        summary=(
+            "Grazing blocks against your melee attacks disable non-hold OAs until next turn ends."
+        ),
+        details=(
+            "When an enemy makes a grazing block against your melee attack, it cannot spend ready "
+            "(non-hold) stamina on opportunity attacks until the end of the next turn (the turn "
+            "about to start if triggered in a dash phase, or the turn after yours if on a turn).",
+            "Held stamina on a creature can still pay for OAs against that creature; unheld foes "
+            "owe nothing to leave reach and provoke no point-blank shot OA.",
+        ),
+        added_in="v0_13_4",
+    ),
+    TreeAbilitySpec(
+        id="slip_away",
+        name="Slip Away",
+        trees=(("rogue", 2),),
+        summary="Step-4 melee dive: dash out of reach for +1 Melee Defense against that attack.",
+        details=(
+            "When targeted by a non-OA melee attack (after roll, before blocks), take 1 dash "
+            "ending outside the attacker's melee reach (pays dash action + escalation).",
+            "Doesn't provoke an OA from that attacker unless it holds you (holds and other "
+            "enemies' OAs apply as normal).",
+            "Treat your Melee Defense as +1 higher against that attack.",
+        ),
+        added_in="v0_13_4",
     ),
     TreeAbilitySpec(
         id="duck_and_roll",
@@ -241,8 +501,22 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         summary="Rogue Tier 3 unlock: diving into open ground counts as half cover (+1 defense).",
         details=(
             "When you react to a ranged attack with a dash (dive) and end in no cover, count as "
-            "having half cover (+1 defense) on top of the dive's +1 Ranged Defense.",
+            "having half cover (+1 defense) on top of your dive Ranged Defense bonus.",
         ),
+    ),
+    TreeAbilitySpec(
+        id="clean_escape",
+        name="Clean Escape",
+        trees=(("rogue", 3),),
+        prereqs=("slip_away",),
+        summary="Upgrades reactive dives: +2 MD on Slip Away and +2 RD on ranged dives.",
+        details=(
+            "Prerequisite: Slip Away. When reacting with Slip Away, gain +2 Melee Defense "
+            "against that melee attack (instead of +1).",
+            "When diving in reaction to a ranged attack, gain +2 Ranged Defense (instead of +1; "
+            "Prone's +1 still doesn't stack, while cover and Duck and Roll still stack).",
+        ),
+        added_in="v0_13_4",
     ),
     # --- Monk (Tier 1 -> Tier 3) ---
     TreeAbilitySpec(
@@ -295,8 +569,8 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         trees=(("monk", 2),),
         summary="Poised Guard also works against ranged attacks from enemies you hold.",
         details=(
-            "Extends Poised Guard (up to 2 non-escalating perfect blocks paid from held "
-            "stamina) to ranged attacks made by an enemy you hold.",
+            "Extends Poised Guard (non-escalating perfect blocks paid from held stamina, up to "
+            "your Poised Guard block limit) to ranged attacks made by an enemy you hold.",
         ),
     ),
     TreeAbilitySpec(
@@ -310,6 +584,19 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "returns directly to ready stamina instead of returning stamina.",
         ),
     ),
+    TreeAbilitySpec(
+        id="trained_guard",
+        name="Trained Guard",
+        trees=(("monk", 3),),
+        attr_prereqs=(("INT", 3), ("WIL", 3)),
+        summary="Requires INT 3 or WIL 3: Poised Guard buys up to 3 perfect blocks per attack.",
+        details=(
+            "Prerequisite: Intelligence 3 or Will 3.",
+            "Your Monk core ability (Poised Guard) can buy up to 3 perfect blocks against an "
+            "attack instead of 2 (also applies to ranged attacks when using Deflect Missiles).",
+        ),
+        added_in="v0_13_4",
+    ),
     # --- Barbarian (Tier 1 -> Tier 3) ---
     TreeAbilitySpec(
         id="brawler",
@@ -319,7 +606,8 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         details=(
             "While both hands are free: unarmed strikes deal 1d6 + 1 + STR per step.",
             "Count as wielding a melee weapon for Melee Defense (+1 + even FIN).",
-            "Unarmed OAs don't require held stamina (paid from held first, then ready stamina).",
+            "Unarmed OAs don't require held stamina (paid like a weapon's OA: choose held and/or "
+            "ready stamina up to your base cap).",
         ),
     ),
     TreeAbilitySpec(
@@ -447,8 +735,19 @@ def _requirement_label(tree: str, tier: int, unlocks_tier: int | None) -> str:
     return f"{tname} Tier 3 ({t3})"
 
 
+def is_ability_in_version(spec: TreeAbilitySpec, version: str) -> bool:
+    """Whether `spec` is part of the class-tree catalog in `version` ('v0_13_3' or 'v0_13_4')."""
+    if version == "v0_13_3":
+        return spec.added_in == "v0_13_3"
+    return spec.shelved_in != version
+
+
 def missing_prereqs(
-    ability_id: str, cores: Collection[str], abilities: Collection[str]
+    ability_id: str,
+    cores: Collection[str],
+    abilities: Collection[str],
+    *,
+    attributes: Mapping[str, int] | None = None,
 ) -> list[str]:
     """Return human-readable missing prerequisites for a tree ability, or [] if legal."""
     spec = TREE_ABILITIES.get(ability_id)
@@ -459,6 +758,13 @@ def missing_prereqs(
         if req not in abilities:
             req_name = TREE_ABILITIES[req].name if req in TREE_ABILITIES else req
             problems.append(f"{spec.name} requires {req_name}")
+    if (
+        spec.attr_prereqs
+        and attributes is not None
+        and not any(attributes.get(attr, 0) >= req for attr, req in spec.attr_prereqs)
+    ):
+        opts = " or ".join(f"{attr} {req}" for attr, req in spec.attr_prereqs)
+        problems.append(f"{spec.name} requires {opts}")
     if not any(
         _tree_requirement_met(tree, tier, spec.unlocks_tier, cores, abilities)
         for tree, tier in spec.trees
@@ -474,6 +780,8 @@ def validate_tree_abilities(
     *,
     check_prereqs: bool = True,
     in_fight_cores: bool = True,
+    attributes: Mapping[str, int] | None = None,
+    version: str | None = None,
 ) -> list[str]:
     """Validate ability names, duplicates, and (when check_prereqs=True) class tree prereqs."""
     errors: list[str] = []
@@ -487,11 +795,18 @@ def validate_tree_abilities(
             errors.append(f"unknown ability {aid!r}")
             continue
         if check_prereqs and is_tree_ability_active(aid, in_fight_cores=in_fight_cores):
-            errors.extend(missing_prereqs(aid, cores, abilities))
+            spec = TREE_ABILITIES[aid]
+            if version is not None and not is_ability_in_version(spec, version):
+                if spec.shelved_in == version:
+                    errors.append(f"{spec.name} was shelved in {version}")
+                else:
+                    errors.append(f"{spec.name} is not available in {version}")
+                continue
+            errors.extend(missing_prereqs(aid, cores, abilities, attributes=attributes))
     return errors
 
 
-def tree_schema() -> dict[str, object]:
+def tree_schema(version: str = "v0_13_4") -> dict[str, object]:
     """Structured class-tree catalog for UI / API consumers."""
     by_tree: dict[str, dict[str, list[dict[str, object]]]] = {
         t: {"tier1": [], "tier2_unlock": [], "tier2": [], "tier3_unlock": [], "tier3": []}
@@ -499,12 +814,15 @@ def tree_schema() -> dict[str, object]:
     }
     abilities_list: list[dict[str, object]] = []
     for spec in _SPECS:
+        if not is_ability_in_version(spec, version):
+            continue
         row: dict[str, object] = {
             "id": spec.id,
             "name": spec.name,
             "trees": [{"tree": t, "tier": r} for t, r in spec.trees],
             "unlocks_tier": spec.unlocks_tier,
             "prereqs": list(spec.prereqs),
+            "attr_prereqs": [{"attr": a, "min": m} for a, m in spec.attr_prereqs],
             "cost": spec.cost,
             "summary": spec.summary,
             "details": list(spec.details),

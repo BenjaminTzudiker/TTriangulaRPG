@@ -1,6 +1,6 @@
 ---
 up: "[[Playtest Packet]]"
-prev: "[[Character Creation]]"
+prev: "[[Abilities]]"
 next: "[[Rest and Healing]]"
 ---
 # Skill Checks

@@ -3,7 +3,7 @@ next: "[[What This Game Is Trying To Do]]"
 ---
 # Playtest Packet
 
-Consolidated Prototype · Version 0.13.3 · Changes since this version: [[CHANGELOG]]
+Consolidated Prototype · Version 0.13.4 · Changes since this version: [[CHANGELOG]]
 
 > [!info] Purpose
 > This is the current implementation of the game, written for internal playtesting rather than publication. Treat everything here as the current rules unless it's marked **TODO**.
@@ -96,10 +96,13 @@ To read it all in one scroll, open [[Full Packet]]. To go note by note, use the 
 - [[Costs]]
 - [[Character Advancement]]
 - [[Class Trees]]
-	- [[Core Abilities]]
-	- [[Candidate Abilities]]
 - [[Magic]]
 - [[Character Creation]]
+
+### Abilities
+
+- [[Core Abilities]]
+- [[Abilities]]
 
 ### Outside Combat
 
@@ -119,5 +122,4 @@ To read it all in one scroll, open [[Full Packet]]. To go note by note, use the 
 
 - [[Open Questions]]
 - [[Not in This Version]]
-- [[Earlier Candidate Abilities]]
 - [[CHANGELOG]]

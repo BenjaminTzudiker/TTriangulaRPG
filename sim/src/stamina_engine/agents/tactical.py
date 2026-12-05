@@ -126,6 +126,9 @@ class TacticalAgent:
     _pending: int = field(default=0, init=False)
     _plan: tuple[int, str] = field(default=(-1, ""), init=False)  # (round, stage) this turn
     _acted_round: int = field(default=-1, init=False)  # round it already attacked or shot in
+    _ended_state: tuple[int, Cell | None, tuple[tuple[str, Cell | None], ...]] = field(
+        default=(0, None, ()), init=False, repr=False
+    )
 
     def __post_init__(self) -> None:
         if self.target_mode not in TARGET_MODES:
@@ -167,7 +170,17 @@ class TacticalAgent:
         return diff if diff > 0 else len(active)
 
     @staticmethod
-    def _next_turn_after_context(obs: Observation, context: tuple[str, ...]) -> str | None:
+    def _ended_id_from_context(context: tuple[str, ...]) -> str | None:
+        """Return the combatant ID whose turn just ended from an off-turn context tuple."""
+        for part in context:
+            if part.startswith("off-turn after "):
+                return part.removeprefix("off-turn after ").strip()
+            if part.startswith("after "):
+                return part.removeprefix("after ").strip()
+        return None
+
+    @classmethod
+    def _next_turn_after_context(cls, obs: Observation, context: tuple[str, ...]) -> str | None:
         """Who acts next after an off-turn dash phase, inferred from `context` + `obs.order`."""
         active = [
             cid
@@ -177,15 +190,13 @@ class TacticalAgent:
         ]
         if not active:
             return None
-        for part in context:
-            if part.startswith("after "):
-                ended = part.removeprefix("after ").strip()
-                if ended in obs.order:
-                    idx = obs.order.index(ended)
-                    for step in range(1, len(obs.order) + 1):
-                        cand = obs.order[(idx + step) % len(obs.order)]
-                        if cand in active:
-                            return cand
+        ended = cls._ended_id_from_context(context)
+        if ended is not None and ended in obs.order:
+            idx = obs.order.index(ended)
+            for step in range(1, len(obs.order) + 1):
+                cand = obs.order[(idx + step) % len(obs.order)]
+                if cand in active:
+                    return cand
         return active[0]
 
     def _acts_before_me(
@@ -395,6 +406,17 @@ class TacticalAgent:
     # --- its turn --------------------------------------------------------------------
 
     def turn_command(self, request: TurnCommand) -> TurnAnswer:
+        ans = self._turn_command_inner(request)
+        if isinstance(ans, EndTurn):
+            obs = request.observation
+            self._ended_state = (
+                obs.round,
+                obs.me.pos,
+                tuple((v.id, v.pos) for v in obs.enemies() if v.status == "active"),
+            )
+        return ans
+
+    def _turn_command_inner(self, request: TurnCommand) -> TurnAnswer:
         obs = request.observation
         if obs.me.prone and request.stand_up_cost is not None:
             if request.stand_up_cost == 0:
@@ -977,9 +999,23 @@ class TacticalAgent:
         keep = g.cells if g is not None and hold and in_goal(obs, g) else None
 
         # 2. Defensive retreat when outnumbered by imminent foes or low stamina with an imminent
-        #    attacker (hold-aware avoidance so we never accidentally drain stamina on a 3-hold!).
-        if (imminent >= self.retreat_engaged or (imminent >= 1 and low)) and moves is not None:
+        #    attacker (hold-aware avoidance; never yo-yo back right after our own turn with an
+        #    unchanged board, never burn multi-dash stamina on a partial retreat, and never
+        #    partially retreat before Round 1 starts when nobody is threatening us).
+        ended = self._ended_id_from_context(request.context)
+        before_fight = any(p == "off-turn before the fight" for p in request.context)
+        enemy_positions = tuple((e.id, e.pos) for e in board.enemies())
+        just_ended_unchanged = (
+            ended == me.id and self._ended_state == (obs.round, me.pos, enemy_positions)
+        )
+        if (
+            not just_ended_unchanged
+            and (imminent >= self.retreat_engaged or (imminent >= 1 and low))
+            and moves is not None
+        ):
             budget = Fraction(me.stamina, 2)
+            per_dash = max(1, me.gear.extra_squares_per_purchase)
+            threatened_now = bool(board.threatening(me.pos))
             best_ret: (
                 tuple[tuple[int, int, int, Fraction | int, int], tuple[Cell, ...]] | None
             ) = None
@@ -991,6 +1027,12 @@ class TacticalAgent:
                 e_imm = board.engagers(c, moved=True, only=imminent_ids)
                 if e_imm >= imminent:
                     continue
+                if e_imm > 0:
+                    if before_fight and not threatened_now:
+                        continue
+                    dashes = -(-len(route.path) // per_dash)
+                    if not low and (dashes > 1 or route.total > 3):
+                        continue
                 key_r = (
                     e_imm,
                     board.engagers(c, moved=True),
@@ -1007,9 +1049,10 @@ class TacticalAgent:
         if imminent >= 1 and blade is not None:
             return blade
 
-        # Don't chain multiple speculative dashes inside one 0.13.1 bundle or when escalated.
+        # Don't chain multiple speculative dashes inside one 0.13.1 bundle, when escalated,
+        # or immediately after our own turn ended with nothing changed on the board.
         esc = me.trackers.actions_this_turn if me.trackers is not None else 0
-        if request.bundled or moves is None or esc > 0:
+        if just_ended_unchanged or request.bundled or moves is None or esc > 0:
             return Pass()
 
         # Cap proactive dashes to 1 cheap purchase (<= 2 stam and <= 1/5 ready stamina), 0 OA risk.

@@ -719,3 +719,106 @@ def test_tactical_v2_respects_hold_screen_but_slips_past_unheld_guard_for_archer
     assert isinstance(ans_free, Move)
     assert distance(ans_free.path[-1], (1, 1), b.rules.grid) == 1
 
+
+def test_tactical_v2_parses_real_off_turn_context_and_avoids_yoyo_or_prefight_retreat() -> None:
+    """Regression (session_593887):
+    1. `_next_turn_after_context` must parse real engine `"off-turn after <id>"` labels (not
+       just `"after <id>"`) so agents recognize when their own turn is next.
+    2. Do not partially retreat during `"off-turn before the fight"` when unthreatened.
+    3. Do not yo-yo backwards in `"off-turn after <me>"` right after ending your own turn when
+       nobody on the board has moved, and never spend 2+ dashes on a healthy partial retreat."""
+    from stamina_engine.model.build import Attributes, Build, Loadout
+
+    arena = (
+        "############\n"
+        "#..........#\n"
+        "#..........#\n"
+        "#....==....#\n"
+        "#....==....#\n"
+        "#..........#\n"
+        "#..........#\n"
+        "############"
+    )
+    rules = preset("v0.13.3")
+    field = parse_map(arena, "test")
+    reach_guard = Build(
+        name="reach_guard",
+        level=15,
+        attributes=Attributes(STR=3, AGI=1, FIN=2),
+        loadouts=(("main", Loadout(armor="heavy", weapon="spear", grip="two")),),
+        cores=("fighter",),
+    )
+    entrants = [
+        Entrant(
+            "guard", "A", derive(reach_guard, rules), make_agent("tactical_v2", rules), pos=(3, 3)
+        ),
+        Entrant(
+            "rogue",
+            "A",
+            derive(load_build("l1_duelist"), rules),
+            make_agent("tactical_v2", rules),
+            pos=(1, 2),
+        ),
+        Entrant(
+            "barb",
+            "B",
+            derive(load_build("l1_barbarian"), rules),
+            make_agent("tactical_v2", rules),
+            pos=(8, 5),
+        ),
+    ]
+    b = Battle(rules, entrants, Streams(1), seed=1, field=field, check=True)
+    for e in entrants:
+        if e.pos is not None:
+            b.ops.place(b.state.get(e.id), e.pos)
+    b.state.order = ("guard", "rogue", "barb")
+    b.state.round = 1
+
+    barb = b.state.get("barb")
+    ag = make_agent("tactical_v2", rules)
+    assert isinstance(ag, TacticalAgent)
+
+    # 1. Real engine context `"off-turn after rogue"` recognizes barb acts next -> Pass!
+    ctx_after_rogue = ("round 1", "turn rogue", "off-turn after rogue")
+    assert ag._next_turn_after_context(b.observe("barb"), ctx_after_rogue) == "barb"
+    m_off = move_options(b, barb, on_turn=False)
+    assert m_off is not None
+    assert isinstance(
+        ag.off_turn_move(OffTurnMove("barb", b.observe("barb"), ctx_after_rogue, m_off)),
+        Pass,
+    )
+
+    # 2. Pre-fight `"off-turn before the fight"` does not partially retreat when unthreatened.
+    assert isinstance(
+        ag.off_turn_move(
+            OffTurnMove("barb", b.observe("barb"), ("round 1", "off-turn before the fight"), m_off)
+        ),
+        Pass,
+    )
+
+    # 3. After advancing on its own turn against a 6-hold wall and ending its turn, barb must NOT
+    #    immediately spend off-turn dashes retreating backwards in `"off-turn after barb"`.
+    guard = b.state.get("guard")
+    guard.stamina = 12
+    guard.reach_hold = 6
+    barb.free_move_left = barb.gear.movement
+    m_turn = move_options(b, barb, on_turn=True)
+    assert m_turn is not None
+    ctx_turn = ("round 1", "turn barb")
+    mv = ag.turn_command(TurnCommand("barb", b.observe("barb"), ctx_turn, targets=(), moves=m_turn))
+    assert isinstance(mv, Move)
+    barb.pos = mv.path[-1]
+    m_post = move_options(b, barb, on_turn=True)
+    end = ag.turn_command(
+        TurnCommand("barb", b.observe("barb"), ctx_turn, targets=(), moves=m_post)
+    )
+    assert isinstance(end, EndTurn)
+    m_after = move_options(b, barb, on_turn=False)
+    assert m_after is not None
+    ctx_after_barb = ("round 1", "turn barb", "off-turn after barb")
+    assert isinstance(
+        ag.off_turn_move(OffTurnMove("barb", b.observe("barb"), ctx_after_barb, m_after)),
+        Pass,
+    )
+
+

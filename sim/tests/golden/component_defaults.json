@@ -122,6 +122,7 @@
     "hold_max_percent": 100,
     "hold_return": "turn_start",
     "hold_set": "after_recovery",
+    "hold_spend_order": "held_first",
     "hold_targets": "reach",
     "hold_wound_clamp": "ready_first",
     "holds": false,

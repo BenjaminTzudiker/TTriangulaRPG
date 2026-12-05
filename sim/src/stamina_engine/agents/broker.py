@@ -316,19 +316,56 @@ class Broker:
         answer = self.agents[req.who].take_oa(req)
         if not isinstance(answer, OATake) or isinstance(answer.steps, bool):
             raise RulesError(f"{req.who} gave {answer!r} to an OA request")
+        held_note = ""
         if answer.steps:
             option = next((o for o in req.options if o.weapon == answer.weapon), None)
             if option is None or not 0 < answer.steps <= len(option.quotes):
                 raise RulesError(f"{req.who} can't take {answer.steps} steps with {answer.weapon}")
+            quote = option.quotes[answer.steps - 1]
+            default_held = min(req.tokens, quote.total)
+            if answer.use_held is not None:
+                if not isinstance(answer.use_held, int) or isinstance(answer.use_held, bool):
+                    raise RulesError(f"{req.who} gave invalid use_held={answer.use_held!r}")
+                if not 0 <= answer.use_held <= default_held:
+                    raise RulesError(
+                        f"{req.who} can't spend {answer.use_held} held stamina "
+                        f"(max {default_held} for {quote.total} stam OA)"
+                    )
+                if not req.allow_hold_choice and answer.use_held != default_held:
+                    raise RulesError(
+                        f"{req.who} must spend held stamina first under this ruleset "
+                        f"({default_held}, not {answer.use_held})"
+                    )
+                ready_spent = quote.total - answer.use_held
+                if option.held_only and ready_spent > 0:
+                    raise RulesError(
+                        f"{req.who}'s {option.weapon} OA must be paid entirely from held stamina"
+                    )
+                if option.ready_cap is not None and ready_spent > option.ready_cap:
+                    raise RulesError(
+                        f"{req.who} can't spend {ready_spent} ready stamina "
+                        f"(base OA cap is {option.ready_cap})"
+                    )
+                if ready_spent > req.ready_stamina:
+                    raise RulesError(
+                        f"{req.who} can't spend {ready_spent} ready stamina "
+                        f"(has {req.ready_stamina})"
+                    )
+                if answer.use_held != default_held:
+                    held_note = f" h{answer.use_held}"
         elif answer.steps != 0:
             raise RulesError(f"{req.who} gave {answer.steps} steps")
+        elif answer.use_held not in (None, 0):
+            raise RulesError(
+                f"{req.who} can't specify use_held={answer.use_held} when declining OA"
+            )
         self._record(
             req.observation.round,
             req.who,
             "take_oa",
             req.option_count,
             None,
-            f"oa {answer.weapon} {answer.steps}" if answer.steps else "decline",
+            f"oa {answer.weapon} {answer.steps}{held_note}" if answer.steps else "decline",
             answer.steps > 0,
             req.context,
         )

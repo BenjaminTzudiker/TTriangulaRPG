@@ -8,7 +8,7 @@ import { renderCombatLog, renderCommandDeck, renderRoster, renderTopBar } from "
 
 const DEFAULT_MATCH_SPEC = {
   name: "custom-chokepoint-clash",
-  ruleset: "v0.13.2",
+  ruleset: "v0.13.3",
   map: "chokepoint",
   seed: 42,
   combatants: [
@@ -31,6 +31,7 @@ const coverCache = new Map(); // `${roomId}:${rev}:${x},${y}` -> cover payload
 let coverFetchSeq = 0;
 
 const ui = {
+  playerId: identity.id,
   mode: localStorage.getItem("tt_ui_mode") || "tactical", // tactical | tabletop
   showThreats: false,
   showCover: false,
@@ -42,6 +43,7 @@ const ui = {
   dropProneAfterMove: false,
   draftHolds: {},
   draftAvoid: [],
+  draftOaHeldCap: null,
   draftBlock: null,
   showManualBlocks: false,
   helpOpen: false,
@@ -147,6 +149,7 @@ function resetDraftsForPrompt(snap) {
   ui.dropProneAfterMove = false;
   ui.draftHolds = {};
   ui.draftAvoid = [];
+  ui.draftOaHeldCap = null;
   ui.showManualBlocks = false;
   ui.draftBlock =
     effReq?.kind === "blocks" ? { perfect: effReq.fields.free_perfect || 0, grazing: 0 } : null;
@@ -518,6 +521,10 @@ const actions = {
     ui.helpOpen = force !== null ? force : !ui.helpOpen;
     els.helpModal.classList.toggle("hidden", !ui.helpOpen);
   },
+
+  rerender() {
+    redraw();
+  },
 };
 
 function defaultCoverOrigin(snap) {
@@ -697,7 +704,7 @@ function redrawRosterOnly() {
 function redraw() {
   if (!snapshot) return;
   board.setState(snapshot, ui);
-  renderTopBar(snapshot, ui, els, (id) => actions.hoverUnit(id));
+  renderTopBar(snapshot, ui, els, (id) => actions.hoverUnit(id), identity.id);
   renderRoster(snapshot, ui, catalog, identity.id, els, rosterHandlers);
   renderCommandDeck(snapshot, ui, els, actions);
   renderCombatLog(snapshot, ui.compactLog, els.combatLog);

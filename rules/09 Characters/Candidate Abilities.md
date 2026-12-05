@@ -14,6 +14,7 @@ Abilities being tried out before they're settled. Where each one sits is part of
 |---|---|---|---|---|
 | [[#Great Weapon Training]] | Tier 1 | | | |
 | [[#Interpose]] | Tier 1 | | | |
+| [[#Quick Throw]] | Tier 1 | Tier 1 | | |
 | [[#Battle-Ready]] | Tier 2 ability | | | |
 | [[#Sweep]] | Tier 2 | | Tier 1 | |
 | [[#Hard to Shake]] | Tier 2 | | | |
@@ -49,7 +50,7 @@ Each class's **Tier 2 ability** ([[#Battle-Ready]], [[#Quick Hands]], [[#Tear Fr
 **Where:** Fighter Tier 1.
 
 Your heavy melee weapons, those with a base cost of 3, reach 1 square further.
-- A greatsword or greataxe reaches 2 squares instead of 1.
+- A greatsword reaches 2 squares instead of 1.
 - A heavy weapon that already has reach, such as a halberd that reaches 2, reaches 3.
 
 Reach sets which squares you threaten, so this also widens your opportunity attacks and holds (see [[Opportunity Attacks]] and [[Holds]]).
@@ -69,6 +70,18 @@ While you're using a shield, when an ally next to you (one of the 8 squares arou
 
 > [!note] Intent
 > Replaces the shelved Covering Hold (see [[Not in This Version]]), which rarely triggered once shields were limited to Reach-1 weapons while restoring Reach-2 shields broke chokepoints. Framing it as lending your shield's own defense bonus cleanly inherits [[Shields]]'s Strength tiers and one-shield limit, while making it a base-1 action creates an escalating personal trade-off without a per-round counter or cross-turn state.
+
+## Quick Throw
+
+*Status: Exploratory (name); Mechanism open (thrown-weapon band width and free post-throw draw; Fighter Tier 1, Rogue Tier 1); Numbers placeholder (+1 square)*
+
+**Where:** Fighter Tier 1 and Rogue Tier 1.
+
+- Your **Thrown** weapons gain **+1 square** to their band width (see [[Weapons#Weapon Properties|Weapon Properties]] and [[Range Bands]]).
+- Immediately after you throw a weapon you are holding, you may draw a weapon for free (no stamina and not an action, even though you just shot; you still need a free hand, such as the hand you just threw with, and shields still follow their normal equip rules; see [[Drawing Weapons]] and [[Shields]]).
+
+> [!note] Intent
+> Supports thrown-weapon playstyles for both gear-oriented martial trees without lowering thrown-weapon shot costs below bows. Under bow-priced throws, stamina already limits repeated throws; the free post-throw draw lets throwers either keep throwing with a shield and a lighter melee weapon in hand, or transition smoothly from an opening javelin into a melee weapon, without stepping on [[#Quick Hands]] or [[#Battle-Ready]] for bow-to-sidearm swaps or off-turn reaction draws.
 
 ## Battle-Ready
 
@@ -190,16 +203,17 @@ At the end of your turn, instead of holding individual creatures, you may hold y
 
 ## Unshaken
 
-*Status: Exploratory (idea, mechanism, and placement — adopted as an exploratory placeholder)*
+*Status: Exploratory (idea, mechanism, and placement)*
 
 **Where:** Fighter Tier 3.
 
-When an attack costs you HP no greater than your Will, it doesn't end your active holds. Instead, each of your active holds loses that much held stamina (which becomes returning stamina until the end of your next turn; see [[Holds]]); a hold reduced to 0 ends.
+When a single attack costs you HP no greater than your Will, your active holds don't end.
 - With Will 0, any HP loss still ends your holds as usual.
 - If a single attack costs you more HP than your Will, all your holds end as usual.
+- Held stamina still counts toward your maximum stamina (see [[Stamina]]). If the wound lowers your maximum stamina below your total ready, held and returning stamina, you still drop the excess as usual—choosing which stamina to lose—regardless of your Will.
 
 > [!note] Intent
-> Exploratory placeholder giving [[Will]] a martial role for hold-focused Fighters: softening all-or-nothing hold loss on small wounds while preserving wound counterplay through hold erosion and break thresholds on larger hits.
+> Exploratory placeholder giving [[Will]] a martial role for hold-focused Fighters: softening all-or-nothing hold loss on small wounds with a single `HP ≤ Will` check (dropping the earlier per-hold subtraction) while preserving wound counterplay on larger hits and keeping maximum-stamina clamping intact.
 
 ## Riposte
 
@@ -271,11 +285,11 @@ When you react to a ranged attack with a dash (dive) and end in **no cover**, yo
 While **both of your hands are free**:
 - your unarmed strikes (see [[Weapons#Unarmed Strikes|Unarmed Strikes]]) deal **1d4 + 1 + (STR, AGI or FIN)** damage per step (choose Strength, Agility or Finesse) instead of 1 + STR;
 - you count as wielding a melee weapon for [[Defenses#Melee Defense|Melee Defense]] (+1 for wielding a melee weapon, plus +1 per even Finesse value);
-- your unarmed opportunity attacks don't need held stamina: you pay for them like a weapon's, from held stamina first and then your other stamina (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]);
+- your unarmed opportunity attacks don't need held stamina: you pay for them like a weapon's, choosing how to split the cost between held stamina and your ready stamina up to your base cap (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]);
 - *(placeholder)* for unarmed opportunity attacks, **every point of Finesse** adds +1 to your opportunity attack cap (**1 + FIN**, plus any stamina you hold on the target) instead of only odd Finesse values.
 
 > [!note] Intent
-> Unlocks bare-handed fighting as an optional Monk fantasy—Monks aren't expected or required to fight unarmed—with the `1 + FIN` unarmed opportunity attack cap serving as a placeholder early edge over carrying a dagger until further Monk synergies exist.
+> Unlocks bare-handed fighting as an optional Monk fantasy—Monks aren't expected or required to fight unarmed—with the `1 + FIN` unarmed opportunity attack cap serving as a placeholder early edge over carrying a dagger until further Monk synergies exist. Unarmed strikes and unarmed abilities are still exploratory placeholders overall (not settled benchmarks to constrain weapon design around; see [[Not in This Version]]).
 >
 > **Open / TODO:** Whether unarmed support stays a standalone Tier 1 feature, merges into the Monk core, or moves to a tier unlock in some form; future synergies with Monk abilities as the tree fills out; and whether it currently gives enough of a real power boost over carrying a dagger to justify an Ability Point on its own (see [[Class Trees]]).
 
@@ -347,10 +361,10 @@ When an enemy you hold goes down (is incapacitated or dead), any stamina you sti
 
 **Where:** Barbarian Tier 1.
 
-While **both of your hands are free**, your unarmed strikes (see [[Weapons#Unarmed Strikes|Unarmed Strikes]]) deal **1d6 + 1 + STR** damage per step (instead of 1 + STR), and you count as wielding a melee weapon for [[Defenses#Melee Defense|Melee Defense]] (+1 for wielding a melee weapon, plus +1 per even Finesse value). Your unarmed opportunity attacks don't need held stamina: you pay for them like a weapon's, from held stamina first and then your other stamina (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]).
+While **both of your hands are free**, your unarmed strikes (see [[Weapons#Unarmed Strikes|Unarmed Strikes]]) deal **1d6 + 1 + STR** damage per step (instead of 1 + STR), and you count as wielding a melee weapon for [[Defenses#Melee Defense|Melee Defense]] (+1 for wielding a melee weapon, plus +1 per even Finesse value). Your unarmed opportunity attacks don't need held stamina: you pay for them like a weapon's, choosing how to split the cost between held stamina and your ready stamina up to your base cap (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]).
 
 > [!note] Intent
-> Unlocks bare-handed fighting as an optional Barbarian playstyle whose full value is expected to arrive alongside grappling and free-hand rules.
+> Unlocks bare-handed fighting as an optional Barbarian playstyle whose full value is expected to arrive alongside grappling and free-hand rules. Unarmed strikes and unarmed abilities are still exploratory placeholders overall (not settled benchmarks to constrain weapon design around; see [[Not in This Version]]).
 >
 > **Open / TODO:** Whether unarmed support stays a standalone Tier 1 feature, merges into the Barbarian core, or moves to a tier unlock in some form; how it ties into grappling once grappling rules are written—either through a direct bonus here or through grappling's own free-hand rules (see [[Conditions and Control Effects]]); and its low 1-stamina payoff with [[Core Abilities#Press the Wound|Press the Wound]] (since unarmed strikes have base cost 1).
 

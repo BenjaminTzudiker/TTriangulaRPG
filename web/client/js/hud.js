@@ -52,7 +52,107 @@ function formatPlayerLabel(pid, players) {
   return raw;
 }
 
-export function renderTopBar(snap, ui, els, onHoverUnit = null) {
+function playerInitials(name) {
+  const clean = String(name || "P").trim();
+  const words = clean.split(/[\s_-]+/).filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+  return clean.slice(0, 2).toUpperCase() || "P";
+}
+
+/**
+ * Classify how each combatant is controlled relative to `playerId` so HUD cards,
+ * initiative pills, canvas tokens, and hover tooltips consistently distinguish
+ * allied characters controlled by you vs. allied characters controlled by others.
+ */
+export function analyzeUnitOwnership(snap, playerId) {
+  const units = snap?.combatants || [];
+  const seats = snap?.room?.seats || {};
+  const players = snap?.room?.players || {};
+  const playerCount = Object.keys(players).length;
+
+  const strictTeams = new Set();
+  const sharedTeams = new Set();
+  for (const u of units) {
+    const s = seats[u.id] || { controller: "ai" };
+    if (s.controller === "human" && playerId && s.player_id === playerId) {
+      strictTeams.add(u.team);
+    } else if (s.controller === "human" && s.player_id === null) {
+      sharedTeams.add(u.team);
+    }
+  }
+  const myTeams = strictTeams.size > 0 ? strictTeams : sharedTeams;
+
+  // Per-team mix detection: true if an allied team has both your units and other-controlled units.
+  const mixedTeams = new Set();
+  for (const team of myTeams) {
+    let hasMine = false;
+    let hasOther = false;
+    for (const u of units) {
+      if (u.team !== team) continue;
+      const s = seats[u.id] || { controller: "ai" };
+      if (s.controller === "human" && playerId && s.player_id === playerId) {
+        hasMine = true;
+      } else {
+        hasOther = true;
+      }
+    }
+    if (hasMine && hasOther) mixedTeams.add(team);
+  }
+
+  const byId = new Map();
+  for (const u of units) {
+    const s = seats[u.id] || { controller: "ai" };
+    let kind = "ai";
+    let ownerName = "AI";
+    if (s.controller === "human") {
+      if (playerId && s.player_id === playerId) {
+        kind = "mine";
+        ownerName = "You";
+      } else if (s.player_id === null) {
+        kind = "shared";
+        ownerName = "Shared";
+      } else {
+        kind = "other_human";
+        ownerName = formatPlayerLabel(s.player_id, players);
+      }
+    }
+    const isAllyTeam = myTeams.has(u.team);
+    const isOtherAlly = isAllyTeam && (kind === "other_human" || kind === "ai");
+    const isSharedAlly = isAllyTeam && kind === "shared";
+    const teamIsMixed = mixedTeams.has(u.team);
+    const showCanvasOwnerPip =
+      (isAllyTeam && (teamIsMixed || playerCount > 1)) ||
+      (!isAllyTeam && kind === "other_human");
+    const controlLabel =
+      kind === "mine"
+        ? "Controlled by You"
+        : isAllyTeam && kind === "other_human"
+        ? `Ally · Controlled by ${ownerName}`
+        : isAllyTeam && kind === "ai"
+        ? "Ally · Controlled by AI"
+        : isAllyTeam && kind === "shared"
+        ? "Ally · Shared (Anyone)"
+        : kind === "other_human"
+        ? `Controlled by ${ownerName}`
+        : "Controlled by AI";
+
+    byId.set(u.id, {
+      kind,
+      isAllyTeam,
+      isOtherAlly,
+      isSharedAlly,
+      teamIsMixed,
+      showCanvasOwnerPip,
+      ownerName,
+      ownerInitials: kind === "other_human" ? playerInitials(ownerName) : kind === "ai" ? "AI" : kind === "shared" ? "ALL" : "★",
+      controlLabel,
+    });
+  }
+
+  return { byId, myTeams, mixedTeams, playerCount };
+}
+
+export function renderTopBar(snap, ui, els, onHoverUnit = null, playerId = null) {
   const r = snap.room;
   els.roomTitle.textContent = r.title;
   els.roomBadges.innerHTML = [
@@ -63,6 +163,7 @@ export function renderTopBar(snap, ui, els, onHoverUnit = null) {
 
   const unitsById = new Map((snap.combatants || []).map((u) => [u.id, u]));
   const teams = [...new Set((snap.combatants || []).map((u) => u.team))];
+  const ownership = analyzeUnitOwnership(snap, playerId ?? ui?.playerId ?? null);
   const dp = snap.pending?.dash_phase || null;
   const pendingWho = dp
     ? dp.active_who || null
@@ -73,6 +174,7 @@ export function renderTopBar(snap, ui, els, onHoverUnit = null) {
     .map((id) => {
       const u = unitsById.get(id);
       if (!u) return "";
+      const own = ownership.byId.get(id);
       const isTurn = snap.turn_of === id && r.phase === "active";
       const isNext = !snap.turn_of && snap.next_turn_of === id && r.phase === "active";
       const isPriority = pendingWho === id && r.phase === "active";
@@ -83,6 +185,8 @@ export function renderTopBar(snap, ui, els, onHoverUnit = null) {
         );
       const cls = [
         "init-pill",
+        own?.kind === "mine" ? "is-mine" : "",
+        own?.isOtherAlly ? "is-ally-other" : "",
         isTurn ? "is-turn" : "",
         isNext ? "is-next" : "",
         isPriority ? "is-priority" : "",
@@ -96,6 +200,17 @@ export function renderTopBar(snap, ui, els, onHoverUnit = null) {
         ? `<span class="init-flag init-flag-turn" title="Current active turn">▶</span>`
         : isNext
         ? `<span class="init-flag init-flag-next" title="Next turn after dash phase">NEXT</span>`
+        : "";
+      const ownMark = own?.showCanvasOwnerPip
+        ? own.kind === "mine"
+          ? `<span class="init-own init-own-mine" title="Controlled by You">★</span>`
+          : own.kind === "other_human"
+          ? `<span class="init-own init-own-other" title="${esc(own.controlLabel)}">${esc(own.ownerInitials)}</span>`
+          : own.kind === "ai" && own.isAllyTeam
+          ? `<span class="init-own init-own-ai" title="Ally controlled by AI">AI</span>`
+          : own.kind === "shared" && own.isAllyTeam
+          ? `<span class="init-own init-own-shared" title="Shared ally">◎</span>`
+          : ""
         : "";
       const suffix =
         isPriority && !isTurn
@@ -131,8 +246,9 @@ export function renderTopBar(snap, ui, els, onHoverUnit = null) {
         ? " · DECIDING"
         : "";
       const stNote = statusTitles.length ? ` · ${statusTitles.join(", ")}` : "";
-      return `<span class="${cls}" data-unit="${esc(id)}" title="${esc(u.id)} (HP ${u.hp}, Stam ${u.stamina})${stNote}${roleNote}">
-        ${prefix}<span class="init-dot" style="background:${col}"></span>${esc(u.id)}${statusIcons.join("")}${suffix}
+      const ctrlNote = own ? ` · ${own.controlLabel}` : "";
+      return `<span class="${cls}" data-unit="${esc(id)}" title="${esc(u.id)} (HP ${u.hp}, Stam ${u.stamina})${stNote}${roleNote}${ctrlNote}">
+        ${prefix}<span class="init-dot" style="background:${col}"></span>${ownMark}${esc(u.id)}${statusIcons.join("")}${suffix}
       </span>`;
     })
     .join("");
@@ -224,11 +340,13 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
   }
 
   const html = [];
+  const ownership = analyzeUnitOwnership(snap, playerId);
   for (const team of teams) {
     const col = teamColor(team, teams);
     html.push(`<div class="team-heading"><span class="init-dot" style="background:${col}"></span>Team ${esc(team)}</div>`);
     for (const u of units.filter((x) => x.team === team)) {
       const seat = seats[u.id] || { controller: "ai" };
+      const own = ownership.byId.get(u.id);
       const isMine =
         seat.controller === "human" && (seat.player_id === playerId || seat.player_id === null);
       const isStrictlyMine = seat.controller === "human" && seat.player_id === playerId;
@@ -237,6 +355,8 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
         "unit-card",
         isPriority ? "is-priority" : "",
         isStrictlyMine ? "is-mine" : "",
+        own?.isOtherAlly ? "is-ally-other" : "",
+        own?.isSharedAlly ? "is-shared" : "",
         u.status !== "active" ? "is-down" : "",
       ]
         .filter(Boolean)
@@ -246,13 +366,40 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
       const stamSpend = preview && preview.who === u.id ? preview.stamCost || 0 : 0;
 
       const hpMax = Math.max(1, u.hp_max);
-      const hpRem = Math.max(0, u.hp - hpLoss);
-      const hpRemPct = Math.max(0, Math.min(100, (hpRem / hpMax) * 100));
-      const hpLossPct = Math.max(
-        0,
-        Math.min(100 - hpRemPct, (Math.min(Math.max(0, u.hp), hpLoss) / hpMax) * 100)
-      );
-      const hpText = hpLoss > 0 ? `${u.hp}→${u.hp - hpLoss}` : `${u.hp}/${u.hp_max}`;
+      const hpNeg = u.hp <= 0;
+      const deathAbs = Math.max(1, Math.abs(u.hp_death ?? -hpMax));
+      let hpTrackCls = "bar-track";
+      let hpFillHtml = "";
+      let hpText = "";
+      if (hpNeg) {
+        hpTrackCls = "bar-track is-negative";
+        const negNow = Math.max(0, -u.hp);
+        const negPct = Math.max(0, Math.min(100, (negNow / deathAbs) * 100));
+        const negLossPct =
+          hpLoss > 0 ? Math.max(0, Math.min(100 - negPct, (hpLoss / deathAbs) * 100)) : 0;
+        const negFillCls =
+          u.status === "dead"
+            ? "bar-fill-hp-dead"
+            : u.dying
+            ? "bar-fill-hp-dying"
+            : "bar-fill-hp-stable";
+        hpFillHtml =
+          `<div class="${negFillCls}" style="width:${negPct}%"></div>` +
+          (negLossPct > 0 ? `<div class="bar-fill-hp-loss" style="width:${negLossPct}%"></div>` : "");
+        const deathLabel = u.hp_death ?? -u.hp_max;
+        hpText = hpLoss > 0 ? `${u.hp}→${u.hp - hpLoss}` : `${u.hp}/${deathLabel}`;
+      } else {
+        const hpRem = Math.max(0, u.hp - hpLoss);
+        const hpRemPct = Math.max(0, Math.min(100, (hpRem / hpMax) * 100));
+        const hpLossPct = Math.max(
+          0,
+          Math.min(100 - hpRemPct, (Math.min(Math.max(0, u.hp), hpLoss) / hpMax) * 100)
+        );
+        hpFillHtml =
+          `<div class="bar-fill-hp" style="width:${hpRemPct}%"></div>` +
+          (hpLossPct > 0 ? `<div class="bar-fill-hp-loss" style="width:${hpLossPct}%"></div>` : "");
+        hpText = hpLoss > 0 ? `${u.hp}→${u.hp - hpLoss}` : `${u.hp}/${u.hp_max}`;
+      }
 
       // Scale Stamina bar against full-HP max stamina so injured capacity stays visually red-hatched!
       // When at 0 HP or lower, mark the entire stamina bar as injured capacity.
@@ -431,24 +578,33 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
           ? `<span class="badge badge-teal">TURN</span>`
           : isPriority
           ? `<span class="badge badge-accent">ACTING</span>`
-          : isStrictlyMine && playerCount > 1
-          ? `<span class="badge badge-mine">YOURS</span>`
+          : "";
+      const ownerBadge =
+        own?.kind === "mine"
+          ? `<span class="badge badge-mine" title="Controlled by you">★ YOU</span>`
+          : own?.isAllyTeam && own.kind === "other_human"
+          ? `<span class="badge badge-ally-other" title="${esc(own.controlLabel)}">👤 ${esc(own.ownerName)}</span>`
+          : own?.isAllyTeam && own.kind === "ai"
+          ? `<span class="badge badge-ally-ai" title="Allied character controlled by AI">AI ALLY</span>`
+          : own?.isAllyTeam && own.kind === "shared"
+          ? `<span class="badge badge-shared" title="Shared human control (anyone can act)">◎ SHARED</span>`
+          : !own?.isAllyTeam && own?.kind === "other_human"
+          ? `<span class="badge badge-enemy-human" title="${esc(own.controlLabel)}">👤 ${esc(own.ownerName)}</span>`
           : "";
 
       html.push(`
         <div class="${cls}" style="border-left-color:${col}" data-roster-unit="${esc(u.id)}">
           <div class="unit-top has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="build">
-            <div class="unit-name">${esc(u.id)} ${statusBadge}</div>
+            <div class="unit-name">${esc(u.id)} ${ownerBadge} ${statusBadge}</div>
             <span class="unit-build">${esc(u.build)}</span>
           </div>
           <div class="bars-wrap">
             <div class="bar-row has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="hp">
               <span class="bar-label">HP</span>
-              <div class="bar-track">
-                <div class="bar-fill-hp" style="width:${hpRemPct}%"></div>
-                ${hpLossPct > 0 ? `<div class="bar-fill-hp-loss" style="width:${hpLossPct}%"></div>` : ""}
+              <div class="${hpTrackCls}">
+                ${hpFillHtml}
               </div>
-              <span class="bar-val ${hpLoss > 0 ? "bar-val-warn" : ""}">${esc(hpText)}</span>
+              <span class="bar-val ${hpLoss > 0 ? "bar-val-warn" : hpNeg ? "bar-val-neg" : ""}">${esc(hpText)}</span>
             </div>
             <div class="bar-row has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="stamina">
               <span class="bar-label">STAM</span>
@@ -522,7 +678,9 @@ export function renderCombatLog(snap, compact, logEl) {
       else if (e.event === "Injured" || (e.event === "AttackResolved" && e.injury > 0)) cls += " injury";
       else if (e.event === "AttackRolled") cls += " roll";
       else if (e.event.startsWith("Hold")) cls += " hold";
-      else if (e.event.startsWith("Opportunity")) cls += " oa";
+      else if (e.event === "OpportunityDeclined" || e.event === "OpportunityUnavailable") {
+        cls += " oa oa-muted";
+      } else if (e.event.startsWith("Opportunity")) cls += " oa";
       else if (e.event === "Spent") cls += " spent";
       else if (e.event === "BattleEnded") cls += " end";
       return `<div class="${cls}">${esc(e.summary || e.event)}</div>`;
@@ -651,7 +809,7 @@ export function renderCommandDeck(snap, ui, els, actions) {
   } else if (kind === "avoid") {
     _renderAvoidDeck(deck, req, f, hints, ui, actions);
   } else if (kind === "take_oa") {
-    _renderTakeOADeck(deck, req, f, hints, actions);
+    _renderTakeOADeck(deck, req, f, hints, ui, actions);
   } else if (kind === "react") {
     _renderDiveDeck(deck, req, f, ui, actions);
   } else if (kind === "react_draw") {
@@ -1490,10 +1648,58 @@ function _renderAvoidDeck(deck, req, f, hints, ui, actions) {
   );
 }
 
-function _renderTakeOADeck(deck, req, f, hints, actions) {
-  const heldTxt = f.tokens ? ` · ${f.tokens} held token(s) spent first` : "";
-  const capTxt = f.cap != null ? `cap ${f.cap}` : "no cap";
+export function computeOaHeldSplit(opt, q, f, ui) {
+  const maxTokens = f.tokens || 0;
+  if (!maxTokens) return { useHeld: 0, readySpend: q.total, isMinClamped: false };
+  if (opt.held_only) return { useHeld: q.total, readySpend: 0, isMinClamped: false };
+  const maxHeld = Math.min(maxTokens, q.total);
+  if (!f.allow_hold_choice) {
+    return { useHeld: maxHeld, readySpend: q.total - maxHeld, isMinClamped: false };
+  }
+  const heldCap =
+    ui?.draftOaHeldCap == null
+      ? maxTokens
+      : Math.max(0, Math.min(maxTokens, ui.draftOaHeldCap));
+  const readyStam = f.ready_stamina ?? 999;
+  const maxReady = opt.ready_cap == null ? readyStam : Math.min(opt.ready_cap, readyStam);
+  const minHeld = Math.max(0, q.total - maxReady);
+  const useHeld = Math.min(maxHeld, Math.max(minHeld, heldCap));
+  return {
+    useHeld,
+    readySpend: q.total - useHeld,
+    isMinClamped: heldCap < minHeld,
+  };
+}
+
+function _renderTakeOADeck(deck, req, f, hints, ui, actions) {
+  const maxTokens = f.tokens || 0;
+  const canChooseHold = Boolean(f.allow_hold_choice && maxTokens > 0);
+  const heldCap = canChooseHold
+    ? ui?.draftOaHeldCap == null
+      ? maxTokens
+      : Math.max(0, Math.min(maxTokens, ui.draftOaHeldCap))
+    : maxTokens;
+  const heldTxt = maxTokens
+    ? canChooseHold
+      ? ` · ${maxTokens} held available (choose held vs ready split)`
+      : ` · ${maxTokens} held token(s) spent first`
+    : "";
+  const capTxt = f.cap != null ? `base cap ${f.cap}` : "no cap";
   const oaDmg = hints.oa_damage || {};
+
+  const holdSelector = canChooseHold
+    ? `<div class="oa-hold-controls">
+        <div class="stepper-box" title="Maximum held stamina to spend on this OA (defaults to spending held stamina first; lower to spend ready stamina within your base OA cap and keep your hold)">
+          <span>Use Held (max ${maxTokens}):</span>
+          <button class="btn btn-sm" id="oa-held-dec" ${heldCap <= 0 ? "disabled" : ""}>−</button>
+          <strong>${heldCap}</strong>
+          <button class="btn btn-sm" id="oa-held-inc" ${heldCap >= maxTokens ? "disabled" : ""}>+</button>
+        </div>
+        <button class="btn btn-sm ${heldCap === maxTokens ? "btn-teal" : "btn-ghost"}" id="oa-held-all" title="Spend held stamina first (default)">Held First</button>
+        <button class="btn btn-sm ${heldCap === 0 ? "btn-teal" : "btn-ghost"}" id="oa-held-keep" title="Spend ready stamina up to your base OA cap first to preserve your hold">Keep Hold (0)</button>
+      </div>`
+    : "";
+
   const cards = [
     `<button class="option-card" data-oa-w="main" data-oa-k="0" data-preview-stam="0"><span class="opt-main">Decline <kbd>Space</kbd></span><span class="opt-sub">0 stam</span></button>`,
   ];
@@ -1502,12 +1708,18 @@ function _renderTakeOADeck(deck, req, f, hints, actions) {
     (opt.quotes || []).forEach((q, idx) => {
       const k = idx + 1;
       const keyBadge = optIdx === 0 && k <= 9 ? `<kbd>${k}</kbd>` : "";
-      const readySpend = Math.max(0, q.total - (f.tokens || 0));
+      const split = computeOaHeldSplit(opt, q, f, ui);
+      const splitTxt = maxTokens
+        ? opt.held_only
+          ? ` · ${split.useHeld} held only`
+          : ` · ${split.useHeld} held${split.isMinClamped ? " (min)" : ""} + ${split.readySpend} ready`
+        : "";
       const dmg = dmgs[idx];
+      const useHeldAttr = canChooseHold ? ` data-oa-use-held="${split.useHeld}"` : "";
       cards.push(
-        `<button class="option-card" data-oa-w="${esc(opt.weapon)}" data-oa-k="${k}" data-preview-stam="${readySpend}">
+        `<button class="option-card" data-oa-w="${esc(opt.weapon)}" data-oa-k="${k}"${useHeldAttr} data-preview-stam="${split.readySpend}">
           <span class="opt-main">${esc(opt.name)} · ${k} step${k > 1 ? "s" : ""} ${keyBadge}</span>
-          <span class="opt-sub">${q.total} stam (${q.parts.join("+")})${f.tokens ? ` · ${readySpend} ready` : ""}</span>
+          <span class="opt-sub">${q.total} stam (${q.parts.join("+")})${splitTxt}</span>
           ${dmg ? `<span class="opt-dmg">${esc(fmtDmg(dmg))}</span>` : ""}
         </button>`
       );
@@ -1519,12 +1731,34 @@ function _renderTakeOADeck(deck, req, f, hints, actions) {
       <div class="deck-title">Opportunity Attack · ${esc(req.who)} → ${esc(f.target)} leaving (${f.leaving?.[0]},${f.leaving?.[1]})</div>
       <div class="deck-sub">${esc(capTxt)}${esc(heldTxt)} · Keys 1–9 or Space/0 to decline</div>
     </div>
+    ${holdSelector}
     <div class="deck-row">${cards.join("")}</div>`;
 
+  deck.querySelector("#oa-held-dec")?.addEventListener("click", () => {
+    ui.draftOaHeldCap = Math.max(0, heldCap - 1);
+    actions.rerender?.();
+  });
+  deck.querySelector("#oa-held-inc")?.addEventListener("click", () => {
+    ui.draftOaHeldCap = Math.min(maxTokens, heldCap + 1);
+    actions.rerender?.();
+  });
+  deck.querySelector("#oa-held-all")?.addEventListener("click", () => {
+    ui.draftOaHeldCap = maxTokens;
+    actions.rerender?.();
+  });
+  deck.querySelector("#oa-held-keep")?.addEventListener("click", () => {
+    ui.draftOaHeldCap = 0;
+    actions.rerender?.();
+  });
   deck.querySelectorAll("[data-oa-k]").forEach((b) =>
-    b.addEventListener("click", () =>
-      actions.submit({ weapon: b.dataset.oaW, steps: Number(b.dataset.oaK) })
-    )
+    b.addEventListener("click", () => {
+      const steps = Number(b.dataset.oaK);
+      const payload = { weapon: b.dataset.oaW, steps };
+      if (steps > 0 && b.dataset.oaUseHeld != null) {
+        payload.use_held = Number(b.dataset.oaUseHeld);
+      }
+      actions.submit(payload);
+    })
   );
 }
 

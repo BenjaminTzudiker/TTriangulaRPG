@@ -210,8 +210,27 @@ class OpportunityDeclared(Event):
 
     attacker: str
     target: str
-    weapon: str  # main or off_hand
+    weapon: str  # main, off_hand, or unarmed
     steps: int
+
+
+@dataclass(frozen=True)
+class OpportunityDeclined(Event):
+    """An enemy could make an OA on this trigger and chose not to."""
+
+    attacker: str
+    target: str
+    square: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class OpportunityUnavailable(Event):
+    """An enemy threatened the provoked square but could not make even 1 OA step."""
+
+    attacker: str
+    target: str
+    square: tuple[int, int]
+    reason: str  # no_stamina, cap_too_low, needs_hold, no_oa_after_intercept, no_weapon, ...
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,7 @@
 // Starsector-inspired modal keyboard controller with unified Space completion/pass.
 
+import { computeOaHeldSplit } from "./hud.js";
+
 export function bindHotkeys(getContext, actions) {
   function isTypingTarget(el) {
     if (!el) return false;
@@ -282,7 +284,12 @@ export function bindHotkeys(getContext, actions) {
           const primary = f.options?.[0];
           if (primary && n <= (primary.quotes?.length || 0)) {
             e.preventDefault();
-            actions.submit({ weapon: primary.weapon, steps: n });
+            const payload = { weapon: primary.weapon, steps: n };
+            if (f.allow_hold_choice && (f.tokens || 0) > 0) {
+              const split = computeOaHeldSplit(primary, primary.quotes[n - 1], f, ui);
+              payload.use_held = split.useHeld;
+            }
+            actions.submit(payload);
           }
         }
         return;

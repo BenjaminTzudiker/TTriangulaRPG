@@ -19,7 +19,11 @@ from dataclasses import dataclass, field
 from stamina_engine.agents.decisions import OAOption, TakeOA
 from stamina_engine.core.errors import Unaffordable
 from stamina_engine.engine.battle import Battle
-from stamina_engine.engine.events import OpportunityDeclared
+from stamina_engine.engine.events import (
+    OpportunityDeclared,
+    OpportunityDeclined,
+    OpportunityUnavailable,
+)
 from stamina_engine.engine.procedures.melee import (
     armor_and_crits,
     declare_blocks,
@@ -151,12 +155,45 @@ def can_make_oa(
     return False
 
 
+def _unable_reason(
+    b: Battle, attacker: CombatantState, target: CombatantState, square: Cell, oa: OAContext
+) -> str:
+    """Why `attacker` has no legal 1-step OA against `target` at `square`."""
+    reaching = _reaching(b, attacker, square)
+    if not reaching:
+        return "no_weapon"
+    per_square = b.rules.opportunity.per_square()
+    fin = attacker.gear.attributes.FIN
+    tokens = attacker.holds.get(target.id, 0) if b.rules.opportunity.holds_on() else 0
+    prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
+    if tokens == 0 and all(_held_only(b, slot) for slot, _w in reaching):
+        return "needs_hold"
+    for slot, w in reaching:
+        held_only = _held_only(b, slot)
+        cap = 0 if held_only else oa.available(attacker.id, _slot_cap(b, slot, fin, w), per_square)
+        try:
+            b.pricing.opportunity_attack(
+                w.base,
+                1,
+                attacker.trackers,
+                cap,
+                stamina=0 if held_only else None,
+                tokens=tokens,
+                extra=prone_extra,
+            )
+            public = b.rules.information.stamina_visibility() == "public"
+            return "no_stamina" if public else "unavailable"
+        except Unaffordable:
+            continue
+    return "cap_too_low"
+
+
 def opportunity_attack(
     b: Battle, attacker: CombatantState, target: CombatantState, square: Cell, oa: OAContext
 ) -> None:
     per_square = b.rules.opportunity.per_square()
     fin = attacker.gear.attributes.FIN
-    # The hold rule: tokens on this target add to the cap and are spent first.
+    # Hold rule: tokens on target add to cap (held-first in <=0.13.2, choice in 0.13.3+).
     tokens = attacker.holds.get(target.id, 0) if b.rules.opportunity.holds_on() else 0
     prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
     options = []
@@ -182,9 +219,16 @@ def opportunity_attack(
             quotes.append(quote)
             k += 1
         if quotes:
-            options.append(OAOption(slot, w.name, tuple(quotes)))
+            options.append(
+                OAOption(slot, w.name, tuple(quotes), ready_cap=cap, held_only=held_only)
+            )
             caps[slot] = cap
     if not options:
+        b.ops.emit(
+            OpportunityUnavailable(
+                attacker.id, target.id, square, _unable_reason(b, attacker, target, square, oa)
+            )
+        )
         return  # nothing fits the cap and stamina: no request (Assumptions register)
     with b.context.frame(f"OA {attacker.id}->{target.id}"):
         request = TakeOA(
@@ -196,15 +240,18 @@ def opportunity_attack(
             _largest(caps.values()),
             tuple(options),
             tokens,
+            allow_hold_choice=b.rules.opportunity.allows_hold_spend_choice(),
+            ready_stamina=attacker.stamina,
         )
         answer = b.broker.take_oa(request)
         if answer.steps == 0:
+            b.ops.emit(OpportunityDeclined(attacker.id, target.id, square))
             return
         option = next(o for o in options if o.weapon == answer.weapon)
         weapon = dict(_reaching(b, attacker, square))[answer.weapon]
         quote = option.quotes[answer.steps - 1]
         b.ops.emit(OpportunityDeclared(attacker.id, target.id, answer.weapon, answer.steps))
-        used = min(tokens, quote.total)
+        used = min(tokens, quote.total) if answer.use_held is None else answer.use_held
         if used:
             b.ops.spend_hold(attacker, target.id, used)
             if quote.total > used:

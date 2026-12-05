@@ -43,7 +43,7 @@ To deny an enemy its opportunity attack for one square you leave, pay **1 stamin
 An opportunity attack is a normal attack (see [[Attack Procedure]]) with its own pricing.
 - **Steps:** each costs the weapon's base cost, +1 for each earlier step of the same opportunity attack. For a longsword that's 2, then 3, then 4 (2, 5 and 9 in total).
 - **It isn't an action.** It doesn't add to your escalation, and your escalation doesn't add to it. Each opportunity attack starts fresh.
-- **Cap:** one opportunity attack can cost at most **1, +1 per odd Finesse value** (see [[Finesse]]), plus any stamina you hold on that creature (see [[Holds]]). Held stamina is spent before your other stamina.
+- **Cap:** one opportunity attack can cost at most **1, +1 per odd Finesse value** (see [[Finesse]]), plus any stamina you hold on that creature (see [[Holds]]). You choose how much of the cost comes from held stamina and how much comes from your ready stamina, spending at most your base cap (**1, +1 per odd Finesse value**) from ready stamina.
 - **Unarmed:** an unarmed opportunity attack is paid entirely from stamina you hold on that creature, never from your other stamina, unless an ability says otherwise (see [[Weapons#Unarmed Strikes|Unarmed Strikes]]).
 - Each trigger allows one. You can make one for every trigger you're given, while you have the stamina.
 

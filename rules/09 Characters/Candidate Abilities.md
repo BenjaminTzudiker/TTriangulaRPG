@@ -271,7 +271,7 @@ When you react to a ranged attack with a dash (dive) and end in **no cover**, yo
 While **both of your hands are free**:
 - your unarmed strikes (see [[Weapons#Unarmed Strikes|Unarmed Strikes]]) deal **1d4 + 1 + (STR, AGI or FIN)** damage per step (choose Strength, Agility or Finesse) instead of 1 + STR;
 - you count as wielding a melee weapon for [[Defenses#Melee Defense|Melee Defense]] (+1 for wielding a melee weapon, plus +1 per even Finesse value);
-- your unarmed opportunity attacks don't need held stamina: you pay for them like a weapon's, from held stamina first and then your other stamina (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]);
+- your unarmed opportunity attacks don't need held stamina: you pay for them like a weapon's, choosing how to split the cost between held stamina and your ready stamina up to your base cap (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]);
 - *(placeholder)* for unarmed opportunity attacks, **every point of Finesse** adds +1 to your opportunity attack cap (**1 + FIN**, plus any stamina you hold on the target) instead of only odd Finesse values.
 
 > [!note] Intent
@@ -347,7 +347,7 @@ When an enemy you hold goes down (is incapacitated or dead), any stamina you sti
 
 **Where:** Barbarian Tier 1.
 
-While **both of your hands are free**, your unarmed strikes (see [[Weapons#Unarmed Strikes|Unarmed Strikes]]) deal **1d6 + 1 + STR** damage per step (instead of 1 + STR), and you count as wielding a melee weapon for [[Defenses#Melee Defense|Melee Defense]] (+1 for wielding a melee weapon, plus +1 per even Finesse value). Your unarmed opportunity attacks don't need held stamina: you pay for them like a weapon's, from held stamina first and then your other stamina (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]).
+While **both of your hands are free**, your unarmed strikes (see [[Weapons#Unarmed Strikes|Unarmed Strikes]]) deal **1d6 + 1 + STR** damage per step (instead of 1 + STR), and you count as wielding a melee weapon for [[Defenses#Melee Defense|Melee Defense]] (+1 for wielding a melee weapon, plus +1 per even Finesse value). Your unarmed opportunity attacks don't need held stamina: you pay for them like a weapon's, choosing how to split the cost between held stamina and your ready stamina up to your base cap (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]).
 
 > [!note] Intent
 > Unlocks bare-handed fighting as an optional Barbarian playstyle whose full value is expected to arrive alongside grappling and free-hand rules.

@@ -32,7 +32,7 @@ Setting holds is how you end your turn: say who you're holding and with how much
 
 **Leaving.** When a creature you hold leaves a square in your reach, it pays **1 + the stamina you hold on it** to avoid your opportunity attack, instead of 1 (see [[Opportunity Attacks#Avoiding Opportunity Attacks|Avoiding Opportunity Attacks]]). The hold then ends (any unspent held stamina becomes returning stamina), so any further squares it leaves in your reach cost the usual 1. Being moved by [[Forced Movement]] isn't leaving a square, so it doesn't trigger or end a hold.
 
-**Opportunity attacks.** The stamina you hold on a creature adds to your cap for opportunity attacks against it, and is **spent** before your ready stamina (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]). That includes the opportunity attack a creature provokes by shooting while in your reach. Spending held stamina on that attack doesn't end the hold: the hold is just smaller by what you spent (if you spend all of it, the hold ends).
+**Opportunity attacks.** The stamina you hold on a creature adds to your cap for opportunity attacks against it (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]). You choose how much of the attack's cost comes from held stamina and how much from your ready stamina (up to your base cap from ready stamina). That includes the opportunity attack a creature provokes by shooting while in your reach. Spending held stamina on that attack doesn't end the hold: the hold is just smaller by what you spent (if you spend all of it, the hold ends), and spending ready stamina instead keeps the hold intact.
 
 **Several holders.** Several creatures can hold the same enemy. It pays each of them.
 
@@ -47,7 +47,7 @@ When a hold ends, any stamina still held on it isn't spent and doesn't return ea
 
 > [!example] Example: A Hold
 > Your sample fighter ends its turn next to a wounded orc, with 6 ready stamina left. It holds the orc with 4 stamina and keeps 2, then recovers 4: 6 ready stamina, and 4 held.
-> - **The orc has 3 stamina.** It can't pay 1 + 4 = 5 to step away. If it leaves anyway, your opportunity attack can spend your cap of 2 plus the 4 held: two longsword steps (2 + 3 = 5), paid by spending all 4 held stamina and 1 ready stamina.
+> - **The orc has 3 stamina.** It can't pay 1 + 4 = 5 to step away. If it leaves anyway, your opportunity attack can spend your cap of 2 plus the 4 held: two longsword steps (2 + 3 = 5), paid for example by spending all 4 held stamina and 1 ready stamina (or 3 held and 2 ready; since a normal hold ends when the orc leaves anyway, spending held stamina first leaves you more ready stamina).
 > - **If it stays and hits you for even 1 HP,** the hold ends at once. Your 4 held stamina becomes **returning stamina** until the end of your next turn.
 > - **On your next turn** you have at most 6 ready stamina to attack with, not 10. At the end of that turn your held or returning stamina returns to your ready stamina, and you can hold again.
 

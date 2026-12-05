@@ -402,9 +402,11 @@ class Avoid:
 
 @dataclass(frozen=True)
 class OAOption:
-    weapon: str  # "main" or "off_hand"
+    weapon: str  # "main", "off_hand", or "unarmed"
     name: str
     quotes: tuple[Quote, ...]  # quotes[k - 1] is the price of k steps, all within the cap
+    ready_cap: int | None = None  # max ready stamina usable with this weapon (0 if held_only)
+    held_only: bool = False  # True for ordinary unarmed OAs (paid solely from held stamina)
 
 
 @dataclass(frozen=True)
@@ -418,7 +420,9 @@ class TakeOA:
     leaving: Cell
     cap: int | None  # None: no cap (0.9.1), only stamina and the off-turn escalation
     options: tuple[OAOption, ...]  # one per ready melee weapon that reaches the square
-    tokens: int = 0  # the hold rule: tokens on this target, spent before ready stamina
+    tokens: int = 0  # held stamina available on this target (adds to cap)
+    allow_hold_choice: bool = False  # 0.13.3: may split cost between held and ready stamina
+    ready_stamina: int = 0  # attacker's ready stamina available for this OA
 
     @property
     def option_count(self) -> int:
@@ -429,6 +433,7 @@ class TakeOA:
 class OATake:
     weapon: str = "main"
     steps: int = 0  # 0 declines
+    use_held: int | None = None  # None: default held-first (min(tokens, total)); int: exact held
 
 
 @dataclass(frozen=True)

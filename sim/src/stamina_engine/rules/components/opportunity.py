@@ -50,6 +50,9 @@ class OpportunityRule(Component):
         # How an OA's steps are priced: on the off-turn track (to 0.10.1), or "fresh"
         # (0.11.0 on): base + 1 per earlier step of this OA, on no track.
         "pricing": frozenset({"track", "fresh"}),
+        # How held stamina is spent on an OA: forced before ready stamina (0.11.1–0.13.2),
+        # or attacker's choice of held vs ready up to the base OA cap (packet 0.13.3).
+        "hold_spend_order": frozenset({"held_first", "choice"}),
     }
 
     def cap(self, finesse: int, weapon_base: int = 0) -> int | None:
@@ -126,6 +129,11 @@ class OpportunityRule(Component):
         """Packet 0.11.1: if an enemy couldn't make even one step of an OA, nothing is owed."""
         return False
 
+    def allows_hold_spend_choice(self) -> bool:
+        """Packet 0.13.3: on an OA, the attacker may choose how much to spend from held stamina
+        vs ready stamina (up to its base cap from ready stamina) instead of spending held first."""
+        return False
+
 
 @register("opportunity", "v0_9")
 @dataclass(frozen=True)
@@ -157,6 +165,7 @@ class V09Opportunity(OpportunityRule):
     hold_wound_clamp: str = "ready_first"
     hold_targets: str = "reach"
     avoid_skip_unable: bool = False  # packet 0.11.1: omit enemies unable to make 1 OA step
+    hold_spend_order: str = "held_first"  # packet 0.13.3: "choice" lets attacker keep holds
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -232,3 +241,6 @@ class V09Opportunity(OpportunityRule):
 
     def skips_unable_avoid(self) -> bool:
         return self.avoid_skip_unable
+
+    def allows_hold_spend_choice(self) -> bool:
+        return self.hold_spend_order == "choice"

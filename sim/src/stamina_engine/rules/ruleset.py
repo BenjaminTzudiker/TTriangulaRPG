@@ -654,7 +654,20 @@ def v0_13_2() -> RuleSet:
     )
 
 
-BASELINE = "v0.13.2"
+def v0_13_3() -> RuleSet:
+    """Packet 0.13.3: 0.13.2 with player choice over how much of an opportunity attack's cost
+    comes from held stamina vs ready stamina (opportunity.hold_spend_order = 'choice': up to the
+    base OA cap from ready stamina, defaulting to held-first when unspecified; ordinary unarmed
+    OAs remain held-only)."""
+    base = v0_13_2()
+    assert isinstance(base.opportunity, V09Opportunity)
+    return base.with_(
+        name="v0.13.3",
+        opportunity=dataclasses.replace(base.opportunity, hold_spend_order="choice"),
+    )
+
+
+BASELINE = "v0.13.3"
 """The preset the engine's scenarios, suites and defaults use: the current packet. Moving the
 baseline to a new packet version is this one line (and the pinned hashes it moves)."""
 
@@ -683,6 +696,7 @@ PRESETS: dict[str, Callable[[], RuleSet]] = {
     "v0.13.0": v0_13_0,
     "v0.13.1": v0_13_1,
     "v0.13.2": v0_13_2,
+    "v0.13.3": v0_13_3,
     "review-candidate": review_candidate,
     "review-sim": review_sim,
     "exp-0.11.0": exp_0_11_0,

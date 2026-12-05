@@ -27,6 +27,18 @@ A commit that only fixes typos can skip the entry by putting `[no changelog]` in
 
 ## Unreleased
 
+## 0.13.3 (2026-12-04)
+
+**Held stamina on opportunity attacks** is now spent by **player choice** rather than forced before ready stamina: when making a weapon opportunity attack (or an unarmed opportunity attack under [[Candidate Abilities#Martial Artist|Martial Artist]] or [[Candidate Abilities#Brawler|Brawler]]), you choose how much of the cost comes from held stamina and how much comes from ready stamina (up to your base opportunity attack cap from ready stamina), allowing holders to preserve persistent holds (such as [[Candidate Abilities#Hard to Shake|Hard to Shake]], [[Candidate Abilities#Hold the Line|Hold the Line]], or holds during point-blank shots) by paying with ready stamina instead. The engine implements this (`opportunity.hold_spend_order = "choice"`) in the `v0.13.3` preset (`99f3310fa4d0`), which is now `BASELINE`.
+
+### Rules
+
+- [[Opportunity Attacks]], [[Holds]], [[Candidate Abilities]]: when making an opportunity attack against a creature you hold, **held stamina is no longer required to be spent before your ready stamina**; instead, you choose how much of the cost comes from held stamina and how much comes from your ready stamina, spending at most your base cap (`1 + 1` per odd Finesse value, or `1 + FIN` for [[Candidate Abilities#Martial Artist|Martial Artist]] unarmed OAs) from ready stamina. Ordinary unarmed opportunity attacks (without [[Candidate Abilities#Martial Artist|Martial Artist]] or [[Candidate Abilities#Brawler|Brawler]]) remain paid entirely from held stamina. Why: lets defenders maintain persistent or multi-use holds (such as [[Candidate Abilities#Hold the Line|Hold the Line]], [[Candidate Abilities#Hard to Shake|Hard to Shake]], point-blank shot holds, or [[Core Abilities#Poised Guard|Poised Guard]]) by spending ready stamina within their base cap rather than being forced to drain their hold first. Source: playtest feedback, 2026-12-04. *Engine:* preset `v0.13.3` (`opportunity.hold_spend_order = "choice"`; `v0.11.1`–`v0.13.2` keep `"held_first"`).
+
+### Editorial
+
+- [[Playtest Packet]]: version line 0.13.2 → 0.13.3. Why: cutting 0.13.3. Source: designer's request, 2026-12-04.
+
 ## 0.13.2 (2026-12-04)
 
 **Ranged combat** measures range penalties from the distance **before the target's reaction** (at declaration, so the attacker calculates full shot damage all at once before passing decision-making to the defender) and caps reactive **dives** at **at most one dash**; and [[Core Abilities]] and [[Candidate Abilities]] now carry per-ability status markers and intent notes compiled from `archive/design/Ability_Intent_Record.md`. The engine implements both ranged changes (`ranged.range_measured = "declaration"`, `ranged.reaction_purchases = 1`) in the `v0.13.2` preset (`1dc9e6f154d2`), which is now `BASELINE`.

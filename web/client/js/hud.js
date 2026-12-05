@@ -52,7 +52,107 @@ function formatPlayerLabel(pid, players) {
   return raw;
 }
 
-export function renderTopBar(snap, ui, els, onHoverUnit = null) {
+function playerInitials(name) {
+  const clean = String(name || "P").trim();
+  const words = clean.split(/[\s_-]+/).filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+  return clean.slice(0, 2).toUpperCase() || "P";
+}
+
+/**
+ * Classify how each combatant is controlled relative to `playerId` so HUD cards,
+ * initiative pills, canvas tokens, and hover tooltips consistently distinguish
+ * allied characters controlled by you vs. allied characters controlled by others.
+ */
+export function analyzeUnitOwnership(snap, playerId) {
+  const units = snap?.combatants || [];
+  const seats = snap?.room?.seats || {};
+  const players = snap?.room?.players || {};
+  const playerCount = Object.keys(players).length;
+
+  const strictTeams = new Set();
+  const sharedTeams = new Set();
+  for (const u of units) {
+    const s = seats[u.id] || { controller: "ai" };
+    if (s.controller === "human" && playerId && s.player_id === playerId) {
+      strictTeams.add(u.team);
+    } else if (s.controller === "human" && s.player_id === null) {
+      sharedTeams.add(u.team);
+    }
+  }
+  const myTeams = strictTeams.size > 0 ? strictTeams : sharedTeams;
+
+  // Per-team mix detection: true if an allied team has both your units and other-controlled units.
+  const mixedTeams = new Set();
+  for (const team of myTeams) {
+    let hasMine = false;
+    let hasOther = false;
+    for (const u of units) {
+      if (u.team !== team) continue;
+      const s = seats[u.id] || { controller: "ai" };
+      if (s.controller === "human" && playerId && s.player_id === playerId) {
+        hasMine = true;
+      } else {
+        hasOther = true;
+      }
+    }
+    if (hasMine && hasOther) mixedTeams.add(team);
+  }
+
+  const byId = new Map();
+  for (const u of units) {
+    const s = seats[u.id] || { controller: "ai" };
+    let kind = "ai";
+    let ownerName = "AI";
+    if (s.controller === "human") {
+      if (playerId && s.player_id === playerId) {
+        kind = "mine";
+        ownerName = "You";
+      } else if (s.player_id === null) {
+        kind = "shared";
+        ownerName = "Shared";
+      } else {
+        kind = "other_human";
+        ownerName = formatPlayerLabel(s.player_id, players);
+      }
+    }
+    const isAllyTeam = myTeams.has(u.team);
+    const isOtherAlly = isAllyTeam && (kind === "other_human" || kind === "ai");
+    const isSharedAlly = isAllyTeam && kind === "shared";
+    const teamIsMixed = mixedTeams.has(u.team);
+    const showCanvasOwnerPip =
+      (isAllyTeam && (teamIsMixed || playerCount > 1)) ||
+      (!isAllyTeam && kind === "other_human");
+    const controlLabel =
+      kind === "mine"
+        ? "Controlled by You"
+        : isAllyTeam && kind === "other_human"
+        ? `Ally · Controlled by ${ownerName}`
+        : isAllyTeam && kind === "ai"
+        ? "Ally · Controlled by AI"
+        : isAllyTeam && kind === "shared"
+        ? "Ally · Shared (Anyone)"
+        : kind === "other_human"
+        ? `Controlled by ${ownerName}`
+        : "Controlled by AI";
+
+    byId.set(u.id, {
+      kind,
+      isAllyTeam,
+      isOtherAlly,
+      isSharedAlly,
+      teamIsMixed,
+      showCanvasOwnerPip,
+      ownerName,
+      ownerInitials: kind === "other_human" ? playerInitials(ownerName) : kind === "ai" ? "AI" : kind === "shared" ? "ALL" : "★",
+      controlLabel,
+    });
+  }
+
+  return { byId, myTeams, mixedTeams, playerCount };
+}
+
+export function renderTopBar(snap, ui, els, onHoverUnit = null, playerId = null) {
   const r = snap.room;
   els.roomTitle.textContent = r.title;
   els.roomBadges.innerHTML = [
@@ -63,6 +163,7 @@ export function renderTopBar(snap, ui, els, onHoverUnit = null) {
 
   const unitsById = new Map((snap.combatants || []).map((u) => [u.id, u]));
   const teams = [...new Set((snap.combatants || []).map((u) => u.team))];
+  const ownership = analyzeUnitOwnership(snap, playerId ?? ui?.playerId ?? null);
   const dp = snap.pending?.dash_phase || null;
   const pendingWho = dp
     ? dp.active_who || null
@@ -73,6 +174,7 @@ export function renderTopBar(snap, ui, els, onHoverUnit = null) {
     .map((id) => {
       const u = unitsById.get(id);
       if (!u) return "";
+      const own = ownership.byId.get(id);
       const isTurn = snap.turn_of === id && r.phase === "active";
       const isNext = !snap.turn_of && snap.next_turn_of === id && r.phase === "active";
       const isPriority = pendingWho === id && r.phase === "active";
@@ -83,6 +185,8 @@ export function renderTopBar(snap, ui, els, onHoverUnit = null) {
         );
       const cls = [
         "init-pill",
+        own?.kind === "mine" ? "is-mine" : "",
+        own?.isOtherAlly ? "is-ally-other" : "",
         isTurn ? "is-turn" : "",
         isNext ? "is-next" : "",
         isPriority ? "is-priority" : "",
@@ -96,6 +200,17 @@ export function renderTopBar(snap, ui, els, onHoverUnit = null) {
         ? `<span class="init-flag init-flag-turn" title="Current active turn">▶</span>`
         : isNext
         ? `<span class="init-flag init-flag-next" title="Next turn after dash phase">NEXT</span>`
+        : "";
+      const ownMark = own?.showCanvasOwnerPip
+        ? own.kind === "mine"
+          ? `<span class="init-own init-own-mine" title="Controlled by You">★</span>`
+          : own.kind === "other_human"
+          ? `<span class="init-own init-own-other" title="${esc(own.controlLabel)}">${esc(own.ownerInitials)}</span>`
+          : own.kind === "ai" && own.isAllyTeam
+          ? `<span class="init-own init-own-ai" title="Ally controlled by AI">AI</span>`
+          : own.kind === "shared" && own.isAllyTeam
+          ? `<span class="init-own init-own-shared" title="Shared ally">◎</span>`
+          : ""
         : "";
       const suffix =
         isPriority && !isTurn
@@ -131,8 +246,9 @@ export function renderTopBar(snap, ui, els, onHoverUnit = null) {
         ? " · DECIDING"
         : "";
       const stNote = statusTitles.length ? ` · ${statusTitles.join(", ")}` : "";
-      return `<span class="${cls}" data-unit="${esc(id)}" title="${esc(u.id)} (HP ${u.hp}, Stam ${u.stamina})${stNote}${roleNote}">
-        ${prefix}<span class="init-dot" style="background:${col}"></span>${esc(u.id)}${statusIcons.join("")}${suffix}
+      const ctrlNote = own ? ` · ${own.controlLabel}` : "";
+      return `<span class="${cls}" data-unit="${esc(id)}" title="${esc(u.id)} (HP ${u.hp}, Stam ${u.stamina})${stNote}${roleNote}${ctrlNote}">
+        ${prefix}<span class="init-dot" style="background:${col}"></span>${ownMark}${esc(u.id)}${statusIcons.join("")}${suffix}
       </span>`;
     })
     .join("");
@@ -224,11 +340,13 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
   }
 
   const html = [];
+  const ownership = analyzeUnitOwnership(snap, playerId);
   for (const team of teams) {
     const col = teamColor(team, teams);
     html.push(`<div class="team-heading"><span class="init-dot" style="background:${col}"></span>Team ${esc(team)}</div>`);
     for (const u of units.filter((x) => x.team === team)) {
       const seat = seats[u.id] || { controller: "ai" };
+      const own = ownership.byId.get(u.id);
       const isMine =
         seat.controller === "human" && (seat.player_id === playerId || seat.player_id === null);
       const isStrictlyMine = seat.controller === "human" && seat.player_id === playerId;
@@ -237,6 +355,8 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
         "unit-card",
         isPriority ? "is-priority" : "",
         isStrictlyMine ? "is-mine" : "",
+        own?.isOtherAlly ? "is-ally-other" : "",
+        own?.isSharedAlly ? "is-shared" : "",
         u.status !== "active" ? "is-down" : "",
       ]
         .filter(Boolean)
@@ -458,14 +578,24 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
           ? `<span class="badge badge-teal">TURN</span>`
           : isPriority
           ? `<span class="badge badge-accent">ACTING</span>`
-          : isStrictlyMine && playerCount > 1
-          ? `<span class="badge badge-mine">YOURS</span>`
+          : "";
+      const ownerBadge =
+        own?.kind === "mine"
+          ? `<span class="badge badge-mine" title="Controlled by you">★ YOU</span>`
+          : own?.isAllyTeam && own.kind === "other_human"
+          ? `<span class="badge badge-ally-other" title="${esc(own.controlLabel)}">👤 ${esc(own.ownerName)}</span>`
+          : own?.isAllyTeam && own.kind === "ai"
+          ? `<span class="badge badge-ally-ai" title="Allied character controlled by AI">AI ALLY</span>`
+          : own?.isAllyTeam && own.kind === "shared"
+          ? `<span class="badge badge-shared" title="Shared human control (anyone can act)">◎ SHARED</span>`
+          : !own?.isAllyTeam && own?.kind === "other_human"
+          ? `<span class="badge badge-enemy-human" title="${esc(own.controlLabel)}">👤 ${esc(own.ownerName)}</span>`
           : "";
 
       html.push(`
         <div class="${cls}" style="border-left-color:${col}" data-roster-unit="${esc(u.id)}">
           <div class="unit-top has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="build">
-            <div class="unit-name">${esc(u.id)} ${statusBadge}</div>
+            <div class="unit-name">${esc(u.id)} ${ownerBadge} ${statusBadge}</div>
             <span class="unit-build">${esc(u.build)}</span>
           </div>
           <div class="bars-wrap">

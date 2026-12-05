@@ -31,6 +31,7 @@ const coverCache = new Map(); // `${roomId}:${rev}:${x},${y}` -> cover payload
 let coverFetchSeq = 0;
 
 const ui = {
+  playerId: identity.id,
   mode: localStorage.getItem("tt_ui_mode") || "tactical", // tactical | tabletop
   showThreats: false,
   showCover: false,
@@ -703,7 +704,7 @@ function redrawRosterOnly() {
 function redraw() {
   if (!snapshot) return;
   board.setState(snapshot, ui);
-  renderTopBar(snapshot, ui, els, (id) => actions.hoverUnit(id));
+  renderTopBar(snapshot, ui, els, (id) => actions.hoverUnit(id), identity.id);
   renderRoster(snapshot, ui, catalog, identity.id, els, rosterHandlers);
   renderCommandDeck(snapshot, ui, els, actions);
   renderCombatLog(snapshot, ui.compactLog, els.combatLog);

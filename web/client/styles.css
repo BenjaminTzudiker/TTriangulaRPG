@@ -72,6 +72,17 @@ input:focus, textarea:focus, select:focus {
   border-color: var(--accent);
 }
 
+select optgroup {
+  background: #131c29;
+  color: #9cb0c9;
+  font-weight: 700;
+}
+
+select option {
+  background: #0e141d;
+  color: var(--text);
+}
+
 textarea {
   font-family: var(--mono);
   font-size: 12px;
@@ -576,6 +587,45 @@ kbd {
   white-space: nowrap;
 }
 
+.init-pill.is-mine {
+  border-color: rgba(56, 217, 192, 0.48);
+  background: rgba(56, 217, 192, 0.08);
+}
+
+.init-pill.is-ally-other {
+  border-style: dashed;
+  border-color: rgba(167, 139, 250, 0.45);
+  background: rgba(167, 139, 250, 0.05);
+}
+
+.init-own {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 0 3px;
+  border-radius: 3px;
+  line-height: 1.2;
+}
+
+.init-own-mine {
+  color: #6ff3df;
+  padding: 0;
+}
+
+.init-own-other {
+  background: rgba(167, 139, 250, 0.22);
+  color: #dcd0ff;
+}
+
+.init-own-ai {
+  background: rgba(140, 158, 182, 0.2);
+  color: #bac9dc;
+}
+
+.init-own-shared {
+  color: #79d8f5;
+  padding: 0;
+}
+
 .init-pill.is-turn {
   border-color: var(--teal);
   background: rgba(56, 217, 192, 0.24);
@@ -752,23 +802,60 @@ kbd {
   background: var(--bg-card);
 }
 
-.unit-card.is-priority {
-  border-color: var(--accent);
-  box-shadow: 0 0 12px rgba(229, 169, 60, 0.16);
-}
-
 .unit-card.is-down {
   opacity: 0.58;
 }
 
 .unit-card.is-mine {
-  background: rgba(56, 217, 192, 0.045);
+  background: linear-gradient(90deg, rgba(56, 217, 192, 0.095), rgba(56, 217, 192, 0.02));
+  border-color: rgba(56, 217, 192, 0.32);
+}
+
+.unit-card.is-ally-other {
+  background: rgba(145, 132, 200, 0.04);
+  border-style: dashed;
+  border-left-style: solid;
+  border-color: rgba(167, 139, 250, 0.28);
+}
+
+.unit-card.is-shared {
+  background: rgba(110, 215, 245, 0.045);
+  border-color: rgba(110, 215, 245, 0.28);
+}
+
+.unit-card.is-priority {
+  border-color: var(--accent);
+  box-shadow: 0 0 12px rgba(229, 169, 60, 0.16);
 }
 
 .badge-mine {
-  background: rgba(56, 217, 192, 0.16);
-  border-color: rgba(56, 217, 192, 0.45);
+  background: rgba(56, 217, 192, 0.2);
+  border-color: rgba(56, 217, 192, 0.55);
   color: #9ef4e6;
+}
+
+.badge-ally-other {
+  background: rgba(167, 139, 250, 0.18);
+  border-color: rgba(167, 139, 250, 0.5);
+  color: #dfd3ff;
+}
+
+.badge-ally-ai {
+  background: rgba(139, 157, 181, 0.16);
+  border-color: rgba(139, 157, 181, 0.42);
+  color: #c2d1e4;
+}
+
+.badge-shared {
+  background: rgba(110, 215, 245, 0.16);
+  border-color: rgba(110, 215, 245, 0.45);
+  color: #b7ecff;
+}
+
+.badge-enemy-human {
+  background: rgba(239, 100, 97, 0.16);
+  border-color: rgba(239, 100, 97, 0.45);
+  color: #ffb8b6;
 }
 
 .players-panel {

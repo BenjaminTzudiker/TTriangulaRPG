@@ -1,5 +1,7 @@
 """Scenario, map, build, ruleset, and AI catalog + Match Spec loader (MegaMek/MekHQ boundary)."""
 
+import sys
+import tomllib
 from collections.abc import Mapping
 from dataclasses import replace
 from importlib.resources import files
@@ -13,6 +15,7 @@ from stamina_engine.experiments.scenario import (
     Scenario,
     load_scenario,
     ruleset_from_spec,
+    scenario_from_toml,
 )
 from stamina_engine.grid.battlefield import Battlefield, Cell, library_maps, load_map, parse_map
 from stamina_engine.model.build import Build, load_build
@@ -125,13 +128,65 @@ def _safe_ruleset(raw: object) -> RuleSet:
     raise ConfigError(f"ruleset must be a preset name or inline object, got {type(raw).__name__}")
 
 
+def _load_library_scenario(path: Path) -> Scenario | None:
+    """Load a library scenario TOML, returning None for non-scenario files (e.g. sweeps).
+
+    If a scenario names a ruleset preset that isn't loaded in this process (for instance when
+    the repo switched to a newer packet version while an older web server was still running),
+    fall back to loading it under BASELINE rather than silently dropping the library scenario.
+    """
+    try:
+        text = path.read_text()
+    except OSError:
+        return None
+    try:
+        parsed = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        return None
+    if not isinstance(parsed.get("scenario"), dict):
+        return None
+    try:
+        return load_scenario(path)
+    except ConfigError as exc:
+        if "no preset" not in str(exc):
+            return None
+        # Replace only the scenario's preset reference with BASELINE as a safe fallback.
+        patched_lines: list[str] = []
+        section = ""
+        replaced = False
+        for line in text.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("["):
+                section = stripped
+            if section == "[scenario]" and not replaced and stripped.startswith("ruleset"):
+                patched_lines.append(f'ruleset = "{BASELINE}"')
+                replaced = True
+            elif section == "[ruleset]" and not replaced and stripped.startswith("preset"):
+                patched_lines.append(f'preset = "{BASELINE}"')
+                replaced = True
+            else:
+                patched_lines.append(line)
+        try:
+            sc = scenario_from_toml("\n".join(patched_lines) + "\n", base_dir=path.parent)
+        except (ConfigError, OSError, ValueError):
+            return None
+        print(
+            f"[web] scenario {path.stem!r} referenced unknown preset ({exc}); "
+            f"loaded under {BASELINE}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return sc
+    except (OSError, ValueError):
+        return None
+
+
 def list_scenarios() -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     folder = _scenarios_dir()
     for path in sorted(folder.glob("*.toml")):
-        try:
-            s = load_scenario(path)
-        except (ConfigError, OSError, ValueError):
+        s = _load_library_scenario(path)
+        if s is None:
             continue
         teams: dict[str, int] = {}
         for c in s.combatants:
@@ -262,7 +317,9 @@ def scenario_from_match_spec(spec: Mapping[str, Any]) -> tuple[Scenario, int]:
         if scenario_id not in _library_scenario_ids():
             raise ConfigError(f"unknown library scenario {scenario_id!r}")
         path = _scenarios_dir() / f"{scenario_id}.toml"
-        sc = load_scenario(path)
+        sc = _load_library_scenario(path)
+        if sc is None:
+            sc = load_scenario(path)
         if spec.get("ruleset"):
             rs: RuleSet = _safe_ruleset(spec["ruleset"])
             sc = sc.with_rules(rs)

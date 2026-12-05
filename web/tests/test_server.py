@@ -16,7 +16,7 @@ from stamina_engine.cli import invoke
 from stamina_engine.core.errors import ConfigError
 from stamina_engine.experiments.session import read_session
 
-from web.server.catalog import catalog, scenario_from_match_spec
+from web.server.catalog import _load_library_scenario, catalog, scenario_from_match_spec
 from web.server.http_app import ArenaHTTPServer
 from web.server.match import RoomError, RoomManager
 
@@ -953,6 +953,57 @@ def test_cover_from_cell_and_dying_vs_stabilized_flags(tmp_path: Path) -> None:
     assert cards2["shooter"]["skip_next_recovery"] is True
     assert cards2["ally"]["skip_next_recovery"] is False
     assert "skip_recovery" in cards2["shooter"]["explanations"]
+
+
+def test_library_scenarios_list_and_unknown_preset_fallback(tmp_path: Path) -> None:
+    """All built-in library scenarios appear in catalog(), and a scenario naming a future/unknown
+    preset gracefully falls back to BASELINE rather than silently disappearing."""
+    cat = catalog()
+    ids = {s["id"] for s in cat["scenarios"]}
+    assert len(ids) >= 19
+    for expected in (
+        "party_3v3",
+        "hold_hill_3v3",
+        "archer_cover",
+        "reach_chokepoint",
+        "duel_open",
+        "l1_duel",
+        "one_v_three",
+    ):
+        assert expected in ids
+    # Sweep files (no [scenario] table) must not appear.
+    assert "surcharge_sweep" not in ids
+
+    future_toml = tmp_path / "future_duel.toml"
+    future_toml.write_text(
+        '[scenario]\n'
+        'name = "future_duel"\n'
+        'ruleset = "v9.99.9"\n'
+        'map = "open_12x12"\n'
+        'trials = 1\n'
+        'seed = 1\n\n'
+        '[[combatant]]\n'
+        'id = "A"\n'
+        'team = "A"\n'
+        'build = "l1_sample"\n'
+        'spawn = [6, 6]\n'
+        'agent = "chipkill"\n\n'
+        '[[combatant]]\n'
+        'id = "B"\n'
+        'team = "B"\n'
+        'build = "l1_sample"\n'
+        'spawn = [7, 6]\n'
+        'agent = "chipkill"\n'
+    )
+    loaded = _load_library_scenario(future_toml)
+    assert loaded is not None
+    assert loaded.name == "future_duel"
+    assert loaded.rules.name == cat["baseline_ruleset"]
+
+    sweep_toml = tmp_path / "sweep_only.toml"
+    sweep_toml.write_text('[sweep]\nname = "demo"\n')
+    assert _load_library_scenario(sweep_toml) is None
+
 
 
 

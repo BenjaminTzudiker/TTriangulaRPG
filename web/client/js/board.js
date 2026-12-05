@@ -1,6 +1,8 @@
 // 60fps HTML5 Canvas battlefield renderer with 0ms hover previews, threat overlays,
 // held-stamina tethers, event animations, and Tabletop Mode draggable stamina chips.
 
+import { analyzeUnitOwnership } from "./hud.js";
+
 const TEAM_COLORS = ["#38b6ff", "#ef6461", "#5ad47b", "#e5a93c"];
 
 function teamColor(team, teams) {
@@ -726,6 +728,8 @@ export class TacticalBoard {
     if (!lines.length && this.hoverUnitId) {
       const u = (this.snapshot?.combatants || []).find((x) => x.id === this.hoverUnitId);
       if (u) {
+        const ownership = analyzeUnitOwnership(this.snapshot, ui?.playerId ?? null);
+        const own = ownership.byId.get(u.id);
         const stam = u.stamina_exact ? `${u.stamina}/${u.stamina_max}` : `~${u.stamina}/${u.stamina_max}`;
         const conds = [];
         if (u.status === "dead") conds.push("DEAD");
@@ -736,8 +740,9 @@ export class TacticalBoard {
           if (u.skip_next_recovery) conds.push("SKIP REC");
         }
         const cond = conds.length ? ` · ${conds.join(" · ")}` : "";
+        const ctrl = own ? ` · ${own.controlLabel}` : "";
         lines.push(`${u.id} (${u.build})${cond} · HP ${u.hp}/${u.hp_max} · Stam ${stam}`);
-        lines.push(`MD ${u.melee_defense} · RD ${u.ranged_defense}${u.prone ? "+1" : ""} · Arm ${u.armor} · ${u.weapon || "unarmed"}`);
+        lines.push(`MD ${u.melee_defense} · RD ${u.ranged_defense}${u.prone ? "+1" : ""} · Arm ${u.armor} · ${u.weapon || "unarmed"}${ctrl}`);
       }
     }
 
@@ -1663,6 +1668,7 @@ export class TacticalBoard {
         : []
     );
     const preview = ui?.hoverPreview || null;
+    const ownership = analyzeUnitOwnership(snap, ui?.playerId ?? null);
     // Draw downed bodies first so active creatures standing on them render on top (v0.12.3).
     const sorted = [...units].sort((a, b) => (a.status === "active" ? 1 : -1));
     const r = Math.max(12, Math.min(24, this.tile * 0.34));
@@ -1672,6 +1678,7 @@ export class TacticalBoard {
       const vp = this.visualPos.get(u.id) || this._unitPos(u);
       const c = this._cellCenterPx(vp.x, vp.y);
       const col = teamColor(u.team, teams);
+      const own = ownership.byId.get(u.id);
       const active = u.status === "active";
       const isTurn = snap.turn_of === u.id && snap.room.phase === "active";
       const isNext = !snap.turn_of && snap.next_turn_of === u.id && snap.room.phase === "active";
@@ -1733,10 +1740,18 @@ export class TacticalBoard {
         ctx.stroke();
       }
 
-      // Main token body
+      // Main token body (tinted subtly so your units feel distinct from other-controlled allies)
       ctx.beginPath();
       ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = active ? "#16202e" : u.dying ? "#261419" : "#181d22";
+      ctx.fillStyle = active
+        ? own?.kind === "mine"
+          ? "#172a38"
+          : own?.isOtherAlly
+          ? "#141a26"
+          : "#16202e"
+        : u.dying
+        ? "#261419"
+        : "#181d22";
       ctx.fill();
       ctx.strokeStyle = active
         ? col
@@ -1747,6 +1762,42 @@ export class TacticalBoard {
         : "#5cb8a8";
       ctx.lineWidth = u.shield ? 3.5 : 2.2;
       ctx.stroke();
+
+      // Inner ownership ring inside team-colored rim: solid teal for YOUR characters vs
+      // dashed lavender/slate for allied characters controlled by another player or AI.
+      if (active && r >= 13 && own) {
+        if (own.kind === "mine") {
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, r - 3.2, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(88, 240, 212, 0.72)";
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        } else if (own.isAllyTeam && own.kind === "other_human") {
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, r - 3.2, 0, Math.PI * 2);
+          ctx.setLineDash([3, 2.5]);
+          ctx.strokeStyle = "rgba(182, 156, 255, 0.85)";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else if (own.isAllyTeam && own.kind === "ai") {
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, r - 3.2, 0, Math.PI * 2);
+          ctx.setLineDash([2.5, 2.5]);
+          ctx.strokeStyle = "rgba(155, 173, 196, 0.62)";
+          ctx.lineWidth = 1.3;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else if (own.isAllyTeam && own.kind === "shared") {
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, r - 3.2, 0, Math.PI * 2);
+          ctx.setLineDash([2, 2]);
+          ctx.strokeStyle = "rgba(114, 215, 245, 0.65)";
+          ctx.lineWidth = 1.3;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
 
       // Downed Dying vs Stabilized ring
       if (!active && u.status === "incapacitated") {
@@ -1846,6 +1897,50 @@ export class TacticalBoard {
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText("⏭REC", sx, sy + 0.5);
+      }
+
+      // Ownership pip at bottom-right shoulder when allies have mixed control or multiplayer
+      if (active && own?.showCanvasOwnerPip && this.tile >= 24) {
+        const ox = c.x + r * 0.74;
+        const oy = c.y + r * 0.64;
+        const pipTxt = own.ownerInitials;
+        const pw = pipTxt.length >= 3 ? 23 : pipTxt.length === 2 ? 19 : 14;
+        const bg =
+          own.kind === "mine"
+            ? "#134e4a"
+            : own.kind === "other_human"
+            ? "#3b2c66"
+            : own.kind === "shared"
+            ? "#16465c"
+            : "#2a3444";
+        const border =
+          own.kind === "mine"
+            ? "#4de8ce"
+            : own.kind === "other_human"
+            ? "#b79cff"
+            : own.kind === "shared"
+            ? "#6ed7f5"
+            : "#8fa2ba";
+        const fg =
+          own.kind === "mine"
+            ? "#b8fff3"
+            : own.kind === "other_human"
+            ? "#efe8ff"
+            : own.kind === "shared"
+            ? "#d8f5ff"
+            : "#d2deec";
+        ctx.fillStyle = bg;
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.roundRect(ox - pw / 2, oy - 6.5, pw, 13, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = fg;
+        ctx.font = "700 8px monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(pipTxt, ox, oy + 0.5);
       }
 
       // Miniature HP + 3-state Stamina bars directly below active or incapacitated tokens

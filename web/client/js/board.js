@@ -395,8 +395,13 @@ export class TacticalBoard {
           this._enqueueFloat(ev.attacker, this._unitPos(u), txt, "#8796aa");
         }
       } else if (k === "HoldSet" && ev.tokens > 0) {
-        const u = byId.get(ev.target);
-        if (u) this._enqueueFloat(ev.target, this._unitPos(u), `HELD ${ev.tokens}`, "#f5c35e");
+        if (ev.target === "*") {
+          const u = byId.get(ev.who);
+          if (u) this._enqueueFloat(ev.who, this._unitPos(u), `HOLD REACH ${ev.tokens}`, "#f5c35e");
+        } else {
+          const u = byId.get(ev.target);
+          if (u) this._enqueueFloat(ev.target, this._unitPos(u), `HELD ${ev.tokens}`, "#f5c35e");
+        }
       } else if (k === "Drew") {
         const u = byId.get(ev.who);
         if (u) {
@@ -1440,6 +1445,60 @@ export class TacticalBoard {
       ctx.restore();
     };
 
+    const drawReachHold = (holder, count, highlight) => {
+      const p = this.visualPos.get(holder.id) || this._unitPos(holder);
+      if (!p || count <= 0) return;
+      const cells = snap.all_threats?.[holder.id] || [];
+      if (cells.length) {
+        ctx.save();
+        const fill = highlight ? "rgba(245, 195, 94, 0.16)" : "rgba(245, 195, 94, 0.08)";
+        const stroke = highlight ? "rgba(245, 195, 94, 0.72)" : "rgba(245, 195, 94, 0.38)";
+        const t = this.tile;
+        ctx.setLineDash([4, 3]);
+        for (const [x, y] of cells) {
+          const px = this.offsetX + x * t;
+          const py = this.offsetY + y * t;
+          ctx.fillStyle = fill;
+          ctx.fillRect(px + 2, py + 2, t - 4, t - 4);
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = highlight ? 1.5 : 1;
+          ctx.strokeRect(px + 2.5, py + 2.5, t - 5, t - 5);
+        }
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      const c = this._cellCenterPx(p.x, p.y);
+      const rad = Math.max(18, this.tile * 0.48);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, rad, 0, Math.PI * 2);
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = highlight ? "#ffd570" : "rgba(245, 195, 94, 0.9)";
+      ctx.lineWidth = highlight ? 2.6 : 2;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Prominent "R:N" amber badge at top of ring
+      const pillTxt = `R:${count}`;
+      ctx.font = "700 9.5px monospace";
+      const pw = Math.max(24, ctx.measureText(pillTxt).width + 8);
+      const ph = 14;
+      const px = c.x - pw / 2;
+      const py = c.y - rad - ph / 2;
+      ctx.beginPath();
+      ctx.roundRect(px, py, pw, ph, 6);
+      ctx.fillStyle = "#2b2110";
+      ctx.fill();
+      ctx.strokeStyle = "#f5c35e";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = "#ffe5a3";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(pillTxt, c.x, py + ph / 2 + 0.5);
+      ctx.restore();
+    };
+
     for (const u of units) {
       for (const [tid, n] of Object.entries(u.holds || {})) {
         if (n <= 0) continue;
@@ -1449,34 +1508,29 @@ export class TacticalBoard {
         drawArc(u, target, n, hi);
       }
       if ((u.reach_hold || 0) > 0) {
-        const p = this.visualPos.get(u.id) || this._unitPos(u);
-        if (p) {
-          const c = this._cellCenterPx(p.x, p.y);
-          const rad = Math.max(18, this.tile * 0.48);
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(c.x, c.y, rad, 0, Math.PI * 2);
-          ctx.setLineDash([4, 3]);
-          ctx.strokeStyle = "rgba(245, 195, 94, 0.85)";
-          ctx.lineWidth = 2;
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-        }
+        const hi = this.hoverUnitId === u.id || ui.hoveredRosterUnit === u.id;
+        drawReachHold(u, u.reach_hold, hi);
       }
     }
 
-    // Draft holds preview during HoldRequest
+    // Draft holds preview during HoldRequest (including Hold the Line reach hold)
     const req = this._activeReq();
-    if (req && req.kind === "holds" && ui.draftHolds) {
+    if (req && req.kind === "holds") {
       const me = byId.get(req.who);
       if (me) {
-        for (const [tid, n] of Object.entries(ui.draftHolds)) {
-          if (n <= 0) continue;
-          const target = byId.get(tid);
-          if (target) drawArc(me, target, n, true);
+        if ((ui.draftReachHold || 0) > 0) {
+          drawReachHold(me, ui.draftReachHold, true);
+        } else if (ui.draftHolds) {
+          for (const [tid, n] of Object.entries(ui.draftHolds)) {
+            if (n <= 0) continue;
+            const target = byId.get(tid);
+            if (target) drawArc(me, target, n, true);
+          }
         }
       }
+    } else if (req && req.kind === "off_turn" && (ui.draftDashReachHold || 0) > 0) {
+      const me = byId.get(req.who);
+      if (me) drawReachHold(me, ui.draftDashReachHold, true);
     }
   }
 
@@ -2086,7 +2140,8 @@ export class TacticalBoard {
           ctx.fillStyle = "rgba(255, 110, 110, 0.72)";
           ctx.fillRect(bx, sy, 1, 4);
         } else {
-          const heldTotal = Object.values(u.holds || {}).reduce((a, b) => a + b, 0);
+          const heldTotal =
+            Object.values(u.holds || {}).reduce((a, b) => a + b, 0) + (u.reach_hold || 0);
           const retTotal = u.returning || 0;
           const readyRem = Math.max(0, u.stamina - stamSpend);
           const spendShown = Math.min(u.stamina, stamSpend);

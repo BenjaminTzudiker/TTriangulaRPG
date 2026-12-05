@@ -73,8 +73,8 @@ def _sample_map_text() -> str:
 
 
 def test_builder_schema_and_builtin_cloning() -> None:
-    schema = builder_schema("v0.13.2")
-    assert schema["ruleset"] == "v0.13.2"
+    schema = builder_schema("v0.13.3")
+    assert schema["ruleset"] == "v0.13.3"
     assert schema["equipment_table"] == "v0_12_2"
     assert len(schema["cores"]) == 4
     tree_ids = {ab["id"] for ab in schema["class_trees"]["abilities"]}
@@ -97,7 +97,7 @@ def test_builder_schema_and_builtin_cloning() -> None:
 def test_preview_character_budgets_prereqs_warnings_and_sandbox() -> None:
     # Legal level-3 Fighter with Tier-1 Great Weapon Training (EP=3+3+1=7 <= 10, AP=1+1=2 <= 3)
     res = preview_character(
-        {"name": "Vanguard", "ruleset": "v0.13.2", "build": _sample_fighter_build()}
+        {"name": "Vanguard", "ruleset": "v0.13.3", "build": _sample_fighter_build()}
     )
     assert res["valid"] is True
     assert res["errors"] == []
@@ -116,7 +116,7 @@ def test_preview_character_budgets_prereqs_warnings_and_sandbox() -> None:
     # Over-budget + unmet prereq: still derives live stats while reporting errors!
     over = _sample_fighter_build(abilities=["hold_the_line"])
     over["attributes"] = {"STR": 5, "AGI": 4, "FIN": 2, "INT": 0, "WIL": 0, "CUN": 0}
-    res_over = preview_character({"name": "Over", "ruleset": "v0.13.2", "build": over})
+    res_over = preview_character({"name": "Over", "ruleset": "v0.13.3", "build": over})
     assert res_over["valid"] is False
     assert any("Expertise" in e for e in res_over["errors"])
     assert any("Hold the Line" in e or "Hard to Shake" in e for e in res_over["errors"])
@@ -125,7 +125,7 @@ def test_preview_character_budgets_prereqs_warnings_and_sandbox() -> None:
     # Sandbox / Ignore Budget marks it valid!
     sandbox = dict(over)
     sandbox["budget"] = "ignore"
-    res_sb = preview_character({"name": "Boss", "ruleset": "v0.13.2", "build": sandbox})
+    res_sb = preview_character({"name": "Boss", "ruleset": "v0.13.3", "build": sandbox})
     assert res_sb["valid"] is True
 
     # Tactical warning for armor STR shortfall + shield STR threshold
@@ -138,7 +138,7 @@ def test_preview_character_budgets_prereqs_warnings_and_sandbox() -> None:
             "main": {"weapon": "shortsword", "grip": "one", "off_hand": "shield", "armor": "heavy"}
         },
     }
-    res_w = preview_character({"name": "HeavyWeak", "ruleset": "v0.13.2", "build": warn_build})
+    res_w = preview_character({"name": "HeavyWeak", "ruleset": "v0.13.3", "build": warn_build})
     assert res_w["valid"] is True
     assert any("Heavy armor requires STR" in w for w in res_w["warnings"])
     assert any("shield" in w.lower() for w in res_w["warnings"])
@@ -192,7 +192,7 @@ def test_custom_scenario_zip_export_cover_and_frozen_room(tmp_path: Path) -> Non
 
     sc_spec: dict[str, Any] = {
         "name": "Barricade Hold",
-        "ruleset": "v0.13.2",
+        "ruleset": "v0.13.3",
         "round_cap": 12,
         "seed": 7,
         "arena": "map",
@@ -247,7 +247,7 @@ def test_custom_scenario_zip_export_cover_and_frozen_room(tmp_path: Path) -> Non
     cov = preview_cover(
         {
             "map_text": _sample_map_text(),
-            "ruleset": "v0.13.2",
+            "ruleset": "v0.13.3",
             "x": 1,
             "y": 2,
             "combatants": [[1, 2], [6, 2]],
@@ -328,8 +328,8 @@ def test_http_creators_crud_and_spa_routes(tmp_path: Path) -> None:
                 assert b"TTriangulaRPG" in r.read()
 
         # Schema & built-in clone endpoints
-        st, schema = http_json("GET", "/api/builder/schema?ruleset=v0.13.2")
-        assert st == 200 and schema["ruleset"] == "v0.13.2"
+        st, schema = http_json("GET", "/api/builder/schema?ruleset=v0.13.3")
+        assert st == 200 and schema["ruleset"] == "v0.13.3"
         st, b_clone = http_json("GET", "/api/builds/l1_sample")
         assert st == 200 and b_clone["id"] == "l1_sample"
         st, s_clone = http_json("GET", "/api/scenarios/builtin/party_3v3")
@@ -362,7 +362,7 @@ def test_http_creators_crud_and_spa_routes(tmp_path: Path) -> None:
         sc_payload = {
             "name": "Quick Skirmish",
             "spec": {
-                "ruleset": "v0.13.2",
+                "ruleset": "v0.13.3",
                 "arena": "map",
                 "map_text": _sample_map_text(),
                 "combatants": [

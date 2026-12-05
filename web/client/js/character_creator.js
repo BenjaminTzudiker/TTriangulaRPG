@@ -11,7 +11,7 @@ function esc(s) {
   }[c]));
 }
 
-function defaultDraft(ruleset = "v0.13.2") {
+function defaultDraft(ruleset = "v0.13.3") {
   return {
     id: null,
     name: "New Hero",
@@ -78,7 +78,7 @@ export class CharacterCreator {
     } else if (opts.cloneBuiltin) {
       await this.cloneBuiltin(opts.cloneBuiltin);
     } else if (!this._mounted) {
-      this.draft = defaultDraft(cat.baseline_ruleset || "v0.13.2");
+      this.draft = defaultDraft(cat.baseline_ruleset || "v0.13.3");
       this.dirty = false;
     }
 
@@ -102,7 +102,7 @@ export class CharacterCreator {
         id: rec.id,
         name: rec.name || rec.id,
         notes: rec.notes || "",
-        ruleset: rec.ruleset || this.catalog?.baseline_ruleset || "v0.13.2",
+        ruleset: rec.ruleset || this.catalog?.baseline_ruleset || "v0.13.3",
         build: deepClone(rec.build),
       };
       this.dirty = false;
@@ -126,7 +126,7 @@ export class CharacterCreator {
         id: null,
         name: `${rec.name} (Copy)`,
         notes: `Cloned from built-in build ${name}`,
-        ruleset: this.catalog?.baseline_ruleset || "v0.13.2",
+        ruleset: this.catalog?.baseline_ruleset || "v0.13.3",
         build: deepClone(rec.build),
       };
       this.dirty = true;
@@ -145,7 +145,7 @@ export class CharacterCreator {
   }
 
   startNew() {
-    this.draft = defaultDraft(this.catalog?.baseline_ruleset || "v0.13.2");
+    this.draft = defaultDraft(this.catalog?.baseline_ruleset || "v0.13.3");
     this.dirty = false;
     this.previewLoadout = "main";
     this._renderAll();

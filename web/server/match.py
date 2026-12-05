@@ -586,11 +586,13 @@ class Room:
         os.replace(tmp, path)
 
     @classmethod
-    def load_file(cls, path: Path, data_dir: Path) -> Room:
+    def load_file(
+        cls, path: Path, data_dir: Path, library: CustomLibrary | None = None
+    ) -> Room:
         data = json.loads(path.read_text())
         spec = dict(data["spec"])
         spec["seed"] = int(data["seed"])
-        scenario, seed = scenario_from_match_spec(spec)
+        scenario, seed = scenario_from_match_spec(spec, library)
         room = cls(
             room_id=str(data["room_id"]),
             title=str(data.get("title") or scenario.name),
@@ -2258,7 +2260,7 @@ class RoomManager:
         if data_dir is not None and data_dir.exists():
             for path in sorted(data_dir.glob("*.json")):
                 try:
-                    room = Room.load_file(path, data_dir)
+                    room = Room.load_file(path, data_dir, self.library)
                     self._rooms[room.room_id] = room
                 except (ConfigError, RulesError, OSError, KeyError, ValueError) as exc:
                     print(

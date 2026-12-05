@@ -246,13 +246,20 @@ def test_oa_hold_choice_protocol_and_event_summaries() -> None:
     assert "choose" in " ".join(card_133["explanations"]["holds"]["lines"])
     assert "spent before Ready" in " ".join(card_132["explanations"]["holds"]["lines"])
 
+    # Hold the Line (reach_hold) counts toward Held stamina in tooltips and holds explanation
+    reach_view = _dummy_view("a", prof, reach_hold=3)
+    reach_card = combatant_card(reach_view, rules=v133)
+    assert reach_card["reach_hold"] == 3
+    assert any("Held: 3" in ln for ln in reach_card["explanations"]["stamina"]["lines"])
+    assert any("Hold the Line" in ln for ln in reach_card["explanations"]["holds"]["lines"])
+
     dec = format_event(OpportunityDeclined("a", "b", (1, 1)))
     assert "declines OA" in dec["summary"]
     unav = format_event(OpportunityUnavailable("a", "b", (1, 1), "cap_too_low"))
     assert "cannot make OA" in unav["summary"] and "OA cap" in unav["summary"]
 
 
-def _dummy_view(cid: str, prof: Any) -> Any:
+def _dummy_view(cid: str, prof: Any, *, reach_hold: int = 0) -> Any:
     from stamina_engine.agents.decisions import CombatantView
     from stamina_engine.rules.pricing import FRESH
 
@@ -263,12 +270,13 @@ def _dummy_view(cid: str, prof: Any) -> Any:
         gear=prof.loadouts[0],
         hp=prof.hp_max,
         max_stamina=prof.stamina_max,
-        stamina=prof.start_stamina,
+        stamina=prof.start_stamina - reach_hold,
         stamina_exact=True,
         status="active",
         trackers=FRESH,
         pos=(1, 1),
         holds={},
+        reach_hold=reach_hold,
         parked=0,
         free_move_left=prof.loadouts[0].movement,
         banked=0,
@@ -383,5 +391,3 @@ def test_candidate_abilities_wire_and_preview_cards() -> None:
     assert enc_push == {"action": "force_move", "dest": [3, 4]}
     assert decode_answer(fm_req, enc_push, rules) == push_ans
     assert decode_answer(fm_req, encode_answer("force_move", Pass()), rules) == Pass()
-
->>>>>>> 3ad34a9 (web: sync arena protocol, server, and UI for 27 candidate abilities)

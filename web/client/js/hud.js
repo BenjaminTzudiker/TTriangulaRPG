@@ -415,7 +415,8 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
       const sCurMax = Math.max(0, Math.min(sFull, u.stamina_max));
       const downByHp = u.hp <= 0;
       const lostCap = downByHp ? sFull : Math.max(0, sFull - sCurMax);
-      const heldTotal = Object.values(u.holds || {}).reduce((a, b) => a + b, 0);
+      const heldTotal =
+        Object.values(u.holds || {}).reduce((a, b) => a + b, 0) + (u.reach_hold || 0);
       const retTotal = u.returning || 0;
 
       const readyRem = downByHp ? 0 : Math.max(0, u.stamina - stamSpend);
@@ -525,13 +526,19 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
         })
         .join("");
 
-      const holdTags = Object.entries(u.holds || {})
-        .filter(([, n]) => n > 0)
-        .map(
-          ([tid, n]) =>
-            `<span class="stat-tag hold-tag has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="holds">Hold ${esc(tid)}:${n}</span>`
-        )
-        .join("");
+      const reachHoldTag =
+        (u.reach_hold || 0) > 0
+          ? `<span class="stat-tag hold-tag has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="holds">Hold Reach:${u.reach_hold}</span>`
+          : "";
+      const holdTags =
+        reachHoldTag +
+        Object.entries(u.holds || {})
+          .filter(([, n]) => n > 0)
+          .map(
+            ([tid, n]) =>
+              `<span class="stat-tag hold-tag has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="holds">Hold ${esc(tid)}:${n}</span>`
+          )
+          .join("");
       const retTag = retTotal
         ? `<span class="stat-tag has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="stamina">Ret:${retTotal}</span>`
         : "";

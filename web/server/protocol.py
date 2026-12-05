@@ -774,11 +774,13 @@ def combatant_explanations(
             f"Prone penalty: +{mv_rule.prone_stamina_extra()} stamina on melee attacks, OAs, "
             "shots, aims, and paid blocks"
         )
-    held_total = sum(v.holds.values())
+    held_total = sum(v.holds.values()) + v.reach_hold
     stam_lines.append(
         f"Ready: {v.stamina} · Held: {held_total} · Returning: {v.parked}"
         + ("" if v.stamina_exact else " (estimated)")
     )
+    if v.reach_hold > 0:
+        stam_lines.append(f"Hold the Line (entire reach): {v.reach_hold} stam")
 
     rec_lines = [
         f"Regains +{v.profile.recovery} stamina at the end of turn (capped at Max Stamina)."
@@ -972,8 +974,16 @@ def combatant_explanations(
         },
         "holds": {
             "title": "Held Stamina",
-            "summary": "Stamina committed onto an enemy to punish movement and boost OAs.",
+            "summary": "Stamina committed onto enemies (or your reach) to punish movement and OAs.",
             "lines": [
+                *(
+                    [
+                        f"Hold the Line active: {v.reach_hold} stam held across your melee reach "
+                        "(applies to every enemy in reach; does not end when an enemy leaves)."
+                    ]
+                    if v.reach_hold > 0
+                    else []
+                ),
                 "Adds +N to the target's cost to avoid your OA on the first square it leaves.",
                 (
                     "Adds +N to your OA stamina cap against that target (you choose how much "

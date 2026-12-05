@@ -2,7 +2,7 @@
 # register (engine convention), the library's Fighter core grants every v0.9 table weapon.
 
 [cores.fighter]
-proficiencies = ["dagger", "shortsword", "longsword", "spear", "greatsword", "greataxe", "shortbow", "longbow"]
+proficiencies = ["dagger", "shortsword", "longsword", "rapier", "javelin", "spear", "greatsword", "greataxe", "shortbow", "longbow"]
 
 [cores.rogue]
 proficiencies = []

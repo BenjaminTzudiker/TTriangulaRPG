@@ -66,6 +66,22 @@ class DamageExpr:
 
 
 @dataclass(frozen=True)
+class ThrownSpec:
+    """Thrown ranged attack profile attached to a 1H melee weapon (Packet 0.13.3)."""
+
+    base: int  # shot cost
+    damage: DamageExpr
+    band_width: int
+    properties: frozenset[str] = frozenset()
+    strength: int = 0
+    piercing: int = 0
+
+    @property
+    def precise(self) -> bool:
+        return "precise" in self.properties
+
+
+@dataclass(frozen=True)
 class Weapon:
     name: str
     base: int
@@ -78,6 +94,7 @@ class Weapon:
     strength: int = 0  # Strength N: the bow's Strength requirement (shortens its bands)
     piercing: int = 0  # Piercing N: ignores N armor (Hammer is Piercing 1)
     grip_reaches: tuple[tuple[str, int], ...] = ()  # per-grip reach override (0.11.1 spear)
+    thrown: ThrownSpec | None = None  # Packet 0.13.3: optional thrown ranged profile
 
     def damage(self, grip: str) -> DamageExpr:
         for name, expr in self.grips:
@@ -97,9 +114,13 @@ class Weapon:
 
     @property
     def precise(self) -> bool:
-        """Precise (shortbows): Finesse counts like aim, and the aim limit is the higher of
-        the damage roll and Finesse."""
+        """Precise (shortbows, thrown daggers): Finesse counts like aim, and the aim limit is
+        the higher of the damage roll and Finesse."""
         return "precise" in self.properties
+
+    @property
+    def is_thrown(self) -> bool:
+        return self.thrown is not None
 
 
 @dataclass(frozen=True)
@@ -151,6 +172,20 @@ def _find[T: (Weapon, Armor, Shield)](items: tuple[T, ...], name: str, what: str
     raise ConfigError(f"no {what} {name!r}")
 
 
+def _thrown(name: str, data: dict[str, Any]) -> ThrownSpec:
+    unknown = set(data) - {"base", "damage", "band_width", "properties", "strength", "piercing"}
+    if unknown:
+        raise ConfigError(f"weapon {name}.thrown: unknown fields {sorted(unknown)}")
+    return ThrownSpec(
+        base=int(data["base"]),
+        damage=DamageExpr.parse(str(data["damage"])),
+        band_width=int(data["band_width"]),
+        properties=frozenset(data.get("properties", ())),
+        strength=int(data.get("strength", 0)),
+        piercing=int(data.get("piercing", 0)),
+    )
+
+
 def _weapon(name: str, data: dict[str, Any]) -> Weapon:
     grips = data.get("grips", {})
     if not grips:
@@ -158,11 +193,13 @@ def _weapon(name: str, data: dict[str, Any]) -> Weapon:
     properties = frozenset(data.get("properties", ()))
     unknown = set(data) - {
         "base", "reach", "ranged", "ranges", "properties", "grips", "band_width", "strength",
-        "piercing", "grip_reach",
+        "piercing", "grip_reach", "thrown",
     }  # fmt: skip
     if unknown:
         raise ConfigError(f"weapon {name}: unknown fields {sorted(unknown)}")
     grip_reach = data.get("grip_reach", {})
+    raw_thrown = data.get("thrown")
+    thrown = _thrown(name, raw_thrown) if isinstance(raw_thrown, dict) else None
     return Weapon(
         name=name,
         base=int(data["base"]),
@@ -176,6 +213,7 @@ def _weapon(name: str, data: dict[str, Any]) -> Weapon:
         # Packet: Weapon Properties: Hammer is Piercing 1.
         piercing=int(data.get("piercing", 1 if "hammer" in properties else 0)),
         grip_reaches=tuple((str(g), int(r)) for g, r in grip_reach.items()),
+        thrown=thrown,
     )
 
 
@@ -217,10 +255,14 @@ def load_table(weapons: str = "v0_9", armor: str = "armor") -> EquipmentTable:
             return base
         name = weapons
 
-    def merge[T: (Weapon, Armor, Shield)](items: tuple[T, ...], new: dict[str, T]) -> tuple[T, ...]:
-        kept = [new.pop(i.name, i) for i in items]
+    def merge[T: (Weapon, Armor, Shield)](
+        items: tuple[T, ...], new: dict[str, T], remove: frozenset[str] = frozenset()
+    ) -> tuple[T, ...]:
+        kept = [new.pop(i.name, i) for i in items if i.name not in remove]
         return tuple(kept + list(new.values()))
 
+    table_meta = overlay.get("table", {})
+    remove_weapons = frozenset(str(x) for x in table_meta.get("remove_weapons", ()))
     rules = overlay.get("rules", {})
     unknown = set(rules) - {"step_floor", "str_cap"}
     if unknown:
@@ -230,7 +272,9 @@ def load_table(weapons: str = "v0_9", armor: str = "armor") -> EquipmentTable:
     return EquipmentTable(
         name=name,
         weapons=merge(
-            base.weapons, {n: _weapon(n, d) for n, d in overlay.get("weapons", {}).items()}
+            base.weapons,
+            {n: _weapon(n, d) for n, d in overlay.get("weapons", {}).items()},
+            remove_weapons,
         ),
         armor=merge(
             base.armor, {n: Armor(name=n, **d) for n, d in overlay.get("armor", {}).items()}

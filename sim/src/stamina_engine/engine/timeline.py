@@ -260,7 +260,7 @@ def command_loop(b: Battle, c: CombatantState) -> None:
         elif isinstance(answer, Attack):
             melee_attack(b, c, b.state.get(answer.target))
         elif isinstance(answer, Shoot):
-            shoot(b, c, b.state.get(answer.target))
+            shoot(b, c, b.state.get(answer.target), hand=answer.hand)
         elif isinstance(answer, Draw):
             draw(b, c, answer.loadout, on_turn=True)
         elif isinstance(answer, UseAbility):

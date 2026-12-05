@@ -78,36 +78,36 @@ def test_pinned_log_hashes(
 
 
 GRID_PINNED = [
-    ("archer_wall.toml", 2, "bbde0f67973609e89b6250a3b6fb26954c4017f6a0cdee3a88aea711d668b849"),
+    ("archer_wall.toml", 2, "45532ed183e6711782578261932a5fe21398b061122c998bf310df5d1e9144fd"),
     (
         "one_v_three_corridor.toml",
         0,
-        "c12dbecbfd150755251fa55182dc5b5fa5399f7bdbbdb842d3a8e2903d1690fd",
+        "e8755d1790aefe6123e4ca4247209c1476f0c237f2cff701f657b9633b11023c",
     ),
     (
         "reach_chokepoint.toml",
         3,
-        "2dc57dcadf1362be43b50d382014e683a2b57af66c3e57b19c3b06de002a18d5",
+        "791c06f6741930597ce64b17a6c2ece1a9be3e56f0c76e6a204b5716a8ee42c3",
     ),
     (
         "extraction_3v3.toml",  # objectives (O1)
         0,
-        "238967297294002ee620e2222340094d04be4abd4cbd79a91efc257a30165cea",
+        "0ea7efaf7aa719a2bef862f6aebc99cdc2f3f651d6f5e3152edda44a2d97521a",
     ),
     (
         "breakthrough_3v3.toml",  # objectives (O1)
         0,
-        "fbd9ef7aea23b8d0cd83b72f6893732fe92f73bc1ac26f4ed3b0ccefb8aa5908",
+        "e65505173ecd2166018ccb7239aee8c8df04161fa6e811763fe3767afc9c2c0d",
     ),
     (
         "hold_hill_3v3.toml",  # objectives (O1)
         0,
-        "48bc0f6565c097b52cd52e3f4a6881fdb5afe175c7f56600a74c34e9824bc4ff",
+        "ad274e3037ded022b1b577e9e5b4e83d9008800930f85a751b5d5a4f0fb5243d",
     ),
     (
         "hold_the_door_1v3.toml",  # objectives (O1)
         0,
-        "da4f6ef0436c5f3dead72547ec8ac527290265c07bd31b910533a0d3e920bead",
+        "71fdeae2e1a11aba2f8a1e3289d9e59546b9c5f40b11288542cc83dc8278b127",
     ),
 ]
 
@@ -116,7 +116,8 @@ GRID_PINNED = [
 def test_pinned_grid_log_hashes(scenario: str, trial: int, expected: str) -> None:
     """Grid battles (tactical and scripted agents, OAs, holds and dash phases), under each
     scenario's own ruleset: the baseline (now v0.13.3). The hashes moved with v0.13.3's
-    changes (BattleStarted ruleset digest for opportunity.hold_spend_order = choice, plus
+    changes (BattleStarted ruleset digest for opportunity.hold_spend_order = choice,
+    ranged.thrown_weapons = true, resources.second_wind_turn_start = true, plus
     OpportunityDeclined and OpportunityUnavailable events)."""
     from pathlib import Path
 

@@ -8,6 +8,7 @@ from stamina_engine.agents.decisions import (
     Attack,
     Avoid,
     Draw,
+    EndTurn,
     Holds,
     Move,
     OATake,
@@ -265,16 +266,56 @@ def test_hard_to_shake_persists_across_leaving_and_tumble_pays_once() -> None:
     assert [e.amount for e in res_t.log if isinstance(e, Spent) and e.category == "avoid"] == [3]
 
 
-def test_unshaken_erodes_hold_on_small_wound_and_breaks_on_large() -> None:
+def test_unshaken_keeps_hold_on_small_wound_clamps_max_and_breaks_on_large() -> None:
     field = parse_map(".....\n.....\n.....")
     # Fighter with WIL=3 and Unshaken holds 4 on A.
-    # A attacks with dagger (1d4 + 1 + STR 0): roll 1 -> 2 dmg (<= WIL 3), hold 4 -> 2.
+    # Packet 0.13.3: no per-hold erosion; attack HP loss <= WIL keeps holds intact, subject only
+    # to normal maximum-stamina clamping.
     holder = _profile(attrs=Attributes(STR=0, AGI=0, FIN=0, WIL=3), abilities=("unshaken",))
     attacker_small = _profile(
         attrs=Attributes(STR=0),
         loadouts=(("main", Loadout(armor="none", weapon="dagger", grip="one")),),
     )
-    res_small = Battle(
+    # Case 1: F (L25: max_stam=19, rec=7) spends 9 stam (3-step longsword: 2+3+4) before end of
+    # turn, recovering +7 to 17/19 (13 ready + 4 held = 17, 2 below max_stamina).
+    # Taking 2 HP damage drops max_stamina 19 -> 17 (over = 0) -> FULL hold of 4 stays intact!
+    res_no_clamp = Battle(
+        RULES,
+        [
+            Entrant(
+                "F",
+                "A",
+                holder,
+                Listed(
+                    turns=[Attack("A"), EndTurn()],
+                    commit=[3],
+                    hold_answers=[Holds({"A": 4})],
+                ),
+                "",
+                (1, 1),
+            ),  # type: ignore[arg-type]
+            Entrant(
+                "A",
+                "B",
+                attacker_small,  # type: ignore[arg-type]
+                Listed(turns=[Attack("F")], commit=[1], block_answers=[Blocks(5, 0)]),
+                "",
+                (2, 1),
+            ),
+        ],
+        Dice({"initiative": [12, 12, 1, 1], "attack:F": [1, 1, 1], "attack:A": [1]}),
+        seed=0,
+        round_cap=1,
+        check=True,
+        field=field,
+    ).run()
+    assert res_no_clamp.state.get("F").holds.get("A") == 4
+    assert res_no_clamp.state.get("F").parked == 0
+
+    # Case 2: F is at full 14/14 stamina (10 ready + 4 held). Taking 2 HP damage drops max_stamina
+    # 14 -> 12 (over = 2). Unshaken keeps the hold from breaking, but max-stamina clamping still
+    # drops 2 excess stamina (tokens-first clamps hold 4 -> 2) regardless of Will.
+    res_clamp = Battle(
         RULES,
         [
             Entrant("F", "A", holder, Listed(hold_answers=[Holds({"A": 4})]), "", (1, 1)),  # type: ignore[arg-type]
@@ -293,11 +334,10 @@ def test_unshaken_erodes_hold_on_small_wound_and_breaks_on_large() -> None:
         check=True,
         field=field,
     ).run()
-    # Dagger roll 1 + 1 = 2 HP damage <= WIL 3 => hold erodes 4 -> 2; eroded 2 absorbs max-stam drop
-    assert res_small.state.get("F").holds.get("A") == 2
-    assert res_small.state.get("F").parked == 0
+    assert res_clamp.state.get("F").holds.get("A") == 2
+    assert res_clamp.state.get("F").parked == 0
 
-    # Roll 4 -> 5 HP damage (> WIL 3) => hold breaks completely (max stam drops by 5, trimming hold)
+    # Case 3: Roll 4 -> 5 HP damage (> WIL 3) => hold breaks completely.
     res_big = Battle(
         RULES,
         [

@@ -63,6 +63,10 @@ class CombatantState:
     ready_poise_spent: int = 0  # Ready Poise (Monk T2): stamina held in opening dash phase
     cornered_used: bool = False  # Cornered (Barbarian T3): free step used this turn
     no_oa_until_phase_end: bool = False  # Intercept (Fighter T2): no OAs rest of turn/dash phase
+    # Packet 0.13.3: thrown weapon hand emptiness & turn-start Second Wind guard
+    main_thrown: bool = False
+    off_thrown: bool = False
+    acted_or_moved_this_turn: bool = False
 
     @property
     def hp(self) -> int:
@@ -84,7 +88,7 @@ class CombatantState:
 
     @property
     def gear(self) -> LoadoutProfile:
-        return self.profile.loadout(self.loadout)
+        return self.profile.loadout_state(self.loadout, self.main_thrown, self.off_thrown)
 
     @property
     def set_aside(self) -> int:

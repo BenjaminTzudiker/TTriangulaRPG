@@ -105,6 +105,11 @@ class RangedRule(Component):
         against the shot dived against (True) or the two give the larger of the two (False)."""
         return True
 
+    def allows_thrown(self) -> bool:
+        """Packet 0.13.3: whether Thrown melee weapons (dagger, javelin) can be thrown as
+        one-handed ranged attacks (also selects the v0_13_3 equipment table)."""
+        return False
+
     def band(self, distance: int, ranges: tuple[int, ...], band_width: int = 0) -> str:
         """short, medium, long or beyond, from the weapon's three ranges. With linear bands,
         "band N" (band 1 is short) from the wielder's band width, or beyond if it can't
@@ -232,6 +237,8 @@ class V09Ranged(RangedRule):
     # Packet 0.13.0 (revised): Prone's +1 RD doesn't stack with the dive bonus when false.
     # Default True is the stacking reading, so earlier digests don't move.
     prone_dive_stack: bool = True
+    # Packet 0.13.3: thrown weapon attacks (dagger, javelin) and the v0_13_3 weapon table.
+    thrown_weapons: bool = False
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -259,6 +266,9 @@ class V09Ranged(RangedRule):
 
     def prone_stacks_with_dive(self) -> bool:
         return self.prone_dive_stack
+
+    def allows_thrown(self) -> bool:
+        return self.thrown_weapons
 
     def aim_base(self) -> int:
         return self.aim_cost_base

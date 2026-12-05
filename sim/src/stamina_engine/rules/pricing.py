@@ -4,6 +4,7 @@ Quotes are pure: they read the RuleSet and a Trackers snapshot and never change 
 Quote says what it costs and how far it moves the on-turn or off-turn track.
 """
 
+from collections import Counter
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
@@ -604,15 +605,19 @@ class Pricing:
             else:
                 return None
 
-        # 3. Newly drawn weapons.
-        cur_weapons = {
+        # 3. Newly drawn weapons (multiset difference handles drawing a 2nd copy, e.g. 2 daggers).
+        cur_counts = Counter(
             w.name for w in (current.weapon, current.off_hand_weapon) if w is not None
-        }
-        new_weapons = [
-            w
-            for w in (new.weapon, new.off_hand_weapon)
-            if w is not None and w.name not in cur_weapons
-        ]
+        )
+        rem_counts = Counter(cur_counts)
+        new_weapons = []
+        for w in (new.weapon, new.off_hand_weapon):
+            if w is None:
+                continue
+            if rem_counts[w.name] > 0:
+                rem_counts[w.name] -= 1
+            else:
+                new_weapons.append(w)
         if not free_window:
             for w in new_weapons:
                 if w.quick_draw and quick_hands:

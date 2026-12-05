@@ -1,4 +1,4 @@
-"""Class trees and the 27 Packet candidate abilities (Packet: Class Trees, Candidate Abilities).
+"""Class trees and the 28 Packet candidate abilities (Packet: Class Trees, Candidate Abilities).
 
 Authoritative catalog of martial class trees (Fighter, Rogue, Barbarian, Monk), tier
 unlocks, prerequisites, AP costs, and rules descriptions. Used by `model/build.py` for
@@ -46,8 +46,8 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         trees=(("fighter", 1),),
         summary="Heavy melee weapons (base 3) gain +1 reach.",
         details=(
-            "Heavy melee weapons (base cost 3) reach 1 square further (e.g., greatsword/greataxe "
-            "reach 2).",
+            "Heavy melee weapons (base cost 3) reach 1 square further (e.g., greatsword "
+            "reaches 2).",
             "Also widens the squares you threaten for opportunity attacks and holds.",
         ),
     ),
@@ -63,6 +63,19 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "Grants the ally your shield's bonus (+1 MD at STR 2+, +1 RD at STR 1+) without "
             "removing your own.",
             "One Interpose per attack; does not stack with a shield the ally already uses.",
+        ),
+    ),
+    TreeAbilitySpec(
+        id="quick_throw",
+        name="Quick Throw",
+        trees=(("fighter", 1), ("rogue", 1)),
+        summary="Thrown weapons gain +1 sq band width; free weapon draw right after throwing.",
+        details=(
+            "Your Thrown weapons (dagger, javelin) gain +1 square to their range band width.",
+            "Immediately after throwing a weapon you are holding, you may draw a weapon for free "
+            "(0 stamina and not an action, even though you just shot).",
+            "Requires a free hand (such as the hand you just threw with); shields still follow "
+            "normal equip rules.",
         ),
     ),
     TreeAbilitySpec(
@@ -161,12 +174,14 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         id="unshaken",
         name="Unshaken",
         trees=(("fighter", 3),),
-        summary="Attacks dealing HP loss ≤ your Will erode active holds instead of breaking them.",
+        summary="Attacks dealing HP loss ≤ your Will do not end your active holds.",
         details=(
-            "When an attack costs you HP no greater than your Will (and Will > 0), each active "
-            "hold loses that much held stamina (to returning) instead of breaking.",
-            "A hold reduced to 0 ends; an attack costing more HP than your Will breaks all holds "
-            "as usual.",
+            "When a single attack costs you HP no greater than your Will (and Will > 0), your "
+            "active holds don't end.",
+            "With Will 0, any HP loss still ends your holds; if a single attack costs more HP "
+            "than your Will, all holds end as usual.",
+            "Held stamina still counts toward maximum stamina: if a wound drops max stamina "
+            "below ready + held + returning, excess stamina is still dropped regardless of Will.",
         ),
     ),
     # --- Rogue (Tier 1 -> Tier 3) ---

@@ -30,6 +30,7 @@ cancels only when it can no longer afford the shot or is incapacitated (agents n
 by choice).
 """
 
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import replace
 
@@ -75,7 +76,8 @@ from stamina_engine.engine.procedures.opportunity import OAContext, opportunity_
 from stamina_engine.grid.battlefield import Cell
 from stamina_engine.grid.geometry import distance
 from stamina_engine.grid.los import Cover, cover
-from stamina_engine.grid.threat import body, threatened_by
+from stamina_engine.grid.threat import body, ranged_weapon_for, threatened_by
+from stamina_engine.model.derive import WeaponProfile
 from stamina_engine.model.state import CombatantState
 from stamina_engine.rules.exchange import AttackRoll, roll_shot
 from stamina_engine.rules.pricing import Quote
@@ -112,30 +114,51 @@ def cover_from(
     return cover(b.field, b.rules.grid, shooter.pos, spot, _others(b, shooter, target))
 
 
+def _affordable_ranged_options(
+    b: Battle, c: CombatantState, max_spend: int | None = None
+) -> list[tuple[WeaponProfile, str]]:
+    """All ranged or thrown weapon profiles `c` currently holds and can afford a 0-aim shot with."""
+    gear = c.gear
+    candidates: list[tuple[WeaponProfile, str]] = []
+    if gear.weapon is not None and gear.weapon.ranged:
+        candidates.append((gear.weapon, "bow"))
+    else:
+        main_t = gear.weapon.thrown if gear.weapon is not None else None
+        off_t = gear.off_hand_weapon.thrown if gear.off_hand_weapon is not None else None
+        if main_t is not None and off_t is not None and main_t.name == off_t.name:
+            candidates.append((off_t, "off"))
+        else:
+            if main_t is not None:
+                candidates.append((main_t, "main"))
+            if off_t is not None:
+                candidates.append((off_t, "off"))
+    limit = c.stamina if max_spend is None else min(c.stamina, max_spend)
+    prone_extra = b.rules.movement.prone_stamina_extra() if c.prone else 0
+    extra = gear.armor_action_extra + prone_extra
+    return [
+        (w, hand)
+        for w, hand in candidates
+        if b.pricing.ranged_attack(w.base, 0, c.trackers, extra=extra).total <= limit
+    ]
+
+
 def shot_targets(
     b: Battle, c: CombatantState, max_spend: int | None = None
 ) -> tuple[str, ...]:
-    """Enemies its ranged weapon can target now, if the shot itself is affordable."""
-    weapon = c.gear.weapon
-    if b.field is None or c.pos is None or weapon is None or not weapon.ranged:
+    """Enemies its ranged or thrown weapon can target now, if the shot itself is affordable."""
+    if b.field is None or c.pos is None:
         return ()
-    limit = c.stamina if max_spend is None else min(c.stamina, max_spend)
-    prone_extra = b.rules.movement.prone_stamina_extra() if c.prone else 0
-    if (
-        b.pricing.ranged_attack(
-            weapon.base, 0, c.trackers, extra=c.gear.armor_action_extra + prone_extra
-        ).total
-        > limit
-    ):
+    weapons = _affordable_ranged_options(b, c, max_spend=max_spend)
+    if not weapons:
         return ()
     out = []
     for o in b.state.enemies_of(c):
         if not o.active or o.pos is None:
             continue
-        band = b.rules.ranged.band(
-            distance(c.pos, o.pos, b.rules.grid), weapon.ranges, weapon.band_width
-        )
-        if band != "beyond" and cover_from(b, c, o) < Cover.TOTAL:
+        dist = distance(c.pos, o.pos, b.rules.grid)
+        if any(
+            b.rules.ranged.band(dist, w.ranges, w.band_width) != "beyond" for w, _ in weapons
+        ) and cover_from(b, c, o) < Cover.TOTAL:
             out.append(o.id)
     return tuple(out)
 
@@ -215,11 +238,21 @@ def shoot(
     target: CombatantState,
     max_spend: int | None = None,
     on_commit: Callable[[int], None] | None = None,
+    hand: str = "",
 ) -> bool:
-    weapon = shooter.gear.weapon
-    assert (
-        weapon is not None and weapon.ranged and shooter.pos is not None and target.pos is not None
-    )
+    picked = ranged_weapon_for(shooter.gear, hand)
+    if picked is not None and not hand:
+        limit0 = shooter.stamina if max_spend is None else min(shooter.stamina, max_spend)
+        prone0 = b.rules.movement.prone_stamina_extra() if shooter.prone else 0
+        extra0 = shooter.gear.armor_action_extra + prone0
+        min_cost = b.pricing.ranged_attack(picked[0].base, 0, shooter.trackers, extra=extra0).total
+        if min_cost > limit0:
+            alt = ranged_weapon_for(shooter.gear, "off")
+            if alt is not None:
+                picked = alt
+    assert picked is not None and shooter.pos is not None and target.pos is not None
+    weapon, hand_used = picked
+    assert weapon.ranged
     r = b.rules.ranged
     grid = b.rules.grid
     declared: tuple[str, ...] | None = None
@@ -232,15 +265,18 @@ def shoot(
             declared = b.arena.threatening(b.state, shooter, shooter.pos)
         melee_at_declaration = point_blank(b, target, shooter)
         start_loadout = shooter.loadout
+        start_thrown = (shooter.main_thrown, shooter.off_thrown)
         if b.rules.opportunity.point_blank_first():
             point_blank_oas(b, shooter)
             if b.outcome is not None or not shooter.active:
                 b.ops.emit(ShotCancelled(shooter.id, target.id, "incapacitated"))
                 return False
+            still_picked = ranged_weapon_for(shooter.gear, hand)
             if (
                 shooter.loadout != start_loadout
-                or shooter.gear.weapon is None
-                or not shooter.gear.weapon.ranged
+                or (shooter.main_thrown, shooter.off_thrown) != start_thrown
+                or still_picked is None
+                or still_picked[0].name != weapon.name
             ):
                 b.ops.emit(ShotCancelled(shooter.id, target.id, "drew a weapon"))
                 return False
@@ -314,6 +350,9 @@ def shoot(
             steady_aim_unit=steady_unit if steady_quotes else 0,
             steady_aim_quotes=tuple(steady_quotes),
             steady_aim_held_spent=tuple(steady_held_spent),
+            hand=hand_used,
+            thrown=weapon.is_thrown,
+            weapon_name=weapon.name,
         )
         aim_choice = b.broker.aim(request)
         aims = aim_choice.aims if isinstance(aim_choice, AimChoice) else aim_choice
@@ -332,6 +371,8 @@ def shoot(
         b.ops.spend(shooter, paid_quote, "shot")
         if b.state.turn_of == shooter.id or b.rules.ranged.draw_rules_mode() == "v0_12_1":
             b.ops.use_weapon(shooter, bow=True)
+        if weapon.is_thrown:
+            b.ops.throw_weapon(shooter, weapon.name, hand_used)
         if aims < required:
             b.ops.emit(ShotMissed(shooter.id, target.id, f"{band} range needs {required} aims"))
         else:
@@ -355,7 +396,7 @@ def shoot(
             faces = tuple(f for s in attack.steps for f in s.faces)
             b.ops.emit(AttackRolled(shooter.id, faces, attack.total, attack.crit_dice))
             level, squares, dived = dive(
-                b, shooter, target, attack, level, at, melee_at_declaration
+                b, shooter, target, attack, level, at, melee_at_declaration, weapon=weapon
             )
             if b.outcome is None:
                 attack = at(None)
@@ -403,6 +444,13 @@ def shoot(
                 lose_hp(b, target, outcome)
     if b.outcome is None and shooter.active and not b.rules.opportunity.point_blank_first():
         point_blank_oas(b, shooter, declared)
+    if (
+        weapon.is_thrown
+        and b.outcome is None
+        and shooter.active
+        and "quick_throw" in shooter.profile.abilities
+    ):
+        quick_throw_draw(b, shooter, target)
     return True
 
 
@@ -421,6 +469,7 @@ def dive(
     level: Cover,
     at: Callable[[Cell | None], AttackRoll],
     declared_melee: bool = False,
+    weapon: WeaponProfile | None = None,
 ) -> tuple[Cover, int, bool]:
     """Step 4: the target may react with off-turn movement (at most ranged.reaction_purchases
     purchases, if capped), or (Packet 0.13.0) spend 1 dash to drop prone in place, or spend
@@ -455,8 +504,8 @@ def dive(
         d: _dive_cover_level(target, r.dive_cover(int(cover_from(b, shooter, target, d))), True)
         for d in moves.destinations
     }
-    weapon = shooter.gear.weapon
-    assert weapon is not None
+    shot_weapon = weapon if weapon is not None else shooter.gear.weapon
+    assert shot_weapon is not None
     rich = r.measures_after_reaction() or r.reaction_defense() > 0
     step_cost = b.rules.movement.prone_move_multiplier() if target.prone else 1
 
@@ -485,7 +534,7 @@ def dive(
             if rich
             else {}
         ),
-        faced_armor(target, weapon) if rich else None,
+        faced_armor(target, shot_weapon) if rich else None,
         attack.limit,
         can_dive_prone,
         dive_prone_cost,
@@ -620,5 +669,57 @@ def react_draw(
     answer = b.broker.react_draw(req)
     if isinstance(answer, Draw):
         draw(b, target, answer.loadout, on_turn=False)
+        return True
+    return False
+
+
+def quick_throw_draw_options(b: Battle, c: CombatantState) -> tuple[DrawOption, ...]:
+    """Quick Throw (Fighter T1 / Rogue T1): loadouts reachable by drawing 1 weapon into a free
+    hand immediately after throwing, with 0 stamina and no action (armor & shield unchanged)."""
+    if not c.active:
+        return ()
+    cur = c.gear
+    cur_counts = Counter(w.name for w in (cur.weapon, cur.off_hand_weapon) if w is not None)
+    out: list[DrawOption] = []
+    for lo in c.profile.loadouts:
+        if lo.armor_name != cur.armor_name or lo.shield != cur.shield:
+            continue
+        new_counts = Counter(w.name for w in (lo.weapon, lo.off_hand_weapon) if w is not None)
+        if not all(new_counts[k] >= v for k, v in cur_counts.items()):
+            continue
+        if (
+            cur.weapon is not None
+            and lo.weapon is not None
+            and cur.weapon.name == lo.weapon.name
+            and cur.weapon.grip != lo.weapon.grip
+        ):
+            continue
+        if sum((new_counts - cur_counts).values()) != 1:
+            continue
+        out.append(DrawOption(lo.name, Quote(())))
+    return tuple(out)
+
+
+def quick_throw_draw(b: Battle, shooter: CombatantState, target: CombatantState) -> bool:
+    """Quick Throw (Fighter T1 / Rogue T1): immediately after throwing a held weapon, offer a
+    free weapon draw (0 stamina, not an action) into a free hand."""
+    draws = quick_throw_draw_options(b, shooter)
+    if not draws:
+        return False
+    req = ReactDrawRequest(
+        shooter.id,
+        b.observe(shooter.id),
+        b.context.path(),
+        target.id,
+        0,
+        0,
+        True,
+        draws,
+        reason="quick_throw",
+    )
+    answer = b.broker.react_draw(req)
+    if isinstance(answer, Draw):
+        b.ops.draw(shooter, answer.loadout, 0)
+        b.ops.ability_used(shooter, "quick_throw", "post_throw", 0)
         return True
     return False

@@ -205,6 +205,7 @@ class Pass:
 @dataclass(frozen=True)
 class Shoot:
     target: str
+    hand: str = ""  # "" = default (bow/main/off), or explicit "main" / "off" for thrown weapons
 
 
 @dataclass(frozen=True)
@@ -337,6 +338,9 @@ class AimRequest:
     steady_aim_unit: int = 0
     steady_aim_quotes: tuple[Quote, ...] = ()
     steady_aim_held_spent: tuple[int, ...] = ()
+    hand: str = ""  # "bow", "main", or "off" (Packet 0.13.3 thrown weapons)
+    thrown: bool = False  # True when throwing a weapon rather than firing a bow
+    weapon_name: str = ""  # Weapon being shot or thrown
 
     @property
     def max_aims(self) -> int:
@@ -394,7 +398,8 @@ class DiveRequest:
 @dataclass(frozen=True)
 class ReactDrawRequest:
     """Step 4 (Reactions) of an attack against you (packet 0.12.1): draw a weapon after
-    seeing the roll and before blocking, or pass."""
+    seeing the roll and before blocking, or pass. Also used by Quick Throw (reason='quick_throw')
+    for its free post-throw weapon draw."""
 
     who: str
     observation: Observation
@@ -404,6 +409,7 @@ class ReactDrawRequest:
     crit_dice: int
     ranged: bool
     draws: tuple[DrawOption, ...]
+    reason: str = "reaction"  # "reaction" (pre-block) or "quick_throw" (free post-throw draw)
 
     @property
     def option_count(self) -> int:

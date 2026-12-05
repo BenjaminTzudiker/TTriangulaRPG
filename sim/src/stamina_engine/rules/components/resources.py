@@ -68,6 +68,11 @@ class ResourceRule(Component):
         """Held stamina per Poised Guard perfect block, or None if the loadout forbids it."""
         return None if (armor > 0 or has_shield) else 1
 
+    def second_wind_at_turn_start(self) -> bool:
+        """Packet 0.13.3: Second Wind may also be used at the start of your turn before you
+        move or take any action."""
+        return False
+
     def expertise_budget(self, level: int) -> int:
         raise NotImplementedError
 
@@ -109,6 +114,7 @@ class V09Resources(ResourceRule):
     strain_enabled: bool = True  # shelved in packet 0.12.0 (Ledger H-10)
     cores_mode: str = "strain"  # "in_fight" in packet 0.12.0
     poised_guard_mode: str = "unarmored_only"  # "armor_tax" in packet 0.12.4
+    second_wind_turn_start: bool = False  # Packet 0.13.3: usable at turn start before acting
 
     def hp_max(self, strength: int) -> int:
         """v0.9: 6 + Strength. 0.9.1: 6 + 2 per even; 0.9.2: 8 + 2 per even; 0.12.2: 10 + 2."""
@@ -139,6 +145,9 @@ class V09Resources(ResourceRule):
         if self.poised_guard_mode == "armor_tax":
             return 1 + max(0, armor) + (2 if has_shield else 0)
         return None if (armor > 0 or has_shield) else 1
+
+    def second_wind_at_turn_start(self) -> bool:
+        return self.second_wind_turn_start
 
     def expertise_budget(self, level: int) -> int:
         """4 + levels 1..L whose last digit grants Expertise (L1 gives 5)."""

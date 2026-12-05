@@ -400,7 +400,7 @@ class TacticalAgent:
             step = self._toward(board, request.moves, g)
             if step is not None:
                 return step
-        if request.shots:
+        if request.shots and me.gear.weapon is not None and me.gear.weapon.ranged:
             tid = self._target_of(board, request.shots)
             if tid is not None:
                 self._plan = (obs.round, "shot")
@@ -1230,10 +1230,13 @@ class TacticalAgent:
     def aim(self, request: AimRequest) -> int:
         """The aim count with the best expected value, exactly: w x injury + the stamina the
         target spends + 10w x P(down), minus the shot's cost (a miss is all cost)."""
+        from stamina_engine.grid.threat import ranged_weapon_for
+
         obs = request.observation
         me, target = obs.me, obs.view(request.target)
-        weapon = me.gear.weapon
-        assert weapon is not None
+        picked = ranged_weapon_for(me.gear, request.hand)
+        assert picked is not None
+        weapon = picked[0]
         defense = target.gear.ranged_defense + (
             self.rules.movement.prone_ranged_defense() if target.prone else 0
         )
@@ -1493,10 +1496,24 @@ class TacticalAgent:
         return best[1] if best is not None else Pass()
 
     def react_draw(self, request: ReactDrawRequest) -> Draw | Pass:
-        """Step 4 (Reactions) off-turn draw (packet 0.12.1): draw a weapon if the higher
-        defense saves more on this attack's blocks than the draw's stamina and escalation."""
+        """Step 4 (Reactions) off-turn draw (packet 0.12.1), or Quick Throw free post-throw draw."""
         obs = request.observation
         me = obs.me
+        if request.reason == "quick_throw":
+            if not request.draws:
+                return Pass()
+
+            def _qt_rank(loadout_name: str) -> tuple[int, int, int]:
+                lo = me.profile.loadout(loadout_name)
+                w = lo.weapon
+                return (
+                    lo.melee_defense,
+                    1 if (w is not None and not w.ranged) else 0,
+                    w.damage.mean_x2 if w is not None else 0,
+                )
+
+            best_draw = max(request.draws, key=lambda d: _qt_rank(d.loadout))
+            return Draw(best_draw.loadout)
         attacker = obs.view(request.attacker)
         atk_weapon = attacker.gear.weapon
         pierce = atk_weapon.piercing if atk_weapon is not None else 0

@@ -111,13 +111,18 @@ ROGUE = register(
 
 
 def _second_wind_usable(b: "Battle", c: "CombatantState", window: str, facts: Facts) -> bool:
-    """Fighter (Second Wind): when it isn't your turn, recover normal recovery now and skip
-    your next end-of-turn recovery (can't reuse until skipped). Costs 0 stamina, counts as
-    an action (+1 escalation until your next turn ends)."""
+    """Fighter (Second Wind): outside your turn—or (Packet 0.13.3+) at the start of your turn
+    before you move or take any action—recover normal recovery now and skip your next
+    end-of-turn recovery (can't reuse until skipped). Costs 0 stamina, counts as an action
+    (+1 escalation until your next turn ends)."""
+    if c.skip_next_recovery or (c.stamina + c.set_aside) >= b.ops.max_stamina(c):
+        return False
+    if b.state.turn_of != c.id:
+        return True
     return (
-        b.state.turn_of != c.id
-        and not c.skip_next_recovery
-        and (c.stamina + c.set_aside) < b.ops.max_stamina(c)
+        window == "turn"
+        and b.rules.resources.second_wind_at_turn_start()
+        and not c.acted_or_moved_this_turn
     )
 
 
@@ -129,7 +134,7 @@ def _second_wind_apply(b: "Battle", c: "CombatantState", window: str, facts: Fac
 SECOND_WIND = register(
     Ability(
         "second_wind",
-        frozenset({"off_turn", "before_blocks"}),
+        frozenset({"turn", "off_turn", "before_blocks"}),
         strain=0,
         stamina=0,
         usable=_second_wind_usable,

@@ -413,7 +413,7 @@ class ScriptedAgent:
         g = goal(obs) if self.objective == "first" else None
         if g is not None and g.pursue and g.counts:
             return self._pursue(request, g)
-        if request.shots:
+        if request.shots and obs.me.gear.weapon is not None and obs.me.gear.weapon.ranged:
             shots = request.shots
             if g is not None and not g.pursue:
                 shots = tuple(denier_order(obs, self.rules, g, shots))[:1]

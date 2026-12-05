@@ -57,14 +57,15 @@ def _make_build(
     )
 
 
-def test_tree_catalog_covers_all_27_packet_candidates() -> None:
-    assert len(TREE_ABILITIES) == 27
+def test_tree_catalog_covers_all_28_packet_candidates() -> None:
+    assert len(TREE_ABILITIES) == 28
+    assert "quick_throw" in TREE_ABILITIES
     assert set(CORE_TREES) == {"fighter", "rogue", "barbarian", "monk"}
     for t in CORE_TREES:
         assert (t, 2) in TIER_UNLOCKS
         assert (t, 3) in TIER_UNLOCKS
     schema = tree_schema()
-    assert len(schema["abilities"]) == 27  # type: ignore[arg-type]
+    assert len(schema["abilities"]) == 28  # type: ignore[arg-type]
 
 
 def test_tree_prerequisites_and_ap_costs() -> None:

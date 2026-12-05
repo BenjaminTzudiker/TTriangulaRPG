@@ -1,5 +1,7 @@
 """derive(build, ruleset) -> CombatProfile. Armor penalties first, then every formula."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, replace
 
 from stamina_engine.core.dice import Dice
@@ -67,6 +69,8 @@ class WeaponProfile:
     band_width: int = 0  # the wielder's band width (linear bands); 0 or less can't shoot
     piercing: int = 0  # armor the weapon ignores (Piercing N)
     precise: bool = False  # Precise: the aim limit is at least the wielder's Finesse
+    thrown: WeaponProfile | None = None  # Packet 0.13.3: thrown ranged attack profile
+    is_thrown: bool = False  # True on the derived thrown ranged WeaponProfile itself
 
 
 @dataclass(frozen=True)
@@ -108,6 +112,7 @@ class CombatProfile:
     loadouts: tuple[LoadoutProfile, ...]
     ruleset_digest: str
     abilities: tuple[str, ...] = ()  # each core's ability ("fighter_core"...) and candidates
+    thrown_variants: tuple[tuple[tuple[str, bool, bool], LoadoutProfile], ...] = ()
 
     @property
     def main(self) -> LoadoutProfile:
@@ -118,6 +123,18 @@ class CombatProfile:
             if lo.name == name:
                 return lo
         raise KeyError(name)
+
+    def loadout_state(
+        self, name: str, main_thrown: bool = False, off_thrown: bool = False
+    ) -> LoadoutProfile:
+        """Current LoadoutProfile, accounting for any hand emptied by throwing a weapon."""
+        if not main_thrown and not off_thrown:
+            return self.loadout(name)
+        key = (name, main_thrown, off_thrown)
+        for k, profile in self.thrown_variants:
+            if k == key:
+                return profile
+        raise KeyError(key)
 
 
 def resolve_damage(
@@ -164,6 +181,7 @@ def _weapon_profile(
     proficient: frozenset[str],
     rules: RuleSet,
     table: EquipmentTable,
+    abilities: tuple[str, ...] = (),
 ) -> WeaponProfile:
     r = rules.ranged
     if weapon.ranged and r.uses_band_width() and weapon.band_width <= 0:
@@ -175,6 +193,27 @@ def _weapon_profile(
         raise ConfigError(
             f"{weapon.name} has no short / medium / long ranges, which {rules.name}'s range "
             "bands need; use an equipment table with v0.9's bows (v0_9)"
+        )
+    thrown_profile: WeaponProfile | None = None
+    if weapon.thrown is not None and r.allows_thrown() and r.uses_band_width():
+        ts = weapon.thrown
+        qt_bonus = 1 if "quick_throw" in abilities else 0
+        thrown_profile = WeaponProfile(
+            name=weapon.name,
+            grip="one",
+            base=ts.base,
+            reach=0,
+            ranged=True,
+            quick_draw=weapon.quick_draw,
+            proficient=weapon.name in proficient,
+            damage=resolve_damage(ts.damage, attrs, table.step_floor, table.str_cap),
+            crit_widen=rules.crit.widen(attrs.FIN),
+            ranges=(),
+            light="light" in weapon.properties,
+            band_width=r.band_width(ts.band_width + qt_bonus, attrs.FIN, attrs.STR, ts.strength),
+            piercing=ts.piercing,
+            precise=ts.precise,
+            is_thrown=True,
         )
     return WeaponProfile(
         name=weapon.name,
@@ -195,6 +234,7 @@ def _weapon_profile(
         ),
         piercing=weapon.piercing,
         precise=weapon.precise,
+        thrown=thrown_profile,
     )
 
 
@@ -218,12 +258,14 @@ def _loadout_profile(
     if held is not None and held.strength_requirement:
         # A heavy shield's Strength requirement penalizes separately from armor's.
         attrs = penalized(attrs, held.strength_requirement, held.penalty_per_point)
+    abilities = build.abilities
     main = (
-        _weapon_profile(table.weapon(lo.weapon), lo.grip, attrs, proficient, rules, table)
+        _weapon_profile(
+            table.weapon(lo.weapon), lo.grip, attrs, proficient, rules, table, abilities
+        )
         if lo.weapon is not None
         else None
     )
-    abilities = build.abilities
     if (
         main is not None
         and not main.ranged
@@ -233,7 +275,9 @@ def _loadout_profile(
         main = replace(main, reach=main.reach + 1)
     shield = table.shield(lo.off_hand) if lo.off_hand and table.is_shield(lo.off_hand) else None
     off = (
-        _weapon_profile(table.weapon(lo.off_hand), "one", attrs, proficient, rules, table)
+        _weapon_profile(
+            table.weapon(lo.off_hand), "one", attrs, proficient, rules, table, abilities
+        )
         if lo.off_hand is not None and shield is None
         else None
     )
@@ -346,7 +390,9 @@ def _loadout_profile(
 def equipment_for(rules: RuleSet) -> str:
     """The packet's equipment table for a RuleSet:
     - v0_9 whenever v0.9's three-range bows are used (v0.9–v0.9.3, minus_d6 variants);
-    - v0_12_2 from packet 0.12.2 on (v0_12_1 plus melee flat damage bonuses equal to weapon
+    - v0_13_3 from packet 0.13.3 on (v0_12_2 plus Thrown Dagger, Javelin, Rapier; Greataxe
+      temporarily removed);
+    - v0_12_2 for packets 0.12.2–0.13.2 (v0_12_1 plus melee flat damage bonuses equal to weapon
       base cost: +1 light, +2 medium, +3 heavy; bows unchanged);
     - v0_12_1 for packet 0.12.1 (v0_12 plus tiered shield Strength requirements);
     - v0_12 from packet 0.11.1 through 0.12.0 (0.10.0's bows and shield, plus spear reach
@@ -359,9 +405,54 @@ def equipment_for(rules: RuleSet) -> str:
         return "v0_10"
     if rules.ranged.draw_rules_mode() == "v0_12_1":
         if rules.defenses.melee_base_bonus() >= 2:
+            if rules.ranged.allows_thrown():
+                return "v0_13_3"
             return "v0_12_2"
         return "v0_12_1"
     return "v0_12"
+
+
+def _thrown_variants(
+    build: Build,
+    proficient: frozenset[str],
+    rules: RuleSet,
+    table: EquipmentTable,
+) -> tuple[tuple[tuple[str, bool, bool], LoadoutProfile], ...]:
+    """Pre-derive hand-emptied LoadoutProfiles for loadouts holding Thrown weapons."""
+    if not rules.ranged.allows_thrown():
+        return ()
+    variants: list[tuple[tuple[str, bool, bool], LoadoutProfile]] = []
+    for name, lo in build.loadouts:
+        main_w = table.weapon(lo.weapon) if lo.weapon is not None else None
+        is_sh = bool(lo.off_hand and table.is_shield(lo.off_hand))
+        off_w = table.weapon(lo.off_hand) if (lo.off_hand is not None and not is_sh) else None
+        main_t = main_w is not None and main_w.is_thrown
+        off_t = off_w is not None and off_w.is_thrown
+        if main_t:
+            if off_w is not None:
+                rem = Loadout(armor=lo.armor, weapon=lo.off_hand, grip="one", off_hand=None)
+                vname = f"{name} (1H)"
+            else:
+                rem = Loadout(armor=lo.armor, weapon=None, grip="one", off_hand=lo.off_hand)
+                vname = f"{name} (empty)"
+            variants.append(
+                ((name, True, False), _loadout_profile(vname, rem, build, proficient, rules, table))
+            )
+        if off_t:
+            rem = Loadout(armor=lo.armor, weapon=lo.weapon, grip=lo.grip, off_hand=None)
+            vname = f"{name} (1H)" if lo.weapon is not None else f"{name} (empty)"
+            variants.append(
+                ((name, False, True), _loadout_profile(vname, rem, build, proficient, rules, table))
+            )
+        if main_t and off_t:
+            rem = Loadout(armor=lo.armor, weapon=None, grip="one", off_hand=None)
+            variants.append(
+                (
+                    (name, True, True),
+                    _loadout_profile(f"{name} (empty)", rem, build, proficient, rules, table),
+                )
+            )
+    return tuple(variants)
 
 
 def derive(build: Build, rules: RuleSet, table: EquipmentTable | None = None) -> CombatProfile:
@@ -385,4 +476,5 @@ def derive(build: Build, rules: RuleSet, table: EquipmentTable | None = None) ->
         ),
         ruleset_digest=rules.digest(),
         abilities=tuple(f"{core}_core" for core in build.cores) + build.abilities,
+        thrown_variants=_thrown_variants(build, proficient, rules, table),
     )

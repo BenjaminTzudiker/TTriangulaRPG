@@ -355,6 +355,16 @@ class AbilityPolicy:
                 )
                 if two < 2:
                     return UseAbility(option.name)
+            if (
+                option.name == "second_wind"
+                and weapon is not None
+                and not weapon.ranged
+                and me.trackers is not None
+            ):
+                set_aside = sum(me.holds.values()) + me.reach_hold + me.parked
+                gain = max(0, min(me.profile.recovery, me.max_stamina - me.stamina - set_aside))
+                if gain >= 2 and me.stamina <= me.profile.recovery:
+                    return UseAbility(option.name)
         return None
 
     # --- Tactical Withdrawal's move --------------------------------------------------
@@ -362,10 +372,14 @@ class AbilityPolicy:
     def withdrawal_move(self, request: DiveRequest) -> Move | Pass | None:
         """The move after paying for Tactical Withdrawal (a DiveRequest from a melee
         attacker): the cheapest square out of its reach. None if the request is a real dive
-        (a shot), for the agent's own dive logic."""
+        (a shot or throw), for the agent's own dive logic."""
         obs = request.observation
         weapon = obs.view(request.shooter).gear.weapon
-        if obs.field is None or (weapon is not None and weapon.ranged):
+        if (
+            obs.field is None
+            or (weapon is not None and weapon.ranged)
+            or any(f == "shot" or f.startswith("shot ") for f in request.context)
+        ):
             return None
         board = Board(obs, self.rules)
         safe = self._out_of_reach(board, request.shooter)

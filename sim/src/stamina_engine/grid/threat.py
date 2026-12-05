@@ -51,6 +51,26 @@ def primary_melee_weapon(gear: LoadoutProfile) -> WeaponProfile | None:
     return gear.unarmed
 
 
+def ranged_weapon_for(gear: LoadoutProfile, hand: str = "") -> tuple[WeaponProfile, str] | None:
+    """Active ranged attack profile and its hand tag ('bow', 'main', or 'off'), or None.
+    Supports both dedicated ranged weapons (bows) and Thrown melee weapons (Packet 0.13.3)."""
+    if gear.weapon is not None and gear.weapon.ranged:
+        return (gear.weapon, "bow")
+    main_t = gear.weapon.thrown if gear.weapon is not None else None
+    off_t = gear.off_hand_weapon.thrown if gear.off_hand_weapon is not None else None
+    if hand == "off":
+        return (off_t, "off") if off_t is not None else None
+    if hand == "main":
+        return (main_t, "main") if main_t is not None else None
+    if main_t is not None and off_t is not None and main_t.name == off_t.name:
+        return (off_t, "off")
+    if main_t is not None:
+        return (main_t, "main")
+    if off_t is not None:
+        return (off_t, "off")
+    return None
+
+
 def body(cid: str, team: str, pos: Cell, gear: LoadoutProfile, active: bool) -> Body:
     return Body(cid, team, pos, tuple(w.reach for w in melee_weapons(gear)), active)
 

@@ -658,12 +658,19 @@ def v0_13_3() -> RuleSet:
     """Packet 0.13.3: 0.13.2 with player choice over how much of an opportunity attack's cost
     comes from held stamina vs ready stamina (opportunity.hold_spend_order = 'choice': up to the
     base OA cap from ready stamina, defaulting to held-first when unspecified; ordinary unarmed
-    OAs remain held-only)."""
+    OAs remain held-only), Thrown weapons and updated weapon table (ranged.thrown_weapons = true,
+    selecting v0_13_3: Thrown Dagger, Javelin, Rapier, Greataxe temporarily removed), and
+    Second Wind allowed at the start of your turn before moving or acting
+    (resources.second_wind_turn_start = true)."""
     base = v0_13_2()
     assert isinstance(base.opportunity, V09Opportunity)
+    assert isinstance(base.ranged, V09Ranged)
+    assert isinstance(base.resources, V09Resources)
     return base.with_(
         name="v0.13.3",
         opportunity=dataclasses.replace(base.opportunity, hold_spend_order="choice"),
+        ranged=dataclasses.replace(base.ranged, thrown_weapons=True),
+        resources=dataclasses.replace(base.resources, second_wind_turn_start=True),
     )
 
 

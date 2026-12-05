@@ -238,7 +238,8 @@ def _offer_off_turn(
             b.ops.ability_used(actor, "opportunist", "off_turn", 0)
 
         return shoot(
-            b, c, b.state.get(answer.target), max_spend=budget, on_commit=_mark_opp_shot
+            b, c, b.state.get(answer.target), max_spend=budget, on_commit=_mark_opp_shot,
+            hand=answer.hand,
         )
     return False
 

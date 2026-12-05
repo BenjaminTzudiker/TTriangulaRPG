@@ -37,6 +37,7 @@ from stamina_engine.engine.events import (
     Surrendered,
     TurnEnded,
     TurnStarted,
+    WeaponThrown,
 )
 from stamina_engine.grid.battlefield import Battlefield, Cell
 from stamina_engine.grid.geometry import distance, step_allowed
@@ -104,6 +105,8 @@ class StateOps:
             raise Unaffordable(f"{c.id}: {category} costs {quote.total}, has {c.stamina}")
         c.stamina -= quote.total - owed
         c.trackers = quote.after(c.trackers)
+        if self.state.turn_of == c.id and quote.advances:
+            c.acted_or_moved_this_turn = True
         self._emit(Spent(c.id, quote.total, category, quote.track.value, quote.parts, c.stamina))
         if owed:
             c.debt += owed
@@ -127,12 +130,11 @@ class StateOps:
         was_active = c.active
         c.dying = self.rules.dying.take_damage(c.dying, damage, hp_max=c.profile.hp_max)
         c.damage_taken.append(damage)
-        # Packet (Unshaken): if an attack deals <= Will HP (Will > 0), erode active holds by
-        # `damage` into returning stamina BEFORE the max-stamina clamp so the eroded tokens
-        # absorb the max-stamina reduction instead of double-taxing active holds.
+        # Packet 0.13.3 (Unshaken): when a single attack costs you HP no greater than your Will
+        # (with Will > 0), your active holds don't end. Max-stamina clamping still runs as usual.
         wil = c.gear.attributes.WIL
         has_active_holds = bool(c.holds) or c.reach_hold > 0
-        unshaken_eroded = (
+        unshaken_kept = (
             has_active_holds
             and c.active
             and self.rules.opportunity.holds_break_on_injury()
@@ -141,26 +143,6 @@ class StateOps:
             and wil > 0
             and damage <= wil
         )
-        unshaken_events: list[Event] = []
-        if unshaken_eroded:
-            for target in list(c.holds):
-                have = c.holds[target]
-                loss = min(have, damage)
-                c.parked += loss
-                if loss >= have:
-                    del c.holds[target]
-                    unshaken_events.append(HoldEnded(c.id, target, "injured", loss))
-                else:
-                    c.holds[target] = have - loss
-                    unshaken_events.append(HoldSpent(c.id, target, loss))
-            if c.reach_hold > 0:
-                loss = min(c.reach_hold, damage)
-                c.parked += loss
-                c.reach_hold -= loss
-                if c.reach_hold == 0:
-                    unshaken_events.append(HoldEnded(c.id, "*", "injured", loss))
-                else:
-                    unshaken_events.append(HoldSpent(c.id, "*", loss))
         # Ready stamina and tokens together can't exceed the new maximum. By default the
         # excess comes off ready stamina first, then ended holds, then live ones (exp/holds:
         # an assumption); the tokens-first switch takes ended holds, live ones, then ready.
@@ -187,10 +169,8 @@ class StateOps:
                 cut = min(over, c.stamina)
                 c.stamina -= cut
                 over -= cut
-        for ev in unshaken_events:
-            self._emit(ev)
         if (
-            not unshaken_eroded
+            not unshaken_kept
             and (c.holds or c.reach_hold > 0)
             and c.active
             and self.rules.opportunity.holds_break_on_injury()
@@ -259,6 +239,7 @@ class StateOps:
         c.banked = 0
         c.used_weapon = False
         c.bow_hands = False
+        c.acted_or_moved_this_turn = False
         c.step_costs = []
         c.press_wound_used = False
         c.attacked_enemies_turn = set()
@@ -422,7 +403,24 @@ class StateOps:
         if not c.active:
             raise RulesError(f"{c.id} is {c.status.value} and can't draw")
         c.loadout = loadout
+        c.main_thrown = False
+        c.off_thrown = False
         self._emit(Drew(c.id, loadout, cost))
+
+    def throw_weapon(self, c: CombatantState, weapon: str, hand: str) -> None:
+        """Packet 0.13.3: throwing a held weapon leaves that hand empty."""
+        if not c.active:
+            raise RulesError(f"{c.id} is {c.status.value} and can't throw")
+        if hand == "off":
+            c.off_thrown = True
+        elif hand == "main":
+            if c.main_thrown:
+                c.off_thrown = True
+            else:
+                c.main_thrown = True
+        else:
+            raise EngineError(f"unknown throw hand {hand!r}")
+        self._emit(WeaponThrown(c.id, weapon, hand))
 
     # --- abilities -----------------------------------------------------------------
 
@@ -601,6 +599,8 @@ class StateOps:
         c.free_move_left -= take_free
         c.banked -= squares - take_free
         c.prone = False
+        if self.state.turn_of == c.id:
+            c.acted_or_moved_this_turn = True
         self._emit(ProneChanged(c.id, False))
 
     def move_to(self, c: CombatantState, cell: Cell, how: str, squares: int = 1) -> None:
@@ -631,6 +631,8 @@ class StateOps:
         frm = c.pos
         c.pos = cell
         self.state.moving = c.id
+        if self.state.turn_of == c.id:
+            c.acted_or_moved_this_turn = True
         self._emit(Moved(c.id, frm, cell, how))
 
     def bank(self, c: CombatantState, squares: int) -> None:

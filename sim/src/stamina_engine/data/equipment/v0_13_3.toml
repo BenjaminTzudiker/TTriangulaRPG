@@ -1,0 +1,26 @@
+# Packet 0.13.3: Thrown attacks on Dagger (shot cost 3, 1d4 + FIN, band width 1, Precise),
+# new Javelin (base 2, 1d6 + 2 + STR + FIN, 1H; Thrown: shot cost 4, 1d8 + STR, band width 2),
+# new Rapier (base 2, 1d8 + 2 + AGI + FIN, 1H), and Greataxe temporarily removed (kept in
+# v0_12_2 and earlier tables for older presets).
+[table]
+weapons = "v0_12_2"
+remove_weapons = ["greataxe"]
+
+[weapons.dagger]
+base = 1
+reach = 1
+properties = ["quick-draw", "light", "thrown"]
+grips.one = "1d4 + 1 + max(AGI, FIN)"
+thrown = { base = 3, damage = "1d4 + FIN", band_width = 1, properties = ["precise"] }
+
+[weapons.rapier]
+base = 2
+reach = 1
+grips.one = "1d8 + 2 + AGI + FIN"
+
+[weapons.javelin]
+base = 2
+reach = 1
+properties = ["thrown"]
+grips.one = "1d6 + 2 + STR + FIN"
+thrown = { base = 4, damage = "1d8 + STR", band_width = 2 }

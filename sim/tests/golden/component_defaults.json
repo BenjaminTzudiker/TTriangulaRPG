@@ -159,7 +159,8 @@
     "shield_remove_base": 1,
     "shot_action": false,
     "swap_single_purchase": false,
-    "three_quarter_cover": 5
+    "three_quarter_cover": 5,
+    "thrown_weapons": false
   },
   "resources/v0_9": {
     "ability_digits": "027",
@@ -177,6 +178,7 @@
     "recover_while_incapacitated": false,
     "recovery_base": 4,
     "recovery_level_div": 10,
+    "second_wind_turn_start": false,
     "stamina_base": 6,
     "stamina_level_div": 5,
     "start_stamina": "max",

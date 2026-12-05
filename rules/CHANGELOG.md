@@ -27,6 +27,10 @@ A commit that only fixes typos can skip the entry by putting `[no changelog]` in
 
 ## Unreleased
 
+### Editorial
+
+- [[Open Questions]]: recorded candidate-ability edge cases and cross-ability interaction questions surfaced while implementing all 27 [[Candidate Abilities]] in `sim/`, alongside each engine default reading (`Unshaken`, `Sweep`, `Interpose`/`Intercept`, `Hold the Line`, `Steady Aim`, `Shove`/`Drive Through`/`Stand Your Ground`, `Duck and Roll`, `Quick Hands`, `Cornered`, `Martial Artist`+`Brawler`, and `Tumble`). Why: keeps unwritten candidate-ability edge cases visible in the packet until the designer settles them. Source: candidate-abilities engine implementation review, 2026-12-04.
+
 ## 0.13.3 (2026-12-04)
 
 **Held stamina on opportunity attacks** is now spent by **player choice** rather than forced before ready stamina: when making a weapon opportunity attack (or an unarmed opportunity attack under [[Candidate Abilities#Martial Artist|Martial Artist]] or [[Candidate Abilities#Brawler|Brawler]]), you choose how much of the cost comes from held stamina and how much comes from ready stamina (up to your base opportunity attack cap from ready stamina), allowing holders to preserve persistent holds (such as [[Candidate Abilities#Hard to Shake|Hard to Shake]], [[Candidate Abilities#Hold the Line|Hold the Line]], or holds during point-blank shots) by paying with ready stamina instead. The engine implements this (`opportunity.hold_spend_order = "choice"`) in the `v0.13.3` preset (`99f3310fa4d0`), which is now `BASELINE`.

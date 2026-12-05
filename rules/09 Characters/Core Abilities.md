@@ -20,16 +20,16 @@ Each core ability is simple, defining and paid for inside the fight (through rea
 
 ## Second Wind
 
-*Status: Locked (overall mechanic: broad, reusable early stamina recovery that taxes later offense; 0 stamina unaffected by escalation or armor shortfall under this mechanism; Fighter core); Mechanism open (specifics: off-turn timing requirement, dash-phase bundling, name)*
+*Status: Locked (overall mechanic: broad, reusable early stamina recovery that taxes later offense; 0 stamina unaffected by escalation or armor shortfall under this mechanism; Fighter core); Mechanism open (specifics: timing restriction, dash-phase bundling, name)*
 
 **Class:** Fighter.
 
-When it isn't your turn, you may recover your normal recovery amount now. If you do, skip your next end-of-turn recovery, and you can't use Second Wind again until you've skipped it. This costs no stamina (escalation and armor penalties don't add to it), but counts as an action (raising your escalation by 1 until your next turn ends).
+Outside your turn, or at the start of your turn before you move or take any action, you may recover your normal recovery amount now. If you do, skip your next end-of-turn recovery, and you can't use Second Wind again until you've skipped it. This costs no stamina (escalation and armor penalties don't add to it), but counts as an action (raising your escalation by 1 until your next turn ends).
 
 > [!note] Intent
 > Gives Fighter a broad, somewhat forgiving core usable more than once a fight without a per-fight or per-rest cap. Counting as a 0-stamina action makes borrowing recovery cheap when purely defending while taxing offensive follow-ups and multi-step multiclass dips, tilting it toward defensive Fighters without adding extra tracking.
 >
-> **Open:** Whether the off-turn timing requirement can be implemented more cleanly; whether the name stays **Second Wind** if a separate breather-related ability is later added.
+> **Open:** Whether the timing restriction (outside your turn, or at the start of your turn before moving or acting—preventing post-action turns from banking recovered stamina into holds or overflowing Turn-1 maximum stamina at zero effective escalation) feels clean in play; whether the name stays **Second Wind** if a separate breather-related ability is later added.
 
 ## Opportunist
 

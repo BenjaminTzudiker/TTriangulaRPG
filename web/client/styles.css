@@ -3869,9 +3869,18 @@ kbd {
   font-size: 12px;
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1200px) {
   .tt-workspace {
-    grid-template-columns: minmax(0, 1fr) 290px;
+    grid-template-columns: minmax(0, 1fr) 288px;
+  }
+  .tt-desk-body {
+    grid-template-columns: minmax(0, 1.08fr) minmax(240px, 0.92fr);
+  }
+}
+
+@media (max-width: 840px) {
+  .tt-workspace {
+    grid-template-columns: minmax(0, 1fr) 260px;
   }
   .tt-desk-body {
     grid-template-columns: 1fr;
@@ -3880,7 +3889,7 @@ kbd {
   .tt-tracker-col {
     border-right: none;
     border-bottom: 1px solid var(--border);
-    min-height: 240px;
+    min-height: 220px;
   }
 }
 

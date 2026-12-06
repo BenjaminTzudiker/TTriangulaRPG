@@ -68,15 +68,16 @@ The server uses Python 3.12+ stdlib `ThreadingHTTPServer` with JSON REST endpoin
 | `GET /api/scenarios/{id}/export?format=json\|toml\|zip` | Export self-contained JSON (with bundled custom characters), TOML, or CLI-ready ZIP (`POST /api/scenarios/import` imports JSON/TOML). |
 | `GET /api/rooms/{id}/spec` | Export a room's normalized scenario spec for "Open in Scenario Creator". |
 | `GET /api/rooms` | Summary list of rooms. |
-| `POST /api/rooms` | Create a room from a library scenario or inline Match Spec JSON. |
+| `POST /api/rooms` | Create a room from a library scenario or inline Match Spec JSON (`room_type: "tactical" \| "tabletop"`). |
 | `GET /api/rooms/{id}?player_id=P` | Full filtered room snapshot for player `P` (or spectator/GM if `?gm=1` / omitted). |
 | `GET /api/rooms/{id}/stream?player_id=P` | SSE stream pushing `snapshot` events on join and every room revision. |
 | `POST /api/rooms/{id}/join` | Register or rename a player (`player_id`, `name`). |
 | `POST /api/rooms/{id}/seat` | Assign a combatant seat (`combatant_id`, `controller: "human" \| "ai"`, `claim: true`, `assign_player_id`, `release: true`, `ai_agent`, `auto_pass_off_turn`). |
-| `POST /api/rooms/{id}/start` | Transition room from `lobby` to `active` and compute the first decision. |
+| `POST /api/rooms/{id}/start` | Transition tactical room from `lobby` to `active` and compute the first decision. |
 | `POST /api/rooms/{id}/answer` | Submit one structured answer or an atomic `batch` (e.g., `[attack, steps]` or `[pass, blocks]`), plus optional `seconds`. |
 | `POST /api/rooms/{id}/dash` | Freeform Dash Phase intents (`action: "pass" \| "claim" \| "unclaim" \| "act"`, `who`, `answer`, `seconds`) with initiative tiebreaking. |
-| `POST /api/rooms/{id}/undo` | Rewind to the previous human decision (`mode: "human"` or `"step"`). |
+| `POST /api/rooms/{id}/tabletop` | Apply a rules-free Tabletop Sandbox mutation (`move_unit`, `set_hp`, `set_escalation`, `toggle_condition`, `set_loadout`, `set_tracker_mode`, `tokens_*`, `boxes_*`, `clip_*`, `paperclips_settings`, `numbers_update`, `roll_dice`, `post_note`, `set_round`, `set_turn`, `set_initiative`, `add_unit`, `remove_unit`, `ping`, `undo`). |
+| `POST /api/rooms/{id}/undo` | Rewind to the previous human decision (`mode: "human"` or `"step"`) or undo the last tabletop snapshot. |
 | `POST /api/rooms/{id}/step_ai` | Advance one visible AI beat immediately and resume paused AI pacing. |
 | `POST /api/rooms/{id}/settings` | Update `ai_delay_ms`. |
 | `GET /api/rooms/{id}/result` | Structured Match Result JSON (`?format=session` returns `session.jsonl`). |
@@ -130,14 +131,15 @@ Active whenever focus is not in an `<input>`, `<textarea>`, or `<select>` (`hotk
 - **Numeric selection:** `1`–`9` (and `0` for withdraw/decline) select steps, aims, block frontier options, or OA steps.
 - **Custom paths & cancellation:** Click any reachable square for the cheapest path, `Shift+Click` squares to plot an exact waypoint path around reach weapons, and `Esc` to clear draft paths or draft holds.
 
-### Tactical Mode vs. Tabletop (Skeuomorphic) Mode
-A top-bar toggle switches client presentation over the exact same rules engine:
-- **Tactical Mode (default):** Full hover paths, OA warnings, threat shading, subtle ranged band rings, precomputed block frontier table, hover stamina-spend / HP-loss bar shading, one-click step pills, and hotkeys.
-- **Tabletop Mode (playtest diagnostic):**
-  - Hides the auto-solved block frontier (player dials `Perfect` and `Grazing` counters manually against raw damage/defense/armor numbers).
-  - Hides automatic OA threat shading (you read reach off the grid yourself).
-  - Renders draggable physical **stamina chips** during `HoldRequest` so you drag chips directly from your ready stack onto enemy tokens on the board (and visualize Ready / Held / Returning stacks tactilely).
-  - Decision times (`seconds`) are recorded either way so `se load --session` can compare cognitive load between assisted digital play and tabletop-like ergonomics.
+### Rules-Enforced Arena Assists vs. Tabletop Sandbox Rooms
+There are two distinct room types (`room_type: "tactical"` vs. `room_type: "tabletop"`):
+- **Rules-Enforced Arena (`web/server/match.py`, `board.js`, `hud.js`)** — deterministic `stamina_engine` combat with an in-arena top-bar **Assists** toggle (`Assists: Full` vs. `Assists: Minimal`):
+  - **Assists: Full (default):** Full hover paths, OA warnings, threat shading, subtle ranged band rings, precomputed block frontier table, hover stamina-spend / HP-loss bar shading, one-click step pills, and hotkeys.
+  - **Assists: Minimal:** Hides the auto-solved block frontier and automatic OA threat shading, and renders draggable hold chips during `HoldRequest` while keeping full engine enforcement and `se load --session` timings.
+- **Tabletop Sandbox (`web/server/tabletop.py`, `protocol.py:tabletop_sheet()`, `tabletop_view.js`, `tabletop_board.js`, `tabletop_trackers.js`, `tabletop_sheet.js`)** — completely rules-free manual tabletop playtesting:
+  - Enforces zero combat rules (no auto-clamping, no auto-stamina deduction, no movement legality checks).
+  - Precomputes printed-style Character Sheet reference tables directly from `sim/` (`tabletop_sheet()`: Escalation-0 melee/ranged/thrown tables, Perfect & Grazing Block tables, Monk Poised Guard, quick-action costs, attributes, and abilities) so JS never duplicates combat math.
+  - Provides 3 manual stamina trackers per character (**Token Paper Mat** with 5 starter boxes `Ready`/`Spent`/`Held`/`Returning`/`Injured` + custom boxes + marquee box-select; **Paperclips on a Number Line** + optional HP strip; **Manual Numbers**), a dedicated **Escalation** counter, a **Manual Dice Tray** showing individual die values only, 50-step Undo, atomic JSON persistence, and a **Debounced Shared Game Log** (`_log_debounced_locked`, 1.5s coalesce window, auto-cancelling net no-ops).
 
 ## 6. Updating the Web UI Alongside Engine & Rules Changes (Maintainer Playbook)
 

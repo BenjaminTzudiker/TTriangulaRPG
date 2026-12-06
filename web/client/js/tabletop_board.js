@@ -87,7 +87,9 @@ export class TabletopBoard {
     this._allAdjLayout = new Map(); // id -> { cx, cy } in CSS px when no grid map
 
     this._bindEvents();
-    this._ro = new ResizeObserver(() => this._resize());
+    this._ro = new ResizeObserver(() => {
+      requestAnimationFrame(() => this._resize());
+    });
     this._ro.observe(canvas.parentElement);
     this._resize();
     this._loop = this._loop.bind(this);

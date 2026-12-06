@@ -240,7 +240,8 @@ class TokenMatView {
       btn.addEventListener("click", () => {
         const box = this._selectedBox();
         if (!box || !this.canEdit) return;
-        this._upsertBox({ ...box, color: btn.dataset.boxCol });
+        const typedLabel = this.els.boxName.value.trim();
+        this._upsertBox({ ...box, label: typedLabel || box.label, color: btn.dataset.boxCol });
       });
     });
 
@@ -255,14 +256,15 @@ class TokenMatView {
       if (!this.unit || !this.canEdit) return;
       const boxes = this.unit.tokens_state?.boxes || [];
       const n = boxes.length + 1;
+      const slotIdx = Math.max(0, n - 6);
       const newBox = {
         id: `box_${Date.now().toString(36).slice(-4)}`,
         label: `Tray ${n}`,
         color: TRACKER_COLORS[n % TRACKER_COLORS.length],
-        x: 36 + ((n * 24) % 240),
-        y: 36 + ((n * 18) % 120),
-        w: 170,
-        h: 92,
+        x: 444 - ((slotIdx * 24) % 160),
+        y: 20 + ((slotIdx * 20) % 72),
+        w: 176,
+        h: 82,
       };
       this.editBoxesMode = true;
       this.selectedBoxId = newBox.id;
@@ -310,7 +312,9 @@ class TokenMatView {
     });
 
     this._bindCanvasEvents();
-    this._ro = new ResizeObserver(() => this._resize());
+    this._ro = new ResizeObserver(() => {
+      requestAnimationFrame(() => this._resize());
+    });
     this._ro.observe(this.els.canvasWrap);
     this._resize();
   }
@@ -969,11 +973,13 @@ class PaperclipTrackView {
       btn.addEventListener("click", () => {
         const c = this._selectedClip();
         if (!c || !this.canEdit) return;
+        const typedLabel = this.els.clipName.value.trim();
         this.onAction({
           action: "clip_update",
           combatant_id: this.unit.id,
           track: this.selectedTrack === "hp" ? "hp" : "stamina",
           clip_id: c.id,
+          label: typedLabel || c.label,
           color: btn.dataset.clipCol,
         });
       });
@@ -1035,11 +1041,13 @@ class PaperclipTrackView {
     this.els.clipEdge.addEventListener("click", () => {
       const c = this._selectedClip();
       if (!c || !this.canEdit) return;
+      const typedLabel = this.els.clipName.value.trim();
       this.onAction({
         action: "clip_update",
         combatant_id: this.unit.id,
         track: this.selectedTrack === "hp" ? "hp" : "stamina",
         clip_id: c.id,
+        label: typedLabel || c.label,
         edge: c.edge === "top" ? "bottom" : "top",
       });
     });

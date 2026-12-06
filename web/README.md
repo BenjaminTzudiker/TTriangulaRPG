@@ -25,12 +25,17 @@ Then open **http://127.0.0.1:8000** in your browser.
 - `--data-dir <path>` — directory for persisted custom characters, custom scenarios, and rooms (defaults to gitignored `web/.data/`).
 - `--ephemeral` — run purely in-memory without reading or writing disk persistence.
 
-### Character Creator & Scenario Creator
+### Character Creator, Scenario Creator & Tabletop Sandbox
 
 Use the top navigation bar (**Play & Rooms** | **Character Creator** | **Scenario Creator**):
 
+- **Tabletop Sandbox (`room_type: "tabletop"`):** Choose **Tabletop Sandbox** when creating a room (or click **Tabletop Sandbox →** from Scenario Creator) for a zero-rules-enforcement tabletop playtest simulator:
+  - Freeform grid battlemap with drag-anywhere miniatures, **Tape-Measure Ruler (`M`)**, **Cover Sightlines (`C`)**, **`Alt+Click` Pings**, draggable **Manual Initiative Strip**, and manual **Round Counter**.
+  - **Three Manual Stamina Trackers** per character: **Physical Stamina Tokens** on a freeform drafting-paper mat (with 5 starter nameable/colorable/resizable boxes: `Ready`, `Spent`, `Held`, `Returning`, and `Injured`, plus marquee box-drag multi-select and double-click box-header select), **Paperclips on a Number Line** (draggable top/bottom-edge clips with anti-overlap fanning and optional HP strip), and a plain **Manual Numbers** sheet — alongside un-enforced **HP**, dedicated **Escalation (`[−] 0 [+] [↺]`)**, and **Condition** controls, plus a **Dark Desk / Light Paper** surface toggle.
+  - **Prefilled Character Sheet Reference** derived straight from `sim/` (zero combat math in JS): Perfect & Grazing Block tables (`MD×n`, `RD×n`, Prone totals, Monk Poised Guard), Escalation-0 Melee/Ranged/Thrown attack tables with precomputed modifiers and OA caps, Quick Action costs, Attributes, and Ability cards.
+  - **Manual Dice Tray** displaying raw individual die faces only (`[7] [3] [8]`, no auto-sum) and a **Debounced Shared Game Log** that coalesces rapid drags/nudges cleanly and cancels net no-ops.
 - **Character Creator (`/characters`):** Build characters across all 4 martial cores (Fighter, Rogue, Barbarian, Monk) and all **32 Packet Abilities** (Tiers 1–3, ruleset-filtered) with live `sim/`-backed EP/AP budgets, prerequisite lock states, multi-loadout editor, derived character sheet with hover formula tooltips, optional **Ignore Budget (Sandbox / NPC)** mode, 1-click **Quick Test Duel**, and **JSON / TOML** import & export.
-- **Scenario Creator (`/scenarios`):** Paint custom grid maps (walls, low cover, pillars, exits, objective zones, Shift+Drag rectangle fill, 50-step Undo/Redo, map templates), place & drag custom or built-in characters with dynamic loadout selection and default Human/AI seats, preview live canonical `sim/` **Cover** and **Range** overlays, configure O1 objectives (`hold`, `reach`, `escape`), export as self-contained **JSON**, canonical **TOML**, or CLI-ready **ZIP** bundles (`se trace` / `se play`), and launch straight into a live room via **Save & Launch Room →**.
+- **Scenario Creator (`/scenarios`):** Paint custom grid maps (walls, low cover, pillars, exits, objective zones, Shift+Drag rectangle fill, 50-step Undo/Redo, map templates), place & drag custom or built-in characters with dynamic loadout selection and default Human/AI seats, preview live canonical `sim/` **Cover** and **Range** overlays, configure O1 objectives (`hold`, `reach`, `escape`), export as self-contained **JSON**, canonical **TOML**, or CLI-ready **ZIP** bundles (`se trace` / `se play`), and launch straight into a live room via **Save & Launch Room →** or **Tabletop Sandbox →**.
 
 ### Multiplayer & Assigning Characters
 

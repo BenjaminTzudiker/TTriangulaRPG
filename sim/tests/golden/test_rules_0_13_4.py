@@ -1,10 +1,12 @@
 """Golden tests for Packet 0.13.4 rules and abilities:
-- Start-of-turn-only free weapon draws/sheathes/grip-changes (with shield-removal exception)
-- Rogue core Opportunist: 2 + CUN cap + built-in free dash-distance melee slip (no withdraw)
+- Free draws keep the "before you attack, shoot or cast" window (with shield-removal exception);
+  Duelist's extra Movement square closes it once used
+- Rogue core Opportunist: 2 + CUN cap + built-in free dash-distance melee slip, paid before the
+  slip (no withdraw; lost if the target isn't in reach afterwards)
 - Patient Opportunist shelved in v0.13.4 (kept in v0.13.3)
 - Duelist (Fighter T1 / Rogue T1): +1 movement & once-per-turn Fencing Footwork
 - Off-Balance (Rogue T2): grazing melee block disables non-hold OAs until end of next turn
-- Slip Away (Rogue T2: +1 MD) & Clean Escape (Rogue T3: +2 MD, +2 RD on ranged dives)
+- Slip Away (Rogue T2, CUN 2: +1 MD) & Clean Escape (Rogue T3, CUN 4: +2 MD, +2 RD on dives)
 - Trained Guard (Monk T3, INT 3 or WIL 3): up to 3 Poised Guard / Deflect Missiles blocks
 """
 
@@ -40,7 +42,9 @@ from stamina_engine.core.errors import ConfigError, RulesError
 from stamina_engine.engine.battle import Battle, Entrant
 from stamina_engine.engine.events import (
     AbilityUsed,
+    AttackAvoided,
     AttackResolved,
+    AttackRolled,
     OpportunityDeclared,
     OpportunityUnavailable,
 )
@@ -75,12 +79,10 @@ def _of(agent: Listed, kind: type) -> list[object]:
 def test_v0_13_4_preset_and_backward_compat() -> None:
     assert BASELINE == "v0.13.4"
     assert equipment_for(RULES) == "v0_13_3"
-    assert RULES.ranged.free_draw_needs_unacted()
     assert RULES.resources.opportunist_cap_base() == 2
     assert RULES.resources.opportunist_has_melee_slip()
     assert RULES.resources.ability_catalog_version() == "v0_13_4"
 
-    assert not RULES_133.ranged.free_draw_needs_unacted()
     assert RULES_133.resources.opportunist_cap_base() == 1
     assert not RULES_133.resources.opportunist_has_melee_slip()
     assert RULES_133.resources.ability_catalog_version() == "v0_13_3"
@@ -100,10 +102,10 @@ def test_v0_13_4_preset_and_backward_compat() -> None:
     validate(po_build, RULES_133, load_table(equipment_for(RULES_133)))
 
 
-# --- Start-of-turn-only free draws (and shield-removal exception) --------------------
+# --- Free draws before attacking (and shield-removal exception) ------------------------
 
 
-def test_start_of_turn_only_free_draws_and_shield_exception() -> None:
+def test_free_draws_after_moving_and_shield_exception() -> None:
     fighter_b = Build(
         "switcher",
         1,
@@ -123,8 +125,8 @@ def test_start_of_turn_only_free_draws_and_shield_exception() -> None:
         (("main", Loadout(armor="none", weapon="longsword", grip="one")),),
     )
 
-    # 1) Moving first closes the free draw window under v0.13.4 (still free under v0.13.3).
-    for rules, expected_cost, expected_advances in ((RULES, 1, True), (RULES_133, 0, False)):
+    # 1) Moving first leaves the free draw window open (v0.13.4 and v0.13.3 alike).
+    for rules, expected_cost, expected_advances in ((RULES, 0, False), (RULES_133, 0, False)):
         f_agent = Listed(
             turns=[Move(((2, 2),)), Draw("dagger"), EndTurn()],
             off_turn=[Pass()],
@@ -148,14 +150,13 @@ def test_start_of_turn_only_free_draws_and_shield_exception() -> None:
         # Before moving: dagger draw is free (0 stam, not an action).
         before_dag = next(d for d in tcs[0].draws if d.loadout == "dagger")
         assert before_dag.quote.total == 0 and not before_dag.quote.advances
-        # After moving: v0.13.4 charges 1 + escalation and advances; v0.13.3 is still free.
+        # After moving (before attacking): still free.
         after_dag = next(d for d in tcs[1].draws if d.loadout == "dagger")
         assert after_dag.quote.total == expected_cost
         assert bool(after_dag.quote.advances) is expected_advances
 
-    # 2) Post-shield-removal grip-switch exception: moving first, then switching directly from
-    # board (1H longsword + shield) to sword2h (2H longsword) costs only 1 (shield removal),
-    # with the 1H -> 2H grip change free!
+    # 2) Shield removal: moving first, then switching directly from board (1H longsword +
+    # shield) to sword2h (2H longsword) costs only 1 (shield removal), the grip change free.
     f2 = Listed(
         turns=[Move(((2, 2),)), Draw("sword2h"), EndTurn()],
         off_turn=[Pass()],
@@ -179,6 +180,64 @@ def test_start_of_turn_only_free_draws_and_shield_exception() -> None:
     drop_and_2h = next(d for d in tcs2[1].draws if d.loadout == "sword2h")  # type: ignore[attr-defined]
     assert drop_and_2h.quote.total == 1 and drop_and_2h.quote.advances
     assert b2.state.get("F").loadout == "sword2h"
+
+
+def test_duelist_extra_square_closes_free_draws() -> None:
+    duelist_b = Build(
+        "duelist",
+        2,
+        Attributes(STR=2, AGI=1, FIN=1),
+        (
+            ("rapier", Loadout(armor="none", weapon="rapier", grip="one")),
+            ("greatsword", Loadout(armor="none", weapon="greatsword", grip="two")),
+        ),
+        cores=("fighter",),
+        abilities=("duelist",),
+    )
+    dummy_b = Build("d", 1, Attributes(STR=1), (("m", Loadout(weapon="dagger", grip="one")),))
+    six = tuple((x, 2) for x in range(2, 8))  # 6 squares: (2,2) .. (7,2)
+    seven = six + ((8, 2),)  # 7 squares: uses Duelist's extra square
+
+    def run(path: tuple[tuple[int, int], ...]) -> tuple[Listed, Battle]:
+        agent = Listed(turns=[Move(path), Draw("greatsword"), EndTurn()], off_turn=[Pass()])
+        b = Battle(
+            RULES,
+            [
+                Entrant("F", "red", derive(duelist_b, RULES), agent, "rapier", (1, 2)),
+                Entrant(
+                    "D",
+                    "blue",
+                    derive(dummy_b, RULES),
+                    Listed(turns=[EndTurn()], off_turn=[Pass()]),
+                    "m",
+                    (1, 8),
+                ),
+            ],
+            Dice({"initiative": [10, 10, 1, 1]}),
+            round_cap=1,
+            seed=0,
+            check=True,
+            field=OPEN,
+        )
+        b.run()
+        return agent, b
+
+    # 6 squares (Movement 7 with Duelist): the extra square is unused, so drawing the greatsword
+    # is still free, and the 6 squares already moved use up its Movement of 6.
+    a6, b6 = run(six)
+    tc6 = _of(a6, TurnCommand)
+    assert isinstance(tc6[1], TurnCommand)
+    gs6 = next(d for d in tc6[1].draws if d.loadout == "greatsword")
+    assert gs6.quote.total == 0 and not gs6.quote.advances
+    assert isinstance(tc6[2], TurnCommand)
+    assert tc6[2].observation.me.free_move_left == 0
+
+    # 7 squares: the extra square was used, so the greatsword draw is an action (base 3).
+    a7, b7 = run(seven)
+    tc7 = _of(a7, TurnCommand)
+    assert isinstance(tc7[1], TurnCommand)
+    gs7 = next(d for d in tc7[1].draws if d.loadout == "greatsword")
+    assert gs7.quote.total == 3 and gs7.quote.advances
 
 
 # --- Opportunist 2 + CUN cap + free melee slip --------------------------------------
@@ -231,10 +290,12 @@ def test_opportunist_2_plus_cun_and_free_melee_slip() -> None:
     assert (3, 2) in first_ot.opportunist_slip_targets
     assert "F" in first_ot.opportunist_slip_targets[(3, 2)]
 
-    # Commitment after slipping disallows voluntary withdrawal (0 steps).
+    # The attack is declared and paid before the slip (still at (1, 2)), with no withdrawal.
     (comm,) = _of(r_agent, Commitment)
     assert isinstance(comm, Commitment)
     assert not comm.allow_withdraw
+    assert comm.observation.me.pos == (1, 2)
+    assert b.state.get("R").pos == (3, 2)
     # Rapier (base 2) 1-step costs 2 stamina (no escalation from free slip!), fits 2 + 0 budget!
     assert comm.quotes[0].total == 2
     assert any(isinstance(e, AttackResolved) and e.attacker == "R" for e in res.log)
@@ -266,6 +327,80 @@ def test_opportunist_2_plus_cun_and_free_melee_slip() -> None:
     )
     with pytest.raises(RulesError, match=r"committed 0; options 1\.\."):
         b_bad.run()
+
+
+def test_opportunist_slip_attack_lost_if_target_not_in_reach() -> None:
+    # R pays for the attack, then slips away from G (no avoidance paid). G's opportunity attack
+    # downs R mid-slip, so the paid attack on F is lost: no roll, stamina stays spent.
+    rogue_b = Build(
+        "rogue",
+        1,
+        Attributes(STR=1, AGI=1, FIN=1, CUN=0),
+        (("main", Loadout(armor="light", weapon="rapier", grip="one")),),
+        cores=("rogue",),
+    )
+    foe_b = Build(
+        "foe",
+        1,
+        Attributes(STR=2, AGI=1, FIN=1, CUN=0),
+        (("main", Loadout(armor="none", weapon="longsword", grip="one")),),
+    )
+    guard_b = Build(
+        "guard",
+        4,
+        Attributes(FIN=3),
+        (("main", Loadout(armor="none", weapon="dagger", grip="one")),),
+    )
+    r_agent = Listed(
+        off_turn=[Attack("F", slip_path=((2, 2), (3, 2))), Pass()],
+        commit=[1],
+        avoids=[Avoid()],
+        block_answers=[Blocks(0, 0)],
+        turns=[EndTurn()],
+    )
+    b = Battle(
+        RULES,
+        [
+            Entrant("R", "red", derive(rogue_b, RULES), r_agent, "main", (1, 2)),
+            Entrant(
+                "F",
+                "blue",
+                derive(foe_b, RULES),
+                Listed(off_turn=[Pass()], turns=[EndTurn()]),
+                "main",
+                (4, 2),
+            ),
+            Entrant(
+                "G",
+                "blue",
+                derive(guard_b, RULES),
+                Listed(off_turn=[Pass()], oas=[OATake("main", 2)], turns=[EndTurn()]),
+                "main",
+                (1, 3),
+            ),
+            # A passive ally keeps the battle going after R goes down.
+            Entrant(
+                "A",
+                "red",
+                derive(foe_b, RULES),
+                Listed(off_turn=[Pass()], turns=[EndTurn()]),
+                "main",
+                (8, 8),
+            ),
+        ],
+        Dice({"initiative": [10, 10, 1, 1, 1, 2, 2, 2], "attack:G": [4, 4]}),
+        round_cap=1,
+        seed=0,
+        check=True,
+        field=OPEN,
+    )
+    res = b.run()
+    assert len(_of(r_agent, Commitment)) == 1
+    assert any(isinstance(e, OpportunityDeclared) and e.attacker == "G" for e in res.log)
+    assert not b.state.get("R").active
+    assert any(isinstance(e, AttackAvoided) and e.attacker == "R" for e in res.log)
+    assert not any(isinstance(e, AttackRolled) and e.attacker == "R" for e in res.log)
+    assert not any(isinstance(e, AttackResolved) and e.attacker == "R" for e in res.log)
 
 
 def test_opportunist_v0_13_3_keeps_1_plus_cun_and_no_slip() -> None:
@@ -561,8 +696,8 @@ def test_slip_away_and_clean_escape_melee_and_ranged_dives() -> None:
     # Clean Escape requires Slip Away.
     bad_ce = Build(
         "bad_ce",
-        10,
-        Attributes(AGI=2, FIN=2),
+        30,
+        Attributes(AGI=2, FIN=2, CUN=4),
         (("main", Loadout(armor="light", weapon="dagger", grip="one")),),
         cores=("rogue",),
         abilities=("quick_hands", "duck_and_roll", "clean_escape"),
@@ -570,10 +705,32 @@ def test_slip_away_and_clean_escape_melee_and_ranged_dives() -> None:
     with pytest.raises(ConfigError, match="Slip Away"):
         validate(bad_ce, RULES, TABLE)
 
+    # Slip Away needs Cunning 2; Clean Escape needs Cunning 4.
+    no_cun = Build(
+        "no_cun",
+        10,
+        Attributes(AGI=2, FIN=2, CUN=1),
+        (("main", Loadout(armor="light", weapon="dagger", grip="one")),),
+        cores=("rogue",),
+        abilities=("quick_hands", "slip_away"),
+    )
+    with pytest.raises(ConfigError, match="Slip Away requires CUN 2"):
+        validate(no_cun, RULES, TABLE)
+    cun3 = Build(
+        "cun3",
+        30,
+        Attributes(AGI=2, FIN=2, CUN=3),
+        (("main", Loadout(armor="light", weapon="dagger", grip="one")),),
+        cores=("rogue",),
+        abilities=("quick_hands", "duck_and_roll", "slip_away", "clean_escape"),
+    )
+    with pytest.raises(ConfigError, match="Clean Escape requires CUN 4"):
+        validate(cun3, RULES, TABLE)
+
     ce_rogue = Build(
         "ce_rogue",
-        15,
-        Attributes(AGI=2, FIN=2),
+        30,
+        Attributes(AGI=2, FIN=2, CUN=4),
         (("main", Loadout(armor="light", weapon="dagger", grip="one")),),
         cores=("rogue",),
         abilities=("quick_hands", "duck_and_roll", "slip_away", "clean_escape"),
@@ -581,8 +738,8 @@ def test_slip_away_and_clean_escape_melee_and_ranged_dives() -> None:
     validate(ce_rogue, RULES, TABLE)
     sa_rogue = Build(
         "sa_rogue",
-        10,
-        Attributes(AGI=2, FIN=2),
+        11,
+        Attributes(AGI=2, FIN=2, CUN=2),
         (("main", Loadout(armor="light", weapon="dagger", grip="one")),),
         cores=("rogue",),
         abilities=("quick_hands", "slip_away"),

@@ -173,9 +173,10 @@ def core_ability_spec(tree: str, rules: RuleSet) -> CoreAbilitySpec:
         ]
         if has_slip:
             details_list.append(
-                "Slip in (melee): before making a melee attack with Opportunist, you may move up "
-                "to your dash distance without dashing (0 stamina, not an action), ending with "
-                "your target in melee reach (normal OAs still apply)."
+                "Slip in (melee): declare and pay for a melee Opportunist attack first, then move "
+                "up to your dash distance without dashing (no further stamina, not an action), "
+                "then roll. End with your target in melee reach (normal OAs still apply); if it "
+                "isn't, the attack is lost and the stamina stays spent."
             )
         details_list.append(
             "Every action taken counts toward your escalation until your next turn ends."
@@ -298,7 +299,8 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         summary="1H light/medium melee + empty off-hand: +1 Movement & 1-sq OA-free sidestep.",
         details=(
             "While wielding a light or medium melee weapon (base cost 1 or 2) in one hand and "
-            "nothing else: your free Movement on your turn is +1 square.",
+            "nothing else: your free Movement on your turn is +1 square. Once you move using "
+            "that extra square, you can't freely draw, sheathe or change grip this turn.",
             "Fencing footwork: once on your turn, immediately after making a melee attack against "
             "an enemy, spend all remaining free movement (enough to enter the square) to step 1 "
             "square without provoking an OA from that enemy unless it holds you.",
@@ -483,8 +485,10 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         id="slip_away",
         name="Slip Away",
         trees=(("rogue", 2),),
-        summary="Step-4 melee dive: dash out of reach for +1 Melee Defense against that attack.",
+        attr_prereqs=(("CUN", 2),),
+        summary="Requires CUN 2: Step-4 melee dive out of reach for +1 Melee Defense.",
         details=(
+            "Prerequisite: Cunning 2.",
             "When targeted by a non-OA melee attack (after roll, before blocks), take 1 dash "
             "ending outside the attacker's melee reach (pays dash action + escalation).",
             "Doesn't provoke an OA from that attacker unless it holds you (holds and other "
@@ -509,10 +513,11 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         name="Clean Escape",
         trees=(("rogue", 3),),
         prereqs=("slip_away",),
-        summary="Upgrades reactive dives: +2 MD on Slip Away and +2 RD on ranged dives.",
+        attr_prereqs=(("CUN", 4),),
+        summary="Requires CUN 4: +2 MD on Slip Away and +2 RD on ranged dives.",
         details=(
-            "Prerequisite: Slip Away. When reacting with Slip Away, gain +2 Melee Defense "
-            "against that melee attack (instead of +1).",
+            "Prerequisites: Slip Away and Cunning 4. When reacting with Slip Away, gain +2 Melee "
+            "Defense against that melee attack (instead of +1).",
             "When diving in reaction to a ranged attack, gain +2 Ranged Defense (instead of +1; "
             "Prone's +1 still doesn't stack, while cover and Duck and Roll still stack).",
         ),

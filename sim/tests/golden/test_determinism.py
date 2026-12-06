@@ -78,36 +78,36 @@ def test_pinned_log_hashes(
 
 
 GRID_PINNED = [
-    ("archer_wall.toml", 2, "45c204af9e50dc62c8b653995825f442539972e63b991c4b1a49f5110f91cac4"),
+    ("archer_wall.toml", 2, "c8b67e807cf6bd45b9cf1de63f020da1c97da05d0a633ce9b937fb8cb26b8a74"),
     (
         "one_v_three_corridor.toml",
         0,
-        "f82a7dad223742ee4d85be58fd80f1fdf823b030e34f47fbb8ace740aead5534",
+        "0ddd35daecf8c02219f2e80afc3811f7c6da4204a6d9590444b3ce1775f7a360",
     ),
     (
         "reach_chokepoint.toml",
         3,
-        "6a3caee4cee748268ed29eff77631c9d9d3f61d2fa76edfe2f726ee42faac7f4",
+        "e6974b114bbc2a45e57268fc67c2989a41e9922952bf3e8061aedf3aded12012",
     ),
     (
         "extraction_3v3.toml",  # objectives (O1)
         0,
-        "cfc0af99771f18872d426c9a186845fb2a10a9c22b371993e931d5598ff28517",
+        "1f4b58c5b4980fd8394873482e4b5f709657b0015bb586583f736ae4f6113adc",
     ),
     (
         "breakthrough_3v3.toml",  # objectives (O1)
         0,
-        "32062c7422aadd5b8453ecfbdf341682d39481f4ac21907e385d8b22e4eab035",
+        "f4d74cfa61623f2830c51ffccd5ca4d5eb877eab5975d9abc39e7cdcf238ab1c",
     ),
     (
         "hold_hill_3v3.toml",  # objectives (O1)
         0,
-        "b4a512fa4891eee35edec15449166fe4c8cd47dcc9ea0cd9a82112dc007743fc",
+        "44af866bf36f288c20db029805f32f8aac774fd5de75198f537b77d02c5de423",
     ),
     (
         "hold_the_door_1v3.toml",  # objectives (O1)
         0,
-        "8812a686f4109d0e8631667de339b1c6ceda558547f7e210e88fe54cfc393c7d",
+        "f2e7319c24372a08164544a2a2f73349afc34db7dfe3f54bc423f9208d18f253",
     ),
 ]
 
@@ -116,7 +116,7 @@ GRID_PINNED = [
 def test_pinned_grid_log_hashes(scenario: str, trial: int, expected: str) -> None:
     """Grid battles (tactical and scripted agents, OAs, holds and dash phases), under each
     scenario's own ruleset: the baseline (now v0.13.4). The hashes moved with v0.13.4's
-    changes (BattleStarted ruleset digest for ranged.draw_mode = v0_13_4,
+    changes (BattleStarted ruleset digest for
     resources.opportunist_base = 2, opportunist_melee_slip = true, abilities_version = v0_13_4)."""
     from pathlib import Path
 

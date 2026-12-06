@@ -91,12 +91,12 @@ While you're using a shield, when an ally next to you (one of the 8 squares arou
 
 ## Duelist
 
-*Status: Mechanism open (idea: empty-off-hand single-blade footwork; +1 on-turn free movement and 1-square sidestep spending remaining free movement; Fighter Tier 1, Rogue Tier 1); Numbers placeholder (+1 square)*
+*Status: Mechanism open (idea: empty-off-hand single-blade footwork; +1 on-turn free movement and 1-square sidestep spending remaining free movement; using the extra square closes your free-draw window; Fighter Tier 1, Rogue Tier 1); Numbers placeholder (+1 square)*
 
 **Where:** Fighter Tier 1 and Rogue Tier 1.
 
 While wielding a **light or medium melee weapon** (base cost 1 or 2) in one hand and nothing else (your other hand is free):
-- Your free **Movement** on your turn is **+1 square** (see [[Free Movement]]).
+- Your free **Movement** on your turn is **+1 square** (see [[Free Movement]]). Once you move using this extra square, you can't freely draw, sheathe or change a weapon's grip for the rest of the turn (see [[Drawing Weapons]]).
 - **Fencing footwork:** once on your turn, immediately after you make a melee attack against an enemy, you may spend all of your remaining free movement for the turn (as long as you have enough left to enter that square) to move **1 square** without provoking an opportunity attack from that enemy—unless it holds you (holds and other enemies' opportunity attacks still apply as usual; see [[Opportunity Attacks]] and [[Holds]]).
 
 > [!note] Intent
@@ -110,7 +110,7 @@ While wielding a **light or medium melee weapon** (base cost 1 or 2) in one hand
 
 **Where:** the Fighter's Tier 2 ability.
 
-You may draw **any** weapon (or change a weapon's grip) after you move or take an action on your turn, or outside your turn (in a dash phase or in step 4, Reactions, of an attack against you; see [[Drawing Weapons]]).
+You may draw **any** weapon (or change a weapon's grip) after attacking, shooting or casting on your turn, or outside your turn (in a dash phase or in step 4, Reactions, of an attack against you; see [[Drawing Weapons]]).
 - Drawing or changing grip this way is still an **action** costing the weapon's **base cost + your escalation** (plus any armor Strength-shortfall penalty; see [[Actions and Escalation]]).
 - Shields still follow their normal on-turn equip and remove rules (see [[Shields]]).
 
@@ -269,7 +269,7 @@ When you pay an enemy to avoid a movement-triggered opportunity attack, that pay
 
 **Where:** the Rogue's Tier 2 ability.
 
-Drawing a **Quick-draw** weapon (dagger or shortsword; see [[Weapons#Weapon Properties|Weapon Properties]]) after you move or take an action on your turn, or outside your turn (see [[Drawing Weapons]]), costs **1 stamina** and **isn't an action** (it doesn't pay or add to your escalation, and armor Strength-shortfall penalties don't add to it).
+Drawing a **Quick-draw** weapon (dagger or shortsword; see [[Weapons#Weapon Properties|Weapon Properties]]) after attacking, shooting or casting on your turn, or outside your turn (see [[Drawing Weapons]]), costs **1 stamina** and **isn't an action** (it doesn't pay or add to your escalation, and armor Strength-shortfall penalties don't add to it).
 
 > [!note] Intent
 > Model for a tier-unlock mini-ability (alongside [[#Battle-Ready]]): a modest perk that smooths bow-to-dagger and off-turn sidearm playstyles for Quick-draw weapons without granting a full feature's power spike.
@@ -291,9 +291,9 @@ When an enemy makes a **grazing block** against your **melee attack**, it can't 
 
 ## Slip Away
 
-*Status: Mechanism open (idea and mechanism: Step-4 melee dive out of reach for +1 Melee Defense; excludes OAs; waives attacker base OA unless held; Rogue Tier 2); Numbers placeholder (+1 Melee Defense)*
+*Status: Mechanism open (idea and mechanism: Step-4 melee dive out of reach for +1 Melee Defense; excludes OAs; waives attacker base OA unless held; Rogue Tier 2; Cunning 2 prerequisite); Numbers placeholder (+1 Melee Defense; Cunning 2)*
 
-**Where:** Rogue Tier 2.
+**Where:** Rogue Tier 2. **Prerequisite:** [[Cunning]] 2.
 
 When you are targeted by a **melee attack** (other than an opportunity attack), in step 4 (Reactions) after the damage is rolled and before you declare blocks (see [[Attack Procedure]]), you may react with **one dash** (see [[Dash]]) that ends in a square **outside the attacker's melee reach**.
 - You pay for the dash as an action as usual (raising your escalation by 1).
@@ -316,9 +316,9 @@ When you react to a ranged attack with a dash (dive) and end in **no cover**, yo
 
 ## Clean Escape
 
-*Status: Mechanism open (idea and prerequisite upgrade to Slip Away; Rogue Tier 3 for now, candidate for a higher tier once deeper tiers exist); Numbers placeholder (+2 Melee Defense, +2 Ranged Defense)*
+*Status: Mechanism open (idea and prerequisite upgrade to Slip Away; Cunning 4 prerequisite; Rogue Tier 3 for now, candidate for a higher tier once deeper tiers exist); Numbers placeholder (+2 Melee Defense, +2 Ranged Defense; Cunning 4)*
 
-**Where:** Rogue Tier 3. **Prerequisite:** [[#Slip Away]].
+**Where:** Rogue Tier 3. **Prerequisite:** [[#Slip Away]] and [[Cunning]] 4.
 
 Your reactive dives grant a stronger defense bonus:
 - When you react to a melee attack with [[#Slip Away]], treat your **Melee Defense** as **+2** higher against that attack (instead of +1).

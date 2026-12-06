@@ -241,6 +241,11 @@ def _attr_hints(build: Build, rules: RuleSet, table: EquipmentTable) -> dict[str
                 note += ", unlocks Trained Guard (Monk T3)"
         elif attr == "CUN":
             note = "+1 Initiative & Opportunist budget"
+            if rules.resources.ability_catalog_version() == "v0_13_4":
+                if nxt == 2:
+                    note += ", unlocks Slip Away (Rogue T2)"
+                elif nxt == 4:
+                    note += ", unlocks Clean Escape (Rogue T3)"
         hints[attr] = {
             "value": cur,
             "ep_spent": tri(cur),

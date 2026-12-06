@@ -240,6 +240,7 @@ class StateOps:
         c.used_weapon = False
         c.bow_hands = False
         c.acted_or_moved_this_turn = False
+        c.duelist_extra_used = False
         c.duelist_footwork_used = False
         c.step_costs = []
         c.press_wound_used = False
@@ -410,16 +411,17 @@ class StateOps:
         c.main_thrown = False
         c.off_thrown = False
         if self.state.turn_of == c.id:
-            if not c.acted_or_moved_this_turn and c.free_move_left == old_move:
-                c.free_move_left = c.gear.movement
-            else:
-                c.free_move_left = min(c.free_move_left, c.gear.movement)
+            # Squares already moved this turn count against the new loadout's Movement
+            # (only Duelist makes Movement depend on the loadout).
+            moved = max(0, old_move - c.free_move_left)
+            c.free_move_left = max(0, c.gear.movement - moved)
         self._emit(Drew(c.id, loadout, cost))
 
     def throw_weapon(self, c: CombatantState, weapon: str, hand: str) -> None:
         """Packet 0.13.3: throwing a held weapon leaves that hand empty."""
         if not c.active:
             raise RulesError(f"{c.id} is {c.status.value} and can't throw")
+        old_move = c.gear.movement
         if hand == "off":
             c.off_thrown = True
         elif hand == "main":
@@ -430,7 +432,8 @@ class StateOps:
         else:
             raise EngineError(f"unknown throw hand {hand!r}")
         if self.state.turn_of == c.id:
-            c.free_move_left = min(c.free_move_left, c.gear.movement)
+            moved = max(0, old_move - c.free_move_left)
+            c.free_move_left = max(0, c.gear.movement - moved)
         self._emit(WeaponThrown(c.id, weapon, hand))
 
     # --- abilities -----------------------------------------------------------------
@@ -621,6 +624,7 @@ class StateOps:
         take_free = min(squares, c.free_move_left)
         c.free_move_left -= take_free
         c.banked -= squares - take_free
+        self._note_duelist_extra(c, take_free)
         c.prone = False
         if self.state.turn_of == c.id:
             c.acted_or_moved_this_turn = True
@@ -645,6 +649,7 @@ class StateOps:
             take_free = min(squares, c.free_move_left)
             c.free_move_left -= take_free
             c.banked -= squares - take_free
+            self._note_duelist_extra(c, take_free)
         elif how == "extra":
             if c.banked < squares:
                 raise RulesError(f"{c.id} has no bought squares left")
@@ -657,6 +662,17 @@ class StateOps:
         if self.state.turn_of == c.id:
             c.acted_or_moved_this_turn = True
         self._emit(Moved(c.id, frm, cell, how))
+
+    def _note_duelist_extra(self, c: CombatantState, take_free: int) -> None:
+        """Duelist (Packet 0.13.4): spending the last free Movement square while Duelist is
+        active uses its extra square, closing the free-draw window for the rest of the turn."""
+        if (
+            take_free > 0
+            and c.free_move_left == 0
+            and c.gear.duelist_active
+            and self.state.turn_of == c.id
+        ):
+            c.duelist_extra_used = True
 
     def bank(self, c: CombatantState, squares: int) -> None:
         """Squares an on-turn purchase bought, usable for the rest of the turn."""

@@ -675,17 +675,15 @@ def v0_13_3() -> RuleSet:
 
 
 def v0_13_4() -> RuleSet:
-    """Packet 0.13.4: 0.13.3 with start-of-turn-only free weapon draws/sheathes/grip-changes
-    (ranged.draw_mode = 'v0_13_4'), Opportunist buffed to 2 + Cunning with a built-in free
-    dash-distance melee slip (resources.opportunist_base = 2, opportunist_melee_slip = true),
-    Patient Opportunist shelved, and Duelist, Off-Balance, Slip Away, Clean Escape, and Trained
-    Guard added (resources.abilities_version = 'v0_13_4')."""
+    """Packet 0.13.4: 0.13.3 with Opportunist buffed to 2 + Cunning with a built-in free
+    dash-distance melee slip, paid before moving (resources.opportunist_base = 2,
+    opportunist_melee_slip = true), Patient Opportunist shelved, and Duelist (whose extra
+    Movement square closes the free-draw window once used), Off-Balance, Slip Away (Cunning 2),
+    Clean Escape (Cunning 4), and Trained Guard added (resources.abilities_version = 'v0_13_4')."""
     base = v0_13_3()
-    assert isinstance(base.ranged, V09Ranged)
     assert isinstance(base.resources, V09Resources)
     return base.with_(
         name="v0.13.4",
-        ranged=dataclasses.replace(base.ranged, draw_mode="v0_13_4"),
         resources=dataclasses.replace(
             base.resources,
             opportunist_base=2,

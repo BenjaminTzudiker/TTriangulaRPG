@@ -408,11 +408,7 @@ def combatant_explanations(
         )
         parts: list[str] = []
         if q_free is not None:
-            free_txt = (
-                "free at turn start before moving/acting"
-                if rules.ranged.free_draw_needs_unacted()
-                else "free on turn before acting"
-            )
+            free_txt = "free on turn before acting"
             parts.append(free_txt if q_free.total == 0 else f"{q_free.total}s on turn")
         if q_off is not None:
             tag = "quick-draw, " if (lo.weapon and lo.weapon.quick_draw) else ""

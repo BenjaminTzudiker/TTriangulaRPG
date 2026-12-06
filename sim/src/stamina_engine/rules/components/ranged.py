@@ -74,7 +74,7 @@ class RangedRule(Component):
         "aim_limit": frozenset({"none", "damage_roll"}),
         "range_measured": frozenset({"declaration", "after_reaction"}),
         "defense_timing": frozenset({"declaration", "after_reaction"}),
-        "draw_mode": frozenset({"v0_9", "v0_12_1", "v0_13_4"}),
+        "draw_mode": frozenset({"v0_9", "v0_12_1"}),
     }
 
     def aim_base(self) -> int:
@@ -88,12 +88,7 @@ class RangedRule(Component):
 
     def uses_modern_draw(self) -> bool:
         """Packet 0.12.1+: action-based off-turn/post-action drawing and shield equip/remove."""
-        return self.draw_rules_mode() in ("v0_12_1", "v0_13_4")
-
-    def free_draw_needs_unacted(self) -> bool:
-        """Packet 0.13.4: free on-turn weapon draws/sheathes/grip-changes happen only at the
-        start of your turn before moving or taking any action."""
-        return self.draw_rules_mode() == "v0_13_4"
+        return self.draw_rules_mode() == "v0_12_1"
 
     def shield_equip_cost(self) -> int:
         return 5

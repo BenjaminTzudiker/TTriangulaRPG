@@ -67,9 +67,14 @@ def melee_attack(
     max_spend: int | None = None,
     on_commit: Callable[[int], None] | None = None,
     allow_withdraw: bool = True,
+    before_roll: Callable[[], bool] | None = None,
 ) -> bool:
     """Step 1, declaring the target, came with the TurnCommand (or OffTurnMove for Rogue's
-    Opportunist). Returns True if the attack was declared and paid, False if withdrawn."""
+    Opportunist). Returns True if the attack was declared and paid, False if withdrawn.
+
+    before_roll runs after the steps are paid and before the roll (Packet 0.13.4 Opportunist:
+    the free slip). If it returns False, the attack is lost: the stamina stays spent and
+    nothing is rolled."""
     weapon = primary_melee_weapon(attacker.gear)
     assert weapon is not None
     with b.context.frame(f"attack {attacker.id}->{target.id}"):
@@ -100,6 +105,10 @@ def melee_attack(
         if commit_info is None:
             return False
         steps, max_step_cost, sweep_cells = commit_info
+        if before_roll is not None and not before_roll():
+            if b.outcome is None:
+                b.ops.emit(AttackAvoided(attacker.id, target.id))
+            return True
         if b.state.turn_of == attacker.id and target.team != attacker.team:
             b.ops.record_melee_target(attacker, target.id, used_many_hands=many_hands_active)
         attack = roll(b, attacker, weapon, steps)

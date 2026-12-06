@@ -67,6 +67,8 @@ class CombatantState:
     main_thrown: bool = False
     off_thrown: bool = False
     acted_or_moved_this_turn: bool = False
+    # Duelist (0.13.4): moved using its extra Movement square this turn (closes free draws).
+    duelist_extra_used: bool = False
     # Packet 0.13.4: Duelist fencing footwork & Off-Balance non-hold OA lockout countdown
     duelist_footwork_used: bool = False
     off_balance_turns: int = 0  # >0: ready-stamina OAs disabled; decrements at each end_turn

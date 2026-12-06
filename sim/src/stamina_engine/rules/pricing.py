@@ -517,7 +517,7 @@ class Pricing:
         trackers: Trackers = FRESH,
         battle_ready: bool = False,
         quick_hands: bool = False,
-        acted_or_moved: bool = False,
+        duelist_locked: bool = False,
     ) -> Quote | None:
         """Switching loadouts (Packet: Drawing Weapons, Shields), or None if not allowed now.
 
@@ -525,14 +525,14 @@ class Pricing:
         drawn: free on your turn until you use a weapon; otherwise 1 for a normal item and 0 for
         a quick-draw weapon. After a bow shot, no normal item can be drawn until your next turn.
 
-        Under v0_12_1 / v0_13_4:
+        Under v0_12_1:
         - Equipping a shield is an action (base 5, disallowed after attacking/shooting on your
           turn) and removing one is an action (base 1, freeing the hand immediately), both on
           your turn only.
-        - Under v0_12_1: before attacking, shooting or casting on your turn, drawing/sheathing
-          weapons and changing grips are free. Under v0_13_4: only at the start of your turn
-          before moving or taking any action (shield removal still permits switching a retained
-          weapon to two hands before attacking/shooting/casting).
+        - Before attacking, shooting or casting on your turn, drawing/sheathing weapons and
+          changing grips are free, unless duelist_locked (Packet 0.13.4 Duelist: you moved using
+          its extra Movement square this turn), which closes that free window (and the free
+          two-handed grip after removing a shield).
         - Outside that free window, every weapon draw is an action costing weapon base +
           escalation: normal weapons are allowed only if you haven't attacked/shot/cast since
           your last turn started; Quick-draw weapons (base 1) are allowed either way.
@@ -550,7 +550,7 @@ class Pricing:
                 trackers=trackers,
                 battle_ready=battle_ready,
                 quick_hands=quick_hands,
-                acted_or_moved=acted_or_moved,
+                duelist_locked=duelist_locked,
             )
         held = {current.weapon.name if current.weapon else None, current.shield}
         if current.off_hand_weapon is not None:
@@ -577,7 +577,7 @@ class Pricing:
         trackers: Trackers,
         battle_ready: bool = False,
         quick_hands: bool = False,
-        acted_or_moved: bool = False,
+        duelist_locked: bool = False,
     ) -> Quote | None:
         r = self.rules.ranged
         action_bases: list[int] = []
@@ -598,11 +598,8 @@ class Pricing:
 
         # 2. Grip change on a retained weapon: free in the free window (or when removing a shield
         # before attacking/shooting/casting), or an action with Battle-Ready.
-        if r.free_draw_needs_unacted():
-            free_window = on_turn and not acted_or_moved and not used_weapon
-        else:
-            free_window = on_turn and not used_weapon
-        shield_free_grip = removing_shield and on_turn and not used_weapon
+        free_window = on_turn and not used_weapon and not duelist_locked
+        shield_free_grip = removing_shield and on_turn and not used_weapon and not duelist_locked
         if (
             current.weapon is not None
             and new.weapon is not None

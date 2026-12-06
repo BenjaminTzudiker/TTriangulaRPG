@@ -82,9 +82,9 @@ def _opportunist_budget(b: Battle, c: CombatantState) -> int | None:
 def _opportunist_slip_options(
     b: Battle, c: CombatantState, budget: int | None
 ) -> tuple[MoveOptions | None, dict[Cell, tuple[str, ...]]]:
-    """Packet 0.13.4 (Opportunist): before making a melee attack with Opportunist, move up to
-    your dash distance without dashing (0 stam, not an action), ending with your target in melee
-    reach."""
+    """Packet 0.13.4 (Opportunist): a melee Opportunist attack, once its steps are declared and
+    paid, may first move up to your dash distance without dashing (no further stamina, not an
+    action), ending with your target in melee reach."""
     if (
         budget is None
         or not b.rules.resources.opportunist_has_melee_slip()
@@ -300,39 +300,28 @@ def _offer_off_turn(
             b.ops.ability_used(actor, "opportunist", "off_turn", 0)
 
         slipped = bool(answer.slip_path)
-        if slipped:
-            move(b, c, answer.slip_path, on_turn=False, prepaid=True)
-            if b.outcome is not None or not c.active:
-                _mark_opp(0)
-                return True
-            target = b.state.get(answer.target)
-            weapon = primary_melee_weapon(c.gear)
-            prone_extra = b.rules.movement.prone_stamina_extra() if c.prone else 0
-            can_strike = (
-                target.active
-                and weapon is not None
+        target = b.state.get(answer.target)
+
+        def _slip(actor: CombatantState = c, path: tuple[Cell, ...] = answer.slip_path) -> bool:
+            """Packet 0.13.4: the attack is paid first; slip, then the target must be in reach."""
+            move(b, actor, path, on_turn=False, prepaid=True)
+            if b.outcome is not None or not actor.active or not target.active:
+                return False
+            weapon = primary_melee_weapon(actor.gear)
+            return (
+                weapon is not None
                 and not weapon.ranged
-                and b.arena.in_reach(b.state, c, target, weapon)
-                and budget is not None
-                and b.pricing.melee_attack(
-                    weapon.base,
-                    1,
-                    c.trackers,
-                    light=weapon.light,
-                    extra=c.gear.armor_action_extra + prone_extra,
-                ).total
-                <= min(c.stamina, budget)
+                and b.arena.in_reach(b.state, actor, target, weapon)
             )
-            if not can_strike:
-                _mark_opp(0)
-                return True
+
         return melee_attack(
             b,
             c,
-            b.state.get(answer.target),
+            target,
             max_spend=budget,
             on_commit=_mark_opp,
             allow_withdraw=not slipped,
+            before_roll=_slip if slipped else None,
         )
     if isinstance(answer, Shoot):
         patient = "patient_opportunist" in c.profile.abilities

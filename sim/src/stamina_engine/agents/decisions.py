@@ -539,7 +539,7 @@ class Commitment:
     quotes: tuple[Quote, ...]
     sweep_arcs: tuple[SweepArc, ...] = ()
     stamina: int = 0  # available spend limit when sweep_arcs is non-empty
-    allow_withdraw: bool = True  # False after Opportunist free melee slip (0.13.4)
+    allow_withdraw: bool = True  # False for an Opportunist attack with a slip (0.13.4)
 
     @property
     def max_steps(self) -> int:

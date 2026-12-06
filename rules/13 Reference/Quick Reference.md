@@ -26,8 +26,8 @@ next: "[[Defined Terms]]"
 | Aim step | 1 + escalation | Yes |
 | Dash | 1 + escalation (2 + escalation in medium armor, 3 + escalation in heavy armor) | Yes |
 | Help the dying | 5 + escalation | Yes |
-| Draw a normal weapon (after moving or acting, or outside your turn) | Weapon base + escalation (only if you haven't attacked, shot or cast since turn start) | Yes |
-| Draw a quick-draw weapon (after moving or acting, or off-turn) | 1 + escalation | Yes |
+| Draw a normal weapon (outside your turn) | Weapon base + escalation (only if you haven't attacked, shot or cast since turn start) | Yes |
+| Draw a quick-draw weapon (after acting or off-turn) | 1 + escalation | Yes |
 | Equip / remove a shield (on your turn) | 5 + escalation / 1 + escalation | Yes |
 | Opportunity attack | Weapon base, +1 per earlier step of that attack. At most 1 + 1 per odd Finesse, plus any stamina you hold on the target (unarmed: paid only from stamina you hold on the target) | No |
 | Avoid an opportunity attack | 1 per enemy, per square; 1 + the stamina it holds on you for the first square, if it holds you | No |

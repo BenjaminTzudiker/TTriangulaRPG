@@ -55,7 +55,7 @@ Anyone with at least one **free hand** (an empty hand) can make melee attacks an
 
 ## Weapon Properties
 
-- **Quick-draw** (daggers, shortswords): can still be drawn as an action (1 + escalation) after you move or take an action on your turn, or outside your turn, even if you've already attacked, shot or cast since your last turn started (see [[Drawing Weapons]]).
+- **Quick-draw** (daggers, shortswords): can still be drawn as an action (1 + escalation) after attacking, shooting or casting on your turn, or outside your turn, even if you've already attacked, shot or cast since your last turn started (see [[Drawing Weapons]]).
 - **Thrown** (daggers, javelins): can be thrown one-handed as a ranged attack using the listed shot cost, damage, band width and properties, following the normal [[Ranged Attacks]] procedure (including one free aim die and [[Range Bands]]). Throwing a weapon leaves that hand empty and counts as shooting for [[Drawing Weapons]].
 - **Piercing N:** the weapon ignores N armor. Critical dice ignore armor on top of this, but armor can't go below 0.
 - **Hammer** (hammer-type weapons): Piercing 1. **TODO:** hammer stats.

@@ -325,7 +325,8 @@ class OrderChanged(Event):
 
 @dataclass(frozen=True)
 class AttackAvoided(Event):
-    """The target got out of the attacker's reach before blocks (Tactical Withdrawal)."""
+    """The target got out of the attacker's reach before blocks (Tactical Withdrawal), or an
+    Opportunist slip (Packet 0.13.4) ended without the paid attack's target in reach."""
 
     attacker: str
     target: str

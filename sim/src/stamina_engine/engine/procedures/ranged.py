@@ -621,7 +621,7 @@ def draw_options(b: Battle, c: CombatantState, on_turn: bool) -> tuple[DrawOptio
             trackers=c.trackers,
             battle_ready=br,
             quick_hands=qh,
-            acted_or_moved=c.acted_or_moved_this_turn if on_turn else False,
+            duelist_locked=c.duelist_extra_used if on_turn else False,
         )
         if q is not None and q.total <= c.stamina:
             out.append(DrawOption(lo.name, q))
@@ -640,7 +640,7 @@ def draw(b: Battle, c: CombatantState, loadout: str, on_turn: bool) -> None:
         trackers=c.trackers,
         battle_ready="battle_ready" in c.profile.abilities,
         quick_hands="quick_hands" in c.profile.abilities,
-        acted_or_moved=c.acted_or_moved_this_turn if on_turn else False,
+        duelist_locked=c.duelist_extra_used if on_turn else False,
     )
     assert q is not None
     if q.total or q.advances:

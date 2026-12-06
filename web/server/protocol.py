@@ -1794,3 +1794,355 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
         raise RulesError(f"unknown force_move action {action!r}")
 
     raise RulesError(f"unsupported request type {type(req).__name__}")
+
+
+def _scaled_melee_roll_expr(weapon: WeaponProfile, steps: int) -> tuple[str, int, str]:
+    """Return `(dice_expr, flat_total, full_expr)` for a `steps`-step melee attack."""
+    dice_parts = [f"{d.count * steps}d{d.size}" for d in weapon.damage.dice]
+    dice_expr = " + ".join(dice_parts) if dice_parts else "0"
+    flat_total = weapon.damage.flat * steps
+    if not dice_parts:
+        return "0", flat_total, str(flat_total)
+    if flat_total > 0:
+        return dice_expr, flat_total, f"{dice_expr} + {flat_total}"
+    if flat_total < 0:
+        return dice_expr, flat_total, f"{dice_expr} - {abs(flat_total)}"
+    return dice_expr, 0, dice_expr
+
+
+def _ranged_attack_table(
+    wp: WeaponProfile,
+    slot: str,
+    lo: LoadoutProfile,
+    rules: RuleSet,
+    pricing: Pricing,
+    *,
+    is_thrown: bool,
+) -> dict[str, Any]:
+    """Precomputed Escalation-0 ranged/thrown aim table and range bands for a Tabletop sheet."""
+    attrs = lo.attributes
+    aim_sz = rules.ranged.aim_dice()
+    free_aim = rules.ranged.free_aims()
+    dice_sides = [d.size for d in wp.damage.dice for _ in range(d.count)]
+    aims_rows: list[dict[str, Any]] = []
+    for a in range(5):
+        q = pricing.ranged_attack(wp.base, a, FRESH, extra=lo.armor_action_extra)
+        total_aim = free_aim + a
+        aim_str = f" + {total_aim}d{aim_sz}" if total_aim > 0 else ""
+        roll_expr = f"{wp.damage}{aim_str}"
+        aims_rows.append(
+            {
+                "aims": a,
+                "total_aim_dice": total_aim,
+                "roll_expr": roll_expr,
+                "step_cost": q.parts[-1] if q.parts else q.total,
+                "total_cost": q.total,
+            }
+        )
+    bands: list[dict[str, Any]] = []
+    if is_thrown or rules.ranged.uses_band_width():
+        bw = wp.band_width
+        pen_step = rules.ranged.range_penalty(2, 1) if bw > 0 else 0
+        if bw > 0:
+            for k in range(1, 6):
+                lo_sq = (k - 1) * bw + 1
+                hi_sq = k * bw
+                bands.append(
+                    {
+                        "band": f"Band {k}",
+                        "range": f"{lo_sq}–{hi_sq} sq",
+                        "penalty": -(k - 1) * pen_step,
+                    }
+                )
+    else:
+        names = ("Short", "Medium", "Long")
+        prev_r = 0
+        for name, rmax in zip(names, wp.ranges, strict=False):
+            bands.append(
+                {
+                    "band": name,
+                    "range": f"{prev_r + 1}–{rmax} sq",
+                    "penalty": 0,
+                }
+            )
+            prev_r = rmax
+    return {
+        "slot": slot,
+        "name": wp.name,
+        "is_thrown": is_thrown,
+        "base_cost": wp.base,
+        "effective_base": wp.base + lo.armor_action_extra,
+        "damage_expr": str(wp.damage),
+        "dice_sides": dice_sides,
+        "aim_die_size": aim_sz,
+        "free_aim_dice": free_aim,
+        "precise": wp.precise,
+        "precise_min": attrs.FIN if wp.precise else None,
+        "crit_range": _crit_text(wp, rules),
+        "piercing": wp.piercing,
+        "band_width": wp.band_width,
+        "bands": bands,
+        "aims": aims_rows,
+    }
+
+
+def _melee_attack_table(
+    wp: WeaponProfile,
+    slot: str,
+    lo: LoadoutProfile,
+    rules: RuleSet,
+    pricing: Pricing,
+) -> dict[str, Any]:
+    """Precomputed Escalation-0 melee step table and OA costs for a Tabletop sheet."""
+    attrs = lo.attributes
+    dice_sides = [d.size for d in wp.damage.dice for _ in range(d.count)]
+    step_rows: list[dict[str, Any]] = []
+    for k in range(1, 6):
+        q = pricing.melee_attack(
+            wp.base, k, FRESH, light=wp.light, extra=lo.armor_action_extra
+        )
+        dice_expr, flat_total, roll_expr = _scaled_melee_roll_expr(wp, k)
+        step_rows.append(
+            {
+                "steps": k,
+                "dice_expr": dice_expr,
+                "flat_total": flat_total,
+                "roll_expr": roll_expr,
+                "step_cost": q.parts[-1] if q.parts else q.total,
+                "total_cost": q.total,
+            }
+        )
+    held_only = bool(
+        slot == "unarmed"
+        and rules.defenses.unarmed_oa_needs_hold()
+        and not lo.unarmed_oa_free
+    )
+    oa_cap = (
+        lo.unarmed_oa_cap
+        if (slot == "unarmed" and lo.unarmed_oa_cap is not None)
+        else pricing.oa_cap(attrs.FIN, wp.base)
+    )
+    oa_steps: list[dict[str, Any]] = []
+    for k in range(1, 4):
+        oq = pricing.opportunity_attack(wp.base, k, FRESH, cap=None, extra=0)
+        oa_steps.append(
+            {
+                "steps": k,
+                "step_cost": oq.parts[-1] if oq.parts else oq.total,
+                "total_cost": oq.total,
+            }
+        )
+    return {
+        "slot": slot,
+        "name": wp.name,
+        "grip": wp.grip,
+        "base_cost": wp.base,
+        "effective_base": wp.base + lo.armor_action_extra,
+        "reach": wp.reach,
+        "crit_range": _crit_text(wp, rules),
+        "piercing": wp.piercing,
+        "light": wp.light,
+        "quick_draw": wp.quick_draw,
+        "single_roll_expr": str(wp.damage),
+        "dice_sides": dice_sides,
+        "flat_per_step": wp.damage.flat,
+        "steps": step_rows,
+        "oa": {
+            "cap": 0 if held_only else oa_cap,
+            "held_only": held_only,
+            "steps": oa_steps,
+        },
+    }
+
+
+def tabletop_sheet(
+    profile: CombatProfile,
+    rules: RuleSet,
+    table: EquipmentTable | None = None,
+) -> dict[str, Any]:
+    """Build a prefilled printed-style Character Sheet reference from `sim/` for Tabletop Sandbox.
+
+    Every cost, defense block amount, attack modifier, crit range, range band, and quick action
+    is computed directly from `derive()`, `Pricing`, and `RuleSet` at Escalation 0 so JS never
+    duplicates combat formulas while players still run all arithmetic manually at the table.
+    """
+    pricing = Pricing(rules)
+    main = profile.main
+    attrs = main.attributes
+    prone_extra = (
+        rules.movement.prone_stamina_extra() if rules.movement.allows_prone() else 0
+    )
+    uses_shock = rules.dying.uses_shock()
+    lvl_bonus = round_half_up(Fraction(profile.level, 5))
+    stam_base = rules.resources.max_stamina(0, 0)
+    stam_formula = (
+        f"{stam_base} + max(0, HP) + {lvl_bonus}"
+        if lvl_bonus
+        else f"{stam_base} + max(0, HP)"
+    )
+
+    dummy_view = CombatantView(
+        id=profile.build,
+        team="tabletop",
+        profile=profile,
+        gear=main,
+        hp=profile.hp_max,
+        max_stamina=profile.stamina_max,
+        stamina=profile.start_stamina,
+        stamina_exact=True,
+        status="active",
+        trackers=FRESH,
+        pos=None,
+        holds={},
+        reach_hold=0,
+        parked=0,
+        free_move_left=main.movement,
+        banked=0,
+        prone=False,
+    )
+    abilities = _ability_details(dummy_view, rules)
+
+    loadouts_out: dict[str, dict[str, Any]] = {}
+    for lo in profile.loadouts:
+        perfect_rows: list[dict[str, Any]] = []
+        for n in range(1, 9):
+            q_norm = pricing.blocks(n, 0, extra=0)
+            q_prone = pricing.blocks(n, 0, extra=prone_extra) if prone_extra else q_norm
+            perfect_rows.append(
+                {
+                    "n": n,
+                    "step_cost": q_norm.parts[-1] if q_norm.parts else q_norm.total,
+                    "total_cost": q_norm.total,
+                    "prone_total_cost": q_prone.total,
+                    "melee_blocked": n * lo.melee_defense,
+                    "ranged_blocked": n * lo.ranged_defense,
+                }
+            )
+        poised_cost = (
+            rules.resources.poised_guard_block_cost(lo.armor, lo.shield is not None)
+            if "monk_core" in profile.abilities
+            else None
+        )
+
+        melee_list: list[dict[str, Any]] = []
+        ranged_list: list[dict[str, Any]] = []
+        if lo.weapon is not None:
+            if lo.weapon.ranged:
+                ranged_list.append(
+                    _ranged_attack_table(
+                        lo.weapon, "main", lo, rules, pricing, is_thrown=False
+                    )
+                )
+            else:
+                melee_list.append(_melee_attack_table(lo.weapon, "main", lo, rules, pricing))
+                if lo.weapon.thrown is not None and rules.ranged.allows_thrown():
+                    ranged_list.append(
+                        _ranged_attack_table(
+                            lo.weapon.thrown, "main", lo, rules, pricing, is_thrown=True
+                        )
+                    )
+        if lo.off_hand_weapon is not None:
+            if not lo.off_hand_weapon.ranged:
+                melee_list.append(
+                    _melee_attack_table(lo.off_hand_weapon, "off_hand", lo, rules, pricing)
+                )
+            if lo.off_hand_weapon.thrown is not None and rules.ranged.allows_thrown():
+                ranged_list.append(
+                    _ranged_attack_table(
+                        lo.off_hand_weapon.thrown,
+                        "off_hand",
+                        lo,
+                        rules,
+                        pricing,
+                        is_thrown=True,
+                    )
+                )
+        if lo.unarmed is not None:
+            melee_list.append(_melee_attack_table(lo.unarmed, "unarmed", lo, rules, pricing))
+
+        dash_cost = pricing.off_turn_purchase(
+            FRESH, extra=lo.armor_action_extra + lo.armor_dash_extra
+        ).total
+        help_cost = pricing.help_dying(FRESH, extra=lo.armor_action_extra).total
+        quick_draw_cost = (
+            rules.ranged.draw_cost(True) + lo.armor_action_extra
+            if rules.ranged.uses_modern_draw()
+            else rules.ranged.draw_cost(True)
+        )
+        loadouts_out[lo.name] = {
+            "name": lo.name,
+            "armor_name": lo.armor_name,
+            "armor_dr": lo.armor,
+            "armor_action_extra": lo.armor_action_extra,
+            "armor_dash_extra": lo.armor_dash_extra,
+            "shield_name": lo.shield,
+            "weapon_name": lo.weapon.name if lo.weapon is not None else None,
+            "weapon_reach": lo.weapon.reach if lo.weapon is not None else 1,
+            "weapon_ranged": bool(lo.weapon is not None and lo.weapon.ranged),
+            "off_hand_name": (
+                lo.off_hand_weapon.name
+                if lo.off_hand_weapon is not None
+                else lo.shield
+            ),
+            "melee_defense": lo.melee_defense,
+            "ranged_defense": lo.ranged_defense,
+            "movement_free": lo.movement,
+            "dash_squares": lo.extra_squares_per_purchase,
+            "dash_cost": dash_cost,
+            "prone_extra": prone_extra,
+            "blocks": {
+                "melee_defense": lo.melee_defense,
+                "ranged_defense": lo.ranged_defense,
+                "armor_dr": lo.armor,
+                "prone_extra": prone_extra,
+                "perfect": perfect_rows,
+                "grazing": {
+                    "cost": 1,
+                    "prone_cost": 1 + prone_extra,
+                    "melee_blocked": lo.melee_defense,
+                    "ranged_blocked": lo.ranged_defense,
+                    "leak": 1,
+                    "armor_soak": lo.armor,
+                },
+                "poised_guard_cost": poised_cost,
+            },
+            "melee_attacks": melee_list,
+            "ranged_attacks": ranged_list,
+            "quick_actions": {
+                "dash_cost": dash_cost,
+                "dash_squares": lo.extra_squares_per_purchase,
+                "draw_quick_cost": quick_draw_cost,
+                "equip_shield_cost": rules.ranged.shield_equip_cost() + lo.armor_action_extra,
+                "remove_shield_cost": rules.ranged.shield_remove_cost() + lo.armor_action_extra,
+                "help_dying_cost": help_cost,
+                "avoid_oa_base": rules.opportunity.avoid_part(None),
+            },
+        }
+
+    return {
+        "build": profile.build,
+        "level": profile.level,
+        "ruleset": rules.name,
+        "attributes": {
+            k: {
+                "value": v,
+                "odd": odd_count(v),
+                "even": even_count(v),
+            }
+            for k, v in attrs.as_dict().items()
+        },
+        "hp_max": profile.hp_max,
+        "hp_death": None if uses_shock else -profile.hp_max,
+        "uses_shock": uses_shock,
+        "stamina_max_full": profile.stamina_max,
+        "stamina_formula": stam_formula,
+        "recovery": profile.recovery,
+        "initiative_mod": main.initiative_bonus,
+        "initiative_tiebreak": attrs.AGI + attrs.CUN,
+        "dying_roll": f"2d12 + {attrs.STR}",
+        "help_dying_roll": f"2d12 + {attrs.INT}",
+        "default_loadout": main.name,
+        "loadout_names": [lo.name for lo in profile.loadouts],
+        "loadouts": loadouts_out,
+        "abilities": abilities,
+    }

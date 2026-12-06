@@ -16,7 +16,7 @@ from stamina_engine.rules.ruleset import RuleSet
 cites = (
     "Packet: Character Creation",
     "Packet: Class Trees",
-    "Packet: Candidate Abilities",
+    "Packet: Abilities",
     "Packet: Costs",
     "Ledger CP-4",
     "Ledger CP-5",
@@ -204,6 +204,8 @@ def validate(build: Build, rules: RuleSet, table: EquipmentTable) -> None:
         build.abilities,
         check_prereqs=build.budget == "check",
         in_fight_cores=in_fight,
+        attributes=build.attributes.as_dict(),
+        version=res.ability_catalog_version(),
     )
     if tree_errors:
         raise ConfigError(f"{build.name}: {tree_errors[0]}")

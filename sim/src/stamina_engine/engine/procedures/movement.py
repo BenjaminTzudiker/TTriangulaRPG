@@ -162,9 +162,11 @@ def move(
     on_turn: bool,
     prepaid: bool = False,
     drop_prone: bool = False,
+    skip_enemies: frozenset[str] = frozenset(),
 ) -> None:
     """Carry out a path the broker has already checked. prepaid: its squares were paid for
-    already (an ability's move), so no purchases. drop_prone: drop prone freely at the end."""
+    already (an ability's move), so no purchases. drop_prone: drop prone freely at the end.
+    skip_enemies: enemy IDs that do not get OAs along this path (e.g. Slip Away)."""
     step_cost = b.rules.movement.prone_move_multiplier() if mover.prone else 1
     with b.context.frame(f"move {mover.id}"):
         if not prepaid:
@@ -188,7 +190,7 @@ def move(
             if on_turn:
                 how = "free" if mover.free_move_left > 0 else "extra"
             assert mover.pos is not None
-            leave(b, mover, mover.pos, on_turn, oa)
+            leave(b, mover, mover.pos, on_turn, oa, skip_enemies=skip_enemies)
             if b.outcome is not None or not mover.active:
                 stopped = True
                 break

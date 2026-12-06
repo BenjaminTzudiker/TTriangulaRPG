@@ -47,6 +47,7 @@ PRESET_DIGESTS = {
     "v0.13.1": "e73fb415ebca",  # 0.13.1 off_turn.bundle_actions = true
     "v0.13.2": "1dc9e6f154d2",  # 0.13.2 ranged.range_measured = declaration, reaction_purchases = 1
     "v0.13.3": "6f8359546002",  # 0.13.3 OA hold choice, thrown weapons, turn-start Second Wind
+    "v0.13.4": "1b4793a93ecd",  # 0.13.4 Opportunist 2+CUN+slip, new abilities
     "review-candidate": "d99bdcba96f4",
     "review-sim": "4179c8ac37bc",
 }

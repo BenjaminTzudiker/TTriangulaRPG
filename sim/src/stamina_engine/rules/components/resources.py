@@ -41,6 +41,9 @@ class ResourceRule(Component):
         # Monk Poised Guard loadout rule: unarmored+shieldless only (0.12.0–0.12.3), or
         # allowed in armor/shields at 1 + armor tier + 2 per shield held stamina (0.12.4).
         "poised_guard_mode": frozenset({"unarmored_only", "armor_tax"}),
+        # Active class-tree ability catalog version (0.13.4 shelves Patient Opportunist and adds
+        # Duelist, Off-Balance, Slip Away, Clean Escape, Trained Guard).
+        "abilities_version": frozenset({"v0_13_3", "v0_13_4"}),
     }
 
     def hp_max(self, strength: int) -> int:
@@ -72,6 +75,20 @@ class ResourceRule(Component):
         """Packet 0.13.3: Second Wind may also be used at the start of your turn before you
         move or take any action."""
         return False
+
+    def opportunist_cap_base(self) -> int:
+        """Base stamina budget for Rogue's Opportunist before adding Cunning (1 in 0.12.0–0.13.3,
+        2 in 0.13.4+)."""
+        return 1
+
+    def opportunist_has_melee_slip(self) -> bool:
+        """Packet 0.13.4: Rogue's Opportunist allows a free dash-distance slip before a melee
+        attack (ending in reach, normal OAs apply)."""
+        return False
+
+    def ability_catalog_version(self) -> str:
+        """Which version of the class-tree ability catalog is active."""
+        return "v0_13_3"
 
     def expertise_budget(self, level: int) -> int:
         raise NotImplementedError
@@ -115,6 +132,9 @@ class V09Resources(ResourceRule):
     cores_mode: str = "strain"  # "in_fight" in packet 0.12.0
     poised_guard_mode: str = "unarmored_only"  # "armor_tax" in packet 0.12.4
     second_wind_turn_start: bool = False  # Packet 0.13.3: usable at turn start before acting
+    opportunist_base: int = 1  # Packet 0.13.4: 2 + Cunning budget cap
+    opportunist_melee_slip: bool = False  # Packet 0.13.4: built-in dash-distance melee slip
+    abilities_version: str = "v0_13_3"  # Packet 0.13.4 updates tree ability catalog
 
     def hp_max(self, strength: int) -> int:
         """v0.9: 6 + Strength. 0.9.1: 6 + 2 per even; 0.9.2: 8 + 2 per even; 0.12.2: 10 + 2."""
@@ -148,6 +168,15 @@ class V09Resources(ResourceRule):
 
     def second_wind_at_turn_start(self) -> bool:
         return self.second_wind_turn_start
+
+    def opportunist_cap_base(self) -> int:
+        return self.opportunist_base
+
+    def opportunist_has_melee_slip(self) -> bool:
+        return self.opportunist_melee_slip
+
+    def ability_catalog_version(self) -> str:
+        return self.abilities_version
 
     def expertise_budget(self, level: int) -> int:
         """4 + levels 1..L whose last digit grants Expertise (L1 gives 5)."""

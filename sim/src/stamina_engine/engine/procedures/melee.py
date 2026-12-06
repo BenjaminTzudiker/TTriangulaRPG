@@ -6,6 +6,7 @@ An opportunity attack (M2) is this procedure with off-turn pricing and the OA ca
 from collections.abc import Callable
 
 from stamina_engine.abilities import framework as abilities
+from stamina_engine.abilities.candidates_tree import effective_hold_on
 from stamina_engine.agents.decisions import (
     BlocksRequest,
     CommitChoice,
@@ -17,6 +18,7 @@ from stamina_engine.agents.decisions import (
     MoveOptions,
     SweepArc,
 )
+from stamina_engine.engine.arena import bodies
 from stamina_engine.engine.battle import Battle
 from stamina_engine.engine.events import (
     AttackAvoided,
@@ -26,7 +28,14 @@ from stamina_engine.engine.events import (
     BlocksDeclared,
 )
 from stamina_engine.grid.battlefield import Cell
-from stamina_engine.grid.geometry import distance, forced_move_squares, step_allowed, sweep_arcs
+from stamina_engine.grid.geometry import (
+    distance,
+    forced_move_squares,
+    neighbours,
+    step_allowed,
+    sweep_arcs,
+)
+from stamina_engine.grid.pathing import Passage
 from stamina_engine.grid.threat import primary_melee_weapon
 from stamina_engine.model.derive import WeaponProfile
 from stamina_engine.model.state import CombatantState
@@ -57,9 +66,15 @@ def melee_attack(
     target: CombatantState,
     max_spend: int | None = None,
     on_commit: Callable[[int], None] | None = None,
+    allow_withdraw: bool = True,
+    before_roll: Callable[[], bool] | None = None,
 ) -> bool:
     """Step 1, declaring the target, came with the TurnCommand (or OffTurnMove for Rogue's
-    Opportunist). Returns True if the attack was declared and paid, False if withdrawn."""
+    Opportunist). Returns True if the attack was declared and paid, False if withdrawn.
+
+    before_roll runs after the steps are paid and before the roll (Packet 0.13.4 Opportunist:
+    the free slip). If it returns False, the attack is lost: the stamina stays spent and
+    nothing is rolled."""
     weapon = primary_melee_weapon(attacker.gear)
     assert weapon is not None
     with b.context.frame(f"attack {attacker.id}->{target.id}"):
@@ -85,10 +100,15 @@ def melee_attack(
             on_commit=on_commit,
             freeze_first_step=many_hands_active,
             use_cornered=use_cornered,
+            allow_withdraw=allow_withdraw,
         )
         if commit_info is None:
             return False
         steps, max_step_cost, sweep_cells = commit_info
+        if before_roll is not None and not before_roll():
+            if b.outcome is None:
+                b.ops.emit(AttackAvoided(attacker.id, target.id))
+            return True
         if b.state.turn_of == attacker.id and target.team != attacker.team:
             b.ops.record_melee_target(attacker, target.id, used_many_hands=many_hands_active)
         attack = roll(b, attacker, weapon, steps)
@@ -104,14 +124,20 @@ def melee_attack(
                         swept_targets.append(occ)
         wounded_all: list[CombatantState] = []
         wounded_enemy = False
-        if not reactions(b, attacker, target, attack, weapon):
+        slip_bonus = offer_slip_away(b, attacker, target, attack, weapon)
+        if (
+            b.outcome is None
+            and target.active
+            and not reactions(b, attacker, target, attack, weapon)
+        ):
             interpose_bonus = offer_interpose_and_intercept(
                 b, attacker, target, attack, use_melee=True
             )
-            defense = target.gear.melee_defense + interpose_bonus
+            defense = target.gear.melee_defense + slip_bonus + interpose_bonus
             blocks = declare_blocks(
                 b, attacker, target, attack, defense=defense, armor=faced_armor(target, weapon)
             )
+            _apply_off_balance(b, attacker, target, blocks)
             outcome = armor_and_crits(
                 b,
                 attacker,
@@ -133,12 +159,15 @@ def melee_attack(
             if b.outcome is not None or not secondary.active:
                 continue
             with b.context.frame(f"sweep {attacker.id}->{secondary.id}"):
+                s_slip = offer_slip_away(b, attacker, secondary, step1_attack, weapon)
+                if b.outcome is not None or not secondary.active:
+                    continue
                 if reactions(b, attacker, secondary, step1_attack, weapon):
                     continue
                 s_interpose = offer_interpose_and_intercept(
                     b, attacker, secondary, step1_attack, use_melee=True
                 )
-                s_def = secondary.gear.melee_defense + s_interpose
+                s_def = secondary.gear.melee_defense + s_slip + s_interpose
                 s_blocks = declare_blocks(
                     b,
                     attacker,
@@ -147,6 +176,7 @@ def melee_attack(
                     defense=s_def,
                     armor=faced_armor(secondary, weapon),
                 )
+                _apply_off_balance(b, attacker, secondary, s_blocks)
                 s_out = armor_and_crits(
                     b,
                     attacker,
@@ -182,6 +212,8 @@ def melee_attack(
             )
         if b.outcome is None and wounded_all:
             offer_shove(b, attacker, wounded_all)
+        if b.outcome is None and attacker.active and target.team != attacker.team:
+            offer_duelist_footwork(b, attacker, target)
         return True
 
 
@@ -231,6 +263,7 @@ def declare_steps(
     on_commit: Callable[[int], None] | None = None,
     freeze_first_step: bool = False,
     use_cornered: bool = False,
+    allow_withdraw: bool = True,
 ) -> tuple[int, int, tuple[Cell, ...]] | None:
     """Step 2: declare every step (and optional Sweep arc) before rolling.
     Returns (total_steps, max_step_cost, sweep_cells) or None if withdrawn."""
@@ -261,6 +294,7 @@ def declare_steps(
         tuple(quotes),
         sweep_arcs=arcs,
         stamina=limit,
+        allow_withdraw=allow_withdraw,
     )
     choice = b.broker.commitment(request)
     steps = choice.steps if isinstance(choice, CommitChoice) else choice
@@ -282,7 +316,7 @@ def declare_steps(
     if b.state.turn_of == attacker.id:
         b.ops.use_weapon(attacker)
         b.ops.record_steps(attacker, paid_quote.parts)
-    elif b.rules.ranged.draw_rules_mode() == "v0_12_1":
+    elif b.rules.ranged.uses_modern_draw():
         b.ops.use_weapon(attacker)
     return total_steps, max(paid_quote.parts, default=0), sweep_cells
 
@@ -293,6 +327,175 @@ def roll(b: Battle, attacker: CombatantState, weapon: WeaponProfile, steps: int)
     faces = tuple(f for s in attack.steps for f in s.faces)
     b.ops.emit(AttackRolled(attacker.id, faces, attack.total, attack.crit_dice))
     return attack
+
+
+def _apply_off_balance(
+    b: Battle, attacker: CombatantState, target: CombatantState, blocks: Blocks
+) -> None:
+    """Off-Balance (Rogue T2, Packet 0.13.4): grazing block on your melee attack disables
+    non-hold OA stamina spending until the end of the next turn (1 turn end if in a dash phase,
+    2 turn ends if during a turn)."""
+    if (
+        blocks.grazing > 0
+        and "off_balance" in attacker.profile.abilities
+        and target.team != attacker.team
+        and target.active
+    ):
+        turns = 1 if b.state.turn_of is None else 2
+        b.ops.set_off_balance(target, turns)
+        b.ops.ability_used(attacker, "off_balance", "melee", 0)
+
+
+def offer_slip_away(
+    b: Battle,
+    attacker: CombatantState,
+    target: CombatantState,
+    attack: AttackRoll,
+    weapon: WeaponProfile,
+) -> int:
+    """Slip Away (Rogue T2: +1 MD) & Clean Escape (Rogue T3: +2 MD): Step-4 reaction against a
+    non-OA melee attack. Take 1 dash ending outside the attacker's melee reach (no OA from the
+    attacker unless it holds you) to raise Melee Defense against this attack."""
+    if (
+        b.outcome is not None
+        or not target.active
+        or "slip_away" not in target.profile.abilities
+        or b.field is None
+        or target.pos is None
+        or attacker.pos is None
+    ):
+        return 0
+    from stamina_engine.engine.procedures.movement import move, move_options
+
+    max_sq = max(1, target.gear.squares_per_purchase)
+    moves = move_options(b, target, on_turn=False, max_squares=max_sq)
+    if moves is None:
+        return 0
+    out_dests = {
+        d: n
+        for d, n in moves.destinations.items()
+        if attacker.id not in b.arena.threatening(b.state, target, d)
+    }
+    if not out_dests:
+        return 0
+    filtered = MoveOptions(
+        moves.start,
+        False,
+        moves.max_squares,
+        moves.price_by_length,
+        out_dests,
+        moves.no_entry,
+        moves.no_stop,
+    )
+    md_bonus = 2 if "clean_escape" in target.profile.abilities else 1
+    with b.context.frame(f"slip_away {target.id}"):
+        req = DiveRequest(
+            target.id,
+            b.observe(target.id),
+            b.context.path(),
+            attacker.id,
+            attack.total,
+            attack.crit_dice,
+            0,
+            filtered,
+            {},
+            defense=target.gear.melee_defense,
+            damage_after={d: attack.total for d in out_dests},
+            defense_after={d: target.gear.melee_defense + md_bonus for d in out_dests},
+            armor=faced_armor(target, weapon),
+            melee_dive_bonus=md_bonus,
+        )
+        ans = b.broker.dive(req)
+        if not isinstance(ans, Move) or not ans.path:
+            return 0
+        held = (
+            b.rules.opportunity.holds_on()
+            and effective_hold_on(b, attacker, target, in_reach=True) > 0
+        )
+        move(
+            b,
+            target,
+            ans.path,
+            on_turn=False,
+            drop_prone=ans.drop_prone,
+            skip_enemies=frozenset() if held else frozenset({attacker.id}),
+        )
+        if (
+            b.outcome is None
+            and target.active
+            and target.pos is not None
+            and attacker.id not in b.arena.threatening(b.state, target, target.pos)
+        ):
+            ab = "clean_escape" if md_bonus >= 2 else "slip_away"
+            b.ops.ability_used(target, ab, "reactions", 0)
+            return md_bonus
+    return 0
+
+
+def offer_duelist_footwork(
+    b: Battle, attacker: CombatantState, target: CombatantState
+) -> None:
+    """Duelist (Fighter T1 / Rogue T1, Packet 0.13.4): once on your turn, immediately after a
+    melee attack against an enemy while in a Duelist loadout, spend all remaining free movement
+    (enough to enter the square) to move 1 square without provoking from that enemy unless it
+    holds you."""
+    if (
+        b.outcome is not None
+        or b.state.turn_of != attacker.id
+        or not attacker.active
+        or not attacker.gear.duelist_active
+        or attacker.duelist_footwork_used
+        or b.field is None
+        or attacker.pos is None
+    ):
+        return
+    step_cost = b.rules.movement.prone_move_multiplier() if attacker.prone else 1
+    if attacker.free_move_left < step_cost:
+        return
+    passage = Passage.for_mover(b.rules.grid, attacker.id, attacker.team, bodies(b.state))
+    dests = tuple(
+        cell
+        for cell in neighbours(b.field, attacker.pos, b.rules.grid)
+        if cell not in passage.no_entry and cell not in passage.no_stop
+    )
+    if not dests:
+        return
+    with b.context.frame(f"duelist {attacker.id}"):
+        req = ForcedMoveRequest(
+            attacker.id,
+            b.observe(attacker.id),
+            b.context.path(),
+            attacker.id,
+            attacker.pos,
+            dests,
+            ability="duelist_footwork",
+        )
+        ans = b.broker.forced_move(req)
+        if not isinstance(ans, ForceMove):
+            return
+        from stamina_engine.engine.procedures.movement import leave
+        from stamina_engine.engine.procedures.opportunity import OAContext
+
+        held = (
+            b.rules.opportunity.holds_on()
+            and effective_hold_on(b, target, attacker, in_reach=True) > 0
+        )
+        assert attacker.pos is not None
+        leave(
+            b,
+            attacker,
+            attacker.pos,
+            on_turn=True,
+            oa=OAContext(),
+            skip_enemies=frozenset() if held else frozenset({target.id}),
+        )
+        if b.outcome is None and attacker.active:
+            b.ops.move_to(attacker, ans.dest, "free", squares=attacker.free_move_left)
+            b.ops.end_move(attacker)
+            b.ops.mark_duelist_footwork(attacker)
+            b.ops.ability_used(attacker, "duelist", "turn", 0)
+            if b.objectives:
+                b.check_end()
 
 
 def reactions(
@@ -563,7 +766,7 @@ def riposte(
     blocks: Blocks | None = None,
     outcome: Outcome | None = None,
 ) -> None:
-    """Riposte (candidate ability): under 0.12.0+ (Packet: Candidate Abilities), triggers when
+    """Riposte (candidate ability): under 0.12.0+ (Packet: Abilities), triggers when
     perfect blocks alone stop all damage (≥1 perfect, 0 grazing, 0 to armor) of a non-OA melee
     attack within melee reach; under earlier strain presets, triggers after any perfect block."""
     if "riposte" not in defender.profile.abilities or not defender.active or not attacker.active:
@@ -572,6 +775,11 @@ def riposte(
         if blocks is None or outcome is None:
             return
         if blocks.perfect <= 0 or blocks.grazing > 0 or outcome.through_blocks > 0:
+            return
+        if b.field is not None and (
+            attacker.pos is None
+            or defender.id not in b.arena.threatening(b.state, attacker, attacker.pos)
+        ):
             return
     from stamina_engine.engine.procedures.opportunity import OAContext, opportunity_attack
 
@@ -623,7 +831,11 @@ def declare_blocks(
         facts["limit"] = limit
     used = abilities.window(b, target, "before_blocks", facts)
     flat = used == "monk_core"
-    free_perfect = 1 if used == "poised_guard_1" else (2 if used == "poised_guard_2" else 0)
+    free_perfect = (
+        3
+        if used == "poised_guard_3"
+        else (2 if used == "poised_guard_2" else (1 if used == "poised_guard_1" else 0))
+    )
     if not target.active:
         return Blocks()
     prior = prior_perfect(b, target, attacker)

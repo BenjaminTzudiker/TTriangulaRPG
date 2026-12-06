@@ -674,7 +674,26 @@ def v0_13_3() -> RuleSet:
     )
 
 
-BASELINE = "v0.13.3"
+def v0_13_4() -> RuleSet:
+    """Packet 0.13.4: 0.13.3 with Opportunist buffed to 2 + Cunning with a built-in free
+    dash-distance melee slip, paid before moving (resources.opportunist_base = 2,
+    opportunist_melee_slip = true), Patient Opportunist shelved, and Duelist (whose extra
+    Movement square closes the free-draw window once used), Off-Balance, Slip Away (Cunning 2),
+    Clean Escape (Cunning 4), and Trained Guard added (resources.abilities_version = 'v0_13_4')."""
+    base = v0_13_3()
+    assert isinstance(base.resources, V09Resources)
+    return base.with_(
+        name="v0.13.4",
+        resources=dataclasses.replace(
+            base.resources,
+            opportunist_base=2,
+            opportunist_melee_slip=True,
+            abilities_version="v0_13_4",
+        ),
+    )
+
+
+BASELINE = "v0.13.4"
 """The preset the engine's scenarios, suites and defaults use: the current packet. Moving the
 baseline to a new packet version is this one line (and the pinned hashes it moves)."""
 
@@ -704,6 +723,7 @@ PRESETS: dict[str, Callable[[], RuleSet]] = {
     "v0.13.1": v0_13_1,
     "v0.13.2": v0_13_2,
     "v0.13.3": v0_13_3,
+    "v0.13.4": v0_13_4,
     "review-candidate": review_candidate,
     "review-sim": review_sim,
     "exp-0.11.0": exp_0_11_0,

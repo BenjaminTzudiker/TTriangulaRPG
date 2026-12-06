@@ -14,6 +14,8 @@ from typing import Any
 from stamina_engine.abilities.tree import (
     CORE_TREES,
     TREE_ABILITIES,
+    core_ability_spec,
+    is_ability_in_version,
     tree_schema,
     validate_tree_abilities,
 )
@@ -40,58 +42,6 @@ from web.server.catalog import (
 )
 from web.server.library import ALLOWED_BUILD_KEYS, CustomLibrary, sanitize_build_dict
 from web.server.protocol import battlefield_wire, preview_combatant_card
-
-CORE_DESCRIPTIONS: dict[str, dict[str, Any]] = {
-    "fighter": {
-        "name": "Fighter — Second Wind",
-        "short": "Second Wind",
-        "summary": (
-            "Recover stamina outside your turn or at turn start "
-            "(0 stamina, +1 escalation, skips next recovery)."
-        ),
-        "details": [
-            "Use outside your turn (dash phase or before blocking), or at the start of your "
-            "turn before you move or take any action.",
-            "Costs 0 stamina (escalation and armor STR shortfall don't add to it), but counts "
-            "as an action (+1 escalation until your next turn ends).",
-            "Immediately recover stamina equal to your Recovery; skips your next end-of-turn "
-            "recovery (cannot reuse until skipped).",
-            "Unlocks the Fighter class tree (Tier 1 features + Tier 2/3 progression).",
-        ],
-    },
-    "rogue": {
-        "name": "Rogue — Opportunist",
-        "short": "Opportunist",
-        "summary": "Make a melee attack or shot during a dash phase (budget 1 + CUN, 1/round).",
-        "details": [
-            "Once per round during a dash phase, make a normal melee attack or ranged shot.",
-            "Total stamina spent (attack + steps/aims) capped at 1 + Cunning.",
-            "Resets at the start of your turn.",
-            "Unlocks the Rogue class tree (Tier 1 features + Tier 2/3 progression).",
-        ],
-    },
-    "barbarian": {
-        "name": "Barbarian — Press the Wound",
-        "short": "Press the Wound",
-        "summary": "Pay 1–STR HP as extra attack steps (free of stamina, 1/turn).",
-        "details": [
-            "Once per turn when attacking with a melee weapon, pay up to STR HP (min 1 HP left).",
-            "Each HP spent adds +1 step to the attack without paying stamina or escalating.",
-            "Unlocks the Barbarian class tree (Tier 1 features + Tier 2/3 progression).",
-        ],
-    },
-    "monk": {
-        "name": "Monk — Poised Guard",
-        "short": "Poised Guard",
-        "summary": "Spend held stamina for non-escalating Perfect Blocks.",
-        "details": [
-            "When blocking an attack, spend held stamina on the attacker for free Perfect Blocks.",
-            "Costs 1 + armor tier (0/1/2/3) + 2 if using a shield held stamina per Perfect Block.",
-            "Does not add to Action Escalation.",
-            "Unlocks the Monk class tree (Tier 1 features + Tier 2/3 progression).",
-        ],
-    },
-}
 
 
 def _resolve_rules(ruleset_name: str | None) -> RuleSet:
@@ -170,25 +120,18 @@ def builder_schema(ruleset_name: str | None = None) -> dict[str, Any]:
 
     cores: list[dict[str, Any]] = []
     for cid in CORE_TREES:
-        meta = CORE_DESCRIPTIONS[cid]
-        summary = meta["summary"]
-        details = list(meta["details"])
-        if cid == "fighter" and not rules.resources.second_wind_at_turn_start():
-            summary = (
-                "Off-turn / reaction stamina recovery "
-                "(0 stamina, +1 escalation, skips next recovery)."
-            )
-            details[0] = (
-                "Trigger outside your turn (in a dash phase or after an attack roll against "
-                "you, before blocking)."
-            )
+        spec = core_ability_spec(cid, rules)
+        details = [
+            *spec.details,
+            f"Unlocks the {cid.capitalize()} class tree (Tier 1 features + Tier 2/3 progression).",
+        ]
         profs = list(cores_toml.get(cid, {}).get("proficiencies", []))
         cores.append(
             {
                 "id": cid,
-                "name": meta["name"],
-                "short": meta["short"],
-                "summary": summary,
+                "name": spec.name,
+                "short": spec.short,
+                "summary": spec.summary,
                 "details": details,
                 "proficiencies": profs,
             }
@@ -238,7 +181,7 @@ def builder_schema(ruleset_name: str | None = None) -> dict[str, Any]:
         "armors": armors,
         "shields": shields,
         "cores": cores,
-        "class_trees": tree_schema(),
+        "class_trees": tree_schema(version=res.ability_catalog_version()),
         "maps": maps_out,
     }
 
@@ -273,19 +216,36 @@ def _attr_hints(build: Build, rules: RuleSet, table: EquipmentTable) -> dict[str
                     pass
             note = ", ".join(parts) if parts else "+1 melee dmg / STR rolls"
         elif attr == "AGI":
-            note = "+1 MD & +1 RD (even AGI)" if nxt % 2 == 0 else "+1 Initiative & agility dmg"
+            note = (
+                "+1 MD & +1 RD (even AGI)"
+                if nxt % 2 == 0
+                else "+1 Free Movement & +1 Dash sq (odd AGI)"
+            )
         elif attr == "FIN":
             note = (
                 "+1 Melee Defense (even FIN)"
                 if nxt % 2 == 0
-                else "+1 ranged/finesse dmg & aim"
+                else "+1 crit range, +1 band width, +1 OA cap (odd FIN)"
             )
         elif attr == "INT":
-            note = "+1 AP (even INT)" if nxt % 2 == 0 else "+1 Help Dying rolls"
+            note = (
+                "+1 AP on L10/40/70 schedule (even INT), +1 Help Dying"
+                if nxt % 2 == 0
+                else "+1 Help Dying rolls"
+            )
+            if nxt == 3 and rules.resources.ability_catalog_version() == "v0_13_4":
+                note += ", unlocks Trained Guard (Monk T3)"
         elif attr == "WIL":
-            note = "+1 Recovery & mental resilience"
+            note = "+1 Ready Poise hold & Unshaken HP threshold"
+            if nxt == 3 and rules.resources.ability_catalog_version() == "v0_13_4":
+                note += ", unlocks Trained Guard (Monk T3)"
         elif attr == "CUN":
             note = "+1 Initiative & Opportunist budget"
+            if rules.resources.ability_catalog_version() == "v0_13_4":
+                if nxt == 2:
+                    note += ", unlocks Slip Away (Rogue T2)"
+                elif nxt == 4:
+                    note += ", unlocks Clean Escape (Rogue T3)"
         hints[attr] = {
             "value": cur,
             "ep_spent": tri(cur),
@@ -400,11 +360,15 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
             errors.append(f"Over Ability Points budget: {ap_spent} spent, {ap_budget} available.")
 
     # Tree & prereq checks
+    ab_version = res.ability_catalog_version()
+    attrs_dict = build.attributes.as_dict()
     tree_errs = validate_tree_abilities(
         build.cores,
         build.abilities,
         check_prereqs=not ignore_budget,
         in_fight_cores=in_fight,
+        attributes=attrs_dict,
+        version=ab_version,
     )
     errors.extend(tree_errs)
 
@@ -421,7 +385,9 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
     # Per-ability live unlock/lock state for the 4 class trees.
     selected_set = set(build.abilities)
     ability_states: dict[str, dict[str, Any]] = {}
-    for ab_id in TREE_ABILITIES:
+    for ab_id, ab_spec in TREE_ABILITIES.items():
+        if not is_ability_in_version(ab_spec, ab_version) and ab_id not in selected_set:
+            continue
         if ab_id in selected_set:
             ability_states[ab_id] = {"status": "selected", "reason": None}
         elif ignore_budget:
@@ -432,6 +398,8 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
                 (*build.abilities, ab_id),
                 check_prereqs=True,
                 in_fight_cores=in_fight,
+                attributes=attrs_dict,
+                version=ab_version,
             )
             # Filter to errors that aren't already caused by existing selections
             new_errs = [e for e in cand_errs if e not in tree_errs]

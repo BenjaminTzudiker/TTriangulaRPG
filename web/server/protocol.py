@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from fractions import Fraction
 from typing import Any
 
-from stamina_engine.abilities.tree import TREE_ABILITIES
+from stamina_engine.abilities.tree import TREE_ABILITIES, core_ability_spec
 from stamina_engine.agents.decisions import (
     AbilityRequest,
     AimChoice,
@@ -130,216 +130,118 @@ def _ability_details(
     weapon = g.weapon
     out: list[dict[str, Any]] = []
 
+    _CORE_MAP = {
+        "fighter_core": "fighter",
+        "rogue_core": "rogue",
+        "barbarian_core": "barbarian",
+        "monk_core": "monk",
+    }
+
     for raw in v.profile.abilities:
-        if raw == "fighter_core":
-            if mode == "in_fight":
-                window_line = (
-                    "Window: outside your turn (dash phases or before declaring blocks), or at "
-                    "the start of your turn before moving or taking any action."
-                    if rules.resources.second_wind_at_turn_start()
-                    else (
-                        "Window: off-turn dash phases or before declaring blocks "
-                        "(not on your turn)."
-                    )
+        if raw in _CORE_MAP:
+            tree = _CORE_MAP[raw]
+            cspec = core_ability_spec(tree, rules)
+            if not cspec.active or mode == "strain":
+                lines = list(cspec.details)
+                if mode == "strain" and tree == "fighter":
+                    lines = [
+                        "Window: on your turn, off-turn, or before declaring blocks.",
+                        f"Cost: 3 strain · Effect: recover +{v.profile.recovery} stamina now.",
+                    ]
+                out.append(
+                    {
+                        "id": raw,
+                        "name": cspec.short,
+                        "kind": "core",
+                        "active": cspec.active,
+                        "spent": False,
+                        "status_note": None if cspec.active else "off",
+                        "title": cspec.title,
+                        "summary": cspec.summary,
+                        "lines": lines,
+                    }
                 )
+            elif tree == "fighter":
                 lines = [
-                    window_line,
+                    cspec.details[0],
                     f"Effect: recover +{v.profile.recovery} stamina now, then skip your next "
-                    "end-of-turn recovery.",
-                    "Cost: 0 stamina (immune to escalation & armor penalties); counts as an "
-                    "action (+1 escalation until your next turn ends).",
-                    "Can't be reused until you've skipped your next recovery.",
+                    "end-of-turn recovery (cannot reuse until skipped).",
+                    cspec.details[2],
                 ]
                 if skip_next_recovery:
                     lines.append("Status: USED — next end-of-turn recovery will be skipped.")
                 out.append(
                     {
                         "id": raw,
-                        "name": "Second Wind",
+                        "name": cspec.short,
                         "kind": "core",
                         "active": True,
                         "spent": skip_next_recovery,
                         "status_note": "skip next rec" if skip_next_recovery else None,
-                        "title": "Second Wind (Fighter Core)",
-                        "summary": (
-                            "Pull your next turn's stamina recovery forward "
-                            "(0 stam, +1 escalation)."
-                        ),
+                        "title": cspec.title,
+                        "summary": cspec.summary,
                         "lines": lines,
                     }
                 )
-            elif mode == "strain":
-                out.append(
-                    {
-                        "id": raw,
-                        "name": "Fighter Core",
-                        "kind": "core",
-                        "active": True,
-                        "spent": False,
-                        "status_note": None,
-                        "title": "Fighter Core (Strain)",
-                        "summary": "Spend strain for an immediate stamina recovery.",
-                        "lines": [
-                            "Window: on your turn, off-turn, or before declaring blocks.",
-                            f"Cost: 3 strain · Effect: recover +{v.profile.recovery} stamina now.",
-                        ],
-                    }
-                )
-            else:
-                out.append(
-                    {
-                        "id": raw,
-                        "name": "Fighter Core",
-                        "kind": "core",
-                        "active": False,
-                        "spent": False,
-                        "status_note": "off",
-                        "title": "Fighter Core (inactive)",
-                        "summary": "Core abilities are disabled in this ruleset.",
-                        "lines": ["Class core abilities are turned off under this ruleset preset."],
-                    }
-                )
-        elif raw == "rogue_core":
-            if mode == "in_fight":
-                cap = 1 + attrs.CUN
-                if rules.off_turn.bundles_actions():
-                    lines = [
-                        "Window: once between each of your turns (including the opening dash "
-                        "phase), during a dash phase; may be combined with dashes, weapon draws, "
-                        "or other dash-phase actions in one uninterrupted activation.",
-                        "Effect: make a melee attack or ranged shot (with aims) in the dash phase.",
-                        f"Budget cap: at most 1 + CUN = {cap} stamina total on the attack/shot "
-                        "and its aims (including escalation).",
-                        "Every action taken counts toward escalation until your next turn ends.",
-                    ]
-                    summary = "Strike or shoot during a dash phase (combinable with dashes/draws)."
-                else:
-                    lines = [
-                        "Window: once between each of your turns (including the opening dash "
-                        "phase), instead of dashing.",
-                        "Effect: make a melee attack or ranged shot (with aims) in the dash phase.",
-                        f"Budget cap: at most 1 + CUN = {cap} stamina total "
-                        "(including escalation).",
-                        "Every action taken counts toward escalation until your next turn ends.",
-                    ]
-                    summary = "Strike or shoot during a dash phase instead of dashing."
+            elif tree == "rogue":
+                base_cap = rules.resources.opportunist_cap_base()
+                cap = base_cap + attrs.CUN
+                lines = [
+                    *cspec.details,
+                    f"Current budget cap: {cap} stamina ({base_cap} + CUN {attrs.CUN}).",
+                ]
                 if opportunist_used:
                     lines.append("Status: USED since your last turn ended (resets at turn end).")
                 out.append(
                     {
                         "id": raw,
-                        "name": "Opportunist",
+                        "name": cspec.short,
                         "kind": "core",
                         "active": True,
                         "spent": opportunist_used,
                         "status_note": "used" if opportunist_used else None,
-                        "title": "Opportunist (Rogue Core)",
-                        "summary": summary,
+                        "title": cspec.title,
+                        "summary": cspec.summary,
                         "lines": lines,
                     }
                 )
-            elif mode == "strain":
-                out.append(
-                    {
-                        "id": raw,
-                        "name": "Rogue Core",
-                        "kind": "core",
-                        "active": True,
-                        "spent": False,
-                        "status_note": None,
-                        "title": "Rogue Core (Strain)",
-                        "summary": "Take your turn early between turns, or delay it.",
-                        "lines": [
-                            "Window: between turns or at the start of your turn.",
-                            "Cost: 3 strain · Jump into initiative now, or delay until later.",
-                        ],
-                    }
-                )
-            else:
-                out.append(
-                    {
-                        "id": raw,
-                        "name": "Rogue Core",
-                        "kind": "core",
-                        "active": False,
-                        "spent": False,
-                        "status_note": "off",
-                        "title": "Rogue Core (inactive)",
-                        "summary": "Core abilities are disabled in this ruleset.",
-                        "lines": ["Class core abilities are turned off under this ruleset preset."],
-                    }
-                )
-        elif raw == "barbarian_core":
-            if mode == "in_fight":
+            elif tree == "barbarian":
                 w_base = weapon.base if (weapon is not None and not weapon.ranged) else 0
                 lines = [
-                    "Window: once on your turn, when a melee attack deals ≥1 HP damage "
-                    "(after blocks and armor).",
+                    cspec.details[0],
                     "Effect: recover stamina equal to your weapon's base cost"
                     + (f" (+{w_base} with {weapon.name})" if weapon and w_base else "")
-                    + ", up to Max Stamina.",
-                    "Cost: 0 stamina, does not add to escalation.",
+                    + ", up to Max Stamina"
+                    + (
+                        " (upgraded by Relentless Fury to the attack's most expensive step)."
+                        if "relentless_fury" in v.profile.abilities
+                        else "."
+                    ),
+                    cspec.details[2],
                 ]
                 if press_wound_used:
                     lines.append("Status: USED this turn (resets on your next turn).")
                 out.append(
                     {
                         "id": raw,
-                        "name": "Press the Wound",
+                        "name": cspec.short,
                         "kind": "core",
                         "active": True,
                         "spent": press_wound_used,
                         "status_note": "used" if press_wound_used else None,
-                        "title": "Press the Wound (Barbarian Core)",
-                        "summary": "Recover your melee weapon's base cost when you wound a foe.",
+                        "title": cspec.title,
+                        "summary": cspec.summary,
                         "lines": lines,
                     }
                 )
-            elif mode == "strain":
-                out.append(
-                    {
-                        "id": raw,
-                        "name": "Barbarian Core",
-                        "kind": "core",
-                        "active": True,
-                        "spent": False,
-                        "status_note": None,
-                        "title": "Barbarian Core (Strain)",
-                        "summary": (
-                            "Spend 1 strain on your turn to refund your largest attack step."
-                        ),
-                        "lines": [
-                            "Window: on your turn after making a melee attack.",
-                            "Cost: 1 strain · Recover the biggest attack step paid this turn.",
-                        ],
-                    }
-                )
-            else:
-                out.append(
-                    {
-                        "id": raw,
-                        "name": "Barbarian Core",
-                        "kind": "core",
-                        "active": False,
-                        "spent": False,
-                        "status_note": "off",
-                        "title": "Barbarian Core (inactive)",
-                        "summary": "Core abilities are disabled in this ruleset.",
-                        "lines": ["Class core abilities are turned off under this ruleset preset."],
-                    }
-                )
-        elif raw == "monk_core":
-            if mode == "in_fight":
+            else:  # monk
                 unit = rules.resources.poised_guard_block_cost(g.armor, g.shield is not None)
                 prone_extra = rules.movement.prone_stamina_extra() if v.prone else 0
                 if unit is None:
                     lines = [
                         "Requirement: unarmored (0 armor) and carrying no shield — "
                         "NOT MET with current gear.",
-                        "Window: before declaring blocks against a melee attack (including an OA) "
-                        "from an enemy you hold.",
-                        "Effect: spend held stamina on that attacker for up to 2 non-escalating "
-                        "perfect blocks.",
+                        *cspec.details[:2],
                     ]
                     status_note: str | None = "needs unarmored"
                     spent_flag = True
@@ -352,58 +254,26 @@ def _ability_details(
                         cost_parts.append("+2 shield")
                     if prone_extra:
                         cost_parts.append(f"+{prone_extra} prone")
+                    max_blks = 3 if "trained_guard" in v.profile.abilities else 2
                     lines = [
                         f"Current cost: {eff_unit} held stamina per perfect block "
-                        f"({' '.join(cost_parts)}).",
-                        "Window: before declaring blocks against a melee attack (including an OA) "
-                        "from an enemy you hold.",
-                        "Effect: spend held stamina on that attacker for up to 2 perfect blocks "
-                        "without escalating your remaining perfect blocks.",
+                        f"({' '.join(cost_parts)}), up to {max_blks} blocks"
+                        + (" (Trained Guard)." if max_blks == 3 else "."),
+                        *cspec.details[:2],
                     ]
                     status_note = f"{eff_unit} held/blk" if eff_unit > 1 else None
                     spent_flag = False
                 out.append(
                     {
                         "id": raw,
-                        "name": "Poised Guard",
+                        "name": cspec.short,
                         "kind": "core",
                         "active": True,
                         "spent": spent_flag,
                         "status_note": status_note,
-                        "title": "Poised Guard (Monk Core)",
-                        "summary": "Spend held stamina for non-escalating perfect blocks.",
+                        "title": cspec.title,
+                        "summary": cspec.summary,
                         "lines": lines,
-                    }
-                )
-            elif mode == "strain":
-                out.append(
-                    {
-                        "id": raw,
-                        "name": "Monk Core",
-                        "kind": "core",
-                        "active": True,
-                        "spent": False,
-                        "status_note": None,
-                        "title": "Monk Core (Strain)",
-                        "summary": "Spend 1 strain so perfect blocks don't escalate this attack.",
-                        "lines": [
-                            "Window: before declaring blocks.",
-                            "Cost: 1 strain · Perfect blocks cost a flat 1 stamina this attack.",
-                        ],
-                    }
-                )
-            else:
-                out.append(
-                    {
-                        "id": raw,
-                        "name": "Monk Core",
-                        "kind": "core",
-                        "active": False,
-                        "spent": False,
-                        "status_note": "off",
-                        "title": "Monk Core (inactive)",
-                        "summary": "Core abilities are disabled in this ruleset.",
-                        "lines": ["Class core abilities are turned off under this ruleset preset."],
                     }
                 )
         elif raw in TREE_ABILITIES and (raw != "riposte" or mode == "in_fight"):
@@ -538,9 +408,8 @@ def combatant_explanations(
         )
         parts: list[str] = []
         if q_free is not None:
-            parts.append(
-                "free on turn before acting" if q_free.total == 0 else f"{q_free.total}s on turn"
-            )
+            free_txt = "free on turn before acting"
+            parts.append(free_txt if q_free.total == 0 else f"{q_free.total}s on turn")
         if q_off is not None:
             tag = "quick-draw, " if (lo.weapon and lo.weapon.quick_draw) else ""
             if q_after is not None and q_after.total == q_off.total:
@@ -657,13 +526,15 @@ def combatant_explanations(
         )
     rx_bonus = rules.ranged.reaction_defense()
     if rx_bonus:
+        eff_rx = rx_bonus + (1 if "clean_escape" in v.profile.abilities else 0)
+        ce_tag = " (Clean Escape)" if eff_rx > rx_bonus else ""
         note = (
-            " (does not stack with Prone's +1 RD)"
+            f" (does not stack with Prone's +{mv_rule.prone_ranged_defense()} RD)"
             if mv_rule.allows_prone()
             else " (only against a shot you dash in reaction to)"
         )
         rd_potential.append(
-            f"Reacting / diving to a shot: +{_fmt_signed(rx_bonus).lstrip('+')} RD{note}"
+            f"Reacting / diving to a shot: +{eff_rx} RD{ce_tag}{note}"
         )
     if mv_rule.allows_prone() and not v.prone:
         rd_potential.append(
@@ -705,12 +576,18 @@ def combatant_explanations(
     # --- Movement ---
     mov_lines: list[str] = []
     if isinstance(mv_rule, V09Movement):
+        duel_part = " + 1 (Duelist)" if g.duelist_active else ""
         mov_lines.append(
             f"Free movement: {mv_rule.free_base} base + {odd_count(attrs.AGI)} "
-            f"(odd AGI {attrs.AGI}) = {g.movement} sq/turn"
+            f"(odd AGI {attrs.AGI}){duel_part} = {g.movement} sq/turn"
         )
     else:
         mov_lines.append(f"Free movement: {g.movement} sq/turn")
+    if g.duelist_active:
+        mov_lines.append(
+            "Duelist active (1H light/medium weapon, empty off-hand): once/turn after a melee "
+            "attack, spend all remaining free movement to step 1 sq (no OA from target unless held)"
+        )
     mov_potential = [
         f"Extra on-turn move: +{g.extra_squares_per_purchase} sq/purchase "
         f"(base {dash_base} stam + escalation)",
@@ -1058,6 +935,15 @@ def combatant_explanations(
                 "Second Wind cannot be used again until that recovery has been skipped.",
             ],
         },
+        "off_balance": {
+            "title": "Off-Balance",
+            "summary": "Made a grazing block against an enemy with Off-Balance (Rogue T2).",
+            "lines": [
+                "Cannot spend ready (non-held) stamina on opportunity attacks until the end "
+                "of the next turn.",
+                "Held stamina on a target can still be spent on opportunity attacks as normal.",
+            ],
+        },
     }
     for ab in abilities_info:
         explanations[f"ability:{ab['id']}"] = {
@@ -1126,6 +1012,8 @@ def combatant_card(
             "recovery": v.profile.recovery,
             "stamina_max_full": v.profile.stamina_max,
             "prone": v.prone,
+            "off_balance": v.off_balance,
+            "duelist_active": g.duelist_active,
             "reach_hold": v.reach_hold,
             "skip_next_recovery": skip_next_recovery,
             "dying": dying,
@@ -1520,9 +1408,21 @@ def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
     elif isinstance(req, OffTurnMove):
         if req.moves is not None:
             hints["cheapest_paths"] = _paths_hint(obs, req.moves, rules)
-        if req.targets:
+        slip_targets_all: list[str] = []
+        if req.opportunist_slip is not None:
+            hints["opportunist_slip_paths"] = _paths_hint(obs, req.opportunist_slip, rules)
+        if req.opportunist_slip_targets:
+            by_target: dict[str, list[list[int]]] = {}
+            for cell, tgts in sorted(req.opportunist_slip_targets.items()):
+                for tid in tgts:
+                    by_target.setdefault(tid, []).append([cell[0], cell[1]])
+                    if tid not in slip_targets_all:
+                        slip_targets_all.append(tid)
+            hints["opportunist_slip_by_target"] = by_target
+        all_melee_targets = tuple(dict.fromkeys([*req.targets, *slip_targets_all]))
+        if all_melee_targets:
             hints["attack_quotes"] = _attack_quotes_hint(
-                obs, req.targets, rules, max_spend=req.opportunist_budget
+                obs, all_melee_targets, rules, max_spend=req.opportunist_budget
             )
         if req.shots:
             hints["shot_previews"] = _shot_previews_hint(
@@ -1595,7 +1495,10 @@ def encode_answer(kind: str, answer: object) -> dict[str, Any]:
     """Serialize any typed engine answer to a structured JSON dictionary."""
     if kind in ("turn", "off_turn", "react"):
         if isinstance(answer, Attack):
-            return {"action": "attack", "target": answer.target}
+            out_atk: dict[str, Any] = {"action": "attack", "target": answer.target}
+            if answer.slip_path:
+                out_atk["slip_path"] = [[x, y] for x, y in answer.slip_path]
+            return out_atk
         if isinstance(answer, Shoot):
             out_sh: dict[str, Any] = {"action": "shoot", "target": answer.target}
             if answer.hand:
@@ -1792,7 +1695,26 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
         if action == "ability":
             return UseAbility(_str(payload.get("name"), "name"))
         if action == "attack":
-            return Attack(_str(payload.get("target"), "target"))
+            target_id = _str(payload.get("target"), "target")
+            slip_path: tuple[Cell, ...] = ()
+            if "slip_path" in payload and payload["slip_path"] is not None:
+                raw_sp = payload["slip_path"]
+                if not isinstance(raw_sp, list) or not raw_sp:
+                    raise RulesError("slip_path must be a non-empty list of [x, y] squares")
+                slip_path = tuple(_cell(c, "slip_path") for c in raw_sp)
+            elif "slip_dest" in payload and payload["slip_dest"] is not None:
+                if req.opportunist_slip is None:
+                    raise RulesError("opportunist slip is not available right now")
+                dest = _cell(payload["slip_dest"], "slip_dest")
+                if dest not in req.opportunist_slip.destinations:
+                    raise RulesError(f"cannot slip to square {dest}")
+                route = Board(req.observation, rules).route(
+                    req.opportunist_slip, [dest], req.opportunist_slip.max_squares
+                )
+                if route is None:
+                    raise RulesError(f"no legal slip path to {dest}")
+                slip_path = route.path
+            return Attack(target_id, slip_path=slip_path)
         if action == "shoot":
             return Shoot(_str(payload.get("target"), "target"), hand=str(payload.get("hand") or ""))
         if action in ("hold", "holds"):

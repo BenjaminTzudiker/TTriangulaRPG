@@ -501,8 +501,8 @@ class ScriptedAgent:
 
     def dive(self, request: DiveRequest) -> MoveAnswer:
         """Scripted agents never dive for cover; with abilities on, they make Tactical
-        Withdrawal's move or Intercept if affordable."""
-        if request.intercept_target is not None:
+        Withdrawal's move."""
+        if request.intercept_target is not None or request.melee_dive_bonus > 0:
             return Pass()
         if self.abilities is not None:
             step = self.abilities.withdrawal_move(request)

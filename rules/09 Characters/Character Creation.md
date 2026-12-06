@@ -1,7 +1,7 @@
 ---
 up: "[[Playtest Packet]]"
 prev: "[[Magic]]"
-next: "[[Skill Checks]]"
+next: "[[Core Abilities]]"
 ---
 # Character Creation
 

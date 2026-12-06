@@ -36,7 +36,7 @@ from stamina_engine.rules.ruleset import BASELINE
 
 cites = (
     "Packet: Core Abilities",
-    "Packet: Earlier Candidate Abilities",
+    "Packet: Earlier and Shelved Abilities",
     "Packet: Not in This Version",
     "Review F13",
 )

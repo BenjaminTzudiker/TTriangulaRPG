@@ -163,6 +163,7 @@
     "thrown_weapons": false
   },
   "resources/v0_9": {
+    "abilities_version": "v0_13_3",
     "ability_digits": "027",
     "attribute_max": 6,
     "bonus_ap": "none",
@@ -174,6 +175,8 @@
     "hp_base": 6,
     "hp_per_even": 2,
     "hp_strength": "every_point",
+    "opportunist_base": 1,
+    "opportunist_melee_slip": false,
     "poised_guard_mode": "unarmored_only",
     "recover_while_incapacitated": false,
     "recovery_base": 4,

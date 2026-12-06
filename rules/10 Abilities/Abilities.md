@@ -1,20 +1,23 @@
 ---
-up: "[[Class Trees]]"
+up: "[[Playtest Packet]]"
+prev: "[[Core Abilities]]"
+next: "[[Skill Checks]]"
 ---
-# Candidate Abilities
+# Abilities
 
 *Status: Varies by ability (see each ability below)*
 
 > [!note] Status and tuning
-> Each candidate ability below carries its own status and intent notes—ranging from locked ideas to exploratory fillers and placeholders. Don't micro-tune their numbers or add new supporting subsystems for them until playtesting tests the core combat loop.
+> Each ability below carries its own status and intent notes—ranging from locked ideas to exploratory fillers and placeholders. Don't micro-tune their numbers or add new supporting subsystems for them until playtesting tests the core combat loop.
 
-Abilities being tried out before they're settled. Where each one sits is part of the candidate. A Tier 1 feature needs the tree's core ability, and a Tier N feature needs the tree's Tier N ability (see [[Class Trees]]). An ability listed in two trees can be bought through either. The earlier candidates are in [[Earlier Candidate Abilities]].
+Abilities purchasable through class trees. Where each one sits is part of the design. A Tier 1 feature needs the tree's core ability, and a Tier N feature needs the tree's Tier N ability (see [[Class Trees]] and [[Core Abilities]]). An ability listed in two trees can be bought through either. Earlier and shelved abilities are kept in [[Not in This Version#Earlier and Shelved Abilities|Earlier and Shelved Abilities]].
 
 | Ability | Fighter | Rogue | Barbarian | Monk |
 |---|---|---|---|---|
 | [[#Great Weapon Training]] | Tier 1 | | | |
 | [[#Interpose]] | Tier 1 | | | |
 | [[#Quick Throw]] | Tier 1 | Tier 1 | | |
+| [[#Duelist]] | Tier 1 | Tier 1 | | |
 | [[#Battle-Ready]] | Tier 2 ability | | | |
 | [[#Sweep]] | Tier 2 | | Tier 1 | |
 | [[#Hard to Shake]] | Tier 2 | | | |
@@ -26,14 +29,17 @@ Abilities being tried out before they're settled. Where each one sits is part of
 | [[#Riposte]] | | Tier 1 | | Tier 2 |
 | [[#Tumble]] | | Tier 1 | | Tier 1 |
 | [[#Quick Hands]] | | Tier 2 ability | | |
-| [[#Patient Opportunist]] | | Tier 2 | | |
+| [[#Off-Balance]] | | Tier 2 | | |
+| [[#Slip Away]] | | Tier 2 | | |
 | [[#Duck and Roll]] | | Tier 3 ability | | |
+| [[#Clean Escape]] | | Tier 3 | | |
 | [[#Martial Artist]] | | | | Tier 1 |
 | [[#Many Hands]] | | | | Tier 1 |
 | [[#Long Stride]] | | | Tier 2 | Tier 1 |
 | [[#Ready Poise]] | | | | Tier 2 ability |
 | [[#Deflect Missiles]] | | | | Tier 2 |
 | [[#Release the Breath]] | | | | Tier 3 ability |
+| [[#Trained Guard]] | | | | Tier 3 |
 | [[#Brawler]] | | | Tier 1 | |
 | [[#Shove]] | | | Tier 1 | Tier 2 |
 | [[#Tear Free]] | | | Tier 2 ability | |
@@ -82,6 +88,23 @@ While you're using a shield, when an ally next to you (one of the 8 squares arou
 
 > [!note] Intent
 > Supports thrown-weapon playstyles for both gear-oriented martial trees without lowering thrown-weapon shot costs below bows. Under bow-priced throws, stamina already limits repeated throws; the free post-throw draw lets throwers either keep throwing with a shield and a lighter melee weapon in hand, or transition smoothly from an opening javelin into a melee weapon, without stepping on [[#Quick Hands]] or [[#Battle-Ready]] for bow-to-sidearm swaps or off-turn reaction draws.
+
+## Duelist
+
+*Status: Mechanism open (idea: empty-off-hand single-blade footwork; +1 on-turn free movement and 1-square sidestep spending remaining free movement; using the extra square closes your free-draw window; Fighter Tier 1, Rogue Tier 1); Numbers placeholder (+1 square)*
+
+**Where:** Fighter Tier 1 and Rogue Tier 1.
+
+While wielding a **light or medium melee weapon** (base cost 1 or 2) in one hand and nothing else (your other hand is free):
+- Your free **Movement** on your turn is **+1 square** (see [[Free Movement]]). Once you move using this extra square, you can't freely draw, sheathe or change a weapon's grip for the rest of the turn (see [[Drawing Weapons]]).
+- **Fencing footwork:** once on your turn, immediately after you make a melee attack against an enemy, you may spend all of your remaining free movement for the turn (as long as you have enough left to enter that square) to move **1 square** without provoking an opportunity attack from that enemy—unless it holds you (holds and other enemies' opportunity attacks still apply as usual; see [[Opportunity Attacks]] and [[Holds]]).
+
+> [!note] Intent
+> Opens the optional empty-off-hand single-blade playstyle for both gear-oriented martial trees without handing out flat passive `+1 Melee Defense` (which would reopen the shelved Dual Wielding loopholes for Monk's [[Core Abilities#Poised Guard|Poised Guard]], bow-to-dagger quick-draws, and future 1-handed casting; see [[Not in This Version]]) or adding fiddly attack-resolution arithmetic. Spending all remaining free movement caps the OA-free disengagement at 1 square—preventing free 7-square kiting against 6-movement foes while synergizing with the bonus `+1` movement square for stepping behind cover, allies, or past guards.
+>
+> The extra square closes the free-draw window once used, so a Duelist can't move with it and then freely draw a two-handed weapon, without changing when free draws happen for everyone else.
+>
+> **Open:** Whether this movement-and-footwork payoff feels strong enough at Tier 1 next to Shields and two-handed weapons once playtested. The overlap with [[#Tumble]] (both cheapen leaving reach) may be healthy rather than a problem.
 
 ## Battle-Ready
 
@@ -253,17 +276,34 @@ Drawing a **Quick-draw** weapon (dagger or shortsword; see [[Weapons#Weapon Prop
 > [!note] Intent
 > Model for a tier-unlock mini-ability (alongside [[#Battle-Ready]]): a modest perk that smooths bow-to-dagger and off-turn sidearm playstyles for Quick-draw weapons without granting a full feature's power spike.
 
-## Patient Opportunist
+## Off-Balance
 
-*Status: Mechanism open (idea and mechanism: split Opportunist across dash phases and set dash-phase holds, including from freshly recovered stamina within the cap); Numbers placeholder (1 + Cunning shared limit); Exploratory (placement at Rogue Tier 2)*
+*Status: Exploratory (name, graze-only trigger, and Rogue Tier 2 placement); Mechanism open (melee-only, non-hold OA stamina negated until end of next turn)*
 
 **Where:** Rogue Tier 2.
 
-You may split your Rogue core ability (**Opportunist**; see [[Core Abilities]]) across any number of dash phases between each of your turns, as long as your total stamina spent and held through Opportunist stays within **1 + your Cunning**.
-- You may also use that same limit to **hold** ready stamina on enemies during a dash phase (each point of stamina held counts as 1 toward the limit, isn't an action, and stays held until it returns at the end of your next turn; see [[Holds]]).
+When an enemy makes a **grazing block** against your **melee attack**, it can't spend **ready stamina** (non-hold stamina) on [[Opportunity Attacks]] until the **end of the next turn**—meaning the turn about to start if you attacked during a dash phase, or the turn after yours if you attacked on a turn.
+- It can still spend stamina it **holds** on a creature to make an opportunity attack against that creature (up to the stamina it holds on it; see [[Holds]]).
+- Against any creature it doesn't hold (or holds with less stamina than its cheapest available opportunity attack step), it can't make an opportunity attack at all, so that creature owes nothing to leave its reach and provokes no opportunity attack from it for shooting in melee (see [[Opportunity Attacks#Avoiding Opportunity Attacks|Avoiding Opportunity Attacks]]).
 
 > [!note] Intent
-> Core upgrade expanding [[Core Abilities#Opportunist|Opportunist]] from a single off-turn strike into flexible mid-round timing and reactive holds (pairing naturally with [[#Steady Aim]]). Placing holds in a dash phase after end-of-turn recovery is explicitly fine, as long as held stamina counts toward the shared `1 + Cunning` cap.
+> Team-support disruption feature for Rogue that pairs directly with [[Core Abilities#Opportunist|Opportunist]]: slipping in during the dash phase right before a pressured ally's turn strips an enemy guard's non-hold opportunity attacks through the rest of that dash phase and the ally's entire turn without initiative-order awkwardness. Restricting to melee attacks prevents safe backline shooting from stripping frontline guards, preserving held-stamina OAs keeps [[Holds]] (and Fighter's [[#Unshaken]]) as counterplay, and keeping the trigger graze-only for now tests whether an armored defender's choice to take a small HP wound cleanly to keep its weapon ready is interesting in play.
+>
+> **Open:** Whether graze-only leaves too wide a gap against unarmored or drained foes (or should widen to include HP loss), and how tracking the 1-turn off-balance window feels at the table.
+
+## Slip Away
+
+*Status: Mechanism open (idea and mechanism: Step-4 melee dive out of reach for +1 Melee Defense; excludes OAs; waives attacker base OA unless held; Rogue Tier 2; Cunning 2 prerequisite); Numbers placeholder (+1 Melee Defense; Cunning 2)*
+
+**Where:** Rogue Tier 2. **Prerequisite:** [[Cunning]] 2.
+
+When you are targeted by a **melee attack** (other than an opportunity attack), in step 4 (Reactions) after the damage is rolled and before you declare blocks (see [[Attack Procedure]]), you may react with **one dash** (see [[Dash]]) that ends in a square **outside the attacker's melee reach**.
+- You pay for the dash as an action as usual (raising your escalation by 1).
+- Leaving the attacker's reach during this dash doesn't provoke an opportunity attack from that attacker **unless it holds you** (if it holds you, or if you leave another enemy's threatened square, normal [[Opportunity Attacks]] apply).
+- You still block the committed attack, treating your **Melee Defense** as **+1** higher against it (see [[Defenses#Melee Defense|Melee Defense]]).
+
+> [!note] Intent
+> Gives Rogue an evasive reactive defense against heavy melee commitments inside the existing Step-4 reaction window (paralleling ranged dives in [[Cover]]), avoiding pre-roll interrupts, step-negation refund traps, and light-vs.-heavy weapon inversions. Paying `1 + escalation` keeps it unprofitable against light pokes while rewarding evading big bursts, while [[Holds]], corners, adjacent foes, Reach-2 weapons, and losing melee reach for [[#Riposte]] supply natural counterplay.
 
 ## Duck and Roll
 
@@ -271,10 +311,23 @@ You may split your Rogue core ability (**Opportunist**; see [[Core Abilities]]) 
 
 **Where:** the Rogue's Tier 3 ability.
 
-When you react to a ranged attack with a dash (dive) and end in **no cover**, you count as having **half cover** (+1 to your defense) against that attack, on top of the +1 Ranged Defense for reacting (see [[Cover]] and [[Ranged Defense]]).
+When you react to a ranged attack with a dash (dive) and end in **no cover**, you count as having **half cover** (+1 to your defense) against that attack, on top of your Ranged Defense bonus for reacting (see [[Cover]] and [[Ranged Defense]]).
 
 > [!note] Intent
 > Thematic Rogue Tier 3 unlock mini-ability helping unshielded Rogues survive ranged fire in open ground rather than depending on nearby half cover (with Prone's +1 Ranged Defense no longer stacking with a dive's +1, this adds +1 on top of the dive's +1 for +2 total in the open).
+
+## Clean Escape
+
+*Status: Mechanism open (idea and prerequisite upgrade to Slip Away; Cunning 4 prerequisite; Rogue Tier 3 for now, candidate for a higher tier once deeper tiers exist); Numbers placeholder (+2 Melee Defense, +2 Ranged Defense; Cunning 4)*
+
+**Where:** Rogue Tier 3. **Prerequisite:** [[#Slip Away]] and [[Cunning]] 4.
+
+Your reactive dives grant a stronger defense bonus:
+- When you react to a melee attack with [[#Slip Away]], treat your **Melee Defense** as **+2** higher against that attack (instead of +1).
+- When you react to a ranged attack with a dash (**dive**; see [[Cover]] and [[Ranged Defense]]), you gain **+2 Ranged Defense** against that shot (instead of +1). [[Conditions and Control Effects#Prone|Prone]]'s +1 Ranged Defense still doesn't stack with this dive bonus (you get **+2** in all, whether or not you drop prone or are already prone); cover (including [[#Duck and Roll]]) still stacks as usual.
+
+> [!note] Intent
+> Higher-tier evasive upgrade requiring [[#Slip Away]] so the Tier 2 ability remains a stepping stone rather than becoming obsolete, and extending the stronger evasion to ranged dives as well. Placed at Rogue Tier 3 while trees only extend to Tier 3; likely candidate to move to Tier 4+ once deeper tiers are added. The designer expects the `+2` to be powerful even with Slip Away's limits (the dash's escalating cost, working against only one attack, and holds as counterplay), which is why it needs Cunning 4.
 
 ## Martial Artist
 
@@ -337,7 +390,7 @@ During the **opening dash phase** before the first turn of a fight (and only in 
 
 **Where:** Monk Tier 2.
 
-Your Monk core ability (**Poised Guard**; see [[Core Abilities]]) also applies to **ranged attacks** made against you by an enemy you hold (with the same held-stamina cost per block and 2-block limit).
+Your Monk core ability (**Poised Guard**; see [[Core Abilities]]) also applies to **ranged attacks** made against you by an enemy you hold (with the same held-stamina cost per block and block limit).
 
 > [!note] Intent
 > Fills an iconic 5e-style anti-missile Monk role by extending [[Core Abilities#Poised Guard|Poised Guard]] to ranged shots from held attackers rather than inventing a separate arrow-parrying subsystem.
@@ -354,6 +407,21 @@ When an enemy you hold goes down (is incapacitated or dead), any stamina you sti
 
 > [!note] Intent
 > Tier-unlock mini-ability giving hold-heavy Monks smoother stamina flow when a held opponent goes down, adopted provisionally as Monk's Tier 3 unlock.
+
+## Trained Guard
+
+*Status: Exploratory (name; first attribute-prerequisite ability); Mechanism open (+1 max Poised Guard block at Monk Tier 3; Intelligence 3 or Will 3 hard prerequisite); Numbers placeholder (stat 3, +1 block)*
+
+**Where:** Monk Tier 3. **Prerequisite:** [[Intelligence]] 3 or [[Will]] 3.
+
+Your Monk core ability (**Poised Guard**; see [[Core Abilities]]) can buy up to **3** perfect blocks against an attack instead of **2** (this also applies to ranged attacks when using [[#Deflect Missiles]]).
+
+> [!note] Intent
+> Bounded Tier 3 scaling for [[Core Abilities#Poised Guard|Poised Guard]] that stays safely below the blocking-efficiency ceiling (`cap 2 → 3` saves `0` stamina on 1–3 block unarmored hits and `1 / 2 / 3 / 4` on 4–7 block hits) while rewarding mental-attribute investment without unconstrained even-attribute stacking. Uses a hard attribute prerequisite (the packet's first) rather than a conditional check so players can't accidentally buy an inactive Ability Point early.
+>
+> Not meant to be an automatic pick: it's a generic defensive option, which the designer sees as one of the riskier kinds of automatic pick to add by accident. Attacks that need more than 3 perfect blocks are expected to be common for Monks facing large commitments, even at lower levels.
+>
+> **Open:** Until [[Will]] gains base combat benefits and odd [[Intelligence]] receives its replacement bonus, `Intelligence 3` is currently a stronger unlock path than `Will 3` (since `Intelligence 2` refunds AP at levels 10 and 40, while [[#Ready Poise]] already hits 3 opening held stamina at `Will 2`).
 
 ## Brawler
 

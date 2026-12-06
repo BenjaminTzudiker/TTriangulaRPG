@@ -128,7 +128,7 @@ def test_v0_13_2_range_measured_at_declaration() -> None:
     from stamina_engine.engine.events import RangePenalized
     from stamina_engine.rules.ruleset import BASELINE
 
-    assert BASELINE == "v0.13.3"
+    assert BASELINE == "v0.13.4"
     v132 = preset("v0.13.2")
     v131 = preset("v0.13.1")
     assert not v132.ranged.measures_after_reaction()

@@ -217,7 +217,10 @@ def shot_defense(
     else:
         is_prone = target.prone if prone is None else prone
         prone_bonus = b.rules.movement.prone_ranged_defense() if is_prone else 0
-        dive_bonus = r.reaction_defense() if moved else 0
+        base_dive = r.reaction_defense()
+        if base_dive > 0 and "clean_escape" in target.profile.abilities:
+            base_dive += 1
+        dive_bonus = base_dive if moved else 0
         if r.prone_stacks_with_dive():
             situational = dive_bonus + prone_bonus
         else:
@@ -369,7 +372,7 @@ def shoot(
         if held_spent:
             spend_effective_hold(b, shooter, target.id, held_spent)
         b.ops.spend(shooter, paid_quote, "shot")
-        if b.state.turn_of == shooter.id or b.rules.ranged.draw_rules_mode() == "v0_12_1":
+        if b.state.turn_of == shooter.id or b.rules.ranged.uses_modern_draw():
             b.ops.use_weapon(shooter, bow=True)
         if weapon.is_thrown:
             b.ops.throw_weapon(shooter, weapon.name, hand_used)
@@ -618,6 +621,7 @@ def draw_options(b: Battle, c: CombatantState, on_turn: bool) -> tuple[DrawOptio
             trackers=c.trackers,
             battle_ready=br,
             quick_hands=qh,
+            duelist_locked=c.duelist_extra_used if on_turn else False,
         )
         if q is not None and q.total <= c.stamina:
             out.append(DrawOption(lo.name, q))
@@ -636,6 +640,7 @@ def draw(b: Battle, c: CombatantState, loadout: str, on_turn: bool) -> None:
         trackers=c.trackers,
         battle_ready="battle_ready" in c.profile.abilities,
         quick_hands="quick_hands" in c.profile.abilities,
+        duelist_locked=c.duelist_extra_used if on_turn else False,
     )
     assert q is not None
     if q.total or q.advances:

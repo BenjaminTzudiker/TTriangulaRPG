@@ -86,6 +86,10 @@ class RangedRule(Component):
     def draw_rules_mode(self) -> str:
         return "v0_9"
 
+    def uses_modern_draw(self) -> bool:
+        """Packet 0.12.1+: action-based off-turn/post-action drawing and shield equip/remove."""
+        return self.draw_rules_mode() == "v0_12_1"
+
     def shield_equip_cost(self) -> int:
         return 5
 

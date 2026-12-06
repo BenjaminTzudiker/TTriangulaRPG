@@ -81,11 +81,36 @@ def test_builder_schema_and_builtin_cloning() -> None:
     assert "+1 escalation" in fighter_core["summary"]
     assert any("+1 escalation" in line for line in fighter_core["details"])
     assert any("start of your turn" in line for line in fighter_core["details"])
+    barb_core = next(c for c in schema["cores"] if c["id"] == "barbarian")
+    assert "base cost" in barb_core["summary"]
+    assert any("at least 1 HP" in line for line in barb_core["details"])
+    monk_core = next(c for c in schema["cores"] if c["id"] == "monk")
+    assert "up to 2" in monk_core["summary"]
+    assert any("+2 if using a shield" in line for line in monk_core["details"])
+    rogue_core = next(c for c in schema["cores"] if c["id"] == "rogue")
+    assert "1 + CUN" in rogue_core["summary"]
+    assert any("next turn ends" in line for line in rogue_core["details"])
     tree_ids = {ab["id"] for ab in schema["class_trees"]["abilities"]}
-    assert tree_ids == set(TREE_ABILITIES.keys())
     assert len(tree_ids) == 28
     assert "quick_throw" in tree_ids
+    assert "patient_opportunist" in tree_ids
+    assert "duelist" not in tree_ids
     assert set(schema["class_trees"]["by_tree"].keys()) == {"fighter", "rogue", "barbarian", "monk"}
+
+    # v0.13.4 baseline schema: 32 abilities (5 added, Patient Opportunist shelved), 2+CUN core
+    schema_134 = builder_schema("v0.13.4")
+    assert schema_134["ruleset"] == "v0.13.4"
+    assert schema_134["equipment_table"] == "v0_13_3"
+    rogue_134 = next(c for c in schema_134["cores"] if c["id"] == "rogue")
+    assert "2 + CUN" in rogue_134["summary"]
+    assert any("slip" in line.lower() for line in rogue_134["details"])
+    ids_134 = {ab["id"] for ab in schema_134["class_trees"]["abilities"]}
+    assert len(ids_134) == 32
+    assert {"duelist", "off_balance", "slip_away", "clean_escape", "trained_guard"} <= ids_134
+    assert "patient_opportunist" not in ids_134
+    tg = next(ab for ab in schema_134["class_trees"]["abilities"] if ab["id"] == "trained_guard")
+    assert tg["attr_prereqs"] == [{"attr": "INT", "min": 3}, {"attr": "WIL", "min": 3}]
+    assert ids_134 | {"patient_opportunist"} == set(TREE_ABILITIES.keys())
     weapons_by_name = {w["name"]: w for w in schema["weapons"]}
     assert "greatsword" in weapons_by_name and weapons_by_name["greatsword"]["two_hand_ok"]
     assert "rapier" in weapons_by_name and weapons_by_name["rapier"]["one_hand_ok"]
@@ -160,6 +185,39 @@ def test_preview_character_budgets_prereqs_warnings_and_sandbox() -> None:
     assert res_w["valid"] is True
     assert any("Heavy armor requires STR" in w for w in res_w["warnings"])
     assert any("shield" in w.lower() for w in res_w["warnings"])
+
+    # v0.13.4 attribute prerequisite (Trained Guard requires INT 3 or WIL 3) & Duelist +1 movement
+    monk_low = {
+        "level": 15,
+        "attributes": {"STR": 0, "AGI": 2, "FIN": 1, "INT": 2, "WIL": 2, "CUN": 0},
+        "cores": ["monk"],
+        "abilities": ["ready_poise", "release_the_breath"],
+        "loadouts": {"main": {"armor": "none", "weapon": "dagger", "grip": "one"}},
+    }
+    p_low = preview_character({"name": "MonkLow", "ruleset": "v0.13.4", "build": monk_low})
+    assert p_low["ability_states"]["trained_guard"]["status"] == "locked"
+    assert "INT 3 or WIL 3" in (p_low["ability_states"]["trained_guard"]["reason"] or "")
+    assert "Trained Guard" in p_low["attr_hints"]["INT"]["next_note"]
+    assert "Trained Guard" in p_low["attr_hints"]["WIL"]["next_note"]
+    monk_ok = {
+        **monk_low,
+        "attributes": {"STR": 0, "AGI": 2, "FIN": 1, "INT": 0, "WIL": 3, "CUN": 0},
+    }
+    p_ok = preview_character({"name": "MonkOk", "ruleset": "v0.13.4", "build": monk_ok})
+    assert p_ok["ability_states"]["trained_guard"]["status"] == "available"
+    duelist_draft = {
+        "level": 2,
+        "attributes": {"STR": 1, "AGI": 1, "FIN": 1, "INT": 0, "WIL": 0, "CUN": 0},
+        "cores": ["rogue"],
+        "abilities": ["duelist"],
+        "loadouts": {"main": {"armor": "none", "weapon": "rapier", "grip": "one"}},
+    }
+    p_duel = preview_character({"name": "Fencer", "ruleset": "v0.13.4", "build": duelist_draft})
+    assert p_duel["valid"] is True
+    assert p_duel["loadouts"]["main"]["duelist_active"] is True
+    assert p_duel["loadouts"]["main"]["movement"] == 7
+    mov_lines = p_duel["loadouts"]["main"]["explanations"]["movement"]["lines"]
+    assert any("Duelist" in line for line in mov_lines)
 
 
 def test_library_persistence_slugs_and_character_import_export(tmp_path: Path) -> None:

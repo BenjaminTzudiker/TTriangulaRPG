@@ -154,7 +154,10 @@ export function bindHotkeys(getContext, actions) {
         const af = areq.fields || {};
         if (key === "Escape") {
           e.preventDefault();
-          if (ui.draftPath?.length) actions.clearDraftPath();
+          if (ui.draftSlipTarget) {
+            ui.draftSlipTarget = null;
+            actions.rerender?.();
+          } else if (ui.draftPath?.length) actions.clearDraftPath();
           else if (dp.mode === "act" && !dp.must_act) actions.dashUnclaim();
           return;
         }
@@ -212,7 +215,10 @@ export function bindHotkeys(getContext, actions) {
 
     if (key === "Escape") {
       e.preventDefault();
-      if (ui.draftPath?.length) actions.clearDraftPath();
+      if (ui.draftSlipTarget) {
+        ui.draftSlipTarget = null;
+        actions.rerender?.();
+      } else if (ui.draftPath?.length) actions.clearDraftPath();
       else if (req.kind === "holds" && Object.keys(ui.draftHolds || {}).length) actions.clearHolds();
       return;
     }
@@ -254,7 +260,8 @@ export function bindHotkeys(getContext, actions) {
     if (/^[0-9]$/.test(key)) {
       const n = Number(key);
       if (kind === "steps") {
-        if ((n > 0 || !pending.must_commit) && n <= (f.quotes?.length || 0)) {
+        const noWithdraw = Boolean(pending.must_commit || f.allow_withdraw === false);
+        if ((n > 0 || !noWithdraw) && n <= (f.quotes?.length || 0)) {
           e.preventDefault();
           const sweepIdx = typeof ui.draftSweepIdx === "number" ? ui.draftSweepIdx : -1;
           const arc = sweepIdx >= 0 ? f.sweep_arcs?.[sweepIdx] : null;
@@ -341,7 +348,7 @@ export function bindHotkeys(getContext, actions) {
         return;
       }
       if (kind === "steps" && key === " ") {
-        if (!pending.must_commit) {
+        if (!pending.must_commit && f.allow_withdraw !== false) {
           e.preventDefault();
           actions.submit({ steps: 0 });
         }

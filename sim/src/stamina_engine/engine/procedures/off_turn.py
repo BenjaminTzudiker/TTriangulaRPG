@@ -19,6 +19,7 @@ from stamina_engine.agents.decisions import (
     DropProne,
     Holds,
     Move,
+    MoveOptions,
     OffTurnMove,
     Shoot,
     StandUp,
@@ -27,8 +28,16 @@ from stamina_engine.agents.decisions import (
 from stamina_engine.core.errors import EngineError, Unaffordable
 from stamina_engine.engine.battle import Battle
 from stamina_engine.engine.procedures.melee import melee_attack
-from stamina_engine.engine.procedures.movement import move, move_options, stand_up, stand_up_cost
+from stamina_engine.engine.procedures.movement import (
+    free_move_options,
+    move,
+    move_options,
+    stand_up,
+    stand_up_cost,
+)
 from stamina_engine.engine.procedures.ranged import draw, draw_options, shoot, shot_targets
+from stamina_engine.grid.battlefield import Cell
+from stamina_engine.grid.geometry import reach_cells
 from stamina_engine.grid.threat import primary_melee_weapon
 from stamina_engine.model.state import CombatantState
 
@@ -53,14 +62,15 @@ def window_order(b: Battle) -> tuple[str, ...]:
 
 
 def _opportunist_budget(b: Battle, c: CombatantState) -> int | None:
-    """Remaining Opportunist budget between turns, supporting Patient Opportunist's split pool."""
+    """Remaining Opportunist budget between turns (1 + CUN in 0.12.0–0.13.3, 2 + CUN in 0.13.4+),
+    supporting Patient Opportunist's split pool under pre-0.13.4 presets."""
     if (
         b.rules.resources.core_abilities_mode() != "in_fight"
         or "rogue_core" not in c.profile.abilities
         or not c.active
     ):
         return None
-    total = 1 + c.gear.attributes.CUN
+    total = b.rules.resources.opportunist_cap_base() + c.gear.attributes.CUN
     if "patient_opportunist" in c.profile.abilities:
         rem = total - c.opportunist_spent
         return rem if rem > 0 else None
@@ -69,21 +79,83 @@ def _opportunist_budget(b: Battle, c: CombatantState) -> int | None:
     return total
 
 
+def _opportunist_slip_options(
+    b: Battle, c: CombatantState, budget: int | None
+) -> tuple[MoveOptions | None, dict[Cell, tuple[str, ...]]]:
+    """Packet 0.13.4 (Opportunist): a melee Opportunist attack, once its steps are declared and
+    paid, may first move up to your dash distance without dashing (no further stamina, not an
+    action), ending with your target in melee reach."""
+    if (
+        budget is None
+        or not b.rules.resources.opportunist_has_melee_slip()
+        or b.field is None
+        or c.pos is None
+        or not c.active
+    ):
+        return None, {}
+    weapon = primary_melee_weapon(c.gear)
+    if weapon is None or weapon.ranged:
+        return None, {}
+    prone_extra = b.rules.movement.prone_stamina_extra() if c.prone else 0
+    min_step = b.pricing.melee_attack(
+        weapon.base,
+        1,
+        c.trackers,
+        light=weapon.light,
+        extra=c.gear.armor_action_extra + prone_extra,
+    ).total
+    if min_step > min(c.stamina, budget):
+        return None, {}
+    slip = free_move_options(b, c, c.gear.squares_per_purchase)
+    if slip is None:
+        return None, {}
+    enemies = [o for o in b.state.enemies_of(c) if o.active and o.pos is not None]
+    if not enemies:
+        return None, {}
+    slip_targets: dict[Cell, tuple[str, ...]] = {}
+    valid_dests: dict[Cell, int] = {}
+    for dest, dist in slip.destinations.items():
+        cells = reach_cells(b.field, dest, weapon.reach, b.rules.grid)
+        hit = tuple(o.id for o in enemies if o.pos in cells)
+        if hit:
+            slip_targets[dest] = hit
+            valid_dests[dest] = dist
+    if not valid_dests:
+        return None, {}
+    filtered = MoveOptions(
+        slip.start,
+        False,
+        slip.max_squares,
+        slip.price_by_length,
+        valid_dests,
+        slip.no_entry,
+        slip.no_stop,
+    )
+    return filtered, slip_targets
+
+
 def _opportunist_options(
     b: Battle, c: CombatantState
-) -> tuple[tuple[str, ...], tuple[str, ...], int | None]:
-    """Rogue core (Opportunist, packet 0.12.0) and Patient Opportunist (Rogue T2): act in a
-    dash phase to make a melee attack or ranged shot spending at most remaining 1 + Cunning."""
+) -> tuple[
+    tuple[str, ...],
+    tuple[str, ...],
+    int | None,
+    MoveOptions | None,
+    dict[Cell, tuple[str, ...]],
+]:
+    """Rogue core (Opportunist): act in a dash phase to make a melee attack (with optional free
+    dash-distance slip in 0.13.4+) or ranged shot within the Opportunist stamina budget."""
     budget = _opportunist_budget(b, c)
     if budget is None:
-        return (), (), None
+        return (), (), None, None, {}
     from stamina_engine.engine.timeline import targets
 
     melee = targets(b, c, max_spend=budget)
     ranged = shot_targets(b, c, max_spend=budget)
-    if not melee and not ranged:
-        return (), (), None
-    return melee, ranged, budget
+    slip_moves, slip_targets = _opportunist_slip_options(b, c, budget)
+    if not melee and not ranged and not slip_targets:
+        return (), (), None, None, {}
+    return melee, ranged, budget, slip_moves, slip_targets
 
 
 def _dash_hold_options(
@@ -131,7 +203,7 @@ def _offer_off_turn(
     options = move_options(b, c, on_turn=False)
     draws = draw_options(b, c, on_turn=False) if b.field is not None else ()
     usable = abilities.options(b, c, "off_turn")
-    opp_targets, opp_shots, budget = _opportunist_options(b, c)
+    opp_targets, opp_shots, budget, opp_slip, opp_slip_targets = _opportunist_options(b, c)
     hold_targets, hold_limit, rp_rem, _po_rem, allow_reach = _dash_hold_options(
         b, c, opening=opening
     )
@@ -152,6 +224,7 @@ def _offer_off_turn(
         and not usable
         and not opp_targets
         and not opp_shots
+        and not opp_slip_targets
         and hold_limit <= 0
         and not can_drop
         and stand_cost is None
@@ -175,6 +248,8 @@ def _offer_off_turn(
             hold_targets=hold_targets,
             hold_limit=hold_limit,
             allow_reach_hold=allow_reach,
+            opportunist_slip=opp_slip,
+            opportunist_slip_targets=opp_slip_targets,
         )
     )
     if isinstance(answer, Move):
@@ -224,8 +299,29 @@ def _offer_off_turn(
                 b.ops.mark_opportunist(actor)
             b.ops.ability_used(actor, "opportunist", "off_turn", 0)
 
+        slipped = bool(answer.slip_path)
+        target = b.state.get(answer.target)
+
+        def _slip(actor: CombatantState = c, path: tuple[Cell, ...] = answer.slip_path) -> bool:
+            """Packet 0.13.4: the attack is paid first; slip, then the target must be in reach."""
+            move(b, actor, path, on_turn=False, prepaid=True)
+            if b.outcome is not None or not actor.active or not target.active:
+                return False
+            weapon = primary_melee_weapon(actor.gear)
+            return (
+                weapon is not None
+                and not weapon.ranged
+                and b.arena.in_reach(b.state, actor, target, weapon)
+            )
+
         return melee_attack(
-            b, c, b.state.get(answer.target), max_spend=budget, on_commit=_mark_opp
+            b,
+            c,
+            target,
+            max_spend=budget,
+            on_commit=_mark_opp,
+            allow_withdraw=not slipped,
+            before_roll=_slip if slipped else None,
         )
     if isinstance(answer, Shoot):
         patient = "patient_opportunist" in c.profile.abilities

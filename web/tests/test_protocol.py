@@ -571,3 +571,147 @@ def test_format_event_log_includes_costs_and_before_after_numbers() -> None:
     assert avoid_spent == "Duelist spends 4 stam (avoid, 13 -> 9)."
 
 
+def test_v0_13_4_protocol_slip_footwork_slip_away_and_off_balance() -> None:
+    """Roundtrip encoding/decoding & hints for v0.13.4 Opportunist slip, Duelist Footwork,
+    Slip Away melee dive, Off-Balance cards/events, and Trained Guard ability details."""
+    from dataclasses import replace
+
+    from stamina_engine.agents.decisions import (
+        Attack,
+        CombatantView,
+        DiveRequest,
+        ForcedMoveRequest,
+        ForceMove,
+        MoveOptions,
+        Observation,
+        OffTurnMove,
+    )
+    from stamina_engine.engine.events import OpportunityUnavailable
+    from stamina_engine.grid.battlefield import parse_map
+    from stamina_engine.model.build import Attributes, Build, Loadout
+    from stamina_engine.model.derive import derive
+    from stamina_engine.rules.pricing import FRESH
+    from stamina_engine.rules.ruleset import preset
+
+    from web.server.match import format_event_log
+    from web.server.protocol import combatant_card, decision_hints
+
+    rules = preset("v0.13.4")
+    field = parse_map("........\n........\n........")
+    rogue_b = Build(
+        "rogue",
+        10,
+        Attributes(STR=1, AGI=1, FIN=1, CUN=1),
+        (("main", Loadout(armor="light", weapon="rapier", grip="one")),),
+        cores=("rogue",),
+        abilities=("duelist", "quick_hands", "slip_away"),
+        budget="ignore",
+    )
+    foe_b = Build(
+        "foe",
+        1,
+        Attributes(STR=2, AGI=1, FIN=1),
+        (("main", Loadout(armor="none", weapon="longsword", grip="one")),),
+    )
+    r_prof = derive(rogue_b, rules)
+    f_prof = derive(foe_b, rules)
+    r_view = CombatantView(
+        id="R",
+        team="A",
+        profile=r_prof,
+        gear=r_prof.main,
+        hp=r_prof.hp_max,
+        max_stamina=r_prof.stamina_max,
+        stamina=r_prof.start_stamina,
+        stamina_exact=True,
+        status="active",
+        trackers=FRESH,
+        pos=(1, 1),
+        holds={},
+        reach_hold=0,
+        parked=0,
+        free_move_left=r_prof.main.movement,
+        banked=0,
+        prone=False,
+    )
+    f_view = CombatantView(
+        id="F",
+        team="B",
+        profile=f_prof,
+        gear=f_prof.main,
+        hp=f_prof.hp_max,
+        max_stamina=f_prof.stamina_max,
+        stamina=f_prof.start_stamina,
+        stamina_exact=True,
+        status="active",
+        trackers=FRESH,
+        pos=(4, 1),
+        holds={},
+        reach_hold=0,
+        parked=0,
+        free_move_left=f_prof.main.movement,
+        banked=0,
+        prone=False,
+        off_balance=True,
+    )
+    obs = Observation(me=r_view, others=(f_view,), round=1, field=field)
+
+    # Combatant cards expose off_balance, duelist_active, and 2 + CUN Opportunist budget.
+    r_card = combatant_card(r_view, rules=rules)
+    f_card = combatant_card(f_view, rules=rules)
+    assert r_card["duelist_active"] is True
+    assert r_card["movement"] == 7
+    opp_lines = r_card["explanations"]["ability:rogue_core"]["lines"]
+    assert any("3 stamina (2 + CUN 1)" in ln for ln in opp_lines)
+    assert f_card["off_balance"] is True
+    assert "off_balance" in f_card["explanations"]
+
+    # OffTurnMove with Opportunist slip encodes/decodes slip_path & slip_dest and emits hints.
+    slip_moves = MoveOptions(
+        (1, 1), False, 2, (0, 0, 0), {(2, 1): 1, (3, 1): 2}, frozenset(), frozenset()
+    )
+    ot_req = OffTurnMove(
+        who="R",
+        observation=obs,
+        context=("off-turn",),
+        moves=None,
+        draws=(),
+        abilities=(),
+        targets=(),
+        shots=(),
+        opportunist_budget=3,
+        opportunist_slip=slip_moves,
+        opportunist_slip_targets={(3, 1): ("F",)},
+    )
+    hints = decision_hints(ot_req, rules)
+    assert hints["opportunist_slip_by_target"] == {"F": [[3, 1]]}
+    assert "3,1" in hints["opportunist_slip_paths"]
+    assert "F" in hints["attack_quotes"]
+
+    ans_slip = Attack("F", slip_path=((2, 1), (3, 1)))
+    enc = encode_answer("off_turn", ans_slip)
+    assert enc == {"action": "attack", "target": "F", "slip_path": [[2, 1], [3, 1]]}
+    assert decode_answer(ot_req, enc, rules) == ans_slip
+    dest_payload = {"action": "attack", "target": "F", "slip_dest": [3, 1]}
+    assert decode_answer(ot_req, dest_payload, rules) == ans_slip
+
+    # Duelist Footwork (ForcedMoveRequest) & Slip Away (DiveRequest) wire roundtrip.
+    fw_req = ForcedMoveRequest(
+        "R", obs, ("turn R",), "R", (1, 1), ((0, 1), (2, 1)), ability="duelist_footwork"
+    )
+    fm_enc = encode_answer("force_move", ForceMove((0, 1)))
+    assert decode_answer(fw_req, fm_enc, rules) == ForceMove((0, 1))
+    dv_req = DiveRequest(
+        "R", obs, ("attack F->R",), "F", 7, 0, 0, slip_moves, {}, melee_dive_bonus=1
+    )
+    assert full_request(dv_req, rules)["fields"]["melee_dive_bonus"] == 1
+
+    # Event log formats OpportunityUnavailable("off_balance") cleanly.
+    ev_fmt = format_event_log(
+        [OpportunityUnavailable("F", "R", (2, 1), "off_balance")], uses_shock=False
+    )
+    assert "off-balance" in ev_fmt[0]["summary"]
+    _ = replace(r_view, off_balance=False)
+
+
+

@@ -517,6 +517,7 @@ class Pricing:
         trackers: Trackers = FRESH,
         battle_ready: bool = False,
         quick_hands: bool = False,
+        duelist_locked: bool = False,
     ) -> Quote | None:
         """Switching loadouts (Packet: Drawing Weapons, Shields), or None if not allowed now.
 
@@ -529,16 +530,18 @@ class Pricing:
           turn) and removing one is an action (base 1, freeing the hand immediately), both on
           your turn only.
         - Before attacking, shooting or casting on your turn, drawing/sheathing weapons and
-          changing grips are free.
-        - After attacking/shooting/casting on your turn, or outside your turn, every weapon draw
-          is an action costing weapon base + escalation: normal weapons are allowed only if you
-          haven't attacked/shot/cast since your last turn started; Quick-draw weapons (base 1)
-          are allowed either way. Battle-Ready allows any weapon draw or grip change as an action;
-          Quick Hands makes Quick-draw draws 1 flat non-action stamina.
+          changing grips are free, unless duelist_locked (Packet 0.13.4 Duelist: you moved using
+          its extra Movement square this turn), which closes that free window (and the free
+          two-handed grip after removing a shield).
+        - Outside that free window, every weapon draw is an action costing weapon base +
+          escalation: normal weapons are allowed only if you haven't attacked/shot/cast since
+          your last turn started; Quick-draw weapons (base 1) are allowed either way.
+          Battle-Ready allows any weapon draw or grip change as an action; Quick Hands makes
+          Quick-draw draws 1 flat non-action stamina.
         Armor can't change mid-fight, so loadouts with other armor aren't offered."""
         if new.name == current.name or new.armor_name != current.armor_name:
             return None
-        if self.rules.ranged.draw_rules_mode() == "v0_12_1":
+        if self.rules.ranged.uses_modern_draw():
             return self._draw_v0_12_1(
                 current,
                 new,
@@ -547,6 +550,7 @@ class Pricing:
                 trackers=trackers,
                 battle_ready=battle_ready,
                 quick_hands=quick_hands,
+                duelist_locked=duelist_locked,
             )
         held = {current.weapon.name if current.weapon else None, current.shield}
         if current.off_hand_weapon is not None:
@@ -573,6 +577,7 @@ class Pricing:
         trackers: Trackers,
         battle_ready: bool = False,
         quick_hands: bool = False,
+        duelist_locked: bool = False,
     ) -> Quote | None:
         r = self.rules.ranged
         action_bases: list[int] = []
@@ -591,14 +596,17 @@ class Pricing:
             if equipping_shield:
                 action_bases.append(r.shield_equip_cost())
 
-        # 2. Grip change on a retained weapon: free before acting, or action with Battle-Ready.
-        free_window = on_turn and not used_weapon
+        # 2. Grip change on a retained weapon: free in the free window (or when removing a shield
+        # before attacking/shooting/casting), or an action with Battle-Ready.
+        free_window = on_turn and not used_weapon and not duelist_locked
+        shield_free_grip = removing_shield and on_turn and not used_weapon and not duelist_locked
         if (
             current.weapon is not None
             and new.weapon is not None
             and current.weapon.name == new.weapon.name
             and current.weapon.grip != new.weapon.grip
             and not free_window
+            and not shield_free_grip
         ):
             if battle_ready:
                 action_bases.append(new.weapon.base)

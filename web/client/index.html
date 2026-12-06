@@ -54,6 +54,20 @@
           </div>
 
           <form id="create-room-form" class="form-stack">
+            <div class="field">
+              <label>Room Type</label>
+              <div class="room-type-picker" id="room-type-picker">
+                <button type="button" class="room-type-opt active" data-room-type="tactical">
+                  <strong>Rules-Enforced Arena</strong>
+                  <span>Engine-enforced combat, AI opponents &amp; tactical previews</span>
+                </button>
+                <button type="button" class="room-type-opt" data-room-type="tabletop">
+                  <strong>Tabletop Sandbox</strong>
+                  <span>No rules enforced · tokens, paperclips, manual dice &amp; prefilled sheets</span>
+                </button>
+              </div>
+            </div>
+
             <div id="scenario-mode-fields">
               <div class="field">
                 <div class="label-row">
@@ -68,7 +82,7 @@
                   <label for="ruleset-select">RuleSet</label>
                   <select id="ruleset-select"></select>
                 </div>
-                <div class="field">
+                <div class="field" id="seed-field-wrap">
                   <label for="seed-input">Seed (blank = default)</label>
                   <input id="seed-input" type="number" placeholder="auto" />
                 </div>
@@ -87,11 +101,11 @@
                 <label for="room-title-input">Room Title</label>
                 <input id="room-title-input" type="text" maxlength="48" placeholder="Optional title" />
               </div>
-              <div class="field">
+              <div class="field" id="ai-preset-field-wrap">
                 <label for="ai-preset-select">AI Opponents</label>
                 <select id="ai-preset-select"></select>
               </div>
-              <div class="field">
+              <div class="field" id="ai-delay-field-wrap">
                 <label for="ai-delay-select">AI Pacing</label>
                 <select id="ai-delay-select">
                   <option value="0">Instant (0 ms)</option>
@@ -103,7 +117,7 @@
             </div>
 
             <div class="form-actions">
-              <button type="submit" class="btn btn-primary btn-lg">Create &amp; Enter Room</button>
+              <button type="submit" id="create-room-submit-btn" class="btn btn-primary btn-lg">Create &amp; Enter Room</button>
               <span id="create-error" class="error-inline"></span>
             </div>
           </form>
@@ -137,8 +151,8 @@
         </div>
 
         <div class="top-right">
-          <button id="mode-toggle-btn" class="btn btn-ghost btn-sm" title="Switch between Tactical and Tabletop/Skeuomorphic UI">
-            Mode: Tactical
+          <button id="mode-toggle-btn" class="btn btn-ghost btn-sm" title="Switch between Full Assists (block frontier & threat overlays) and Minimal Assists">
+            Assists: Full
           </button>
           <button id="threats-toggle-btn" class="btn btn-ghost btn-sm" title="Toggle enemy threat zones (T or hold Alt)">
             Threats <kbd>T</kbd>
@@ -240,6 +254,9 @@
       </div>
     </section>
 
+    <!-- ACTIVE ROOM / RULES-FREE TABLETOP SANDBOX -->
+    <section id="tabletop-view" class="tabletop-view hidden"></section>
+
     <!-- GLOBAL TOAST & FLOATING CHARACTER SHEET TOOLTIP -->
     <div id="global-toast" class="toast-banner global-toast hidden"></div>
     <div id="sheet-tooltip" class="sheet-tooltip hidden"></div>
@@ -277,7 +294,7 @@
           </div>
         </div>
         <div class="help-note">
-          <strong>Tabletop Mode:</strong> Toggle in the top bar to hide the auto-solved block table and enemy threat shading, and drag physical stamina chips onto enemy tokens during Holds — great for testing tabletop ergonomics alongside <code>se load --session</code> timings.
+          <strong>Minimal Assists:</strong> Toggle <code>Assists</code> in the top bar to hide the auto-solved block frontier and enemy threat shading while keeping full rules enforcement. For a completely rules-free manual tabletop simulator with physical tokens, paperclips, and raw dice, create a <strong>Tabletop Sandbox</strong> room from the Home screen.
         </div>
       </div>
     </div>

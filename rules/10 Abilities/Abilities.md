@@ -102,7 +102,9 @@ While wielding a **light or medium melee weapon** (base cost 1 or 2) in one hand
 > [!note] Intent
 > Opens the optional empty-off-hand single-blade playstyle for both gear-oriented martial trees without handing out flat passive `+1 Melee Defense` (which would reopen the shelved Dual Wielding loopholes for Monk's [[Core Abilities#Poised Guard|Poised Guard]], bow-to-dagger quick-draws, and future 1-handed casting; see [[Not in This Version]]) or adding fiddly attack-resolution arithmetic. Spending all remaining free movement caps the OA-free disengagement at 1 square—preventing free 7-square kiting against 6-movement foes while synergizing with the bonus `+1` movement square for stepping behind cover, allies, or past guards.
 >
-> **Open:** Whether this movement-and-footwork payoff feels strong enough at Tier 1 next to Shields and two-handed weapons once playtested.
+> The extra square closes the free-draw window once used, so a Duelist can't move with it and then freely draw a two-handed weapon, without changing when free draws happen for everyone else.
+>
+> **Open:** Whether this movement-and-footwork payoff feels strong enough at Tier 1 next to Shields and two-handed weapons once playtested. The overlap with [[#Tumble]] (both cheapen leaving reach) may be healthy rather than a problem.
 
 ## Battle-Ready
 
@@ -325,7 +327,7 @@ Your reactive dives grant a stronger defense bonus:
 - When you react to a ranged attack with a dash (**dive**; see [[Cover]] and [[Ranged Defense]]), you gain **+2 Ranged Defense** against that shot (instead of +1). [[Conditions and Control Effects#Prone|Prone]]'s +1 Ranged Defense still doesn't stack with this dive bonus (you get **+2** in all, whether or not you drop prone or are already prone); cover (including [[#Duck and Roll]]) still stacks as usual.
 
 > [!note] Intent
-> Higher-tier evasive upgrade requiring [[#Slip Away]] so the Tier 2 ability remains a stepping stone rather than becoming obsolete, and extending the stronger evasion to ranged dives as well. Placed at Rogue Tier 3 while trees only extend to Tier 3; likely candidate to move to Tier 4+ once deeper tiers are added.
+> Higher-tier evasive upgrade requiring [[#Slip Away]] so the Tier 2 ability remains a stepping stone rather than becoming obsolete, and extending the stronger evasion to ranged dives as well. Placed at Rogue Tier 3 while trees only extend to Tier 3; likely candidate to move to Tier 4+ once deeper tiers are added. The designer expects the `+2` to be powerful even with Slip Away's limits (the dash's escalating cost, working against only one attack, and holds as counterplay), which is why it needs Cunning 4.
 
 ## Martial Artist
 
@@ -416,6 +418,8 @@ Your Monk core ability (**Poised Guard**; see [[Core Abilities]]) can buy up to 
 
 > [!note] Intent
 > Bounded Tier 3 scaling for [[Core Abilities#Poised Guard|Poised Guard]] that stays safely below the blocking-efficiency ceiling (`cap 2 → 3` saves `0` stamina on 1–3 block unarmored hits and `1 / 2 / 3 / 4` on 4–7 block hits) while rewarding mental-attribute investment without unconstrained even-attribute stacking. Uses a hard attribute prerequisite (the packet's first) rather than a conditional check so players can't accidentally buy an inactive Ability Point early.
+>
+> Not meant to be an automatic pick: it's a generic defensive option, which the designer sees as one of the riskier kinds of automatic pick to add by accident. Attacks that need more than 3 perfect blocks are expected to be common for Monks facing large commitments, even at lower levels.
 >
 > **Open:** Until [[Will]] gains base combat benefits and odd [[Intelligence]] receives its replacement bonus, `Intelligence 3` is currently a stronger unlock path than `Will 3` (since `Intelligence 2` refunds AP at levels 10 and 40, while [[#Ready Poise]] already hits 3 opening held stamina at `Will 2`).
 

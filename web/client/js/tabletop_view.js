@@ -6,6 +6,7 @@
 import { api, savePlayerName } from "./api.js";
 import { sfx } from "./audio.js";
 import { TabletopBoard } from "./tabletop_board.js";
+import { TabletopSheetView } from "./tabletop_sheet.js";
 import { TabletopTrackerHost } from "./tabletop_trackers.js";
 
 const TEAM_COLORS = ["#38b6ff", "#ef6461", "#5ad47b", "#e5a93c", "#b48ef7", "#38d9c0"];
@@ -80,7 +81,7 @@ export class TabletopView {
 
     // Desk subviews (M3 Trackers + M4 Prefilled Sheet)
     this.trackerController = new TabletopTrackerHost((payload) => this.sendAction(payload));
-    this.sheetController = null;
+    this.sheetController = new TabletopSheetView((sides, lbl) => this.stageDice(sides, lbl));
 
     this._mounted = false;
     this.board = null;

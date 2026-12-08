@@ -4193,15 +4193,15 @@ kbd {
 }
 
 .pc-clip-top .pc-clip-wire {
-  border-bottom: none;
-  border-radius: 4px 4px 0 0;
-  margin-bottom: -2px;
-}
-
-.pc-clip-bottom .pc-clip-wire {
   border-top: none;
   border-radius: 0 0 4px 4px;
   margin-top: -2px;
+}
+
+.pc-clip-bottom .pc-clip-wire {
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  margin-bottom: -2px;
 }
 
 .pc-clip-flag {
@@ -4768,4 +4768,377 @@ kbd {
 .tt-desk-pane.tt-paper-light .sh-dice-btn {
   background: #f5eedf;
   border-color: #c8ba9e;
+}
+
+
+/* ============================================================================
+   TABLETOP PHYSICAL TOKEN FOOTER, PRINTED PAPERCLIPS & HOVER TRACKER CARD
+   ============================================================================ */
+
+.tm-vitals-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border-top: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.16);
+  flex-shrink: 0;
+}
+
+.tm-pencil-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tm-pencil-box label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.tm-pencil-input {
+  width: 54px;
+  padding: 2px 6px;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 800;
+  border-radius: 5px;
+}
+
+.tm-pencil-input.tm-pencil-sm {
+  width: 44px;
+}
+
+.tm-pencil-input.is-negative,
+.num-input.is-negative {
+  color: #ff8e8e;
+  background: rgba(232, 84, 84, 0.18);
+  border-color: rgba(232, 84, 84, 0.55);
+}
+
+.tm-pencil-ref {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.tm-phys-hint {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Printed paperclip ticks & pointer needle (zero auto-calculated values) */
+.pc-tick-num.is-minor {
+  font-size: 7.5px;
+  font-weight: 600;
+  opacity: 0.65;
+  background: transparent;
+  padding: 0;
+}
+
+.pc-tick-num.is-major {
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.pc-clip-needle {
+  position: absolute;
+  left: 50%;
+  width: 1.5px;
+  transform: translateX(-50%);
+  background: var(--clip-col, #38d9c0);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.pc-clip-top .pc-clip-needle {
+  top: 100%;
+}
+
+.pc-clip-bottom .pc-clip-needle {
+  bottom: 100%;
+}
+
+.pc-clip.is-compact .pc-clip-flag {
+  padding: 1px 4px;
+  font-size: 9px;
+}
+
+.pc-clip.is-compact .pc-clip-wire {
+  width: 6px;
+  height: 7px;
+}
+
+.pc-ruler-stage.is-compact {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.pc-ruler-stage.is-compact .pc-ruler-bar {
+  height: 17px;
+}
+
+/* Responsive Manual Numbers grid (3x2 on wide desks, 2x3 on narrow split panes) */
+.num-grid-3 {
+  grid-template-columns: repeat(auto-fit, minmax(126px, 1fr));
+}
+
+.num-input::-webkit-inner-spin-button,
+.num-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.num-input {
+  -moz-appearance: textfield;
+}
+
+.num-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.num-subref {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: none;
+  opacity: 0.8;
+}
+
+.num-card-slate {
+  border-top-color: #7f95b0;
+}
+
+/* Roster tracker badge (replaces digital HP pill) */
+.tt-roster-mode {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Floating "Glance Across the Table" Character Tracker Hover Preview Card */
+.tt-hover-card {
+  position: fixed;
+  z-index: 60;
+  width: 364px;
+  max-width: calc(100vw - 24px);
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(16, 23, 33, 0.97);
+  border: 1px solid var(--border-hi);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  color: var(--text);
+}
+
+.tt-hover-card.tt-paper-light {
+  background: rgba(246, 240, 227, 0.98);
+  border-color: #c5b698;
+  color: #1f252e;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
+}
+
+.tt-hv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.tt-hv-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.tt-hv-meta,
+.tt-hv-owner {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.tt-hover-card.tt-paper-light .tt-hv-meta,
+.tt-hover-card.tt-paper-light .tt-hv-owner,
+.tt-hover-card.tt-paper-light .tt-hv-sub,
+.tt-hover-card.tt-paper-light .tt-hv-strip-lbl {
+  color: #5b5243;
+}
+
+.tt-hv-conds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.tt-hv-cond {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(232, 84, 84, 0.2);
+  border: 1px solid rgba(232, 84, 84, 0.55);
+  color: #ffd0d0;
+}
+
+.tt-hover-card.tt-paper-light .tt-hv-cond {
+  background: #f6d3d0;
+  color: #801b1b;
+}
+
+.tt-hv-mat-wrap {
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.tt-hv-mat-canvas {
+  display: block;
+}
+
+.tt-hv-pencil-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+.tt-hv-pencil {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tt-hv-box {
+  display: inline-block;
+  min-width: 28px;
+  text-align: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border-hi);
+  background: rgba(0, 0, 0, 0.25);
+  font-family: var(--mono);
+  font-weight: 800;
+  font-size: 12px;
+}
+
+.tt-hv-box.is-low,
+.tt-hv-num strong.is-low {
+  color: #ff8e8e;
+  border-color: rgba(232, 84, 84, 0.6);
+}
+
+.tt-hover-card.tt-paper-light .tt-hv-box {
+  background: #ffffff;
+  border-color: #c8ba9e;
+  color: #1f252e;
+}
+
+.tt-hv-sub {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.tt-hv-strips {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tt-hv-strip-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.tt-hv-num-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.tt-hv-num {
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tt-hover-card.tt-paper-light .tt-hv-num {
+  background: #fbf7ee;
+  border-color: #d1c3a6;
+}
+
+.tt-hv-num span {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tt-hv-num strong {
+  font-family: var(--mono);
+  font-size: 14px;
+}
+
+.tt-hv-note {
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Light Paper overrides for new Token Mat footer & hover paperclips */
+.tt-desk-pane.tt-paper-light .tm-vitals-footer {
+  background: #ece3d0;
+  border-top-color: #d2c5aa;
+}
+
+.tt-desk-pane.tt-paper-light .tm-pencil-box label,
+.tt-desk-pane.tt-paper-light .tm-pencil-ref,
+.tt-desk-pane.tt-paper-light .tm-phys-hint {
+  color: #5b5243;
+}
+
+.tt-desk-pane.tt-paper-light .tm-pencil-input {
+  background: #ffffff;
+  color: #1f252e;
+  border-color: #c8ba9e;
+}
+
+.tt-hover-card.tt-paper-light .pc-ruler-bar {
+  background: #efe6d4;
+  border-color: #bfb092;
+}
+
+.tt-hover-card.tt-paper-light .pc-tick {
+  background: rgba(58, 48, 34, 0.22);
+}
+
+.tt-hover-card.tt-paper-light .pc-tick-num {
+  color: #2f281e;
+  background: rgba(250, 245, 234, 0.88);
 }

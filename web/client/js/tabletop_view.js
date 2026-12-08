@@ -7,7 +7,7 @@ import { api, savePlayerName } from "./api.js";
 import { sfx } from "./audio.js";
 import { TabletopBoard } from "./tabletop_board.js";
 import { TabletopSheetView } from "./tabletop_sheet.js";
-import { TabletopTrackerHost } from "./tabletop_trackers.js";
+import { TabletopTrackerHost, renderUnitTrackerPreview } from "./tabletop_trackers.js";
 
 const TEAM_COLORS = ["#38b6ff", "#ef6461", "#5ad47b", "#e5a93c", "#b48ef7", "#38d9c0"];
 const QUICK_CONDITIONS = ["Prone", "Skip Rec", "Dying", "Stabilized", "Dead"];
@@ -72,9 +72,9 @@ export class TabletopView {
     this._lastLogCount = 0;
     this._lastLogText = "";
 
-    // Optimistic local overrides for rapid stepper clicks
-    this._optimisticHp = new Map();
-    this._optimisticEsc = new Map();
+    // Hover preview card state
+    this._hoverUnitId = null;
+    this._hoverAnchor = null;
 
     // Drag-to-reorder initiative tracking
     this._dragInitId = null;
@@ -100,6 +100,10 @@ export class TabletopView {
         this.showToast(`${id} is claimed by another player — release seat or toggle GM Mode`, "error"),
       onPing: (cell) => this.sendAction({ action: "ping", cell }),
       onHoverCoverCell: (cell) => this._fetchCover(cell),
+      onHoverUnit: (uid, cx, cy) => {
+        if (uid) this._showUnitHover(uid, { mode: "cursor", x: cx, y: cy });
+        else this._hideUnitHover();
+      },
     });
     window.addEventListener("keydown", this._keyHandler);
   }
@@ -112,10 +116,9 @@ export class TabletopView {
     this.coverData = null;
     this.rulerActive = false;
     this.showCover = false;
-    this._optimisticHp.clear();
-    this._optimisticEsc.clear();
     this._lastDiceCount = (snap?.dice_history || []).length;
     this._lastLogCount = (snap?.log || []).length;
+    this._hideUnitHover();
     this.board?.clearRuler();
     this.applySnapshot(snap, true);
   }
@@ -127,6 +130,7 @@ export class TabletopView {
     this.selectedUnitId = null;
     this.coverCache.clear();
     this.coverData = null;
+    this._hideUnitHover();
     this.board?.clearRuler();
     this._closeModals();
   }
@@ -189,12 +193,6 @@ export class TabletopView {
     }
     const prevDiceLen = (this.snapshot?.dice_history || []).length;
     this.snapshot = next;
-
-    // Reconcile optimistic steppers once server catches up
-    for (const u of next.combatants || []) {
-      if (this._optimisticHp.get(u.id) === u.hp) this._optimisticHp.delete(u.id);
-      if (this._optimisticEsc.get(u.id) === u.escalation) this._optimisticEsc.delete(u.id);
-    }
 
     // Play subtle dice rattle on newly arrived rolls
     const curDiceLen = (next.dice_history || []).length;
@@ -273,26 +271,8 @@ export class TabletopView {
                 <span id="tt-edit-lock-pill" class="tt-lock-pill hidden" title="Claimed by another player — click GM Mode or release seat to edit">Read-Only</span>
               </div>
 
-              <div class="tt-desk-vitals">
-                <div class="tt-vital-box tt-hp-box" title="Manual HP (un-enforced — type any integer including negative values)">
-                  <span class="tt-vital-lbl">HP</span>
-                  <button id="tt-hp-dec" class="btn-mini" type="button">−</button>
-                  <input id="tt-hp-input" type="number" class="tt-hp-input" />
-                  <span id="tt-hp-max" class="tt-vital-sub">/ 14</span>
-                  <button id="tt-hp-inc" class="btn-mini" type="button">+</button>
-                </div>
-
-                <div class="tt-vital-box tt-esc-box" title="Manual Escalation counter (click − / + or ↺ reset)">
-                  <span class="tt-vital-lbl">Esc</span>
-                  <button id="tt-esc-dec" class="btn-mini" type="button">−</button>
-                  <strong id="tt-esc-val" class="tt-esc-val">0</strong>
-                  <button id="tt-esc-inc" class="btn-mini" type="button">+</button>
-                  <button id="tt-esc-reset" class="btn-mini" type="button" title="Reset Escalation to 0">↺</button>
-                </div>
-              </div>
-
               <div class="tt-desk-controls">
-                <div class="seg-tabs tt-tracker-tabs" id="tt-tracker-tabs" title="Switch Stamina Tracker style for this character">
+                <div class="seg-tabs tt-tracker-tabs" id="tt-tracker-tabs" title="Switch Stamina, HP &amp; Escalation Tracker style for this character">
                   <button type="button" class="seg-tab" data-tracker="tokens">Tokens</button>
                   <button type="button" class="seg-tab" data-tracker="paperclips">Paperclips</button>
                   <button type="button" class="seg-tab" data-tracker="numbers">Numbers</button>
@@ -373,6 +353,9 @@ export class TabletopView {
         </aside>
       </div>
 
+      <!-- FLOATING HOVER TRACKER PREVIEW CARD -->
+      <div id="tt-hover-card" class="tt-hover-card hidden"></div>
+
       <!-- ADD UNIT MODAL -->
       <div id="tt-add-unit-modal" class="modal hidden">
         <div class="modal-card modal-card-narrow">
@@ -414,6 +397,7 @@ export class TabletopView {
               <h4>Battlemap &amp; Initiative</h4>
               <ul class="key-list">
                 <li><kbd>Drag</kbd> miniature — Move freely to any square (shows distance)</li>
+                <li><kbd>Hover</kbd> miniature / roster / initiative — Peek at character's live physical tracker</li>
                 <li><kbd>Click</kbd> miniature — Focus Character Desk</li>
                 <li><kbd>Drag</kbd> empty map / <kbd>Wheel</kbd> / <kbd>R</kbd> — Pan / Zoom / Fit</li>
                 <li><kbd>M</kbd> — Tape-Measure Ruler (squares + range band hint)</li>
@@ -425,8 +409,8 @@ export class TabletopView {
             <div>
               <h4>Trackers, Dice &amp; Log</h4>
               <ul class="key-list">
-                <li><strong>Tokens:</strong> Drag on empty paper (even inside boxes) to marquee-select multiple tokens; double-click a box header to select all tokens inside it; <kbd>Backspace</kbd> deletes selected tokens.</li>
-                <li><strong>Paperclips:</strong> Drag along the number line, or click a clip &amp; use <kbd>←</kbd>/<kbd>→</kbd> arrows or click any tick to jump.</li>
+                <li><strong>Tokens:</strong> Marquee-drag on paper to grab a slice of tokens; multi-selected chips bunch around your cursor and push nearby chips outward on drop; <strong>Tidy</strong> lines them up in diagonal columns of 5.</li>
+                <li><strong>Paperclips:</strong> Drag Stamina, HP, and Escalation clips along printed ticks (or click a clip &amp; use <kbd>←</kbd>/<kbd>→</kbd> arrows).</li>
                 <li><strong>Dice:</strong> Click dice to stage a pool, or <kbd>Shift+Click</kbd> to roll immediately. Shows raw individual faces only.</li>
                 <li><kbd>Cmd/Ctrl+Z</kbd> — Undo last tabletop change</li>
               </ul>
@@ -473,14 +457,6 @@ export class TabletopView {
       unitSelect: q("tt-unit-select"),
       loadoutSelect: q("tt-loadout-select"),
       editLockPill: q("tt-edit-lock-pill"),
-      hpDec: q("tt-hp-dec"),
-      hpInput: q("tt-hp-input"),
-      hpMax: q("tt-hp-max"),
-      hpInc: q("tt-hp-inc"),
-      escDec: q("tt-esc-dec"),
-      escVal: q("tt-esc-val"),
-      escInc: q("tt-esc-inc"),
-      escReset: q("tt-esc-reset"),
       trackerTabs: q("tt-tracker-tabs"),
       surfaceBtn: q("tt-surface-btn"),
       expandDeskBtn: q("tt-expand-desk-btn"),
@@ -489,6 +465,7 @@ export class TabletopView {
       condInput: q("tt-cond-input"),
       trackerSlot: q("tt-tracker-slot"),
       sheetSlot: q("tt-sheet-slot"),
+      hoverCard: q("tt-hover-card"),
 
       rosterPanel: q("tt-roster-panel"),
       rosterHead: q("tt-roster-head"),
@@ -614,51 +591,6 @@ export class TabletopView {
         loadout: e.loadoutSelect.value,
       });
     });
-
-    const nudgeHp = (delta) => {
-      const u = this._selectedUnit();
-      if (!u) return;
-      const cur = this._optimisticHp.has(u.id) ? this._optimisticHp.get(u.id) : u.hp;
-      const next = cur + delta;
-      this._optimisticHp.set(u.id, next);
-      e.hpInput.value = String(next);
-      this.sendAction({ action: "set_hp", combatant_id: u.id, hp: next });
-    };
-    e.hpDec.addEventListener("click", (ev) => nudgeHp(ev.shiftKey ? -5 : -1));
-    e.hpInc.addEventListener("click", (ev) => nudgeHp(ev.shiftKey ? 5 : 1));
-    e.hpInput.addEventListener("change", () => {
-      const u = this._selectedUnit();
-      if (!u) return;
-      const parsed = Number.parseInt(e.hpInput.value, 10);
-      if (Number.isNaN(parsed)) {
-        e.hpInput.value = String(u.hp);
-        return;
-      }
-      this._optimisticHp.set(u.id, parsed);
-      this.sendAction({ action: "set_hp", combatant_id: u.id, hp: parsed });
-    });
-
-    const setEsc = (val) => {
-      const u = this._selectedUnit();
-      if (!u) return;
-      const next = Math.max(0, val);
-      this._optimisticEsc.set(u.id, next);
-      e.escVal.textContent = String(next);
-      this.sendAction({ action: "set_escalation", combatant_id: u.id, escalation: next });
-    };
-    e.escDec.addEventListener("click", () => {
-      const u = this._selectedUnit();
-      if (!u) return;
-      const cur = this._optimisticEsc.has(u.id) ? this._optimisticEsc.get(u.id) : (u.escalation || 0);
-      setEsc(cur - 1);
-    });
-    e.escInc.addEventListener("click", () => {
-      const u = this._selectedUnit();
-      if (!u) return;
-      const cur = this._optimisticEsc.has(u.id) ? this._optimisticEsc.get(u.id) : (u.escalation || 0);
-      setEsc(cur + 1);
-    });
-    e.escReset.addEventListener("click", () => setEsc(0));
 
     e.trackerTabs.querySelectorAll("[data-tracker]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1001,6 +933,78 @@ export class TabletopView {
     this._renderDicePool();
     this._renderDiceResults();
     this._renderLog();
+    if (this._hoverUnitId && this._hoverAnchor) {
+      this._renderHoverCard();
+    }
+  }
+
+  _showUnitHover(unitId, anchor) {
+    if (!unitId || !this.snapshot || !this.els?.hoverCard) {
+      this._hideUnitHover();
+      return;
+    }
+    const changed = this._hoverUnitId !== unitId;
+    this._hoverUnitId = unitId;
+    this._hoverAnchor = anchor;
+    if (changed || this.els.hoverCard.classList.contains("hidden")) {
+      this._renderHoverCard();
+    } else {
+      this._positionHoverCard();
+    }
+  }
+
+  _hideUnitHover() {
+    this._hoverUnitId = null;
+    this._hoverAnchor = null;
+    this.els?.hoverCard?.classList.add("hidden");
+  }
+
+  _renderHoverCard() {
+    const card = this.els?.hoverCard;
+    if (!card || !this.snapshot || !this._hoverUnitId) return;
+    const units = this.snapshot.combatants || [];
+    const u = units.find((c) => c.id === this._hoverUnitId);
+    if (!u) {
+      this._hideUnitHover();
+      return;
+    }
+    const teams = [...new Set(units.map((c) => c.team))];
+    const seat = this.snapshot.room?.seats?.[u.id];
+    const players = this.snapshot.room?.players || {};
+    const ownerLabel = seat?.player_id ? players[seat.player_id] || "Player" : "Shared";
+    renderUnitTrackerPreview(card, u, {
+      theme: this.paperLight ? "light" : "dark",
+      teamColor: teamColor(u.team, teams),
+      ownerLabel,
+    });
+    card.classList.remove("hidden");
+    this._positionHoverCard();
+  }
+
+  _positionHoverCard() {
+    const card = this.els?.hoverCard;
+    const a = this._hoverAnchor;
+    if (!card || !a || card.classList.contains("hidden")) return;
+    const rect = card.getBoundingClientRect();
+    const w = rect.width || 356;
+    const h = rect.height || 240;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let left = 12;
+    let top = 12;
+    if (a.mode === "leftOf" && a.rect) {
+      left = Math.max(10, a.rect.left - w - 12);
+      top = Math.max(10, Math.min(vh - h - 10, a.rect.top - 10));
+    } else if (a.mode === "below" && a.rect) {
+      left = Math.max(10, Math.min(vw - w - 10, a.rect.left));
+      top = Math.max(10, Math.min(vh - h - 10, a.rect.bottom + 8));
+    } else {
+      left = a.x + 20;
+      if (left + w > vw - 12) left = Math.max(10, a.x - w - 20);
+      top = Math.max(10, Math.min(vh - h - 12, a.y - 24));
+    }
+    card.style.left = `${Math.round(left)}px`;
+    card.style.top = `${Math.round(top)}px`;
   }
 
   _renderTopBar() {
@@ -1052,15 +1056,22 @@ export class TabletopView {
       })
       .join("");
 
-    // Bind click, roll edit, and drag-to-reorder
+    // Bind click, hover preview, roll edit, and drag-to-reorder
     this.els.initStrip.querySelectorAll(".tt-init-pill").forEach((pill) => {
       const uid = pill.dataset.initId;
+      pill.addEventListener("mouseenter", () => {
+        if (!this._dragInitId) {
+          this._showUnitHover(uid, { mode: "below", rect: pill.getBoundingClientRect() });
+        }
+      });
+      pill.addEventListener("mouseleave", () => this._hideUnitHover());
       pill.addEventListener("click", (ev) => {
         if (ev.target.closest("[data-edit-roll]")) return;
         this.selectedUnitId = uid;
         this.sendAction({ action: "set_turn", combatant_id: uid });
       });
       pill.addEventListener("dragstart", (ev) => {
+        this._hideUnitHover();
         this._dragInitId = uid;
         pill.classList.add("is-dragging");
         ev.dataTransfer?.setData("text/plain", uid);
@@ -1125,9 +1136,6 @@ export class TabletopView {
 
     if (!u) {
       e.loadoutSelect.innerHTML = "";
-      e.hpInput.value = "";
-      e.hpMax.textContent = "";
-      e.escVal.textContent = "0";
       e.condChips.innerHTML = "";
       return;
     }
@@ -1144,27 +1152,6 @@ export class TabletopView {
       )
       .join("");
     e.loadoutSelect.disabled = !canEdit;
-
-    // HP (preserve focus if user is actively typing!)
-    const displayHp = this._optimisticHp.has(u.id) ? this._optimisticHp.get(u.id) : u.hp;
-    if (document.activeElement !== e.hpInput) {
-      e.hpInput.value = String(displayHp);
-    }
-    e.hpInput.disabled = !canEdit;
-    e.hpDec.disabled = !canEdit;
-    e.hpInc.disabled = !canEdit;
-    e.hpMax.textContent = u.hp_death != null ? `/ ${u.hp_max} (✕${u.hp_death})` : `/ ${u.hp_max}`;
-    e.hpInput.classList.toggle("is-negative", displayHp <= 0);
-
-    // Escalation counter
-    const displayEsc = this._optimisticEsc.has(u.id)
-      ? this._optimisticEsc.get(u.id)
-      : (u.escalation || 0);
-    e.escVal.textContent = String(displayEsc);
-    e.escVal.classList.toggle("is-hot", displayEsc > 0);
-    e.escDec.disabled = !canEdit || displayEsc <= 0;
-    e.escInc.disabled = !canEdit;
-    e.escReset.disabled = !canEdit || displayEsc === 0;
 
     // Tracker mode tabs
     e.trackerTabs.querySelectorAll("[data-tracker]").forEach((btn) => {
@@ -1262,22 +1249,26 @@ export class TabletopView {
             return `<option value="player:${esc(pid)}" ${seatVal === `player:${pid}` ? "selected" : ""}>${esc(lbl)}</option>`;
           }),
         ].join("");
-        const escBadge = u.escalation > 0 ? `<span class="tt-esc-mini">E${u.escalation}</span>` : "";
         const condTxt = (u.conditions || []).length
           ? `<span class="tt-cond-mini">${esc(u.conditions.slice(0, 2).join(" · "))}</span>`
           : "";
+        const modeLbl =
+          u.tracker_mode === "paperclips"
+            ? "Paperclips"
+            : u.tracker_mode === "numbers"
+            ? "Numbers"
+            : "Tokens";
         return `<div class="tt-roster-card ${isSel ? "is-selected" : ""} ${isTurn ? "is-turn" : ""}" data-roster-unit="${esc(u.id)}">
           <div class="tt-roster-top">
             <span class="tt-roster-name">
               <span class="init-dot" style="background:${col}"></span>
               <strong>${esc(u.id)}</strong>
               <span class="tt-roster-team">${esc(u.team)}</span>
-              ${escBadge}
             </span>
-            <span class="tt-roster-hp ${u.hp <= 0 ? "is-low" : ""}">HP ${u.hp}/${u.hp_max}</span>
+            <span class="tt-roster-mode">${modeLbl}</span>
           </div>
           <div class="tt-roster-sub">
-            <span>${esc(u.active_loadout)} · ${esc(u.tracker_mode || "tokens")}</span>
+            <span>${esc(u.active_loadout)}</span>
             ${condTxt}
           </div>
           <div class="tt-roster-actions">
@@ -1289,9 +1280,14 @@ export class TabletopView {
       .join("");
 
     e.rosterList.querySelectorAll("[data-roster-unit]").forEach((card) => {
+      const uid = card.dataset.rosterUnit;
+      card.addEventListener("mouseenter", () => {
+        this._showUnitHover(uid, { mode: "leftOf", rect: card.getBoundingClientRect() });
+      });
+      card.addEventListener("mouseleave", () => this._hideUnitHover());
       card.addEventListener("click", (ev) => {
         if (ev.target.closest("select, button")) return;
-        this.selectUnit(card.dataset.rosterUnit);
+        this.selectUnit(uid);
       });
     });
 

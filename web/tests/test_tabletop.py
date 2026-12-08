@@ -114,10 +114,44 @@ def test_tabletop_room_trackers_debounced_log_undo_and_persistence(tmp_path: Pat
     init_stam = unit["sheet"]["stamina_max_full"]
     init_hp = unit["hp"]
 
-    # Starter Token Mat includes the 5 boxes (including Injured) and `stamina_max` Ready tokens.
+    # Starter Token Mat includes the 5 boxes (including Injured), no auto-counted badges by
+    # default, and `stamina_max` Ready tokens arranged in slightly diagonal lines of 5.
     box_ids = [b["id"] for b in unit["tokens_state"]["boxes"]]
     assert box_ids == ["ready", "spent", "held", "returning", "injured"]
-    assert len(unit["tokens_state"]["tokens"]) == init_stam
+    assert unit["tokens_state"]["show_counts"] is False
+    toks = unit["tokens_state"]["tokens"]
+    assert len(toks) == init_stam
+    assert toks[1]["y"] > toks[0]["y"] and toks[1]["x"] > toks[0]["x"]  # diagonal downward slant
+    if len(toks) >= 6:
+        assert toks[5]["y"] == toks[0]["y"] and toks[5]["x"] > toks[4]["x"]  # new column of 5
+
+    # Paperclips include Stamina, HP, and Escalation strips without auto-delta by default.
+    ps = unit["paperclips_state"]
+    assert ps["show_delta"] is False
+    assert ps["esc_clips"][0]["id"] == "esc" and ps["esc_clips"][0]["value"] == 0
+    room.apply_action(
+        "p1",
+        {
+            "action": "clip_move",
+            "combatant_id": cid,
+            "track": "escalation",
+            "clip_id": "esc",
+            "value": 3,
+        },
+    )
+    esc_logs = [e for e in room.log if e["kind"] == "escalation"]
+    assert len(esc_logs) == 1 and "0 -> 3 (+3)" in esc_logs[0]["summary"]
+    room.apply_action(
+        "p1",
+        {
+            "action": "clip_move",
+            "combatant_id": cid,
+            "track": "escalation",
+            "clip_id": "esc",
+            "value": 0,
+        },
+    )
+    assert [e for e in room.log if e["kind"] == "escalation"] == []  # net no-op cancelled
 
     # 1. Debounced paperclip moves coalesce into a single log entry (`init -> init-2 -> init-4`).
     room.apply_action(

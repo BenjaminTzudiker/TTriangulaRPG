@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import json
+import math
 import os
 import queue
 import random
@@ -34,8 +35,8 @@ from web.server.protocol import battlefield_wire, tabletop_sheet
 
 # Logical coordinate space for the freeform Token Paper Mat (scaled cleanly to any viewport).
 TOKEN_MAT_W = 640
-TOKEN_MAT_H = 300
-TOKEN_RADIUS = 13
+TOKEN_MAT_H = 332
+TOKEN_RADIUS = 11
 
 BOX_COLORS = ("teal", "slate", "amber", "violet", "crimson", "blue", "emerald", "gold")
 VALID_TRACKER_MODES = ("tokens", "paperclips", "numbers")
@@ -77,26 +78,26 @@ class TabletopSeat:
 def _starter_token_boxes() -> list[dict[str, Any]]:
     """5 starter editable trays on the freeform token paper mat (incl. Injured box)."""
     return [
-        {"id": "ready", "label": "Ready", "color": "teal", "x": 12, "y": 12, "w": 292, "h": 166},
-        {"id": "spent", "label": "Spent", "color": "slate", "x": 316, "y": 12, "w": 312, "h": 166},
-        {"id": "held", "label": "Held", "color": "amber", "x": 12, "y": 190, "w": 196, "h": 98},
+        {"id": "ready", "label": "Ready", "color": "teal", "x": 12, "y": 12, "w": 304, "h": 172},
+        {"id": "spent", "label": "Spent", "color": "slate", "x": 326, "y": 12, "w": 302, "h": 172},
+        {"id": "held", "label": "Held", "color": "amber", "x": 12, "y": 194, "w": 198, "h": 126},
         {
             "id": "returning",
             "label": "Returning",
             "color": "violet",
             "x": 220,
-            "y": 190,
-            "w": 196,
-            "h": 98,
+            "y": 194,
+            "w": 198,
+            "h": 126,
         },
         {
             "id": "injured",
             "label": "Injured",
             "color": "crimson",
             "x": 428,
-            "y": 190,
+            "y": 194,
             "w": 200,
-            "h": 98,
+            "h": 126,
         },
     ]
 
@@ -108,26 +109,44 @@ def _layout_tokens_in_box(
     color: str = "teal",
     prefix: str = "tok",
 ) -> list[dict[str, Any]]:
-    """Arrange `count` tokens in neat rows inside `box` (leaving room for the header bar)."""
+    """Arrange `count` tokens in slightly diagonal, nearly vertical lines of 5 inside `box`
+    so players can count groups of 5 by eye and drag-select exact counts effortlessly."""
     bx = float(box["x"])
     by = float(box["y"])
     bw = float(box["w"])
     bh = float(box["h"])
-    pad_x = 22.0
-    top_y = by + 40.0
-    usable_w = max(28.0, bw - 2 * pad_x)
-    step_x = 30.0
-    step_y = 30.0
-    cols = max(1, int(usable_w // step_x) + 1)
-    rows_avail = max(1, int(max(24.0, bh - 52.0) // step_y) + 1)
-    if count > cols * rows_avail:
-        step_x = max(18.0, usable_w / max(1, min(count, cols + 4)))
-        cols = max(1, int(usable_w // step_x) + 1)
+    r = float(TOKEN_RADIUS)
+    per_col = 5
+    min_dist = 2.0 * r + 1.5  # 23.5 logical units (crisp non-overlapping gap)
+
+    header_h = 26.0
+    top_y = by + header_h + r + 3.0
+    bot_y = by + bh - r - 4.0
+    avail_h = max(12.0, bot_y - top_y)
+    step_y = min(24.0, avail_h / float(per_col - 1))
+    if step_y >= min_dist:
+        dx_diag = 5.5  # ~13° off vertical: distinct X & Y per token in the group of 5
+    else:
+        dx_diag = max(5.5, math.sqrt(max(0.0, min_dist * min_dist - step_y * step_y)))
+
+    pad_x = r + 7.0
+    group_w = (per_col - 1) * dx_diag
+    num_cols = max(1, (count + per_col - 1) // per_col)
+    col_step = max(34.0, group_w + 25.0)
+    if num_cols > 1:
+        usable_span = max(16.0, bw - 2.0 * pad_x - group_w)
+        col_step = min(col_step, max(18.0, usable_span / float(num_cols - 1)))
+
+    min_x = bx + r + 3.0
+    max_x = max(min_x, bx + bw - r - 3.0)
+    min_y = by + header_h + r
+    max_y = max(min_y, by + bh - r - 3.0)
+
     tokens: list[dict[str, Any]] = []
     for idx in range(count):
-        r, c = divmod(idx, cols)
-        tx = min(bx + bw - 16.0, bx + pad_x + c * step_x)
-        ty = min(by + bh - 16.0, top_y + r * step_y)
+        col, row = divmod(idx, per_col)
+        tx = _clamp(bx + pad_x + col * col_step + row * dx_diag, min_x, max_x)
+        ty = _clamp(top_y + row * step_y, min_y, max_y)
         tokens.append(
             {
                 "id": f"{prefix}_{idx + 1}",
@@ -146,7 +165,7 @@ def _starter_tokens_state(stamina_max: int) -> dict[str, Any]:
     return {
         "width": TOKEN_MAT_W,
         "height": TOKEN_MAT_H,
-        "show_counts": True,
+        "show_counts": False,
         "boxes": boxes,
         "tokens": tokens,
     }
@@ -156,7 +175,8 @@ def _starter_paperclips_state(stamina_max: int, hp_max: int) -> dict[str, Any]:
     max_tick = max(24, stamina_max + 4)
     return {
         "max_tick": max_tick,
-        "show_delta": True,
+        "esc_max_tick": 10,
+        "show_delta": False,
         "hp_track_enabled": True,
         "clips": [
             {
@@ -194,6 +214,15 @@ def _starter_paperclips_state(stamina_max: int, hp_max: int) -> dict[str, Any]:
                 "label": "HP",
                 "color": "crimson",
                 "value": hp_max,
+                "edge": "top",
+            }
+        ],
+        "esc_clips": [
+            {
+                "id": "esc",
+                "label": "Esc",
+                "color": "amber",
+                "value": 0,
                 "edge": "top",
             }
         ],
@@ -454,6 +483,21 @@ class TabletopRoom:
             prof = self._derive_for_restore(cid, raw, scen_by_id)
             sheet = tabletop_sheet(prof, self.scenario.rules)
             restored = copy.deepcopy(dict(raw))
+            ps = restored.get("paperclips_state")
+            if isinstance(ps, dict):
+                ps.setdefault("esc_max_tick", 10)
+                ps.setdefault(
+                    "esc_clips",
+                    [
+                        {
+                            "id": "esc",
+                            "label": "Esc",
+                            "color": "amber",
+                            "value": int(restored.get("escalation", 0)),
+                            "edge": "top",
+                        }
+                    ],
+                )
             restored["sheet"] = sheet
             self.combatants[cid] = restored
             if cid not in self.seats:
@@ -1305,127 +1349,144 @@ class TabletopRoom:
                 return self.snapshot(player_id, gm=gm)
 
             # --- Paperclips Number Line mutations ------------------------------------
-            if action == "clip_move":
+            if action in ("clip_move", "clip_add", "clip_update", "clip_delete"):
                 ps = unit["paperclips_state"]
-                track = "hp_clips" if payload.get("track") == "hp" else "clips"
-                clip_id = str(payload.get("clip_id") or "")
-                clip = next((c for c in ps[track] if str(c["id"]) == clip_id), None)
-                if clip is None:
-                    raise TabletopError(f"unknown paperclip {clip_id!r}", 404)
-                old_val = int(clip["value"])
-                raw_val = int(payload.get("value", old_val))
-                if track == "hp_clips":
-                    hp_lim = max(20, int(unit["hp_max"]) + 4)
-                    new_val = max(-hp_lim, min(hp_lim, raw_val))
+                ps.setdefault("esc_max_tick", 10)
+                ps.setdefault(
+                    "esc_clips",
+                    [{"id": "esc", "label": "Esc", "color": "amber", "value": 0, "edge": "top"}],
+                )
+                raw_trk = str(payload.get("track") or "stamina")
+                if raw_trk == "hp":
+                    track = "hp_clips"
+                    log_kind = "hp"
+                elif raw_trk == "escalation":
+                    track = "esc_clips"
+                    log_kind = "escalation"
                 else:
-                    new_val = max(0, min(int(ps["max_tick"]), raw_val))
-                if new_val != old_val:
-                    self._push_undo_locked()
-                    clip["value"] = new_val
-                    clip_lbl = str(clip["label"])
+                    track = "clips"
+                    log_kind = "stamina"
 
-                    def _fmt_clip(
-                        orig: int, cur: int, _m: dict[str, Any]
-                    ) -> tuple[str, dict[str, Any]]:
-                        d = cur - orig
-                        return (
-                            f"{who_label} moved {cid}'s {clip_lbl} clip: "
-                            f"{orig} -> {cur} ({_signed_delta(d)}).",
-                            {
-                                "clip_id": clip_id,
-                                "label": clip_lbl,
-                                "from": orig,
-                                "to": cur,
-                                "delta": d,
-                            },
+                if action == "clip_move":
+                    clip_id = str(payload.get("clip_id") or "")
+                    clip = next((c for c in ps[track] if str(c["id"]) == clip_id), None)
+                    if clip is None:
+                        raise TabletopError(f"unknown paperclip {clip_id!r}", 404)
+                    old_val = int(clip["value"])
+                    raw_val = int(payload.get("value", old_val))
+                    if track == "hp_clips":
+                        hp_lim = max(20, int(unit["hp_max"]) + 4)
+                        new_val = max(-hp_lim, min(hp_lim, raw_val))
+                    elif track == "esc_clips":
+                        esc_lim = max(5, int(ps.get("esc_max_tick", 10)))
+                        new_val = max(0, min(esc_lim, raw_val))
+                    else:
+                        new_val = max(0, min(int(ps["max_tick"]), raw_val))
+                    if new_val != old_val:
+                        self._push_undo_locked()
+                        clip["value"] = new_val
+                        clip_lbl = str(clip["label"])
+
+                        def _fmt_clip(
+                            orig: int, cur: int, _m: dict[str, Any]
+                        ) -> tuple[str, dict[str, Any]]:
+                            d = cur - orig
+                            return (
+                                f"{who_label} moved {cid}'s {clip_lbl} clip: "
+                                f"{orig} -> {cur} ({_signed_delta(d)}).",
+                                {
+                                    "clip_id": clip_id,
+                                    "label": clip_lbl,
+                                    "from": orig,
+                                    "to": cur,
+                                    "delta": d,
+                                },
+                            )
+
+                        self._log_debounced_locked(
+                            group_key=(pkey, cid, "clip", track, clip_id),
+                            by=who_label,
+                            actor=cid,
+                            kind=log_kind,
+                            orig_val=old_val,
+                            new_val=new_val,
+                            format_fn=_fmt_clip,
                         )
+                        self._save_locked()
+                        self._notify_locked()
+                    return self.snapshot(player_id, gm=gm)
 
-                    self._log_debounced_locked(
-                        group_key=(pkey, cid, "clip", track, clip_id),
-                        by=who_label,
-                        actor=cid,
-                        kind="hp" if track == "hp_clips" else "stamina",
-                        orig_val=old_val,
-                        new_val=new_val,
-                        format_fn=_fmt_clip,
-                    )
-                    self._save_locked()
-                    self._notify_locked()
-                return self.snapshot(player_id, gm=gm)
-
-            if action == "clip_add":
-                ps = unit["paperclips_state"]
-                track = "hp_clips" if payload.get("track") == "hp" else "clips"
-                label = str(payload.get("label") or "Clip").strip()[:18] or "Clip"
-                color = str(payload.get("color") or "gold")
-                if color not in BOX_COLORS:
-                    color = "gold"
-                edge = "bottom" if payload.get("edge") == "bottom" else "top"
-                val = int(payload.get("value", 0))
-                if track == "clips":
-                    val = max(0, min(int(ps["max_tick"]), val))
-                self._push_undo_locked()
-                ps[track].append(
-                    {
-                        "id": f"clip_{secrets.token_hex(3)}",
-                        "label": label,
-                        "color": color,
-                        "value": val,
-                        "edge": edge,
-                    }
-                )
-                self._seal_player_groups_locked(pkey)
-                self._append_log_locked(
-                    by=who_label,
-                    actor=cid,
-                    kind="stamina",
-                    summary=f"{who_label} added paperclip '{label}' at {val} on {cid}.",
-                )
-                self._save_locked()
-                self._notify_locked()
-                return self.snapshot(player_id, gm=gm)
-
-            if action == "clip_update":
-                ps = unit["paperclips_state"]
-                track = "hp_clips" if payload.get("track") == "hp" else "clips"
-                clip_id = str(payload.get("clip_id") or "")
-                clip = next((c for c in ps[track] if str(c["id"]) == clip_id), None)
-                if clip is None:
-                    raise TabletopError(f"unknown paperclip {clip_id!r}", 404)
-                self._push_undo_locked()
-                if "label" in payload:
-                    clip["label"] = str(payload["label"]).strip()[:18] or clip["label"]
-                if "color" in payload and str(payload["color"]) in BOX_COLORS:
-                    clip["color"] = str(payload["color"])
-                if "edge" in payload and payload["edge"] in ("top", "bottom"):
-                    clip["edge"] = str(payload["edge"])
-                self._save_locked()
-                self._notify_locked()
-                return self.snapshot(player_id, gm=gm)
-
-            if action == "clip_delete":
-                ps = unit["paperclips_state"]
-                track = "hp_clips" if payload.get("track") == "hp" else "clips"
-                clip_id = str(payload.get("clip_id") or "")
-                clip = next((c for c in ps[track] if str(c["id"]) == clip_id), None)
-                if clip is not None:
+                if action == "clip_add":
+                    label = str(payload.get("label") or "Clip").strip()[:18] or "Clip"
+                    color = str(payload.get("color") or "gold")
+                    if color not in BOX_COLORS:
+                        color = "gold"
+                    edge = "bottom" if payload.get("edge") == "bottom" else "top"
+                    val = int(payload.get("value", 0))
+                    if track == "clips":
+                        val = max(0, min(int(ps["max_tick"]), val))
+                    elif track == "esc_clips":
+                        val = max(0, min(int(ps.get("esc_max_tick", 10)), val))
                     self._push_undo_locked()
-                    ps[track] = [c for c in ps[track] if str(c["id"]) != clip_id]
+                    ps[track].append(
+                        {
+                            "id": f"clip_{secrets.token_hex(3)}",
+                            "label": label,
+                            "color": color,
+                            "value": val,
+                            "edge": edge,
+                        }
+                    )
                     self._seal_player_groups_locked(pkey)
                     self._append_log_locked(
                         by=who_label,
                         actor=cid,
-                        kind="stamina",
-                        summary=f"{who_label} removed paperclip '{clip['label']}' from {cid}.",
+                        kind=log_kind,
+                        summary=f"{who_label} added paperclip '{label}' at {val} on {cid}.",
                     )
                     self._save_locked()
                     self._notify_locked()
-                return self.snapshot(player_id, gm=gm)
+                    return self.snapshot(player_id, gm=gm)
+
+                if action == "clip_update":
+                    clip_id = str(payload.get("clip_id") or "")
+                    clip = next((c for c in ps[track] if str(c["id"]) == clip_id), None)
+                    if clip is None:
+                        raise TabletopError(f"unknown paperclip {clip_id!r}", 404)
+                    self._push_undo_locked()
+                    if "label" in payload:
+                        clip["label"] = str(payload["label"]).strip()[:18] or clip["label"]
+                    if "color" in payload and str(payload["color"]) in BOX_COLORS:
+                        clip["color"] = str(payload["color"])
+                    if "edge" in payload and payload["edge"] in ("top", "bottom"):
+                        clip["edge"] = str(payload["edge"])
+                    self._save_locked()
+                    self._notify_locked()
+                    return self.snapshot(player_id, gm=gm)
+
+                if action == "clip_delete":
+                    clip_id = str(payload.get("clip_id") or "")
+                    clip = next((c for c in ps[track] if str(c["id"]) == clip_id), None)
+                    if clip is not None:
+                        self._push_undo_locked()
+                        ps[track] = [c for c in ps[track] if str(c["id"]) != clip_id]
+                        self._seal_player_groups_locked(pkey)
+                        self._append_log_locked(
+                            by=who_label,
+                            actor=cid,
+                            kind=log_kind,
+                            summary=f"{who_label} removed paperclip '{clip['label']}' from {cid}.",
+                        )
+                        self._save_locked()
+                        self._notify_locked()
+                    return self.snapshot(player_id, gm=gm)
 
             if action == "paperclips_settings":
                 ps = unit["paperclips_state"]
                 if "max_tick" in payload:
                     ps["max_tick"] = max(10, min(60, int(payload["max_tick"])))
+                if "esc_max_tick" in payload:
+                    ps["esc_max_tick"] = max(5, min(20, int(payload["esc_max_tick"])))
                 if "show_delta" in payload:
                     ps["show_delta"] = bool(payload["show_delta"])
                 if "hp_track_enabled" in payload:

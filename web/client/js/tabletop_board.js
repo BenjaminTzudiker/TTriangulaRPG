@@ -282,6 +282,7 @@ export class TabletopBoard {
       // Check miniature hit
       const hit = this._hitUnit(pt.x, pt.y);
       if (hit) {
+        this.cb.onHoverUnit?.(null);
         const canEdit = Boolean(hit.can_edit || this.state.gmMode);
         this.dragUnit = {
           id: hit.id,
@@ -334,6 +335,11 @@ export class TabletopBoard {
 
       const hit = this._hitUnit(pt.x, pt.y);
       this.hoverUnitId = hit?.id || null;
+      if (hit) {
+        this.cb.onHoverUnit?.(hit.id, e.clientX, e.clientY);
+      } else {
+        this.cb.onHoverUnit?.(null);
+      }
 
       // Update cursor
       if (this.state.rulerActive) {
@@ -393,6 +399,7 @@ export class TabletopBoard {
     this.canvas.addEventListener("pointerleave", () => {
       this.hoverCell = null;
       this.hoverUnitId = null;
+      this.cb.onHoverUnit?.(null);
       if (this.tooltipEl) this.tooltipEl.classList.add("hidden");
     });
     this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -419,16 +426,9 @@ export class TabletopBoard {
       return;
     }
     if (this.hoverUnitId) {
-      const u = (this.snapshot.combatants || []).find((x) => x.id === this.hoverUnitId);
-      if (u) {
-        const seat = this.snapshot.room?.seats?.[u.id];
-        const players = this.snapshot.room?.players || {};
-        const owner = seat?.player_id ? players[seat.player_id] || "Player" : "Shared";
-        const conds = (u.conditions || []).length ? ` · ${u.conditions.join(", ")}` : "";
-        const escTxt = u.escalation > 0 ? ` · Esc ${u.escalation}` : "";
-        this._showTip(`${u.id} (${u.team}) · HP ${u.hp}/${u.hp_max}${escTxt}${conds} · ${owner}`);
-        return;
-      }
+      // Hovered units display their actual physical tracker card via `cb.onHoverUnit`.
+      this.tooltipEl.classList.add("hidden");
+      return;
     }
     if (this.state.showCover && this.hoverCell && this.state.coverData?.cells) {
       const key = `${this.hoverCell[0]},${this.hoverCell[1]}`;
@@ -816,25 +816,14 @@ export class TabletopBoard {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Short label inside disc
+    // Short label inside disc (no auto-rendered HP or Escalation pills on physical miniatures!)
     ctx.fillStyle = "#0b1017";
     ctx.font = `800 ${Math.max(9, Math.round(r * 0.68))}px -apple-system, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(shortLabel(u.id), cx, cy + 0.5);
 
-    // HP pill along bottom of miniature
-    const hpText = `${u.hp}/${u.hp_max}`;
-    const hpBg = u.hp <= 0 ? "#8f2424" : u.hp <= u.hp_max / 2 ? "#7a5315" : "#111b27";
-    const hpFg = u.hp <= 0 ? "#ffd4d4" : "#e6edf5";
-    this._drawMiniTag(ctx, cx, cy + r + 5, hpText, hpBg, hpFg);
-
-    // Escalation pip (top-right) when > 0
-    if ((u.escalation || 0) > 0) {
-      this._drawMiniTag(ctx, cx + r * 0.78, cy - r * 0.78, `E${u.escalation}`, "#c46b1a", "#fff7e6");
-    }
-
-    // Condition badges (top-left)
+    // Condition badges (top-left, like physical status rings placed on a mini)
     if (conds.length) {
       const icons = conds.slice(0, 2).map(condIcon).join("");
       this._drawMiniTag(ctx, cx - r * 0.78, cy - r * 0.78, icons, "#382442", "#f5d7ff");

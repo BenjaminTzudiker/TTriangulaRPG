@@ -40,7 +40,7 @@ Abilities purchasable through class trees. Where each one sits is part of the de
 | [[#Clean Escape]] | | Tier 3 | | |
 | [[#Hit and Run]] | | Tier 3 | | |
 | [[#Pinpoint Aim]] | | Tier 3 | | |
-| [[#Merciless]] | | Tier 3 | | |
+| [[#Merciless]] | | Tier 3 | Tier 3 | |
 | [[#Circle the Guard]] | | Tier 3 | | |
 | [[#Martial Artist]] | | | | Tier 1 |
 | [[#Many Hands]] | | | | Tier 1 |
@@ -435,18 +435,18 @@ When you make a ranged attack, your **aim dice** (including the free aim die and
 
 ## Merciless
 
-*Status: Exploratory (idea, mechanism, and placement at Rogue Tier 3)*
+*Status: Exploratory (idea, mechanism, and placement at Rogue Tier 3 and Barbarian Tier 3)*
 
-**Where:** Rogue Tier 3.
+**Where:** Rogue Tier 3 and Barbarian Tier 3.
 
 Once on your turn, immediately after a melee attack you make (other than an opportunity attack) deals at least **1 HP damage** (after blocks and armor) to an enemy within your melee reach, you may immediately make an **opportunity attack** against that enemy (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]).
 - Doing so **ends your turn immediately** after the opportunity attack resolves—you forfeit any remaining free movement or actions this turn and proceed straight into end-of-turn holds and recovery (see [[Holds]] and [[Stamina]]).
 - The opportunity attack follows normal opportunity attack rules: it isn't an action (ignores your turn's escalation), its cap is `1 + 1` per odd [[Finesse]] value plus any stamina you currently hold on that enemy, and the enemy's perfect-block count resets to 1 against it.
 
 > [!note] Intent
-> Finisher ability for Rogues that scales smoothly across all [[Finesse]] values without obsoleting at high Finesse or requiring cross-sheet comparisons. Because the target's blocks reset to 1, a fresh opponent who merely grazed or took a light wound can still block the follow-up cheaply, whereas a drained opponent who just took HP damage is exposed to a non-escalating light-weapon finish—at the real tactical risk of forcing you to end your turn standing right next to your target.
+> Finisher ability uniting the two proactive trees (Rogue and Barbarian) that scales smoothly across all [[Finesse]] values without obsoleting at high Finesse or requiring cross-sheet comparisons. Because the target's blocks reset to 1, a fresh opponent who merely grazed or took a light wound can still block the follow-up cheaply, whereas a drained opponent who just took HP damage is exposed to a non-escalating finish—at the real tactical risk of forcing you to end your turn standing right next to your target. In Barbarian, it gives [[Finesse]], [[Holds]], and [[#Brawler]] a distinct aggressive payoff while requiring `Finesse 3` or a hold before heavy weapons can follow up.
 >
-> **Open:** Whether any prerequisite (such as a Finesse threshold or a light/medium weapon restriction) is needed if heavy-weapon multiclass builds ever exploit it.
+> **Open:** Watch how the [[#Relentless Fury]] + Merciless synergy plays on high-Finesse heavy-weapon Barbarians (since Relentless Fury's stamina refund can directly fund a non-escalating greatsword OA on a drained target, though [[Core Abilities#Press the Wound|Press the Wound]] still triggers only once per turn and blocks reset to 1), and whether any prerequisite or weapon restriction is ever needed.
 
 ## Circle the Guard
 

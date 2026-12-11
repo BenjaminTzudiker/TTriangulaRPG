@@ -38,6 +38,7 @@ Abilities purchasable through class trees. Where each one sits is part of the de
 | [[#Slip Away]] | | Tier 2 | | |
 | [[#Duck and Roll]] | | Tier 3 ability | | |
 | [[#Clean Escape]] | | Tier 3 | | |
+| [[#Hit and Run]] | | Tier 3 | | |
 | [[#Martial Artist]] | | | | Tier 1 |
 | [[#Many Hands]] | | | | Tier 1 |
 | [[#Long Stride]] | | | Tier 2 | Tier 1 |
@@ -402,6 +403,19 @@ Your reactive dives grant a stronger defense bonus:
 
 > [!note] Intent
 > Higher-tier evasive upgrade requiring [[#Slip Away]] so the Tier 2 ability remains a stepping stone rather than becoming obsolete, and extending the stronger evasion to ranged dives as well. Placed at Rogue Tier 3 while trees only extend to Tier 3; likely candidate to move to Tier 4+ once deeper tiers are added. The designer expects the `+2` to be powerful even with Slip Away's limits (the dash's escalating cost, working against only one attack, and holds as counterplay), which is why it needs Cunning 4.
+
+## Hit and Run
+
+*Status: Exploratory (idea, mechanism, and placement at Rogue Tier 3)*
+
+**Where:** Rogue Tier 3.
+
+When you use [[Core Abilities#Opportunist|Opportunist]] to make a melee attack (or use [[#Sand in the Eyes]]), you may **split** Opportunist's free dash-distance slip **before and after** that attack or action, moving up to your **dash distance** in total (1 square, +1 per odd Agility value; see [[Dash]]).
+- You still declare your target and steps and pay before moving, and you must end your pre-action movement with your target within your melee reach (if you aren't in reach when it ends—for example because an opportunity attack downed you—the attack or action is lost, the stamina stays spent, and you take no post-action movement).
+- Normal [[Opportunity Attacks]] still apply to both parts of the movement.
+
+> [!note] Intent
+> Upgrades [[Core Abilities#Opportunist|Opportunist]]'s melee slip into a dart-in, dart-out strike that pairs naturally with [[#Off-Balance]] (stripping non-hold opportunity attacks on a graze before slipping back out) and [[#Tumble]], while preserving [[Holds]], Reach-2 weapons, Opportunist's stamina cap, and carried escalation as counterplay.
 
 ## Martial Artist
 

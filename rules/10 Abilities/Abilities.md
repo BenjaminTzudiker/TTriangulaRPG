@@ -32,6 +32,7 @@ Abilities purchasable through class trees. Where each one sits is part of the de
 | [[#Measured Tempo]] | Tier 3 | | | |
 | [[#Riposte]] | | Tier 1 | | Tier 2 |
 | [[#Tumble]] | | Tier 1 | | Tier 1 |
+| [[#Sand in the Eyes]] | | Tier 1 | | |
 | [[#Quick Hands]] | | Tier 2 ability | | |
 | [[#Off-Balance]] | | Tier 2 | | |
 | [[#Slip Away]] | | Tier 2 | | |
@@ -322,6 +323,21 @@ When you pay an enemy to avoid a movement-triggered opportunity attack, that pay
 
 > [!note] Intent
 > Gives nimble fighters cleaner, more affordable movement around engaged enemies without waiving the initial avoidance payment or a hold's added tax. Scoped to the rest of the current turn or dash phase (rather than a single unbroken "move") to avoid fragile boundary tracking across attacks or weapon draws and give a modest ability reliable value.
+
+## Sand in the Eyes
+
+*Status: Exploratory (name, idea, mechanism, and placement at Rogue Tier 1); Numbers placeholder (base cost 1; Cunning 1)*
+
+**Where:** Rogue Tier 1. **Prerequisite:** [[Cunning]] 1.
+
+While you have at least one **free hand**, on your turn—or in place of the melee attack when using [[Core Abilities#Opportunist|Opportunist]] during a dash phase (counting toward Opportunist's `2 + Cunning` stamina cap and eligible for its melee slip)—you may take an **action** (base cost **1**, plus your escalation and any armor Strength-shortfall penalty; see [[Actions and Escalation]]) targeting an adjacent enemy (within reach 1):
+- Increase that enemy's **escalation** by **+1** until the end of its next turn (as if it had taken one additional action).
+- A creature can gain escalation from Sand in the Eyes at most **once** between its turns (even from different attackers).
+
+> [!note] Intent
+> Dirty-fighting disruption feature for Rogue that taxes aggressive enemy turns using the existing escalation counter rather than adding a custom debuff or a post-block stamina prompt. Base cost `1` keeps it practical to mix with a 1–2 step attack on your turn (`2–3` extra stamina once escalation is counted), while allowing it in place of a melee attack during [[Core Abilities#Opportunist|Opportunist]] gives Rogues a sharp mid-round tool to blunt a heavy opener at the cost of their own carried `+1` escalation, their Opportunist activation, and stepping adjacent right before the enemy's turn. Requiring a free hand and `Cunning 1` keeps it grounded in the fiction and guards against `Cunning 0` dips.
+>
+> **Open:** Whether `1` stamina on a low-stamina recovery turn (where the Rogue takes no other actions and resets escalation at end of turn) proves too cheap in playtesting, or whether base cost should rise to `2`.
 
 ## Quick Hands
 

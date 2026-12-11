@@ -185,11 +185,11 @@ When an ally isn't next to you and is targeted by a melee or ranged attack, afte
 
 ## Steady Aim
 
-*Status: Locked (reuses existing holds rather than a new stamina pile); Mechanism open (held aim steps don't escalate; Rogue Tier 1, Fighter Tier 2)*
+*Status: Locked (reuses existing holds rather than a new stamina pile); Mechanism open (on your turn only; held aim steps don't escalate; Rogue Tier 1, Fighter Tier 2)*
 
 **Where:** Rogue Tier 1 and Fighter Tier 2.
 
-When you shoot a creature you hold, you may **spend** stamina you hold on it to pay for aim steps. This is an exception to the rule that held stamina never pays for your own shots (see [[Holds]]).
+On your turn, when you shoot a creature you hold, you may **spend** stamina you hold on it to pay for aim steps. This is an exception to the rule that held stamina never pays for your own shots (see [[Holds]]).
 - An aim step paid entirely with held stamina doesn't add to your escalation. So each one costs 1 + your escalation as it stands after the shot: 2 if the shot was your first action since your last turn ended, 3 if you'd taken one action before it, and so on.
 - Aim steps you pay for normally work as usual, counting from that same escalation (see [[Aim]]).
 - Held stamina spent this way is gone, as when it pays for an opportunity attack. The hold is smaller by that much, and doesn't end unless you spend all of it.
@@ -200,7 +200,7 @@ When you shoot a creature you hold, you may **spend** stamina you hold on it to 
 > - A fourth aim step, paid from ready stamina, also costs 2, and a fifth costs 3.
 
 > [!note] Intent
-> Gives ranged characters a direct payoff for [[Holds]] by converting stamina held on a target into non-escalating aim steps, deliberately reusing the existing hold system rather than adding a separate stored-aim stamina pile.
+> Gives ranged characters a direct payoff for [[Holds]] by converting stamina held on a target into non-escalating aim steps, deliberately reusing the existing hold system rather than adding a separate stored-aim stamina pile. Restricting it to your own turn preserves the round-long hold gamble—stopping [[Core Abilities#Opportunist|Opportunist]] from setting a hold at end of turn, resetting escalation, and cashing it into non-escalating aim steps in the very next dash phase before any enemy can react or break the hold.
 
 ## Stand Your Ground
 

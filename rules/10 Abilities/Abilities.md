@@ -39,6 +39,9 @@ Abilities purchasable through class trees. Where each one sits is part of the de
 | [[#Duck and Roll]] | | Tier 3 ability | | |
 | [[#Clean Escape]] | | Tier 3 | | |
 | [[#Hit and Run]] | | Tier 3 | | |
+| [[#Pinpoint Aim]] | | Tier 3 | | |
+| [[#Merciless]] | | Tier 3 | | |
+| [[#Circle the Guard]] | | Tier 3 | | |
 | [[#Martial Artist]] | | | | Tier 1 |
 | [[#Many Hands]] | | | | Tier 1 |
 | [[#Long Stride]] | | | Tier 2 | Tier 1 |
@@ -410,12 +413,53 @@ Your reactive dives grant a stronger defense bonus:
 
 **Where:** Rogue Tier 3.
 
-When you use [[Core Abilities#Opportunist|Opportunist]] to make a melee attack (or use [[#Sand in the Eyes]]), you may **split** Opportunist's free dash-distance slip **before and after** that attack or action, moving up to your **dash distance** in total (1 square, +1 per odd Agility value; see [[Dash]]).
-- You still declare your target and steps and pay before moving, and you must end your pre-action movement with your target within your melee reach (if you aren't in reach when it ends—for example because an opportunity attack downed you—the attack or action is lost, the stamina stays spent, and you take no post-action movement).
-- Normal [[Opportunity Attacks]] still apply to both parts of the movement.
+When you use [[Core Abilities#Opportunist|Opportunist]] to take **any** Opportunist attack, shot, or action (a melee attack, a ranged shot, or [[#Sand in the Eyes]]), you may move up to your **dash distance** (1 square, +1 per odd Agility value; see [[Dash]]) without dashing—**before, after, or split around** that attack or action.
+- You still declare and pay for the attack, shot, or action before taking any of this movement (for a melee attack or [[#Sand in the Eyes]], your target must be within your melee reach when you resolve it; if it isn't—for example because an opportunity attack downed you—the action is lost, the stamina stays spent, and you take no post-action movement).
+- This movement costs no stamina beyond the Opportunist action and isn't an action (doesn't add to your escalation), though normal [[Opportunity Attacks]] apply to all of it.
 
 > [!note] Intent
-> Upgrades [[Core Abilities#Opportunist|Opportunist]]'s melee slip into a dart-in, dart-out strike that pairs naturally with [[#Off-Balance]] (stripping non-hold opportunity attacks on a graze before slipping back out) and [[#Tumble]], while preserving [[Holds]], Reach-2 weapons, Opportunist's stamina cap, and carried escalation as counterplay.
+> Broadens [[Core Abilities#Opportunist|Opportunist]]'s free dash-distance slip to every Opportunist action (including ranged shots) and lets you take all or part of it afterward—enabling dart-in, dart-out melee strikes (pairing cleanly with [[#Off-Balance]] and [[#Tumble]]), peek-and-duck off-turn shots, and already-engaged strikes that slip away afterward—while keeping [[Holds]], Reach-2 weapons, Opportunist's stamina cap, and carried escalation as counterplay.
+
+## Pinpoint Aim
+
+*Status: Exploratory (idea, mechanism, and placement at Rogue Tier 3)*
+
+**Where:** Rogue Tier 3.
+
+When you make a ranged attack, your **aim dice** (including the free aim die and any bought aim steps; see [[Aim]]) can be **critical dice** using the **d6** row of the [[Critical Hits|Critical Range Table]]—an exception to the rule that aim dice are never critical.
+- At most **one** aim die can count as a critical die per shot (even if multiple aim dice roll within your critical range). This is in addition to any critical die rolled on the weapon's own damage die.
+- As usual, each critical die ignores 1 armor and adds +1 to HP lost if any damage gets past blocks and armor (on top of the aim limit; see [[Aim]]).
+
+> [!note] Intent
+> Gives ranged and thrown Rogues a clean Tier 3 precision-crit payoff with zero per-die tracking (roll all aim `d6`s together and check whether at least one hits your critical range). Scales naturally with [[Finesse]] without needing a hard attribute prerequisite (`17%`–`67%` on a quick throw's free aim die; `56%`–`96%` with 1–2 aim steps) and pairs directly with [[#Steady Aim]] and [[#Quick Throw]].
+
+## Merciless
+
+*Status: Exploratory (idea, mechanism, and placement at Rogue Tier 3)*
+
+**Where:** Rogue Tier 3.
+
+Once on your turn, immediately after a melee attack you make (other than an opportunity attack) deals at least **1 HP damage** (after blocks and armor) to an enemy within your melee reach, you may immediately make an **opportunity attack** against that enemy (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]).
+- Doing so **ends your turn immediately** after the opportunity attack resolves—you forfeit any remaining free movement or actions this turn and proceed straight into end-of-turn holds and recovery (see [[Holds]] and [[Stamina]]).
+- The opportunity attack follows normal opportunity attack rules: it isn't an action (ignores your turn's escalation), its cap is `1 + 1` per odd [[Finesse]] value plus any stamina you currently hold on that enemy, and the enemy's perfect-block count resets to 1 against it.
+
+> [!note] Intent
+> Finisher ability for Rogues that scales smoothly across all [[Finesse]] values without obsoleting at high Finesse or requiring cross-sheet comparisons. Because the target's blocks reset to 1, a fresh opponent who merely grazed or took a light wound can still block the follow-up cheaply, whereas a drained opponent who just took HP damage is exposed to a non-escalating light-weapon finish—at the real tactical risk of forcing you to end your turn standing right next to your target.
+>
+> **Open:** Whether any prerequisite (such as a Finesse threshold or a light/medium weapon restriction) is needed if heavy-weapon multiclass builds ever exploit it.
+
+## Circle the Guard
+
+*Status: Exploratory (idea, mechanism, and placement at Rogue Tier 3 for now, candidate for Tier 4+ once deeper tiers exist); Numbers placeholder (Cunning 3)*
+
+**Where:** Rogue Tier 3. **Prerequisite:** [[Cunning]] 3.
+
+On your turn, or during [[Core Abilities#Opportunist|Opportunist]], when you leave a square adjacent to an enemy (or a square it threatens; see [[Opportunity Attacks]]) and end your movement within your melee reach of that enemy, the **first melee attack step** you make against that enemy during that turn (or that Opportunist activation) does not increase your **escalation** (see [[Actions and Escalation]]).
+- That step still pays your current escalation (and any armor Strength-shortfall penalty) as usual; it simply leaves your escalation unchanged for whatever actions follow.
+- Applies at most once on your turn and at most once during an Opportunist activation, even if you circle several enemies.
+
+> [!note] Intent
+> High-Cunning melee footwork payoff paralleling Fighter's [[#Measured Tempo]] (Tier 3, `Finesse 3`): instead of working standing still empty-handed, it rewards circling an enemy's guard—paying normal OA avoidance against armed opponents while rewarding flanking vulnerable, low-Finesse, or [[#Off-Balance]] foes, and pairing naturally with [[#Tumble]] and [[#Hit and Run]]. Placed at Rogue Tier 3 while trees only extend to Tier 3; likely candidate to move to Tier 4+ once deeper tiers exist.
 
 ## Martial Artist
 

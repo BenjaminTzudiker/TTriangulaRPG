@@ -35,7 +35,8 @@ from web.server.library import (
     parse_imported_character,
     parse_imported_scenario,
 )
-from web.server.match import RoomError, RoomManager
+from web.server.match import Room, RoomError, RoomManager
+from web.server.tabletop import TabletopError, TabletopRoom
 
 CLIENT_DIR = Path(__file__).resolve().parents[1] / "client"
 
@@ -367,7 +368,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": "unknown API route"}, status=404)
                 return
             self._serve_static(path)
-        except RoomError as exc:
+        except (RoomError, TabletopError) as exc:
             self._send_json({"error": exc.message}, status=exc.status)
         except (ConfigError, BudgetError) as exc:
             self._send_json({"error": str(exc)}, status=400)
@@ -506,6 +507,21 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     self._send_json(snap)
                     return
 
+                if action == "tabletop":
+                    if not isinstance(room, TabletopRoom):
+                        raise RoomError("tabletop actions require a tabletop room", 400)
+                    gm = bool(body.get("gm", False))
+                    self._send_json(room.apply_action(pid, body, gm=gm))
+                    return
+
+                if action == "undo":
+                    mode = str(body.get("mode") or "human")
+                    self._send_json(room.undo(pid, mode=mode))
+                    return
+
+                if not isinstance(room, Room):
+                    raise RoomError(f"action {action!r} is not used in tabletop rooms", 400)
+
                 if action == "start":
                     self._send_json(room.start(pid))
                     return
@@ -528,11 +544,6 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     )
                     return
 
-                if action == "undo":
-                    mode = str(body.get("mode") or "human")
-                    self._send_json(room.undo(pid, mode=mode))
-                    return
-
                 if action == "step_ai":
                     self._send_json(room.step_ai_once(pid))
                     return
@@ -548,7 +559,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     return
 
             self._send_json({"error": "unknown API route"}, status=404)
-        except RoomError as exc:
+        except (RoomError, TabletopError) as exc:
             self._send_json({"error": exc.message}, status=exc.status)
         except (ConfigError, BudgetError) as exc:
             self._send_json({"error": str(exc)}, status=400)
@@ -584,7 +595,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     self._send_json(saved_s)
                     return
             self._send_json({"error": "unknown API route"}, status=404)
-        except RoomError as exc:
+        except (RoomError, TabletopError) as exc:
             self._send_json({"error": exc.message}, status=exc.status)
         except (ConfigError, BudgetError) as exc:
             self._send_json({"error": str(exc)}, status=400)
@@ -619,7 +630,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     self._send_json({"deleted": sid})
                     return
             self._send_json({"error": "unknown API route"}, status=404)
-        except RoomError as exc:
+        except (RoomError, TabletopError) as exc:
             self._send_json({"error": exc.message}, status=exc.status)
         except (ConfigError, BudgetError) as exc:
             self._send_json({"error": str(exc)}, status=400)

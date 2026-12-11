@@ -610,13 +610,14 @@ export class ScenarioCreator {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  async saveAndLaunch() {
+  async saveAndLaunch(roomType = "tactical") {
     const saved = await this.saveScenario();
     const identity = this.getIdentity();
     try {
       const roomPayload = saved
         ? {
             scenario: `custom:${saved.id}`,
+            room_type: roomType,
             title: saved.name,
             ai_delay_ms: 450,
             player_id: identity.id,
@@ -624,6 +625,7 @@ export class ScenarioCreator {
           }
         : {
             ...deepClone(this.draft.spec),
+            room_type: roomType,
             title: this.draft.name || "Custom Scenario",
             ai_delay_ms: 450,
             player_id: identity.id,
@@ -1059,6 +1061,7 @@ export class ScenarioCreator {
         ${this.draft.id ? `<button type="button" class="btn btn-sm btn-danger" id="sc-del-btn">Delete</button>` : ""}
         <button type="button" class="btn btn-sm" id="sc-save-btn" ${!valid ? "disabled" : ""}>${this.draft.id ? "Save" : "Save"}</button>
         ${this.draft.id ? `<button type="button" class="btn btn-sm btn-ghost" id="sc-save-copy-btn" ${!valid ? "disabled" : ""}>Copy</button>` : ""}
+        <button type="button" class="btn btn-sm btn-teal" id="sc-launch-tabletop-btn" ${!valid ? "disabled" : ""} title="Save and launch in rules-free Tabletop Sandbox">Tabletop Sandbox →</button>
         <button type="button" class="btn btn-sm btn-primary" id="sc-launch-btn" ${!valid ? "disabled" : ""}>Save &amp; Launch Room →</button>
       </div>
     `;
@@ -1071,7 +1074,12 @@ export class ScenarioCreator {
     el.querySelector("#sc-save-copy-btn")?.addEventListener("click", () =>
       this.saveScenario({ saveAsCopy: true })
     );
-    el.querySelector("#sc-launch-btn")?.addEventListener("click", () => this.saveAndLaunch());
+    el.querySelector("#sc-launch-tabletop-btn")?.addEventListener("click", () =>
+      this.saveAndLaunch("tabletop")
+    );
+    el.querySelector("#sc-launch-btn")?.addEventListener("click", () =>
+      this.saveAndLaunch("tactical")
+    );
   }
 
   _renderInspector() {

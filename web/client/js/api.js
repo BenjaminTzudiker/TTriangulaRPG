@@ -65,6 +65,8 @@ export const api = {
     req("POST", `/api/rooms/${encodeURIComponent(roomId)}/dash`, payload),
   undo: (roomId, playerId, mode = "human") =>
     req("POST", `/api/rooms/${encodeURIComponent(roomId)}/undo`, { player_id: playerId, mode }),
+  tabletopAction: (roomId, payload) =>
+    req("POST", `/api/rooms/${encodeURIComponent(roomId)}/tabletop`, payload),
   stepAi: (roomId, playerId) =>
     req("POST", `/api/rooms/${encodeURIComponent(roomId)}/step_ai`, { player_id: playerId }),
   updateSettings: (roomId, playerId, settings) =>

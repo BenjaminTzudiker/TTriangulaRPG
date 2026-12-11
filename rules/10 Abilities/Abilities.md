@@ -23,6 +23,7 @@ Abilities purchasable through class trees. Where each one sits is part of the de
 | [[#Hard to Shake]] | Tier 2 | | | |
 | [[#Intercept]] | Tier 2 | | | |
 | [[#Steady Aim]] | Tier 2 | Tier 1 | | |
+| [[#Heavy Impact]] | Tier 2 | | Tier 2 | |
 | [[#Stand Your Ground]] | Tier 3 ability | | | |
 | [[#Hold the Line]] | Tier 3 | | | |
 | [[#Unshaken]] | Tier 3 | | | |
@@ -51,9 +52,11 @@ Abilities purchasable through class trees. Where each one sits is part of the de
 | [[#Release the Breath]] | | | | Tier 3 ability |
 | [[#Trained Guard]] | | | | Tier 3 |
 | [[#Fluid Reserve]] | | | | Tier 3 |
+| [[#Disrupting Strike]] | | | | Tier 3 |
 | [[#Brawler]] | | | Tier 1 | |
 | [[#Shove]] | | | Tier 1 | Tier 2 |
 | [[#Tear Free]] | | | Tier 2 ability | |
+| [[#Closing Charge]] | | | Tier 2 | |
 | [[#Cornered]] | | | Tier 3 ability | |
 | [[#Drive Through]] | | | Tier 3 | |
 | [[#Relentless Fury]] | | | Tier 3 | |
@@ -208,6 +211,20 @@ On your turn, when you shoot a creature you hold, you may **spend** stamina you 
 
 > [!note] Intent
 > Gives ranged characters a direct payoff for [[Holds]] by converting stamina held on a target into non-escalating aim steps, deliberately reusing the existing hold system rather than adding a separate stored-aim stamina pile. Restricting it to your own turn preserves the round-long hold gamble—stopping [[Core Abilities#Opportunist|Opportunist]] from setting a hold at end of turn, resetting escalation, and cashing it into non-escalating aim steps in the very next dash phase before any enemy can react or break the hold.
+
+## Heavy Impact
+
+*Status: Exploratory (name, idea, mechanism, and placement at Fighter Tier 2 and Barbarian Tier 2); Numbers placeholder (3 / 2 / 1 steps at Strength 0–2 / 3–4 / 5–6; Piercing 1)*
+
+**Where:** Fighter Tier 2 and Barbarian Tier 2.
+
+When you make a melee attack with a heavy melee weapon (base cost 3) that commits at least **3 steps**—or at least **2 steps** at [[Strength]] 3 or more, or **1 step** at Strength 5 or more—the attack gains **Piercing 1** (ignoring 1 point of armor, stacking with critical dice and any existing Piercing; see [[Armor]] and [[Weapons#Weapon Properties|Weapon Properties]]).
+- At Strength 5 or more, this also applies to opportunity attacks made with a heavy melee weapon.
+
+> [!note] Intent
+> Gives heavy melee weapons a Strength-scaling anti-armor identity that rewards odd Strength breakpoints (`STR 3` matching Heavy Armor and Warbow; `STR 5` letting every heavy swing crack armor) while keeping `Piercing 1` bounded to risky all-in commitments at low Strength (`3` steps = `12` stamina at `STR 0–2`).
+>
+> **Open:** Watch `Piercing 2` stacking once hammer-type weapons (planned with innate `Piercing 1`) are added to [[Weapons]].
 
 ## Stand Your Ground
 
@@ -587,6 +604,19 @@ During any **dash phase** (in normal dash-phase initiative order, satisfying das
 >
 > **Open:** Watch whether dash-phase hold shifting introduces unwanted dash-phase housekeeping friction in playtesting.
 
+## Disrupting Strike
+
+*Status: Exploratory (name, idea, mechanism, and placement at Monk Tier 3 for now, candidate for Tier 4+ once deeper tiers exist)*
+
+**Where:** Monk Tier 3.
+
+Whenever a **melee attack** you make deals at least **1 HP damage** (after blocks and armor) to an enemy, increase that enemy's **escalation** by **+1** (see [[Actions and Escalation]]).
+- As usual, the target's escalation resets when its turn ends (so an opportunity attack during its turn taxes the rest of that turn, while an attack on your turn or during a dash phase taxes its upcoming turn).
+- There is no per-turn or per-target limit: wounding an enemy with separate attacks increases its escalation each time, and wounding several enemies (such as with [[#Many Hands]]) affects each one.
+
+> [!note] Intent
+> Clean, zero-tracking disruption payoff for armed and unarmed Monks alike that punishes foes who let melee damage through blocks and armor—taxing their counter-offense through the existing escalation counter without restricting their blocks or adding custom debuffs. Restricted to melee attacks to avoid handing ranged builds a kiting tax. Placed at Monk Tier 3 while trees only extend to Tier 3; likely candidate to move to Tier 4+ once deeper tiers exist.
+
 ## Brawler
 
 *Status: Exploratory (overall shape and placement — may instead merge into the Barbarian core or move to a tier unlock); TODO (grappling tie-in)*
@@ -630,6 +660,18 @@ When you pay to avoid opportunity attacks, you may pay some or all of it in HP. 
 
 > [!note] Intent
 > Deliberately placed in a tier-unlock slot rather than sold as a standalone feature because spending HP (a between-fights resource) for in-fight stamina efficiency is treated warily; fits the tier-unlock role of carrying thematic, niche mechanics players wouldn't necessarily buy on their own.
+
+## Closing Charge
+
+*Status: Exploratory (name, idea, mechanism, and placement at Barbarian Tier 2)*
+
+**Where:** Barbarian Tier 2.
+
+On your turn, your first **dash** that ends within your melee reach of an enemy does not increase your **escalation** (see [[Dash]] and [[Actions and Escalation]]).
+- You still pay the dash's normal stamina cost (including armor dash costs and any armor Strength-shortfall penalty).
+
+> [!note] Intent
+> Clean, single-sentence Tier 2 gap-closing payoff for Barbarians that eases the escalation tax of chasing down kiters on your turn without lowering armor dash costs or tracking off-turn dash state.
 
 ## Cornered
 

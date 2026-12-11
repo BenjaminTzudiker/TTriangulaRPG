@@ -15,7 +15,7 @@ A hold commits some of your stamina to punishing one enemy if it gives you an op
 
 At the end of your turn, you hold from what you have left, and your recovery comes on top:
 1. **Held and returning stamina return.** Any stamina you held (or that became returning stamina when a hold ended) returns to your **ready stamina**. Stamina you **spent** on opportunity attacks or abilities is gone until you recover it.
-2. **Set new holds** from your ready stamina. Place any amount of it on enemies, split among as many enemies as you like. That stamina is now **held stamina** attached to those holds. The enemies don't have to be within your reach.
+2. **Set new holds** from your ready stamina. Place any amount of it on enemies, split among as many enemies as you like. That stamina is now **held stamina** attached to those holds. The enemies don't have to be within your reach. *(Some abilities, such as [[Abilities#Shield Wall|Shield Wall]], also let you place held stamina on allies.)*
 3. **Recover** stamina into your ready stamina (see [[Stamina]]).
 
 So everything you hold is stamina you didn't spend this turn: a hold always competes with your attack, and you can't spend everything and then hold the stamina you're about to recover. Held stamina counts toward your maximum, so at or near full stamina a hold also costs you some or all of that turn's recovery.

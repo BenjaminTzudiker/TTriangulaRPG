@@ -26,6 +26,10 @@ Abilities purchasable through class trees. Where each one sits is part of the de
 | [[#Stand Your Ground]] | Tier 3 ability | | | |
 | [[#Hold the Line]] | Tier 3 | | | |
 | [[#Unshaken]] | Tier 3 | | | |
+| [[#Lock Down]] | Tier 3 | | | |
+| [[#Shield Wall]] | Tier 3 | | | |
+| [[#Bind the Blade]] | Tier 3 | | | |
+| [[#Measured Tempo]] | Tier 3 | | | |
 | [[#Riposte]] | | Tier 1 | | Tier 2 |
 | [[#Tumble]] | | Tier 1 | | Tier 1 |
 | [[#Quick Hands]] | | Tier 2 ability | | |
@@ -238,6 +242,60 @@ When a single attack costs you HP no greater than your Will, your active holds d
 > [!note] Intent
 > Exploratory placeholder giving [[Will]] a martial role for hold-focused Fighters: softening all-or-nothing hold loss on small wounds with a single `HP ≤ Will` check (dropping the earlier per-hold subtraction) while preserving wound counterplay on larger hits and keeping maximum-stamina clamping intact.
 
+## Lock Down
+
+*Status: Exploratory (idea and placement at Fighter Tier 3 for now, candidate for Tier 4+ once deeper tiers exist); Mechanism open (single-dash cancel and optional cancellation of unstarted bundled dashes)*
+
+**Where:** Fighter Tier 3. **Prerequisite:** [[#Hard to Shake]].
+
+When a creature you **hold** provokes a melee opportunity attack from you by leaving a threatened square, and that opportunity attack deals at least **1 HP damage** (after blocks and armor; see [[Opportunity Attacks]] and [[Holds]]):
+- **Free movement:** if the creature was using its on-turn [[Free Movement]], it fails to leave that square (staying in the square it tried to leave) and **loses the rest of its free movement** for this turn. It may still buy dashes afterward if it wants to try leaving again.
+- **Dashing:** if the creature was [[Dash|dashing]] (on its turn, in a dash phase, or reacting to a ranged attack), it fails to leave that square (staying in the square it tried to leave) and **that single dash ends** (the stamina spent on that dash stays spent and its escalation still rises). Even if the creature declared multiple dashes at once (in one move or a bundled dash-phase activation), Lock Down cancels **at most that one dash**, and the creature may choose not to take any remaining declared dashes that haven't started yet (or may still pay for and take further dashes if it wants to try leaving again).
+- Lock Down still triggers if spending held stamina on that opportunity attack empties the hold: what matters is that you held the creature when it provoked the attack.
+
+> [!note] Intent
+> Gives hold-focused Fighters a late-tier pinning payoff behind [[#Hard to Shake]] (covering both [[#Hard to Shake]] and [[#Hold the Line]] builds) without reopening the reach-2 standoff risk of enter-reach triggers such as shelved `Brace` (see [[Not in This Version]]). Ending the current free move or single dash prevents a target from simply spending remaining free movement to walk away after the Fighter burns its hold on the opportunity attack, while capping interruption at one dash and letting the target cancel unstarted declared dashes keeps escape possible and avoids trapping creatures in stale bundled declarations. Placed at Fighter Tier 3 while trees only extend to Tier 3; likely candidate to move to Tier 4+ once deeper tiers exist.
+
+## Shield Wall
+
+*Status: Exploratory (idea, ally-hold pattern, and placement at Fighter Tier 3 for now, candidate for Tier 4+ once deeper tiers exist); Numbers placeholder (up to 2 perfect blocks; 1, 2 held stamina; Strength 3)*
+
+**Where:** Fighter Tier 3. **Prerequisite:** [[#Interpose]] and [[Strength]] 3.
+
+At the end of your turn, you may place **held stamina** on **allies** as well as enemies, following the normal [[Holds]] rules (set before recovery, returning at the end of your next turn, and ending into returning stamina if you lose HP or the ally goes down). Holding stamina on an ally does nothing on its own beyond what abilities allow, and [[#Hold the Line]] still applies only to enemies in your reach.
+- While you're using a shield, when an enemy targets an ally you **hold** who is **next to you** (one of the 8 squares around you)—or whom you move next to using [[#Intercept]]—with a melee or ranged attack, in step 4 (Reactions) after the attack is rolled (and, for a ranged attack, after your ally resolves any dash reaction) and before your ally declares blocks, you may **spend** stamina you hold on that ally to buy up to **2 perfect blocks** against that attack on your ally's behalf.
+- Those blocks pay the normal escalating perfect-block cost from the stamina you hold on that ally (**1** held stamina for the first block, **2** held stamina for the second—**3** in total), use **your** [[Defenses#Melee Defense|Melee Defense]] (against melee and point-blank ranged attacks) or **your** [[Ranged Defense]] (against other ranged attacks, plus any cover your ally has), and do not raise your ally's perfect-block escalation.
+- Buying these blocks is **not** an action (doesn't add to your escalation), and unlike [[#Interpose]] it can still be used for an ally who carries a shield of its own. You may also combine it with [[#Interpose]] (or [[#Intercept]]) on the same attack.
+- At most one creature may use Shield Wall against a given attack. Spending held stamina shrinks your hold on that ally as usual (ending it if it reaches 0).
+
+> [!note] Intent
+> Higher-tier bodyguard upgrade above [[#Interpose]] using stamina held on allies as a visible, pre-committed tanking gamble: enemies see the held stamina on your adjacent ally and must choose whether to swing into your shield, switch onto you (trying to break your hold with HP damage—which means you succeeded at tanking), or target an unguarded ally. Paying from pre-committed held stamina avoids adding extra action-escalation taxes on blocks while requiring adjacency so the holding risk stays real; placed at Fighter Tier 3 while trees only extend to Tier 3, and a candidate to move to Tier 4+ once deeper tiers exist.
+
+## Bind the Blade
+
+*Status: Exploratory (idea, mechanism, and placement at Fighter Tier 3); Numbers placeholder (1 held stamina for +1 Melee Defense; Finesse 2)*
+
+**Where:** Fighter Tier 3. **Prerequisite:** [[#Duelist]] and [[Finesse]] 2.
+
+While meeting [[#Duelist]]'s empty-off-hand requirement (wielding a light or medium melee weapon in one hand with the other hand free), when an enemy you **hold** makes a melee attack against you, in step 4 (Reactions) after the damage is rolled and before you declare blocks (see [[Attack Procedure]]), you may **spend 1 held stamina** from your hold on that enemy (not an action; at most once per attack) to treat your **Melee Defense** as **+1** higher against that attack (see [[Defenses#Melee Defense|Melee Defense]]).
+- Spending that held stamina shrinks your hold as usual (ending the hold if it reaches 0; see [[Holds]]).
+- If you hold several enemies, you may use Bind the Blade against each of them using the stamina held on that attacker.
+
+> [!note] Intent
+> Extends [[#Duelist]]'s empty-off-hand single-blade style with an active, pre-committed blade-bind defense—reclaiming shield-level `+1 Melee Defense` only against attackers you gambled held stamina on in advance, avoiding the shelved passive off-hand defense loopholes (see [[Not in This Version]]). Counterplay comes from dealing HP damage to break holds, splitting attacks, or poking with small 1-step attacks where spending held stamina competes with keeping the hold's exit tax and opportunity attack cap intact.
+
+## Measured Tempo
+
+*Status: Exploratory (idea, mechanism, and placement at Fighter Tier 3 for now, candidate for Tier 4+ once deeper tiers exist); Numbers placeholder (Finesse 3)*
+
+**Where:** Fighter Tier 3. **Prerequisite:** [[#Duelist]] and [[Finesse]] 3.
+
+While meeting [[#Duelist]]'s empty-off-hand requirement (wielding a light or medium melee weapon in one hand with the other hand free), once on your turn, the **first melee attack step** you make does not increase your **escalation** (see [[Actions and Escalation]]).
+- That step still pays your current escalation (and any armor Strength-shortfall penalty) as usual; it simply leaves your escalation unchanged for whatever actions follow on that turn.
+
+> [!note] Intent
+> Master-fencer follow-up to [[#Duelist]] that smooths multi-step melee combinations and hit-and-run turns using a single escalation counter (saving `0` on a 1-step poke, `1` on a 2-step attack or 1-step + dash, and `2–3` on larger high-level commitments, leaning slightly toward light blades). Placed at Fighter Tier 3 while trees only extend to Tier 3; likely candidate to move to Tier 4+ once deeper tiers exist.
+
 ## Riposte
 
 *Status: Locked (idea: immediate counter-opportunity attack after stopping a melee attack with perfect blocks alone); Mechanism open (excludes OAs, requires reach, no grazing or armor soak, allows held stamina in OA cap; Rogue Tier 1, Monk Tier 2)*
@@ -314,7 +372,7 @@ When you are targeted by a **melee attack** (other than an opportunity attack), 
 When you react to a ranged attack with a dash (dive) and end in **no cover**, you count as having **half cover** (+1 to your defense) against that attack, on top of your Ranged Defense bonus for reacting (see [[Cover]] and [[Ranged Defense]]).
 
 > [!note] Intent
-> Thematic Rogue Tier 3 unlock mini-ability helping unshielded Rogues survive ranged fire in open ground rather than depending on nearby half cover (with Prone's +1 Ranged Defense no longer stacking with a dive's +1, this adds +1 on top of the dive's +1 for +2 total in the open).
+> Thematic Rogue Tier 3 unlock mini-ability helping unshielded Rogues survive ranged fire in open ground rather than depending on nearby half cover (adding +1 on top of the dive's +1 for +2 total in the open).
 
 ## Clean Escape
 
@@ -324,7 +382,7 @@ When you react to a ranged attack with a dash (dive) and end in **no cover**, yo
 
 Your reactive dives grant a stronger defense bonus:
 - When you react to a melee attack with [[#Slip Away]], treat your **Melee Defense** as **+2** higher against that attack (instead of +1).
-- When you react to a ranged attack with a dash (**dive**; see [[Cover]] and [[Ranged Defense]]), you gain **+2 Ranged Defense** against that shot (instead of +1). [[Conditions and Control Effects#Prone|Prone]]'s +1 Ranged Defense still doesn't stack with this dive bonus (you get **+2** in all, whether or not you drop prone or are already prone); cover (including [[#Duck and Roll]]) still stacks as usual.
+- When you react to a ranged attack with a dash (**dive**; see [[Cover]] and [[Ranged Defense]]), you gain **+2 Ranged Defense** against that shot (instead of +1). Cover (including [[#Duck and Roll]]) still stacks as usual.
 
 > [!note] Intent
 > Higher-tier evasive upgrade requiring [[#Slip Away]] so the Tier 2 ability remains a stepping stone rather than becoming obsolete, and extending the stronger evasion to ranged dives as well. Placed at Rogue Tier 3 while trees only extend to Tier 3; likely candidate to move to Tier 4+ once deeper tiers are added. The designer expects the `+2` to be powerful even with Slip Away's limits (the dash's escalating cost, working against only one attack, and holds as counterplay), which is why it needs Cunning 4.

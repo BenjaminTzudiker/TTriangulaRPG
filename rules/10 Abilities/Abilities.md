@@ -47,8 +47,10 @@ Abilities purchasable through class trees. Where each one sits is part of the de
 | [[#Long Stride]] | | | Tier 2 | Tier 1 |
 | [[#Ready Poise]] | | | | Tier 2 ability |
 | [[#Deflect Missiles]] | | | | Tier 2 |
+| [[#Swift Step]] | | | | Tier 2 |
 | [[#Release the Breath]] | | | | Tier 3 ability |
 | [[#Trained Guard]] | | | | Tier 3 |
+| [[#Fluid Reserve]] | | | | Tier 3 |
 | [[#Brawler]] | | | Tier 1 | |
 | [[#Shove]] | | | Tier 1 | Tier 2 |
 | [[#Tear Free]] | | | Tier 2 ability | |
@@ -529,6 +531,20 @@ Your Monk core ability (**Poised Guard**; see [[Core Abilities]]) also applies t
 >
 > **Open:** Name and flavor wording—the current name contradicts [[Ranged Defense]] ("you can't plausibly parry an arrow"); the fiction should stay plausible and neutral between slipping out of the shot's line and deflecting it.
 
+## Swift Step
+
+*Status: Exploratory (name, idea, mechanism, and placement at Monk Tier 2 or Tier 3); Numbers placeholder (+1 square)*
+
+**Where:** Monk Tier 2.
+
+Each **dash** you take moves you **+1 additional square** (2 squares, +1 per odd [[Agility]] value, up to 5; see [[Dash]]).
+- Applies to dashes on your turn, in dash phases, and when reacting to a ranged attack (see [[Cover]]).
+
+> [!note] Intent
+> Clean, broadly useful mobility feature complementing [[#Long Stride]] (free movement) by extending off-turn dashes, chases, and ranged dives. No armor restriction is needed since medium and heavy armor already penalize dash stamina costs.
+>
+> **Open:** Whether Tier 2 or Tier 3 is the better home once trees deepen, and whether ranged builds dipping Monk for dash distance need watching.
+
 ## Release the Breath
 
 *Status: Mechanism open (idea and mechanism: held stamina on a downed enemy returns to ready immediately); Exploratory (placement as Monk's Tier 3 unlock — adopted "for now")*
@@ -554,6 +570,22 @@ Your Monk core ability (**Poised Guard**; see [[Core Abilities]]) can buy up to 
 > Not meant to be an automatic pick: it's a generic defensive option, which the designer sees as one of the riskier kinds of automatic pick to add by accident. Attacks that need more than 3 perfect blocks are expected to be common for Monks facing large commitments, even at lower levels.
 >
 > **Open:** Until [[Will]] gains base combat benefits and odd [[Intelligence]] receives its replacement bonus, `Intelligence 3` is currently a stronger unlock path than `Will 3` (since `Intelligence 2` refunds AP at levels 10 and 40, while [[#Ready Poise]] already hits 3 opening held stamina at `Will 2`).
+
+## Fluid Reserve
+
+*Status: Exploratory (name, idea, mechanism, and placement at Monk Tier 3); Numbers placeholder (1 held stamina cost)*
+
+**Where:** Monk Tier 3.
+
+During any **dash phase** (in normal dash-phase initiative order, satisfying dash-phase priority commitment and combinable with other dash-phase actions in the same uninterrupted activation; see [[Dash#The Dash Phase|The Dash Phase]]), you may **spend 1 held stamina** from an active hold on an enemy to move **any amount** of that hold's remaining stamina onto one or more other enemies you can see (adding to existing holds or starting new ones).
+- Spending this held stamina isn't an action (doesn't add to your escalation), and there is no limit on how many times you can use Fluid Reserve in a dash phase or between turns as long as you have held stamina to spend.
+- You can't create new held stamina from ready stamina, turn held stamina back into ready stamina, or move stamina out of a whole-reach [[#Hold the Line]] hold.
+- If spending or moving stamina leaves a hold at 0, that hold ends as usual (see [[Holds]]).
+
+> [!note] Intent
+> Gives hold-heavy Monks (especially [[Core Abilities#Poised Guard|Poised Guard]] builds) a mid-round way to redirect pre-committed holds as battlefield threats shift, while burning `1` held stamina per shift so reading the right target at end of turn remains strictly better and zero-cost shuffling is avoided.
+>
+> **Open:** Watch whether dash-phase hold shifting introduces unwanted dash-phase housekeeping friction in playtesting.
 
 ## Brawler
 

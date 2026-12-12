@@ -170,11 +170,38 @@ class Pricing:
         trackers: Trackers = FRESH,
         light: bool = False,
         extra: int = 0,
+        freeze_first_step: bool = False,
     ) -> int:
         k = 0
-        while self.melee_attack(base, k + 1, trackers, light=light, extra=extra).total <= stamina:
+        while (
+            self.melee_attack(
+                base,
+                k + 1,
+                trackers,
+                light=light,
+                extra=extra,
+                freeze_first_step=freeze_first_step,
+            ).total
+            <= stamina
+        ):
             k += 1
         return k
+
+    def sand_in_the_eyes(
+        self, trackers: Trackers = FRESH, stamina: int | None = None, extra: int = 0
+    ) -> Quote:
+        """Sand in the Eyes (Rogue T1, Packet 0.13.5): base-1 action + escalation + armor."""
+        cost = 1 + extra + self.rules.surcharge.surcharge(trackers.actions_this_turn)
+        return _ensure(Quote((cost,), Track.ON_TURN), stamina)
+
+    def shield_wall_blocks(self, count: int, extra: int = 0) -> Quote:
+        """Shield Wall (Fighter T3, Packet 0.13.5): 1 then 2 held stamina for 1 or 2 perfect
+        blocks on an ally's behalf (non-action, escalating like normal perfect blocks)."""
+        parts = tuple(
+            self.perfect_block(i, ranged=False, flat=False, extra=extra)
+            for i in range(1, count + 1)
+        )
+        return Quote(parts, Track.NONE)
 
     def help_dying(
         self, trackers: Trackers = FRESH, stamina: int | None = None, extra: int = 0

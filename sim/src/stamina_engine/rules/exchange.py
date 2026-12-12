@@ -84,6 +84,8 @@ def roll_shot(
     band: str,
     rules: RuleSet,
     source: DiceSource,
+    *,
+    pinpoint_aim: bool = False,
 ) -> AttackRoll:
     """A ranged attack's roll (Packet: Ranged Attacks step 3, Aim, Range Bands): the weapon's
     damage, then any free aim dice, then each aim step. An aim die adds its face, plus
@@ -96,7 +98,9 @@ def roll_shot(
     it afterwards (dataclasses.replace); minus_d6's dice are rolled here. With the aim limit
     on, limit is the weapon's damage roll: its dice and Strength terms (Precise weapons: at
     least Finesse). The range penalty doesn't lower it (Assumptions register). The crit
-    switches say which aim dice can be critical and how many critical dice a shot counts."""
+    switches say which aim dice can be critical and how many critical dice a shot counts.
+    With pinpoint_aim (Rogue T3, Packet 0.13.5), aim dice can crit on the d6 Critical Range
+    Table row (at most one aim critical die per shot, in addition to the weapon die)."""
     r = rules.ranged
     precision = r.precision_aim()
     widen = weapon.crit_widen + (aims if precision else 0)
@@ -104,16 +108,22 @@ def roll_shot(
     steps = [first]
     if not precision:
         dropped = r.dropped_aim_dice(band)
-        aim_widen = rules.crit.aim_widen(weapon.crit_widen)
+        use_pinpoint = pinpoint_aim and not rules.crit.aim_dice_can_crit
+        aim_widen = weapon.crit_widen if use_pinpoint else rules.crit.aim_widen(weapon.crit_widen)
         fin = finesse if r.aim_adds_finesse() else 0
         free = r.free_aims()
+        aim_crits = 0
         for i in range(free + aims):
             if i >= free and i - free < dropped:
                 steps.append(StepRoll((), max(0, fin), 0))
                 continue
             (face,) = roll(Dice(1, r.aim_dice()), source)
-            crit = int(aim_widen >= 0 and rules.crit.is_crit(face, r.aim_dice(), aim_widen))
-            steps.append(StepRoll((face,), max(0, face + fin), crit))
+            is_c = aim_widen >= 0 and rules.crit.is_crit(face, r.aim_dice(), aim_widen)
+            if use_pinpoint and is_c and aim_crits >= 1:
+                is_c = False
+            if is_c:
+                aim_crits += 1
+            steps.append(StepRoll((face,), max(0, face + fin), int(is_c)))
     penalty = sum(roll(Dice(r.penalty_dice(band), 6), source)) if r.penalty_dice(band) else 0
     limit = shot_limit(weapon, first.faces, finesse, rules)
     return AttackRoll(tuple(steps), penalty, limit, rules.crit.per_shot_cap)

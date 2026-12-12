@@ -652,9 +652,16 @@ export class TacticalBoard {
     }
 
     if (req && cell && req.kind === "off_turn" && this.uiState?.draftSlipTarget) {
-      const slipCells = req.hints?.opportunist_slip_by_target?.[this.uiState.draftSlipTarget] || [];
+      const slipAct = this.uiState.draftSlipAction || "attack";
+      const slipMap =
+        slipAct === "shoot"
+          ? req.hints?.opportunist_shot_slip_by_target
+          : slipAct === "sand"
+          ? req.hints?.opportunist_sand_slip_by_target
+          : req.hints?.opportunist_slip_by_target;
+      const slipCells = slipMap?.[this.uiState.draftSlipTarget] || [];
       if (slipCells.some((d) => d[0] === cell[0] && d[1] === cell[1])) {
-        this.cb.onClickSlipDest?.(this.uiState.draftSlipTarget, cell);
+        this.cb.onClickSlipDest?.(this.uiState.draftSlipTarget, cell, slipAct);
         return;
       }
     }
@@ -1336,19 +1343,36 @@ export class TacticalBoard {
       }
     }
 
-    // Opportunist free slip destination squares (when selecting a slip square for a target)
+    // Opportunist free slip destination squares (when selecting a slip square for attack/shoot/sand)
     if (req.kind === "off_turn" && ui?.draftSlipTarget) {
-      const slipCells = req.hints?.opportunist_slip_by_target?.[ui.draftSlipTarget] || [];
+      const slipAct = ui.draftSlipAction || "attack";
+      const slipMap =
+        slipAct === "shoot"
+          ? req.hints?.opportunist_shot_slip_by_target
+          : slipAct === "sand"
+          ? req.hints?.opportunist_sand_slip_by_target
+          : req.hints?.opportunist_slip_by_target;
+      const slipCells = slipMap?.[ui.draftSlipTarget] || [];
       for (const [x, y] of slipCells) {
         const px = this.offsetX + x * t;
         const py = this.offsetY + y * t;
-        ctx.fillStyle = "rgba(232, 84, 84, 0.26)";
+        ctx.fillStyle =
+          slipAct === "shoot"
+            ? "rgba(56, 182, 255, 0.26)"
+            : slipAct === "sand"
+            ? "rgba(56, 217, 192, 0.26)"
+            : "rgba(232, 84, 84, 0.26)";
         ctx.fillRect(px + 2, py + 2, t - 4, t - 4);
-        ctx.strokeStyle = "rgba(255, 130, 120, 0.95)";
+        ctx.strokeStyle =
+          slipAct === "shoot"
+            ? "rgba(110, 200, 255, 0.95)"
+            : slipAct === "sand"
+            ? "rgba(110, 240, 220, 0.95)"
+            : "rgba(255, 130, 120, 0.95)";
         ctx.lineWidth = 2;
         ctx.strokeRect(px + 2.5, py + 2.5, t - 5, t - 5);
         if (t >= 26) {
-          ctx.fillStyle = "#ffd6d2";
+          ctx.fillStyle = "#ffffff";
           ctx.font = "700 10px monospace";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";

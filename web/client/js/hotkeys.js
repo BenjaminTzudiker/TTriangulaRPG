@@ -156,6 +156,7 @@ export function bindHotkeys(getContext, actions) {
           e.preventDefault();
           if (ui.draftSlipTarget) {
             ui.draftSlipTarget = null;
+            ui.draftSlipAction = "attack";
             actions.rerender?.();
           } else if (ui.draftPath?.length) actions.clearDraftPath();
           else if (dp.mode === "act" && !dp.must_act) actions.dashUnclaim();
@@ -217,6 +218,7 @@ export function bindHotkeys(getContext, actions) {
       e.preventDefault();
       if (ui.draftSlipTarget) {
         ui.draftSlipTarget = null;
+        ui.draftSlipAction = "attack";
         actions.rerender?.();
       } else if (ui.draftPath?.length) actions.clearDraftPath();
       else if (req.kind === "holds" && Object.keys(ui.draftHolds || {}).length) actions.clearHolds();

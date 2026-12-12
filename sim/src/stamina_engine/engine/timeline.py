@@ -12,6 +12,7 @@ from stamina_engine.agents.decisions import (
     HelpDying,
     HoldRequest,
     Move,
+    SandInTheEyes,
     Shoot,
     StandUp,
     Surrender,
@@ -27,7 +28,11 @@ from stamina_engine.engine.events import (
     MapLoaded,
     RoundStarted,
 )
-from stamina_engine.engine.procedures.melee import melee_attack
+from stamina_engine.engine.procedures.melee import (
+    melee_attack,
+    sand_in_the_eyes,
+    sand_in_the_eyes_targets,
+)
 from stamina_engine.engine.procedures.movement import move, move_options, stand_up, stand_up_cost
 from stamina_engine.engine.procedures.off_turn import off_turn_window
 from stamina_engine.engine.procedures.ranged import draw, draw_options, shoot, shot_targets
@@ -170,7 +175,7 @@ def set_holds(b: Battle, c: CombatantState) -> None:
         return
     if not c.active or c.stamina <= 0:
         return
-    targets_ = tuple(
+    enemy_targets = [
         o.id
         for o in b.state.enemies_of(c)
         if o.active
@@ -181,7 +186,18 @@ def set_holds(b: Battle, c: CombatantState) -> None:
                 and (rule.holds_any_enemy() or c.id in b.arena.threatening(b.state, o, o.pos))
             )
         )
+    ]
+    # Shield Wall (Fighter T3, Packet 0.13.5): also allows placing held stamina on allies.
+    ally_targets = (
+        [
+            o.id
+            for o in b.state.combatants
+            if o.team == c.team and o.id != c.id and o.active
+        ]
+        if "shield_wall" in c.profile.abilities
+        else []
     )
+    targets_ = tuple(enemy_targets + ally_targets)
     allow_reach = (
         "hold_the_line" in c.profile.abilities and primary_melee_weapon(c.gear) is not None
     )
@@ -232,6 +248,7 @@ def command_loop(b: Battle, c: CombatantState) -> None:
     while c.active:
         can_drop = b.rules.movement.allows_prone() and not c.prone
         stand_cost = stand_up_cost(b, c, on_turn=True)
+        sand_tgts, sand_cost = sand_in_the_eyes_targets(b, c)
         answer = b.broker.turn_command(
             TurnCommand(
                 c.id,
@@ -247,6 +264,8 @@ def command_loop(b: Battle, c: CombatantState) -> None:
                 help_dying_targets(b, c),
                 can_drop,
                 stand_cost,
+                sand_tgts,
+                sand_cost,
             )
         )
         if isinstance(answer, EndTurn):
@@ -259,6 +278,10 @@ def command_loop(b: Battle, c: CombatantState) -> None:
             stand_up(b, c, on_turn=True)
         elif isinstance(answer, Attack):
             melee_attack(b, c, b.state.get(answer.target))
+            if c.merciless_ended_turn:
+                return
+        elif isinstance(answer, SandInTheEyes):
+            sand_in_the_eyes(b, c, b.state.get(answer.target))
         elif isinstance(answer, Shoot):
             shoot(b, c, b.state.get(answer.target), hand=answer.hand)
         elif isinstance(answer, Draw):

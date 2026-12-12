@@ -77,7 +77,7 @@ def _of(agent: Listed, kind: type) -> list[object]:
 
 
 def test_v0_13_4_preset_and_backward_compat() -> None:
-    assert BASELINE == "v0.13.4"
+    assert BASELINE == "v0.13.5"
     assert equipment_for(RULES) == "v0_13_3"
     assert RULES.resources.opportunist_cap_base() == 2
     assert RULES.resources.opportunist_has_melee_slip()

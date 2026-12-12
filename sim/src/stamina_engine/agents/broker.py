@@ -37,6 +37,8 @@ from stamina_engine.agents.decisions import (
     OffTurnMove,
     Pass,
     ReactDrawRequest,
+    SandInTheEyes,
+    ShiftHold,
     Shoot,
     StandUp,
     Surrender,
@@ -100,7 +102,18 @@ class Broker:
         if isinstance(answer, Attack):
             if answer.target not in req.targets:
                 raise RulesError(f"{req.who} can't attack {answer.target}; options {req.targets}")
+            if answer.slip_path:
+                raise RulesError(f"{req.who} can't use an Opportunist slip on its own turn")
             text, acted = f"attack {answer.target}", True
+        elif isinstance(answer, SandInTheEyes):
+            if answer.target not in req.sand_targets:
+                raise RulesError(
+                    f"{req.who} can't use Sand in the Eyes on {answer.target}; "
+                    f"options {req.sand_targets}"
+                )
+            if answer.slip_path:
+                raise RulesError(f"{req.who} can't use an Opportunist slip on its own turn")
+            text, acted = f"sand {answer.target}", True
         elif isinstance(answer, Move):
             self.check_path(req.who, req.observation.field, req.moves, answer.path)
             if answer.drop_prone and not req.can_drop_prone:
@@ -118,6 +131,8 @@ class Broker:
         elif isinstance(answer, Shoot):
             if answer.target not in req.shots:
                 raise RulesError(f"{req.who} can't shoot {answer.target}; options {req.shots}")
+            if answer.slip_path:
+                raise RulesError(f"{req.who} can't use an Opportunist slip on its own turn")
             text, acted = f"shoot {answer.target}", True
         elif isinstance(answer, Draw):
             self._check_draw(req.who, req.draws, answer)
@@ -346,11 +361,69 @@ class Broker:
                     )
                 text, acted = f"attack {answer.target}", True
         elif isinstance(answer, Shoot):
-            if answer.target not in req.shots:
-                raise RulesError(
-                    f"{req.who} can't opportunist-shoot {answer.target}; options {req.shots}"
+            if answer.slip_path:
+                self.check_path(
+                    req.who, req.observation.field, req.opportunist_slip, answer.slip_path
                 )
-            text, acted = f"shoot {answer.target}", True
+                end_cell = answer.slip_path[-1]
+                legal_targets = req.opportunist_shot_slip_targets.get(end_cell, ())
+                if answer.target not in legal_targets:
+                    raise RulesError(
+                        f"{req.who} can't opportunist-shoot {answer.target} from {end_cell}; "
+                        f"options {legal_targets}"
+                    )
+                text = f"slip {path_text(answer.slip_path)} shoot {answer.target}"
+                acted = True
+            else:
+                if answer.target not in req.shots:
+                    raise RulesError(
+                        f"{req.who} can't opportunist-shoot {answer.target}; options {req.shots}"
+                    )
+                text, acted = f"shoot {answer.target}", True
+        elif isinstance(answer, SandInTheEyes):
+            if answer.slip_path:
+                self.check_path(
+                    req.who, req.observation.field, req.opportunist_slip, answer.slip_path
+                )
+                end_cell = answer.slip_path[-1]
+                legal_targets = req.opportunist_sand_slip_targets.get(end_cell, ())
+                if answer.target not in legal_targets:
+                    raise RulesError(
+                        f"{req.who} can't opportunist-sand {answer.target} from {end_cell}; "
+                        f"options {legal_targets}"
+                    )
+                text = f"slip {path_text(answer.slip_path)} sand {answer.target}"
+                acted = True
+            else:
+                if answer.target not in req.sand_targets:
+                    raise RulesError(
+                        f"{req.who} can't opportunist-sand {answer.target}; "
+                        f"options {req.sand_targets}"
+                    )
+                text, acted = f"sand {answer.target}", True
+        elif isinstance(answer, ShiftHold):
+            if answer.source not in req.fluid_sources:
+                raise RulesError(
+                    f"{req.who} can't shift hold from {answer.source}; "
+                    f"options {sorted(req.fluid_sources)}"
+                )
+            avail = req.fluid_sources[answer.source] - 1
+            total_shift = 0
+            for tid, n in answer.transfers.items():
+                if tid not in req.fluid_targets or tid == answer.source:
+                    raise RulesError(
+                        f"{req.who} can't shift held stamina onto {tid}; "
+                        f"options {req.fluid_targets}"
+                    )
+                if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
+                    raise RulesError(f"{req.who}: invalid shift amount {n!r} onto {tid}")
+                total_shift += n
+            if total_shift <= 0 or total_shift > avail:
+                raise RulesError(
+                    f"{req.who} shifted {total_shift} from {answer.source}; limit 1..{avail}"
+                )
+            parts = " ".join(f"{t}:{n}" for t, n in answer.transfers.items())
+            text, acted = f"shift {answer.source} -> {parts}", True
         elif isinstance(answer, Holds):
             if req.hold_limit <= 0:
                 raise RulesError(f"{req.who} can't set holds in this dash phase")

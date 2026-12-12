@@ -97,7 +97,7 @@ def test_builder_schema_and_builtin_cloning() -> None:
     assert "duelist" not in tree_ids
     assert set(schema["class_trees"]["by_tree"].keys()) == {"fighter", "rogue", "barbarian", "monk"}
 
-    # v0.13.4 baseline schema: 32 abilities (5 added, Patient Opportunist shelved), 2+CUN core
+    # v0.13.4 schema: 32 abilities (5 added, Patient Opportunist shelved), 2+CUN core
     schema_134 = builder_schema("v0.13.4")
     assert schema_134["ruleset"] == "v0.13.4"
     assert schema_134["equipment_table"] == "v0_13_3"
@@ -110,7 +110,30 @@ def test_builder_schema_and_builtin_cloning() -> None:
     assert "patient_opportunist" not in ids_134
     tg = next(ab for ab in schema_134["class_trees"]["abilities"] if ab["id"] == "trained_guard")
     assert tg["attr_prereqs"] == [{"attr": "INT", "min": 3}, {"attr": "WIL", "min": 3}]
-    assert ids_134 | {"patient_opportunist"} == set(TREE_ABILITIES.keys())
+
+    # v0.13.5 baseline schema: 46 active abilities (+14 new), Patient Opportunist stays shelved
+    schema_135 = builder_schema("v0.13.5")
+    assert schema_135["ruleset"] == "v0.13.5"
+    ids_135 = {ab["id"] for ab in schema_135["class_trees"]["abilities"]}
+    assert len(ids_135) == 46
+    assert {
+        "heavy_impact",
+        "lock_down",
+        "shield_wall",
+        "bind_the_blade",
+        "measured_tempo",
+        "sand_in_the_eyes",
+        "hit_and_run",
+        "pinpoint_aim",
+        "merciless",
+        "circle_the_guard",
+        "swift_step",
+        "fluid_reserve",
+        "disrupting_strike",
+        "closing_charge",
+    } <= ids_135
+    assert "patient_opportunist" not in ids_135
+    assert ids_135 | {"patient_opportunist"} == set(TREE_ABILITIES.keys())
     weapons_by_name = {w["name"]: w for w in schema["weapons"]}
     assert "greatsword" in weapons_by_name and weapons_by_name["greatsword"]["two_hand_ok"]
     assert "rapier" in weapons_by_name and weapons_by_name["rapier"]["one_hand_ok"]
@@ -218,6 +241,24 @@ def test_preview_character_budgets_prereqs_warnings_and_sandbox() -> None:
     assert p_duel["loadouts"]["main"]["movement"] == 7
     mov_lines = p_duel["loadouts"]["main"]["explanations"]["movement"]["lines"]
     assert any("Duelist" in line for line in mov_lines)
+
+    # v0.13.5 attr hints & Swift Step + Heavy Impact preview
+    barb_draft = {
+        "level": 20,
+        "attributes": {"STR": 2, "AGI": 1, "FIN": 1, "INT": 0, "WIL": 0, "CUN": 0},
+        "cores": ["barbarian", "monk"],
+        "abilities": ["tear_free", "heavy_impact", "ready_poise", "swift_step"],
+        "loadouts": {"main": {"armor": "light", "weapon": "greatsword", "grip": "two"}},
+    }
+    p_135 = preview_character({"name": "Crusher", "ruleset": "v0.13.5", "build": barb_draft})
+    assert p_135["valid"] is True
+    assert "Shield Wall" in p_135["attr_hints"]["STR"]["next_note"]
+    assert "Bind the Blade" in p_135["attr_hints"]["FIN"]["next_note"]
+    assert "Sand in the Eyes" in p_135["attr_hints"]["CUN"]["next_note"]
+    wpn_lines = p_135["loadouts"]["main"]["explanations"]["weapon"]["lines"]
+    assert any("Heavy Impact" in line for line in wpn_lines)
+    mov_pot = p_135["loadouts"]["main"]["explanations"]["movement"]["potential"]
+    assert any("Swift Step" in line for line in mov_pot)
 
 
 def test_library_persistence_slugs_and_character_import_export(tmp_path: Path) -> None:

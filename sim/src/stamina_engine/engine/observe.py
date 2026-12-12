@@ -36,6 +36,7 @@ def _view(
         banked=c.banked if own else None,
         prone=c.prone,
         off_balance=c.off_balance_turns > 0,
+        sand_in_the_eyes_hit=c.sand_in_the_eyes_hit,
     )
 
 

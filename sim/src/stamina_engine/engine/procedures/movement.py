@@ -19,6 +19,7 @@ from stamina_engine.core.errors import Unaffordable
 from stamina_engine.engine.arena import bodies
 from stamina_engine.engine.battle import Battle
 from stamina_engine.engine.events import (
+    LockedDown,
     OpportunityAvoided,
     OpportunityProvoked,
     OpportunityUnavailable,
@@ -30,6 +31,7 @@ from stamina_engine.engine.procedures.opportunity import (
     reach_cap,
 )
 from stamina_engine.grid.battlefield import Cell
+from stamina_engine.grid.geometry import distance
 from stamina_engine.grid.pathing import Passage, reachable
 from stamina_engine.model.state import CombatantState
 from stamina_engine.rules.pricing import Quote
@@ -155,6 +157,40 @@ def free_move_options(b: Battle, c: CombatantState, limit: int) -> MoveOptions |
     )
 
 
+def _in_melee_reach_of_any_enemy(b: Battle, c: CombatantState) -> bool:
+    """Whether any active enemy is within `c`'s melee reach (Closing Charge)."""
+    if not c.active or b.field is None or c.pos is None:
+        return False
+    return any(
+        o.active and o.pos is not None and c.id in b.arena.threatening(b.state, o, o.pos)
+        for o in b.state.enemies_of(c)
+    )
+
+
+def _check_closing_charge(b: Battle, c: CombatantState) -> None:
+    """Closing Charge (Barbarian T2, Packet 0.13.5): on your turn, your first dash that ends
+    within your melee reach of an enemy does not increase your escalation."""
+    if (
+        b.outcome is None
+        and b.state.turn_of == c.id
+        and "closing_charge" in c.profile.abilities
+        and not c.closing_charge_used
+        and _in_melee_reach_of_any_enemy(b, c)
+    ):
+        b.ops.waive_closing_charge(c)
+
+
+def _near_enemies(b: Battle, mover: CombatantState, square: Cell) -> set[str]:
+    """Active enemies adjacent to `square` or threatening `square` (Circle the Guard)."""
+    if b.field is None:
+        return set()
+    out = set(b.arena.threatening(b.state, mover, square))
+    for o in b.state.enemies_of(mover):
+        if o.active and o.pos is not None and distance(square, o.pos, b.rules.grid) <= 1:
+            out.add(o.id)
+    return out
+
+
 def move(
     b: Battle,
     mover: CombatantState,
@@ -163,13 +199,33 @@ def move(
     prepaid: bool = False,
     drop_prone: bool = False,
     skip_enemies: frozenset[str] = frozenset(),
-) -> None:
+) -> int:
     """Carry out a path the broker has already checked. prepaid: its squares were paid for
     already (an ability's move), so no purchases. drop_prone: drop prone freely at the end.
-    skip_enemies: enemy IDs that do not get OAs along this path (e.g. Slip Away)."""
+    skip_enemies: enemy IDs that do not get OAs along this path (e.g. Slip Away).
+    Returns the number of grid squares actually moved."""
     step_cost = b.rules.movement.prone_move_multiplier() if mover.prone else 1
+    track_circle = "circle_the_guard" in mover.profile.abilities
+    left_near: set[str] = set()
+    moved_steps = 0
     with b.context.frame(f"move {mover.id}"):
-        if not prepaid:
+        # Pay all purchases upfront before stepping (Assumptions register), EXCEPT when an
+        # active enemy has Lock Down (so Lock Down cancels at most 1 dash and never charges
+        # unstarted dashes in a multi-dash move) or mover has Closing Charge on a multi-dash
+        # on-turn move (where an earlier dash ending in melee reach waives its escalation).
+        has_lock_down_foe = any(
+            o.active and "lock_down" in o.profile.abilities for o in b.state.enemies_of(mover)
+        )
+        per_dash_pay = (not prepaid) and (
+            has_lock_down_foe
+            or (
+                on_turn
+                and "closing_charge" in mover.profile.abilities
+                and not mover.closing_charge_used
+            )
+        )
+        paid_on_turn_dash = False
+        if not prepaid and not per_dash_pay:
             quote = b.pricing.move(
                 len(path) * step_cost,
                 on_turn=on_turn,
@@ -180,28 +236,138 @@ def move(
                 b.ops.spend(mover, purchase, "extra_move" if on_turn else "off_turn_move")
             if on_turn and quote.bought:
                 b.ops.bank(mover, sum(quote.bought))
+                if b.rules.movement.extra_is_action():
+                    paid_on_turn_dash = True
+        dash_extra = mover.gear.armor_action_extra + mover.gear.armor_dash_extra
         oa = OAContext()  # per-square cap accrual, for this move only
         stopped = False
+        locked_down = False
+        off_turn_rem = 0
+        in_on_turn_dash = paid_on_turn_dash
+        last_unoccupied: Cell | None = mover.pos
         for nxt in path:
             if b.outcome is not None or not mover.active:
                 stopped = True
                 break
-            how = "off_turn"
-            if on_turn:
-                how = "free" if mover.free_move_left > 0 else "extra"
+            if prepaid or not per_dash_pay:
+                how = "off_turn"
+                if on_turn and not prepaid:
+                    how = "free" if mover.free_move_left > 0 else "extra"
+            elif on_turn:
+                if mover.free_move_left >= step_cost or (
+                    mover.free_move_left > 0 and mover.free_move_left + mover.banked >= step_cost
+                ):
+                    how = "free"
+                elif mover.banked >= step_cost:
+                    how = "extra"
+                else:
+                    if in_on_turn_dash:
+                        _check_closing_charge(b, mover)
+                        in_on_turn_dash = False
+                    while mover.free_move_left + mover.banked < step_cost:
+                        give = b.pricing.extra_purchase_squares(
+                            mover.trackers,
+                            mover.gear.movement,
+                            mover.gear.extra_squares_per_purchase,
+                        )
+                        if give <= 0:
+                            stopped = True
+                            break
+                        q = b.pricing.extra_movement(mover.trackers, extra=dash_extra)
+                        if q.total > mover.stamina:
+                            stopped = True
+                            break
+                        b.ops.spend(mover, q, "extra_move")
+                        b.ops.bank(mover, give)
+                        if b.rules.movement.extra_is_action():
+                            in_on_turn_dash = True
+                    if stopped:
+                        break
+                    how = "free" if mover.free_move_left > 0 else "extra"
+            else:
+                while off_turn_rem < step_cost:
+                    q = b.pricing.off_turn_purchase(mover.trackers, extra=dash_extra)
+                    if q.total > mover.stamina:
+                        stopped = True
+                        break
+                    b.ops.spend(mover, q, "off_turn_move")
+                    off_turn_rem += mover.gear.squares_per_purchase
+                if stopped:
+                    break
+                how = "off_turn"
             assert mover.pos is not None
-            leave(b, mover, mover.pos, on_turn, oa, skip_enemies=skip_enemies)
+            locker = leave(b, mover, mover.pos, on_turn, oa, skip_enemies=skip_enemies)
             if b.outcome is not None or not mover.active:
                 stopped = True
                 break
+            if locker is not None:
+                mode = "slip" if prepaid else ("free" if how == "free" else "dash")
+                if how == "free":
+                    b.ops.cancel_free_movement(mover)
+                b.ops.emit(LockedDown(locker, mover.id, mover.pos, mode))
+                locked_down = True
+                stopped = True
+                break
+            if track_circle:
+                left_near |= _near_enemies(b, mover, mover.pos)
             b.ops.move_to(mover, nxt, how, squares=step_cost)
-        b.ops.end_move(mover, stopped)
+            moved_steps += 1
+            if per_dash_pay and not on_turn:
+                off_turn_rem -= step_cost
+            if not any(
+                o is not mover and (o.active or b.rules.grid.bodies_block_stop())
+                for o in b.state.at(nxt)
+            ):
+                last_unoccupied = nxt
+            if per_dash_pay and on_turn and in_on_turn_dash and mover.banked == 0:
+                _check_closing_charge(b, mover)
+                in_on_turn_dash = False
+        if (
+            on_turn
+            and in_on_turn_dash
+            and not locked_down
+            and mover.active
+            and b.outcome is None
+        ):
+            _check_closing_charge(b, mover)
+        if (
+            locked_down
+            and mover.active
+            and mover.pos is not None
+            and last_unoccupied is not None
+            and any(
+                o is not mover and (o.active or b.rules.grid.bodies_block_stop())
+                for o in b.state.at(mover.pos)
+            )
+        ):
+            b.ops.relocate_out_of_ally(mover, last_unoccupied)
+        b.ops.end_move(mover, stopped=(stopped and not locked_down))
+        if (
+            track_circle
+            and moved_steps > 0
+            and left_near
+            and b.outcome is None
+            and mover.active
+            and mover.pos is not None
+            and b.field is not None
+        ):
+            circled = [
+                o.id
+                for o in b.state.enemies_of(mover)
+                if o.id in left_near
+                and o.active
+                and o.pos is not None
+                and mover.id in b.arena.threatening(b.state, o, o.pos)
+            ]
+            if circled:
+                b.ops.record_circled(mover, circled, on_turn=(b.state.turn_of == mover.id))
         if drop_prone and not stopped and b.outcome is None and mover.active:
             b.ops.set_prone(mover, True)
         if b.objectives:
             b.check_end()  # reaching a zone can end the fight
         if on_turn and not b.rules.movement.keeps_leftover() and mover.banked:
             b.ops.bank(mover, -mover.banked)
+    return moved_steps
 
 
 def leave(
@@ -212,23 +378,24 @@ def leave(
     oa: OAContext,
     *,
     skip_enemies: frozenset[str] = frozenset(),
-) -> None:
-    """Leaving a threatened square provokes an OA from every enemy threatening it."""
+) -> str | None:
+    """Leaving a threatened square provokes an OA from every enemy threatening it.
+    Returns the attacker ID if Lock Down stopped the mover in `square`, else None."""
     if not b.rules.opportunity.attacks_allowed():
-        return
+        return None
     raw_threatening = tuple(
         e
         for e in b.arena.threatening(b.state, mover, square)
         if e not in mover.tumbled_past and e not in skip_enemies
     )
     if not raw_threatening:
-        return
+        return None
     intercepted = tuple(e for e in raw_threatening if b.state.get(e).no_oa_until_phase_end)
     threatening = tuple(e for e in raw_threatening if not b.state.get(e).no_oa_until_phase_end)
     for eid in intercepted:
         b.ops.emit(OpportunityUnavailable(eid, mover.id, square, "no_oa_after_intercept"))
     if not threatening:
-        return
+        return None
     if b.rules.off_turn.order_mode() == "ascending_initiative":
         threatening = tuple(reversed(threatening))  # lowest initiative first
     b.ops.emit(OpportunityProvoked(mover.id, square, threatening))
@@ -269,16 +436,21 @@ def leave(
         if eid in paid:
             continue
         if b.outcome is not None or not mover.active:
-            return
+            return None
         enemy = b.state.get(eid)
+        locked = False
         if enemy.active:
-            opportunity_attack(b, enemy, mover, square, oa)
+            res = opportunity_attack(b, enemy, mover, square, oa, is_movement=True)
+            locked = res.locked_down
         if (
             holds
             and mover.id in enemy.holds
             and "hard_to_shake" not in enemy.profile.abilities
         ):  # its opportunity attack was triggered
             b.ops.end_hold(enemy, mover.id, "triggered")
+        if locked:
+            return eid
+    return None
 
 
 def avoid(

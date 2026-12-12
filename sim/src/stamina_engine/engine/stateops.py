@@ -4,7 +4,7 @@ Each op checks the rules' invariants, applies the change, and appends a typed ev
 check=True every op re-validates the whole state afterwards.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 
 from stamina_engine.core.errors import EngineError, RulesError, Unaffordable
@@ -15,11 +15,13 @@ from stamina_engine.engine.events import (
     Drew,
     DyingHelped,
     DyingRolled,
+    EscalationAdded,
     Event,
     Fled,
     ForcedMoved,
     HoldEnded,
     HoldSet,
+    HoldShifted,
     HoldSpent,
     HoldsReturned,
     Indebted,
@@ -190,18 +192,21 @@ class StateOps:
                 c.parked += left
                 self._emit(HoldEnded(c.id, "*", "holder_down", left))
         if was_active and not c.active:
-            # Packet (Release the Breath): held stamina on a downed enemy returns to ready at once.
+            # Release the Breath returns enemy holds directly to ready stamina; ally holds
+            # (Shield Wall) end into returning stamina when the held ally goes down.
             for holder in self.state.combatants:
-                if (
-                    holder is not c
-                    and holder.active
-                    and "release_the_breath" in holder.profile.abilities
-                    and c.id in holder.holds
-                ):
-                    amt = holder.holds.pop(c.id)
-                    holder.stamina += amt
-                    self._emit(HoldEnded(holder.id, c.id, "target_down_ready", 0))
-                    self._emit(HoldsReturned(holder.id, amt, holder.stamina))
+                if holder is not c and c.id in holder.holds:
+                    if (
+                        holder.active
+                        and holder.team != c.team
+                        and "release_the_breath" in holder.profile.abilities
+                    ):
+                        amt = holder.holds.pop(c.id)
+                        holder.stamina += amt
+                        self._emit(HoldEnded(holder.id, c.id, "target_down_ready", 0))
+                        self._emit(HoldsReturned(holder.id, amt, holder.stamina))
+                    elif holder.team == c.team:
+                        self.end_hold(holder, c.id, "target_down")
         self._emit(Injured(c.id, damage, c.hp, c.dying.shock, c.stamina, c.status.value))
 
     def dying_roll(self, c: CombatantState, total: int) -> None:
@@ -242,6 +247,11 @@ class StateOps:
         c.acted_or_moved_this_turn = False
         c.duelist_extra_used = False
         c.duelist_footwork_used = False
+        c.measured_tempo_used = False
+        c.closing_charge_used = False
+        c.merciless_ended_turn = False
+        c.circled_enemies_turn = set()
+        c.circle_guard_turn_used = False
         c.step_costs = []
         c.press_wound_used = False
         c.attacked_enemies_turn = set()
@@ -258,6 +268,10 @@ class StateOps:
             c.trackers = Trackers(0, 0, c.trackers.strain)
         c.opportunist_used = False
         c.opportunist_spent = 0
+        c.sand_in_the_eyes_hit = False
+        c.circled_enemies_turn = set()
+        c.circled_enemies_opp = set()
+        c.circle_guard_opp_used = False
         for o in self.state.combatants:
             o.tumbled_past = set()
             o.no_oa_until_phase_end = False
@@ -279,12 +293,19 @@ class StateOps:
             self._bump()
 
     def clear_phase_flags(self) -> None:
-        """Clear per-dash-phase Tumble coverage and Intercept no-OA flags."""
+        """Clear per-dash-phase Tumble coverage, Intercept no-OA, and Circle the Guard flags."""
         changed = False
         for o in self.state.combatants:
-            if o.tumbled_past or o.no_oa_until_phase_end:
+            if (
+                o.tumbled_past
+                or o.no_oa_until_phase_end
+                or o.circled_enemies_opp
+                or o.circle_guard_opp_used
+            ):
                 o.tumbled_past = set()
                 o.no_oa_until_phase_end = False
+                o.circled_enemies_opp = set()
+                o.circle_guard_opp_used = False
                 changed = True
         if changed:
             self._bump()
@@ -516,6 +537,103 @@ class StateOps:
         triggered in a dash phase, 2 if triggered during a turn)."""
         if turns > target.off_balance_turns:
             target.off_balance_turns = turns
+            self._bump()
+
+    def add_escalation(
+        self, target: CombatantState, amount: int, *, source: str, by: str
+    ) -> None:
+        """0.13.5 Sand in the Eyes / Disrupting Strike: increase target's escalation."""
+        if amount <= 0 or not target.active:
+            return
+        target.trackers = replace(
+            target.trackers, actions_this_turn=target.trackers.actions_this_turn + amount
+        )
+        if source == "sand_in_the_eyes":
+            target.sand_in_the_eyes_hit = True
+        self._emit(
+            EscalationAdded(target.id, amount, source, by, target.trackers.actions_this_turn)
+        )
+
+    def waive_closing_charge(self, c: CombatantState) -> None:
+        """0.13.5 Closing Charge (Barbarian T2): waive escalation from the first on-turn dash
+        ending within melee reach of an enemy."""
+        c.closing_charge_used = True
+        if c.trackers.actions_this_turn > 0:
+            c.trackers = replace(
+                c.trackers, actions_this_turn=c.trackers.actions_this_turn - 1
+            )
+        self._emit(AbilityUsed(c.id, "closing_charge", "turn", c.strain))
+
+    def mark_measured_tempo(self, c: CombatantState) -> None:
+        """0.13.5 Measured Tempo (Fighter T3): mark turn's first Duelist melee step waived."""
+        c.measured_tempo_used = True
+        self._emit(AbilityUsed(c.id, "measured_tempo", "turn", c.strain))
+
+    def record_circled(
+        self, c: CombatantState, enemies: Iterable[str], *, on_turn: bool
+    ) -> None:
+        """0.13.5 Circle the Guard (Rogue T3): record enemies circled during movement."""
+        ids = tuple(enemies)
+        if not ids:
+            return
+        if on_turn:
+            c.circled_enemies_turn.update(ids)
+        else:
+            c.circled_enemies_opp.update(ids)
+        self._bump()
+
+    def mark_circle_guard(self, c: CombatantState, *, on_turn: bool) -> None:
+        """0.13.5 Circle the Guard (Rogue T3): consume escalation freeze for turn / activation."""
+        if on_turn:
+            c.circle_guard_turn_used = True
+        else:
+            c.circle_guard_opp_used = True
+        self._emit(
+            AbilityUsed(c.id, "circle_the_guard", "turn" if on_turn else "off_turn", c.strain)
+        )
+
+    def mark_merciless_end_turn(self, c: CombatantState) -> None:
+        """0.13.5 Merciless (Rogue/Barbarian T3): end turn immediately after follow-up OA."""
+        c.merciless_ended_turn = True
+        self._emit(AbilityUsed(c.id, "merciless", "turn", c.strain))
+
+    def cancel_free_movement(self, c: CombatantState) -> None:
+        """0.13.5 Lock Down (Fighter T3): end mover's remaining on-turn free movement."""
+        if c.free_move_left > 0:
+            c.free_move_left = 0
+            self._bump()
+
+    def shift_hold(
+        self, c: CombatantState, source: str, transfers: Mapping[str, int]
+    ) -> None:
+        """0.13.5 Fluid Reserve (Monk T3): spend 1 held stamina from an enemy hold to move any
+        amount of its remaining stamina onto one or more other visible enemies."""
+        if not c.active:
+            raise RulesError(f"{c.id} is {c.status.value} and can't use Fluid Reserve")
+        have = c.holds.get(source, 0)
+        moved = sum(transfers.values())
+        if moved <= 0 or have < 1 + moved:
+            raise RulesError(f"{c.id} has {have} held on {source}, cannot spend 1 + move {moved}")
+        self.spend_hold(c, source, 1)
+        left = c.holds.get(source, 0) - moved
+        if left > 0:
+            c.holds[source] = left
+        else:
+            c.holds.pop(source, None)
+            self._emit(HoldEnded(c.id, source, "shifted", 0))
+        ordered: list[tuple[str, int]] = []
+        for tid, n in transfers.items():
+            if n <= 0:
+                continue
+            c.holds[tid] = c.holds.get(tid, 0) + n
+            ordered.append((tid, n))
+        self._emit(HoldShifted(c.id, source, tuple(ordered)))
+        self._emit(AbilityUsed(c.id, "fluid_reserve", "off_turn", c.strain))
+
+    def relocate_out_of_ally(self, c: CombatantState, cell: Cell) -> None:
+        """If stopped by Lock Down while passing through an ally's square, return to `cell`."""
+        if c.pos is not None and c.pos != cell:
+            c.pos = cell
             self._bump()
 
     # --- control effects (stub) ------------------------------------------------------

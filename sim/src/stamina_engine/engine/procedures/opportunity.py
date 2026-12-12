@@ -26,11 +26,15 @@ from stamina_engine.engine.events import (
     OpportunityUnavailable,
 )
 from stamina_engine.engine.procedures.melee import (
+    apply_disrupting_strike,
     armor_and_crits,
     declare_blocks,
     faced_armor,
+    heavy_impact_pierce,
     lose_hp,
+    offer_bind_the_blade,
     offer_interpose_and_intercept,
+    offer_shield_wall,
     offer_shove,
     reactions,
     roll,
@@ -52,6 +56,15 @@ cites = (
     "Ledger MV-5",
     "Review F9",
 )
+
+
+@dataclass(frozen=True)
+class OAResult:
+    """Outcome summary of an opportunity_attack call."""
+
+    acted: bool = False
+    locked_down: bool = False
+    injury: int = 0
 
 
 @dataclass
@@ -223,15 +236,21 @@ def _unable_reason(
 
 
 def opportunity_attack(
-    b: Battle, attacker: CombatantState, target: CombatantState, square: Cell, oa: OAContext
-) -> None:
+    b: Battle,
+    attacker: CombatantState,
+    target: CombatantState,
+    square: Cell,
+    oa: OAContext,
+    *,
+    is_movement: bool = False,
+) -> OAResult:
     if not attacker.active:
-        return
+        return OAResult()
     if attacker.no_oa_until_phase_end:
         b.ops.emit(
             OpportunityUnavailable(attacker.id, target.id, square, "no_oa_after_intercept")
         )
-        return
+        return OAResult()
     per_square = b.rules.opportunity.per_square()
     fin = attacker.gear.attributes.FIN
     # Hold rule: tokens on target (or reach_hold) add to cap (held-first <=0.13.2, choice 0.13.3+).
@@ -240,6 +259,7 @@ def opportunity_attack(
         if b.rules.opportunity.holds_on()
         else 0
     )
+    was_held = tokens > 0
     prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
     options = []
     caps = {}
@@ -278,7 +298,7 @@ def opportunity_attack(
                 attacker.id, target.id, square, _unable_reason(b, attacker, target, square, oa)
             )
         )
-        return  # nothing fits the cap and stamina: no request (Assumptions register)
+        return OAResult()  # nothing fits the cap and stamina: no request (Assumptions register)
     with b.context.frame(f"OA {attacker.id}->{target.id}"):
         request = TakeOA(
             attacker.id,
@@ -295,7 +315,7 @@ def opportunity_attack(
         answer = b.broker.take_oa(request)
         if answer.steps == 0:
             b.ops.emit(OpportunityDeclined(attacker.id, target.id, square))
-            return
+            return OAResult()
         option = next(o for o in options if o.weapon == answer.weapon)
         weapon = dict(_reaching(b, attacker, square))[answer.weapon]
         quote = option.quotes[answer.steps - 1]
@@ -308,14 +328,18 @@ def opportunity_attack(
         else:
             b.ops.spend(attacker, quote, "opportunity")
         oa.spend(attacker.id, quote.total - used)
+        hi_pierce = heavy_impact_pierce(attacker, weapon, answer.steps, is_oa=True)
         attack = roll(b, attacker, weapon, answer.steps)
         reactions(b, attacker, target, attack, weapon, allow_withdrawal=False)
         interpose_bonus = offer_interpose_and_intercept(
             b, attacker, target, attack, use_melee=True
         )
-        defense = target.gear.melee_defense + interpose_bonus
+        bind_bonus = offer_bind_the_blade(b, attacker, target, attack)
+        sw_attack = offer_shield_wall(b, attacker, target, attack, use_melee=True)
+        defense = target.gear.melee_defense + interpose_bonus + bind_bonus
+        faced = max(0, faced_armor(target, weapon) - hi_pierce)
         blocks = declare_blocks(
-            b, attacker, target, attack, defense=defense, armor=faced_armor(target, weapon)
+            b, attacker, target, sw_attack, defense=defense, armor=faced
         )
         if (
             blocks.grazing > 0
@@ -326,8 +350,24 @@ def opportunity_attack(
             b.ops.set_off_balance(target, turns)
             b.ops.ability_used(attacker, "off_balance", "opportunity", 0)
         outcome = armor_and_crits(
-            b, attacker, target, attack, blocks, defense=defense, pierce=weapon.piercing
+            b,
+            attacker,
+            target,
+            sw_attack,
+            blocks,
+            defense=defense,
+            pierce=weapon.piercing + hi_pierce,
         )
         lose_hp(b, target, outcome)
+        apply_disrupting_strike(b, attacker, target, outcome.injury, "opportunity")
+        locked_down = (
+            is_movement
+            and was_held
+            and outcome.injury >= 1
+            and "lock_down" in attacker.profile.abilities
+        )
+        if locked_down:
+            b.ops.ability_used(attacker, "lock_down", "opportunity", 0)
         if b.outcome is None and outcome.injury >= 1:
             offer_shove(b, attacker, [target])
+        return OAResult(acted=True, locked_down=locked_down, injury=outcome.injury)

@@ -368,13 +368,28 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         id="steady_aim",
         name="Steady Aim",
         trees=(("fighter", 2), ("rogue", 1)),
-        summary="Spend stamina held on your target to pay for non-escalating aim steps.",
+        summary="On your turn, spend stamina held on your target for non-escalating aim steps.",
         details=(
-            "When shooting a creature you hold, spend held stamina to pay for aim steps.",
+            "On your turn (in 0.13.5+), when shooting a creature you hold, spend held stamina to "
+            "pay for aim steps.",
             "Each aim step paid entirely from held stamina costs 1 + current escalation (after "
-            "the shot) + armor/prone extras and does not add to escalation.",
+            "the shot) + armor shortfall and does not add to escalation.",
             "Spent held stamina is gone; the hold ends only if reduced to 0.",
         ),
+    ),
+    TreeAbilitySpec(
+        id="heavy_impact",
+        name="Heavy Impact",
+        trees=(("fighter", 2), ("barbarian", 2)),
+        summary=(
+            "Heavy melee attacks committing 3+ steps (2+ at STR 3, 1+ at STR 5) gain Piercing 1."
+        ),
+        details=(
+            "Melee attacks with a heavy melee weapon (base cost 3) that commit at least 3 steps "
+            "(2+ at STR 3+, or 1+ at STR 5+) gain Piercing 1 (stacks with crits and Piercing).",
+            "At STR 5+, also applies to opportunity attacks made with a heavy melee weapon.",
+        ),
+        added_in="v0_13_5",
     ),
     TreeAbilitySpec(
         id="stand_your_ground",
@@ -415,6 +430,80 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "below ready + held + returning, excess stamina is still dropped regardless of Will.",
         ),
     ),
+    TreeAbilitySpec(
+        id="lock_down",
+        name="Lock Down",
+        trees=(("fighter", 3),),
+        prereqs=("hard_to_shake",),
+        summary=(
+            "Movement OA vs a held foe dealing ≥1 HP stops them in place and ends free move "
+            "or 1 dash."
+        ),
+        details=(
+            "Prerequisite: Hard to Shake. When a creature you hold provokes a melee OA by leaving "
+            "a threatened square and takes ≥1 HP damage, it stays in the square it tried to leave.",
+            "Free movement: loses all remaining free movement for the turn (may still dash).",
+            "Dashing: cancels at most that single dash (stamina & escalation kept); any unstarted "
+            "declared dashes are not taken so it may choose whether to dash again.",
+            "Still triggers if spending held stamina on that OA empties the hold.",
+        ),
+        added_in="v0_13_5",
+    ),
+    TreeAbilitySpec(
+        id="shield_wall",
+        name="Shield Wall",
+        trees=(("fighter", 3),),
+        prereqs=("interpose",),
+        attr_prereqs=(("STR", 3),),
+        summary=(
+            "Requires STR 3: hold stamina on allies; spend 1 then 2 held stam for up to 2 "
+            "shield blocks."
+        ),
+        details=(
+            "Prerequisites: Interpose and Strength 3. At end of turn, you may place held stamina "
+            "on allies as well as enemies (normal Hold rules; Hold the Line remains enemy-only).",
+            "While using a shield, when an enemy attacks an adjacent held ally (or one reached via "
+            "Intercept), spend 1 then 2 held stamina on that ally in Step 4 (non-action) for up to "
+            "2 perfect blocks using your Defense (+ ally cover) without raising ally block "
+            "escalation.",
+            "Works even if the ally carries a shield; combinable with Interpose/Intercept; max 1 "
+            "Shield Wall per attack.",
+        ),
+        added_in="v0_13_5",
+    ),
+    TreeAbilitySpec(
+        id="bind_the_blade",
+        name="Bind the Blade",
+        trees=(("fighter", 3),),
+        prereqs=("duelist",),
+        attr_prereqs=(("FIN", 2),),
+        summary="Requires FIN 2: in Duelist grip, spend 1 held stam on a melee attacker for +1 MD.",
+        details=(
+            "Prerequisites: Duelist and Finesse 2. While meeting Duelist's empty-off-hand "
+            "requirement, when a held enemy makes a melee attack against you, spend 1 held stamina "
+            "on that attacker in Step 4 (not an action; once per attack) for +1 Melee Defense.",
+            "Shrinks that hold as usual; usable per held attacker.",
+        ),
+        added_in="v0_13_5",
+    ),
+    TreeAbilitySpec(
+        id="measured_tempo",
+        name="Measured Tempo",
+        trees=(("fighter", 3),),
+        prereqs=("duelist",),
+        attr_prereqs=(("FIN", 3),),
+        summary=(
+            "Requires FIN 3: in Duelist grip, your first melee attack step on your turn doesn't "
+            "escalate."
+        ),
+        details=(
+            "Prerequisites: Duelist and Finesse 3. While meeting Duelist's empty-off-hand "
+            "requirement, once on your turn your first melee attack step does not increase "
+            "escalation.",
+            "Still pays current escalation and any armor STR shortfall as usual.",
+        ),
+        added_in="v0_13_5",
+    ),
     # --- Rogue (Tier 1 -> Tier 3) ---
     TreeAbilitySpec(
         id="riposte",
@@ -439,6 +528,25 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "phase—even against Hard to Shake.",
             "Does not cover non-movement OA triggers such as shooting in melee.",
         ),
+    ),
+    TreeAbilitySpec(
+        id="sand_in_the_eyes",
+        name="Sand in the Eyes",
+        trees=(("rogue", 1),),
+        attr_prereqs=(("CUN", 1),),
+        summary=(
+            "Requires CUN 1 + free hand: base-1 action on adjacent foe adds +1 escalation "
+            "(1/round)."
+        ),
+        details=(
+            "Prerequisite: Cunning 1. While you have at least one free hand, on your turn—or in "
+            "place of a melee attack during Opportunist (within its cap and eligible for its "
+            "slip)—take an action (base 1 + escalation + armor shortfall) targeting an adjacent "
+            "enemy (reach 1).",
+            "Increases that enemy's escalation by +1 until the end of its next turn (at most once "
+            "between its turns, even from different attackers).",
+        ),
+        added_in="v0_13_5",
     ),
     TreeAbilitySpec(
         id="quick_hands",
@@ -519,9 +627,66 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "Prerequisites: Slip Away and Cunning 4. When reacting with Slip Away, gain +2 Melee "
             "Defense against that melee attack (instead of +1).",
             "When diving in reaction to a ranged attack, gain +2 Ranged Defense (instead of +1; "
-            "Prone's +1 still doesn't stack, while cover and Duck and Roll still stack).",
+            "cover and Duck and Roll still stack).",
         ),
         added_in="v0_13_4",
+    ),
+    TreeAbilitySpec(
+        id="hit_and_run",
+        name="Hit and Run",
+        trees=(("rogue", 3),),
+        summary="Move up to dash distance before, after, or split around any Opportunist action.",
+        details=(
+            "Broadens Opportunist's free dash-distance slip to any Opportunist action (melee "
+            "attack, ranged shot, or Sand in the Eyes), movable before, after, or split around it.",
+            "Declare and pay before moving; melee/Sand must end pre-action movement in reach or "
+            "the action is lost with no post-action movement. Normal OAs apply to all movement.",
+        ),
+        added_in="v0_13_5",
+    ),
+    TreeAbilitySpec(
+        id="pinpoint_aim",
+        name="Pinpoint Aim",
+        trees=(("rogue", 3),),
+        summary="Up to 1 ranged aim die per shot can crit (using the d6 Critical Range Table).",
+        details=(
+            "Your ranged aim dice (free aim die and bought aim steps) can be critical dice using "
+            "the d6 row of the Critical Range Table.",
+            "At most one aim die can count as a critical die per shot (in addition to any crit on "
+            "the weapon's damage die). Ignores 1 armor and adds +1 HP if damage gets through.",
+        ),
+        added_in="v0_13_5",
+    ),
+    TreeAbilitySpec(
+        id="merciless",
+        name="Merciless",
+        trees=(("rogue", 3), ("barbarian", 3)),
+        summary=(
+            "Once/turn after melee HP damage, make an OA on that foe (ends your turn "
+            "immediately)."
+        ),
+        details=(
+            "Once on your turn, immediately after a non-OA melee attack deals ≥1 HP damage to an "
+            "enemy in melee reach, you may make an opportunity attack against it.",
+            "Doing so immediately ends your turn straight into end-of-turn holds and recovery "
+            "(forfeiting remaining free movement or actions). Follows normal OA rules.",
+        ),
+        added_in="v0_13_5",
+    ),
+    TreeAbilitySpec(
+        id="circle_the_guard",
+        name="Circle the Guard",
+        trees=(("rogue", 3),),
+        attr_prereqs=(("CUN", 3),),
+        summary="Requires CUN 3: circling a foe waives escalation on your first melee step vs it.",
+        details=(
+            "Prerequisite: Cunning 3. On your turn or during Opportunist, when you leave a square "
+            "adjacent to or threatened by an enemy and end in melee reach of it, your first melee "
+            "attack step against it doesn't increase escalation.",
+            "Still pays current escalation and armor shortfall; at most once on your turn and once "
+            "per Opportunist activation.",
+        ),
+        added_in="v0_13_5",
     ),
     # --- Monk (Tier 1 -> Tier 3) ---
     TreeAbilitySpec(
@@ -579,6 +744,17 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         ),
     ),
     TreeAbilitySpec(
+        id="swift_step",
+        name="Swift Step",
+        trees=(("monk", 2),),
+        summary="Each dash moves you +1 additional square (2 + odd AGI, up to 5).",
+        details=(
+            "Adds +1 square to every dash (on your turn, in dash phases, and ranged dives; no "
+            "armor restriction).",
+        ),
+        added_in="v0_13_5",
+    ),
+    TreeAbilitySpec(
         id="release_the_breath",
         name="Release the Breath",
         trees=(("monk", 3),),
@@ -601,6 +777,39 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "attack instead of 2 (also applies to ranged attacks when using Deflect Missiles).",
         ),
         added_in="v0_13_4",
+    ),
+    TreeAbilitySpec(
+        id="fluid_reserve",
+        name="Fluid Reserve",
+        trees=(("monk", 3),),
+        summary=(
+            "In a dash phase, spend 1 held stam on an enemy to move remaining hold to other "
+            "visible foes."
+        ),
+        details=(
+            "During any dash phase (in initiative order, satisfies priority commitment, combinable "
+            "in bundled activation), spend 1 held stamina from an individual enemy hold (not Hold "
+            "the Line) to move any amount of its remaining stamina onto 1+ other enemies you can "
+            "see.",
+            "Not an action (no escalation); repeatable while you have held stamina to spend.",
+            "Cannot create holds from ready stamina or return held stamina to ready.",
+        ),
+        added_in="v0_13_5",
+    ),
+    TreeAbilitySpec(
+        id="disrupting_strike",
+        name="Disrupting Strike",
+        trees=(("monk", 3),),
+        summary=(
+            "Whenever your melee attack deals ≥1 HP damage to an enemy, increase its escalation "
+            "by +1."
+        ),
+        details=(
+            "Whenever a melee attack you make (including OAs) deals ≥1 HP damage to an enemy "
+            "(after blocks and armor), increase that enemy's escalation by +1.",
+            "Resets normally when the target's turn ends; no per-turn or per-target cap.",
+        ),
+        added_in="v0_13_5",
     ),
     # --- Barbarian (Tier 1 -> Tier 3) ---
     TreeAbilitySpec(
@@ -638,6 +847,18 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "Cannot take you below 1 HP; losing HP this way ends your holds and lowers max "
             "stamina (blocks/armor don't apply).",
         ),
+    ),
+    TreeAbilitySpec(
+        id="closing_charge",
+        name="Closing Charge",
+        trees=(("barbarian", 2),),
+        summary="On your turn, your first dash ending in melee reach of an enemy doesn't escalate.",
+        details=(
+            "On your turn, your first dash that ends within your melee reach of an enemy does not "
+            "increase your escalation.",
+            "You still pay the dash's normal stamina cost (including armor dash cost & shortfall).",
+        ),
+        added_in="v0_13_5",
     ),
     TreeAbilitySpec(
         id="cornered",
@@ -740,11 +961,26 @@ def _requirement_label(tree: str, tier: int, unlocks_tier: int | None) -> str:
     return f"{tname} Tier 3 ({t3})"
 
 
+_ABILITY_VERSIONS: dict[str, int] = {"v0_13_3": 0, "v0_13_4": 1, "v0_13_5": 2}
+
+
 def is_ability_in_version(spec: TreeAbilitySpec, version: str) -> bool:
-    """Whether `spec` is part of the class-tree catalog in `version` ('v0_13_3' or 'v0_13_4')."""
-    if version == "v0_13_3":
-        return spec.added_in == "v0_13_3"
-    return spec.shelved_in != version
+    """Whether `spec` is part of the class-tree catalog in `version`."""
+    ver = _ABILITY_VERSIONS.get(version, 0)
+    if _ABILITY_VERSIONS.get(spec.added_in, 0) > ver:
+        return False
+    return not (
+        spec.shelved_in is not None and _ABILITY_VERSIONS.get(spec.shelved_in, 999) <= ver
+    )
+
+
+def heavy_impact_min_steps(strength: int) -> int:
+    """Heavy Impact (Fighter/Barbarian T2): minimum melee steps for Piercing 1 by Strength."""
+    if strength >= 5:
+        return 1
+    if strength >= 3:
+        return 2
+    return 3
 
 
 def missing_prereqs(
@@ -802,8 +1038,12 @@ def validate_tree_abilities(
         if check_prereqs and is_tree_ability_active(aid, in_fight_cores=in_fight_cores):
             spec = TREE_ABILITIES[aid]
             if version is not None and not is_ability_in_version(spec, version):
-                if spec.shelved_in == version:
-                    errors.append(f"{spec.name} was shelved in {version}")
+                if (
+                    spec.shelved_in is not None
+                    and _ABILITY_VERSIONS.get(spec.shelved_in, 999)
+                    <= _ABILITY_VERSIONS.get(version, 0)
+                ):
+                    errors.append(f"{spec.name} was shelved in {spec.shelved_in}")
                 else:
                     errors.append(f"{spec.name} is not available in {version}")
                 continue
@@ -811,7 +1051,7 @@ def validate_tree_abilities(
     return errors
 
 
-def tree_schema(version: str = "v0_13_4") -> dict[str, object]:
+def tree_schema(version: str = "v0_13_5") -> dict[str, object]:
     """Structured class-tree catalog for UI / API consumers."""
     by_tree: dict[str, dict[str, list[dict[str, object]]]] = {
         t: {"tier1": [], "tier2_unlock": [], "tier2": [], "tier3_unlock": [], "tier3": []}

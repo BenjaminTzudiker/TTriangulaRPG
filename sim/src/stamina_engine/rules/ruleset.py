@@ -693,7 +693,30 @@ def v0_13_4() -> RuleSet:
     )
 
 
-BASELINE = "v0.13.4"
+def v0_13_5() -> RuleSet:
+    """Packet 0.13.5: 0.13.4 with Prone and in-place dive-prone ranged reactions shelved
+    (movement.prone_enabled = false, ranged.reaction_dive_prone = false), Steady Aim restricted
+    to shots on your turn (resources.steady_aim_turn_only = true), and 14 new class-tree
+    abilities added (Heavy Impact, Lock Down, Shield Wall, Bind the Blade, Measured Tempo,
+    Sand in the Eyes, Hit and Run, Pinpoint Aim, Merciless, Circle the Guard, Swift Step,
+    Fluid Reserve, Disrupting Strike, Closing Charge; resources.abilities_version = 'v0_13_5')."""
+    base = v0_13_4()
+    assert isinstance(base.movement, V09Movement)
+    assert isinstance(base.ranged, V09Ranged)
+    assert isinstance(base.resources, V09Resources)
+    return base.with_(
+        name="v0.13.5",
+        movement=dataclasses.replace(base.movement, prone_enabled=False),
+        ranged=dataclasses.replace(base.ranged, reaction_dive_prone=False),
+        resources=dataclasses.replace(
+            base.resources,
+            abilities_version="v0_13_5",
+            steady_aim_turn_only=True,
+        ),
+    )
+
+
+BASELINE = "v0.13.5"
 """The preset the engine's scenarios, suites and defaults use: the current packet. Moving the
 baseline to a new packet version is this one line (and the pinned hashes it moves)."""
 
@@ -724,6 +747,7 @@ PRESETS: dict[str, Callable[[], RuleSet]] = {
     "v0.13.2": v0_13_2,
     "v0.13.3": v0_13_3,
     "v0.13.4": v0_13_4,
+    "v0.13.5": v0_13_5,
     "review-candidate": review_candidate,
     "review-sim": review_sim,
     "exp-0.11.0": exp_0_11_0,

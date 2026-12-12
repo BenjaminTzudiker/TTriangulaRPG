@@ -31,7 +31,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 
-from stamina_engine.agents.ability_policy import AbilityPolicy, is_riposte
+from stamina_engine.agents.ability_policy import AbilityPolicy, is_merciless, is_riposte
 from stamina_engine.agents.blocking import solver_blocks
 from stamina_engine.agents.decisions import (
     AbilityRequest,
@@ -1199,15 +1199,16 @@ class TacticalAgent:
         spare = min(request.stamina, max(0, request.stamina + me.profile.recovery - 6))
         if spare <= 0:
             return Holds()
+        enemy_targets = [t for t in request.targets if obs.view(t).team != me.team]
         if obs.field is not None and me.pos is not None:
             in_reach_cells = reach_cells(obs.field, me.pos, weapon.reach, self.rules.grid)
             candidates = [
                 obs.view(t)
-                for t in request.targets
+                for t in enemy_targets
                 if obs.view(t).pos is not None and obs.view(t).pos in in_reach_cells
             ]
         else:
-            candidates = [obs.view(t) for t in request.targets]
+            candidates = [obs.view(t) for t in enemy_targets]
         pressured = [
             v
             for v in candidates
@@ -1237,13 +1238,14 @@ class TacticalAgent:
         weapon = primary_melee_weapon(me.gear)
         if weapon is None or weapon.ranged:
             return Holds()
+        enemy_targets = [t for t in request.targets if obs.view(t).team != me.team]
         if obs.field is not None and me.pos is not None:
             board = Board(obs, self.rules)
             melee_threats = board.engagers(me.pos)
             in_reach_cells = reach_cells(obs.field, me.pos, weapon.reach, self.rules.grid)
             in_reach = [
                 obs.view(t)
-                for t in request.targets
+                for t in enemy_targets
                 if obs.view(t).pos is not None and obs.view(t).pos in in_reach_cells
             ]
         else:
@@ -1251,7 +1253,7 @@ class TacticalAgent:
             melee_threats = sum(
                 1 for o in obs.others if o.team != me.team and o.status == "active"
             )
-            in_reach = [obs.view(t) for t in request.targets]
+            in_reach = [obs.view(t) for t in enemy_targets]
         if not in_reach:
             return Holds()
 
@@ -1358,7 +1360,9 @@ class TacticalAgent:
         return avoid_worth_it(request, self.rules, self.w)
 
     def take_oa(self, request: TakeOA) -> OATake:
-        if self.abilities is None and is_riposte(request.context):
+        if self.abilities is None and (
+            is_riposte(request.context) or is_merciless(request.context)
+        ):
             return OATake()
         return sized_oa(request, self.commit)
 
@@ -1533,6 +1537,24 @@ class TacticalAgent:
         values only this shot's blocks, not where it ends up (Assumptions register)."""
         if request.intercept_target is not None:
             return self._intercept(request)
+        if request.hit_and_run:
+            if self.abilities is None or request.observation.field is None:
+                return Pass()
+            obs = request.observation
+            me = obs.me
+            if me.pos is None or not request.moves.destinations:
+                return Pass()
+            board = Board(obs, self.rules)
+            cur_eng = board.engagers(me.pos)
+            routes = board.routes(request.moves, request.moves.max_squares)
+            safer = [
+                (board.engagers(c, moved=True), len(r.path), r.path)
+                for c, r in routes.items()
+                if r.path and r.total == 0 and board.engagers(c, moved=True) < cur_eng
+            ]
+            if safer:
+                return Move(min(safer)[2])
+            return Pass()
         if request.melee_dive_bonus > 0 and self.abilities is None:
             return Pass()
         if self.abilities is not None:

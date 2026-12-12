@@ -15,9 +15,9 @@ next: "[[Defined Terms]]"
 
 ## Stamina Costs
 
-*Restates [[Melee Attacks]], [[Actions and Escalation]], [[Ranged Attacks]], [[Aim]], [[Dash]], [[Opportunity Attacks]], [[Holds]], [[Dying and Death]], [[Blocking]], [[Drawing Weapons]], [[Shields]], [[Armor]] and [[Conditions and Control Effects]].*
+*Restates [[Melee Attacks]], [[Actions and Escalation]], [[Ranged Attacks]], [[Aim]], [[Dash]], [[Opportunity Attacks]], [[Holds]], [[Dying and Death]], [[Blocking]], [[Drawing Weapons]], [[Shields]] and [[Armor]].*
 
-**Escalation:** +1 per action you've taken since your last turn ended. It resets when your turn ends. Wearing armor below its Strength requirement adds +1 stamina to every action per point of Strength short (see [[Armor]]). While **[[Conditions and Control Effects#Prone|prone]]**, every attack step (including opportunity attacks), ranged shot, aim step, spell and block costs **+1 stamina**.
+**Escalation:** +1 per action you've taken since your last turn ended. It resets when your turn ends. Wearing armor below its Strength requirement adds +1 stamina to every action per point of Strength short (see [[Armor]]).
 
 | What | Cost | An action? |
 |---|---|---|

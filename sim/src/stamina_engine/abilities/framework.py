@@ -49,6 +49,8 @@ WINDOWS = frozenset(
         "reactions",
         "on_melee_wound",
         "ally_attacked",
+        "shield_wall",
+        "bind_the_blade",
         "resist_forced_move",
         "drive_through",
     }
@@ -82,14 +84,21 @@ IN_FIGHT_CORES: dict[str, tuple[str, ...]] = {
 }
 
 
+TREE_ABILITY_VARIANTS: dict[str, tuple[str, ...]] = {
+    "shield_wall": ("shield_wall_1", "shield_wall_2"),
+}
+
+
 def effective_abilities(b: "Battle", c: "CombatantState") -> tuple[str, ...]:
-    """Resolve a combatant's core ability names for the active ruleset's cores_mode."""
+    """Resolve a combatant's core and multi-option tree ability names for the active ruleset."""
     if b.rules.resources.core_abilities_mode() != "in_fight":
         return c.profile.abilities
     out: list[str] = []
     for name in c.profile.abilities:
         if name in IN_FIGHT_CORES:
             out.extend(IN_FIGHT_CORES[name])
+        elif name in TREE_ABILITY_VARIANTS:
+            out.extend(TREE_ABILITY_VARIANTS[name])
         else:
             out.append(name)
     return tuple(out)

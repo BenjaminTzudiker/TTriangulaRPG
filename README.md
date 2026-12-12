@@ -1,6 +1,6 @@
 # TTriangulaRPG
 
-A tactical fantasy tabletop RPG in active playtesting (currently **Playtest Packet 0.13.4**), built around a regenerating **stamina** system—together with a deterministic Python rules simulator and a playable multiplayer web arena.
+A tactical fantasy tabletop RPG in active playtesting, built around a regenerating **stamina** system—together with a deterministic Python rules simulator and a playable multiplayer web arena.
 
 ## What the Game Is
 
@@ -63,7 +63,7 @@ uv run se play src/stamina_engine/data/scenarios/party_3v3.toml --as fighter --l
 uv run se load --session session.jsonl                                 # decision-load report
 ```
 
-Every historical packet preset (`v0.9` through `v0.13.4`) is preserved alongside its digest so past results remain reproducible.
+Every historical packet preset (from `v0.9` onward) is preserved alongside its digest so past results remain reproducible.
 
 ## Checks & Contributing
 

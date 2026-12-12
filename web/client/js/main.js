@@ -11,7 +11,7 @@ import { TabletopView } from "./tabletop_view.js";
 
 const DEFAULT_MATCH_SPEC = {
   name: "custom-chokepoint-clash",
-  ruleset: "v0.13.4",
+  ruleset: "v0.13.5",
   map: "chokepoint",
   seed: 42,
   combatants: [
@@ -45,6 +45,9 @@ const ui = {
   hoverPreview: null, // { who, stamCost, hpLoss }
   draftPath: [],
   draftSlipTarget: null,
+  draftSlipAction: "attack",
+  draftFluidSource: null,
+  draftFluidTransfers: {},
   dropProneAfterMove: false,
   draftHolds: {},
   draftReachHold: 0,
@@ -177,6 +180,9 @@ function resetDraftsForPrompt(snap) {
   ui.hoverPreview = null;
   ui.draftPath = [];
   ui.draftSlipTarget = null;
+  ui.draftSlipAction = "attack";
+  ui.draftFluidSource = null;
+  ui.draftFluidTransfers = {};
   ui.dropProneAfterMove = false;
   ui.draftHolds = {};
   ui.draftReachHold = 0;
@@ -638,17 +644,20 @@ const board = new TacticalBoard(els.canvas, els.canvasTooltip, {
       return;
     }
     ui.draftSlipTarget = ui.draftSlipTarget === tid ? null : tid;
+    ui.draftSlipAction = "attack";
     redraw();
   },
-  onClickSlipDest: (tid, dest) => {
+  onClickSlipDest: (tid, dest, actionKind = "attack") => {
     const req = getActiveRequest(snapshot);
     const key = `${dest[0]},${dest[1]}`;
     const path = req?.hints?.opportunist_slip_paths?.[key];
     ui.draftSlipTarget = null;
+    ui.draftSlipAction = "attack";
+    const act = actionKind || "attack";
     actions.submit(
       path
-        ? { action: "attack", target: tid, slip_path: path }
-        : { action: "attack", target: tid, slip_dest: dest }
+        ? { action: act, target: tid, slip_path: path }
+        : { action: act, target: tid, slip_dest: dest }
     );
   },
   onClickShootTarget: (tid) => actions.submit({ action: "shoot", target: tid }),

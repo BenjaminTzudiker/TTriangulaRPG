@@ -7,6 +7,7 @@ import { CharacterCreator } from "./character_creator.js";
 import { bindHotkeys } from "./hotkeys.js";
 import { renderCombatLog, renderCommandDeck, renderRoster, renderTopBar } from "./hud.js";
 import { ScenarioCreator } from "./scenario_creator.js";
+import { TabletopView } from "./tabletop_view.js";
 
 const DEFAULT_MATCH_SPEC = {
   name: "custom-chokepoint-clash",
@@ -22,6 +23,7 @@ const DEFAULT_MATCH_SPEC = {
 const identity = getPlayerIdentity();
 let catalog = null;
 let currentRoomId = null;
+let activeRoomType = null; // "tactical" | "tabletop"
 let unsubscribeSSE = null;
 let snapshot = null;
 let promptStartedAt = performance.now();
@@ -73,8 +75,14 @@ const els = {
   characterView: document.getElementById("character-view"),
   scenarioView: document.getElementById("scenario-view"),
   arenaView: document.getElementById("arena-view"),
+  tabletopView: document.getElementById("tabletop-view"),
   globalToast: document.getElementById("global-toast"),
   playerNameInput: document.getElementById("player-name-input"),
+  roomTypePicker: document.getElementById("room-type-picker"),
+  seedFieldWrap: document.getElementById("seed-field-wrap"),
+  aiPresetFieldWrap: document.getElementById("ai-preset-field-wrap"),
+  aiDelayFieldWrap: document.getElementById("ai-delay-field-wrap"),
+  createRoomSubmitBtn: document.getElementById("create-room-submit-btn"),
   createModeTabs: document.getElementById("create-mode-tabs"),
   scenarioModeFields: document.getElementById("scenario-mode-fields"),
   specModeFields: document.getElementById("spec-mode-fields"),
@@ -790,23 +798,40 @@ function redraw() {
 // --- Routing & Room Lifecycle --------------------------------------------------------
 
 function setActiveView(view) {
-  const inArena = view === "arena";
-  els.appNav?.classList.toggle("hidden", inArena);
+  const inRoom = view === "arena" || view === "tabletop";
+  els.appNav?.classList.toggle("hidden", inRoom);
   els.homeView.classList.toggle("hidden", view !== "home");
   els.characterView?.classList.toggle("hidden", view !== "characters");
   els.scenarioView?.classList.toggle("hidden", view !== "scenarios");
-  els.arenaView.classList.toggle("hidden", !inArena);
+  els.arenaView.classList.toggle("hidden", view !== "arena");
+  els.tabletopView?.classList.toggle("hidden", view !== "tabletop");
   els.appNavTabs?.querySelectorAll("[data-nav]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.nav === view);
   });
 }
+
+const tabletopController = new TabletopView(els.tabletopView, {
+  onBackHome: () => goHome(true),
+  onToast: showToast,
+  getIdentity: () => identity,
+  onIdentityNameChange: (clean) => {
+    identity.name = clean;
+    if (els.playerNameInput) els.playerNameInput.value = clean;
+    if (els.arenaNameInput) els.arenaNameInput.value = clean;
+  },
+  getCatalog: () => catalog,
+});
 
 function leaveActiveRoom() {
   if (unsubscribeSSE) {
     unsubscribeSSE();
     unsubscribeSSE = null;
   }
+  if (activeRoomType === "tabletop") {
+    tabletopController.close();
+  }
   currentRoomId = null;
+  activeRoomType = null;
   snapshot = null;
   ui.coverData = null;
   coverCache.clear();
@@ -823,19 +848,35 @@ async function openRoom(roomId, pushUrl = true) {
     history.pushState({ roomId }, "", `/room/${encodeURIComponent(roomId)}`);
   }
 
-  setActiveView("arena");
-
   try {
     const snap = await api.joinRoom(roomId, identity.id, identity.name);
-    applySnapshot(snap);
-    unsubscribeSSE = api.subscribe(
-      roomId,
-      identity.id,
-      (liveSnap) => applySnapshot(liveSnap),
-      (status) => {
-        if (status === "reconnecting") showToast("Reconnecting to room stream...", "info");
-      }
-    );
+    const isTabletop = snap.room?.room_type === "tabletop";
+    activeRoomType = isTabletop ? "tabletop" : "tactical";
+    if (isTabletop) {
+      setActiveView("tabletop");
+      tabletopController.open(roomId, snap);
+      unsubscribeSSE = api.subscribe(
+        roomId,
+        identity.id,
+        (liveSnap) => tabletopController.applySnapshot(liveSnap),
+        (status) => {
+          if (status === "reconnecting") {
+            tabletopController.showToast("Reconnecting to tabletop stream...", "info");
+          }
+        }
+      );
+    } else {
+      setActiveView("arena");
+      applySnapshot(snap);
+      unsubscribeSSE = api.subscribe(
+        roomId,
+        identity.id,
+        (liveSnap) => applySnapshot(liveSnap),
+        (status) => {
+          if (status === "reconnecting") showToast("Reconnecting to room stream...", "info");
+        }
+      );
+    }
   } catch (err) {
     showToast(`Could not open room: ${err.message}`);
     goHome(true);
@@ -932,7 +973,11 @@ async function refreshRooms() {
       .map(
         (r) => `<div class="room-row">
           <div>
-            <div class="room-row-title">${r.title} <span class="badge">${r.phase}</span></div>
+            <div class="room-row-title">${r.title} ${
+              r.room_type === "tabletop"
+                ? `<span class="badge badge-tabletop">TABLETOP</span>`
+                : `<span class="badge">${r.phase}</span>`
+            }</div>
             <div class="room-row-sub">#${r.room_id} · ${r.scenario} · ${r.ruleset} · R${r.round} · ${r.players}p</div>
           </div>
           <button class="btn btn-sm btn-primary" data-join-room="${r.room_id}">Join</button>
@@ -1065,6 +1110,31 @@ els.arenaNameInput.addEventListener("change", async () => {
 });
 
 let createMode = "scenario";
+let createRoomType = "tactical";
+
+function syncCreateRoomTypeUI() {
+  const isTT = createRoomType === "tabletop";
+  els.roomTypePicker?.querySelectorAll("[data-room-type]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.roomType === createRoomType);
+  });
+  els.seedFieldWrap?.classList.toggle("hidden", isTT);
+  els.aiPresetFieldWrap?.classList.toggle("hidden", isTT);
+  els.aiDelayFieldWrap?.classList.toggle("hidden", isTT);
+  if (els.createRoomSubmitBtn) {
+    els.createRoomSubmitBtn.textContent = isTT
+      ? "Open Tabletop Sandbox"
+      : "Create & Enter Room";
+  }
+}
+
+els.roomTypePicker?.querySelectorAll("[data-room-type]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    createRoomType = btn.dataset.roomType || "tactical";
+    syncCreateRoomTypeUI();
+  });
+});
+syncCreateRoomTypeUI();
+
 els.createModeTabs.querySelectorAll(".seg-tab").forEach((tab) => {
   tab.addEventListener("click", () => {
     createMode = tab.dataset.mode;
@@ -1090,22 +1160,26 @@ els.createRoomForm.addEventListener("submit", async (e) => {
       const defaultTitle = scMeta?.source === "custom" ? scMeta.name : selectedId;
       payload = {
         scenario: selectedId,
+        room_type: createRoomType,
         ruleset: els.rulesetSelect.value,
         title: els.roomTitleInput.value.trim() || defaultTitle,
         ai_delay_ms: Number(els.aiDelaySelect.value),
         player_id: identity.id,
         player_name: identity.name,
       };
-      if (els.seedInput.value.trim() !== "") {
-        payload.seed = Number(els.seedInput.value);
-      }
-      const aiPresetId = els.aiPresetSelect?.value;
-      if (aiPresetId && aiPresetId !== "__scenario__") {
-        const found = (catalog?.ai_presets || []).find((p) => p.id === aiPresetId);
-        if (found) payload.ai_agent = found.spec;
+      if (createRoomType !== "tabletop") {
+        if (els.seedInput.value.trim() !== "") {
+          payload.seed = Number(els.seedInput.value);
+        }
+        const aiPresetId = els.aiPresetSelect?.value;
+        if (aiPresetId && aiPresetId !== "__scenario__") {
+          const found = (catalog?.ai_presets || []).find((p) => p.id === aiPresetId);
+          if (found) payload.ai_agent = found.spec;
+        }
       }
     } else {
       payload = JSON.parse(els.specJson.value);
+      payload.room_type = createRoomType;
       payload.title = els.roomTitleInput.value.trim() || payload.name || "Custom Match";
       payload.ai_delay_ms = Number(els.aiDelaySelect.value);
       payload.player_id = identity.id;
@@ -1129,8 +1203,8 @@ els.modeToggleBtn.addEventListener("click", () => {
   redraw();
   showToast(
     ui.mode === "tabletop"
-      ? "Tabletop Mode: manual blocks, hidden threats, draggable hold chips"
-      : "Tactical Mode: full previews, threat overlays, and block frontier",
+      ? "Minimal Assists: manual block inputs, hidden threats, draggable hold chips"
+      : "Full Assists: complete previews, threat overlays, and block frontier",
     "info"
   );
 });
@@ -1284,7 +1358,7 @@ els.logCompactToggle.addEventListener("change", () => {
 
 bindHotkeys(
   () => ({
-    inArena: currentRoomId !== null,
+    inArena: currentRoomId !== null && activeRoomType === "tactical",
     snap: snapshot,
     ui,
     helpOpen: ui.helpOpen,

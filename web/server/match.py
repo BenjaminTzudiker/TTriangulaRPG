@@ -48,6 +48,7 @@ from web.server.protocol import (
     full_request,
     request_kind,
 )
+from web.server.tabletop import TabletopRoom
 
 _AGENT_METHODS = frozenset(
     {
@@ -1459,6 +1460,7 @@ class Room:
         with self.lock:
             return {
                 "room_id": self.room_id,
+                "room_type": "tactical",
                 "title": self.title,
                 "scenario": self.scenario.name,
                 "ruleset": self.scenario.rules.name,
@@ -2398,6 +2400,7 @@ class Room:
             return {
                 "room": {
                     "room_id": self.room_id,
+                    "room_type": "tactical",
                     "title": self.title,
                     "scenario": self.scenario.name,
                     "seed": self.seed,
@@ -2631,6 +2634,9 @@ class Room:
             return "\n".join(lines) + "\n"
 
 
+AnyRoom = Room | TabletopRoom
+
+
 class RoomManager:
     """In-memory + optional JSON-on-disk registry of active multiplayer rooms and custom library."""
 
@@ -2638,11 +2644,15 @@ class RoomManager:
         self.data_dir = data_dir
         self.library = CustomLibrary(data_dir)
         self._lock = threading.RLock()
-        self._rooms: dict[str, Room] = {}
+        self._rooms: dict[str, AnyRoom] = {}
         if data_dir is not None and data_dir.exists():
             for path in sorted(data_dir.glob("*.json")):
                 try:
-                    room = Room.load_file(path, data_dir, self.library)
+                    raw_peek = json.loads(path.read_text(encoding="utf-8"))
+                    if isinstance(raw_peek, Mapping) and raw_peek.get("room_type") == "tabletop":
+                        room: AnyRoom = TabletopRoom.load_file(path, data_dir, self.library)
+                    else:
+                        room = Room.load_file(path, data_dir, self.library)
                     self._rooms[room.room_id] = room
                 except (ConfigError, RulesError, OSError, KeyError, ValueError) as exc:
                     print(
@@ -2658,14 +2668,14 @@ class RoomManager:
         items.sort(key=lambda d: float(d["created_at"]), reverse=True)
         return items
 
-    def get(self, room_id: str) -> Room:
+    def get(self, room_id: str) -> AnyRoom:
         with self._lock:
             room = self._rooms.get(room_id)
         if room is None:
             raise RoomError(f"room {room_id!r} not found", 404)
         return room
 
-    def create(self, payload: Mapping[str, Any]) -> Room:
+    def create(self, payload: Mapping[str, Any]) -> AnyRoom:
         try:
             resolved_spec = resolve_match_spec(payload, self.library)
             scenario, seed = scenario_from_match_spec(resolved_spec, self.library)
@@ -2676,17 +2686,32 @@ class RoomManager:
         ai_delay_ms = int(payload.get("ai_delay_ms", 450))
         creator_id = str(payload["player_id"]) if payload.get("player_id") else None
         creator_name = str(payload["player_name"]) if payload.get("player_name") else None
-        room = Room(
-            room_id=room_id,
-            title=title,
-            spec=resolved_spec,
-            scenario=scenario,
-            seed=seed,
-            ai_delay_ms=ai_delay_ms,
-            data_dir=self.data_dir,
-            creator_id=creator_id,
-            creator_name=creator_name,
-        )
+        room_type = str(payload.get("room_type") or "tactical").strip().lower()
+        room: AnyRoom
+        if room_type == "tabletop":
+            room = TabletopRoom(
+                room_id=room_id,
+                title=title,
+                spec=resolved_spec,
+                scenario=scenario,
+                seed=seed,
+                data_dir=self.data_dir,
+                library=self.library,
+                creator_id=creator_id,
+                creator_name=creator_name,
+            )
+        else:
+            room = Room(
+                room_id=room_id,
+                title=title,
+                spec=resolved_spec,
+                scenario=scenario,
+                seed=seed,
+                ai_delay_ms=ai_delay_ms,
+                data_dir=self.data_dir,
+                creator_id=creator_id,
+                creator_name=creator_name,
+            )
         with self._lock:
             self._rooms[room_id] = room
         return room

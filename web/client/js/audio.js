@@ -77,6 +77,15 @@ class SoundFX {
     this._tone(554, 0.14, "triangle", 0.07, 0.11);
     this._tone(659, 0.28, "triangle", 0.08, 0.22);
   }
+
+  tokenClink() {
+    this._tone(680, 0.032, "triangle", 0.035, 0);
+    this._tone(1040, 0.025, "sine", 0.02, 0.014);
+  }
+
+  clipClick() {
+    this._tone(920, 0.022, "square", 0.022, 0);
+  }
 }
 
 export const sfx = new SoundFX();

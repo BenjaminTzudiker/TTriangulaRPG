@@ -305,7 +305,7 @@ export function renderTopBar(snap, ui, els, onHoverUnit = null, playerId = null)
     els.contextBreadcrumb.textContent = `Round ${snap.round}`;
   }
 
-  els.modeToggleBtn.textContent = ui.mode === "tabletop" ? "Mode: Tabletop" : "Mode: Tactical";
+  els.modeToggleBtn.textContent = ui.mode === "tabletop" ? "Assists: Minimal" : "Assists: Full";
   els.modeToggleBtn.classList.toggle("btn-active", ui.mode === "tabletop");
   els.threatsToggleBtn.classList.toggle("btn-active", ui.showThreats || ui.altHeld);
   if (els.coverToggleBtn) {

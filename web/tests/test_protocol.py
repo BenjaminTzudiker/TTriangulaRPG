@@ -714,4 +714,217 @@ def test_v0_13_4_protocol_slip_footwork_slip_away_and_off_balance() -> None:
     _ = replace(r_view, off_balance=False)
 
 
+def test_v0_13_5_protocol_decisions_hints_and_events() -> None:
+    """Roundtrip encoding/decoding, hints, tooltips, and event logs for Packet 0.13.5."""
+    from stamina_engine.agents.decisions import (
+        CombatantView,
+        DiveRequest,
+        HoldRequest,
+        MoveOptions,
+        Observation,
+        OffTurnMove,
+        SandInTheEyes,
+        ShiftHold,
+        Shoot,
+        TurnCommand,
+    )
+    from stamina_engine.engine.events import EscalationAdded, HoldShifted, LockedDown
+    from stamina_engine.grid.battlefield import parse_map
+    from stamina_engine.model.build import Attributes, Build, Loadout
+    from stamina_engine.model.derive import derive
+    from stamina_engine.rules.pricing import FRESH
+    from stamina_engine.rules.ruleset import preset
+
+    from web.server.match import format_event_log
+    from web.server.protocol import combatant_card, decision_hints
+
+    rules = preset("v0.13.5")
+    field = parse_map("........\n........\n........")
+    rogue_b = Build(
+        "rogue",
+        20,
+        Attributes(STR=1, AGI=1, FIN=2, CUN=3),
+        (("main", Loadout(armor="light", weapon="shortbow", grip="two")),),
+        cores=("rogue",),
+        abilities=(
+            "quick_hands",
+            "duck_and_roll",
+            "sand_in_the_eyes",
+            "hit_and_run",
+            "pinpoint_aim",
+        ),
+        budget="ignore",
+    )
+    ally_b = Build(
+        "ally",
+        10,
+        Attributes(STR=3, AGI=0, FIN=1),
+        (("main", Loadout(armor="medium", weapon="longsword", grip="one", off_hand="shield")),),
+        cores=("fighter",),
+        abilities=("interpose", "shield_wall"),
+        budget="ignore",
+    )
+    foe_b = Build(
+        "foe",
+        10,
+        Attributes(STR=2, AGI=1, FIN=1),
+        (("main", Loadout(armor="none", weapon="longsword", grip="one")),),
+    )
+    r_prof = derive(rogue_b, rules)
+    a_prof = derive(ally_b, rules)
+    f_prof = derive(foe_b, rules)
+    r_view = CombatantView(
+        id="R",
+        team="A",
+        profile=r_prof,
+        gear=r_prof.main,
+        hp=r_prof.hp_max,
+        max_stamina=r_prof.stamina_max,
+        stamina=r_prof.start_stamina,
+        stamina_exact=True,
+        status="active",
+        trackers=FRESH,
+        pos=(1, 1),
+        holds={"F": 3},
+        reach_hold=0,
+        parked=0,
+        free_move_left=r_prof.main.movement,
+        banked=0,
+        prone=False,
+    )
+    a_view = CombatantView(
+        id="A",
+        team="A",
+        profile=a_prof,
+        gear=a_prof.main,
+        hp=a_prof.hp_max,
+        max_stamina=a_prof.stamina_max,
+        stamina=a_prof.start_stamina,
+        stamina_exact=True,
+        status="active",
+        trackers=FRESH,
+        pos=(2, 1),
+        holds={},
+        reach_hold=0,
+        parked=0,
+        free_move_left=a_prof.main.movement,
+        banked=0,
+        prone=False,
+    )
+    f_view = CombatantView(
+        id="F",
+        team="B",
+        profile=f_prof,
+        gear=f_prof.main,
+        hp=f_prof.hp_max,
+        max_stamina=f_prof.stamina_max,
+        stamina=f_prof.start_stamina,
+        stamina_exact=True,
+        status="active",
+        trackers=FRESH,
+        pos=(4, 1),
+        holds={},
+        reach_hold=0,
+        parked=0,
+        free_move_left=f_prof.main.movement,
+        banked=0,
+        prone=False,
+        sand_in_the_eyes_hit=True,
+    )
+    obs = Observation(me=r_view, others=(a_view, f_view), round=1, field=field)
+
+    # Pinpoint Aim & Sand in the Eyes card details
+    r_card = combatant_card(r_view, rules=rules)
+    f_card = combatant_card(f_view, rules=rules)
+    assert f_card["sand_in_the_eyes_hit"] is True
+    assert "sand_in_the_eyes" in f_card["explanations"]
+    assert any("Pinpoint Aim" in ln for ln in r_card["explanations"]["weapon"]["lines"])
+    sand_ab = next(a for a in r_card["ability_cards"] if a["id"] == "sand_in_the_eyes")
+    assert sand_ab["status_note"] == "needs free hand"  # holding 2H shortbow
+
+    # TurnCommand: SandInTheEyes roundtrip
+    tc = TurnCommand(
+        who="R",
+        observation=obs,
+        context=("turn R",),
+        moves=None,
+        targets=(),
+        shots=("F",),
+        draws=(),
+        abilities=(),
+        sand_targets=("F",),
+        sand_cost=1,
+    )
+    enc_sand_turn = encode_answer("turn", SandInTheEyes("F"))
+    assert enc_sand_turn == {"action": "sand", "target": "F"}
+    assert decode_answer(tc, enc_sand_turn, rules) == SandInTheEyes("F")
+
+    # OffTurnMove: Hit and Run shot slip, Sand slip, and Fluid Reserve ShiftHold
+    slip_moves = MoveOptions(
+        (1, 1), False, 2, (0, 0, 0), {(2, 0): 1, (3, 1): 2}, frozenset(), frozenset()
+    )
+    ot = OffTurnMove(
+        who="R",
+        observation=obs,
+        context=("off-turn",),
+        moves=None,
+        draws=(),
+        abilities=(),
+        targets=(),
+        shots=("F",),
+        opportunist_budget=5,
+        opportunist_slip=slip_moves,
+        opportunist_sand_slip_targets={(3, 1): ("F",)},
+        opportunist_shot_slip_targets={(2, 0): ("F",)},
+        fluid_sources={"F": 3},
+        fluid_targets=("F",),
+    )
+    ot_hints = decision_hints(ot, rules)
+    assert ot_hints["opportunist_sand_slip_by_target"] == {"F": [[3, 1]]}
+    assert ot_hints["opportunist_shot_slip_by_target"] == {"F": [[2, 0]]}
+
+    shot_slip = Shoot("F", slip_path=((2, 0),))
+    enc_shot = encode_answer("off_turn", shot_slip)
+    assert enc_shot == {"action": "shoot", "target": "F", "slip_path": [[2, 0]]}
+    assert decode_answer(ot, enc_shot, rules) == shot_slip
+    assert decode_answer(ot, {"action": "shoot", "target": "F", "slip_dest": [2, 0]}, rules) == (
+        shot_slip
+    )
+
+    sand_slip = SandInTheEyes("F", slip_path=((2, 0), (3, 1)))
+    enc_ss = encode_answer("off_turn", sand_slip)
+    assert enc_ss == {"action": "sand", "target": "F", "slip_path": [[2, 0], [3, 1]]}
+    assert decode_answer(ot, enc_ss, rules) == sand_slip
+
+    shift = ShiftHold("F", {"A": 2})
+    enc_sh = encode_answer("off_turn", shift)
+    assert enc_sh == {"action": "shift_hold", "source": "F", "transfers": {"A": 2}}
+    assert decode_answer(ot, enc_sh, rules) == shift
+
+    # HoldRequest separates Shield Wall ally targets from enemy targets
+    h_req = HoldRequest("R", obs, ("end R",), ("F", "A"), 6)
+    h_hints = decision_hints(h_req, rules)
+    assert h_hints["ally_targets"] == ["A"]
+    assert h_hints["enemy_targets"] == ["F"]
+
+    # DiveRequest surfaces hit_and_run flag
+    hr_req = DiveRequest(
+        "R", obs, ("hit and run",), "R", 0, 0, 0, slip_moves, {}, hit_and_run=True
+    )
+    assert full_request(hr_req, rules)["fields"]["hit_and_run"] is True
+
+    # Event formatting for HoldShifted, EscalationAdded, and LockedDown
+    evs = format_event_log(
+        [
+            HoldShifted("R", "F", (("A", 2),)),
+            EscalationAdded("F", 1, "sand_in_the_eyes", "R", 1),
+            LockedDown("A", "F", (4, 1), "dash"),
+        ],
+        uses_shock=False,
+    )
+    assert "Fluid Reserve" in evs[0]["summary"]
+    assert "sand in the eyes" in evs[1]["summary"]
+    assert "locks down" in evs[2]["summary"]
+
+
 

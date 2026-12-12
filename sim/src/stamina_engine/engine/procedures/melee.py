@@ -4,9 +4,11 @@ An opportunity attack (M2) is this procedure with off-turn pricing and the OA ca
 """
 
 from collections.abc import Callable
+from dataclasses import replace
 
 from stamina_engine.abilities import framework as abilities
 from stamina_engine.abilities.candidates_tree import effective_hold_on
+from stamina_engine.abilities.tree import heavy_impact_min_steps
 from stamina_engine.agents.decisions import (
     BlocksRequest,
     CommitChoice,
@@ -26,12 +28,14 @@ from stamina_engine.engine.events import (
     AttackResolved,
     AttackRolled,
     BlocksDeclared,
+    LockedDown,
 )
 from stamina_engine.grid.battlefield import Cell
 from stamina_engine.grid.geometry import (
     distance,
     forced_move_squares,
     neighbours,
+    reach_cells,
     step_allowed,
     sweep_arcs,
 )
@@ -60,6 +64,213 @@ cites = (
 )
 
 
+def heavy_impact_pierce(
+    attacker: CombatantState, weapon: WeaponProfile, steps: int, *, is_oa: bool = False
+) -> int:
+    """Heavy Impact (Fighter T2 / Barbarian T2, Packet 0.13.5): heavy melee attacks committing
+    3+ steps (2+ at STR 3+, 1+ at STR 5+, including OAs at STR 5+) gain Piercing 1."""
+    if "heavy_impact" not in attacker.profile.abilities or weapon.ranged or weapon.base != 3:
+        return 0
+    strength = attacker.gear.attributes.STR
+    if is_oa:
+        return 1 if (strength >= 5 and steps >= 1) else 0
+    return 1 if steps >= heavy_impact_min_steps(strength) else 0
+
+
+def apply_disrupting_strike(
+    b: Battle, attacker: CombatantState, target: CombatantState, injury: int, window: str
+) -> None:
+    """Disrupting Strike (Monk T3, Packet 0.13.5): whenever a melee attack deals >=1 HP damage
+    to an enemy, increase that enemy's escalation by +1."""
+    if (
+        injury >= 1
+        and "disrupting_strike" in attacker.profile.abilities
+        and target.team != attacker.team
+        and target.active
+    ):
+        b.ops.add_escalation(target, 1, source="disrupting_strike", by=attacker.id)
+        b.ops.ability_used(attacker, "disrupting_strike", window, 0)
+
+
+def offer_bind_the_blade(
+    b: Battle, attacker: CombatantState, target: CombatantState, attack: AttackRoll
+) -> int:
+    """Bind the Blade (Fighter T3, Packet 0.13.5): in Duelist empty-off-hand grip, spend 1 held
+    stamina from your hold on a melee attacker in Step 4 for +1 Melee Defense."""
+    if (
+        b.outcome is not None
+        or not target.active
+        or "bind_the_blade" not in target.profile.abilities
+        or not target.gear.duelist_active
+    ):
+        return 0
+    facts: dict[str, int | str] = {
+        "attacker": attacker.id,
+        "damage": attack.total,
+        "crit_dice": attack.crit_dice,
+        "defense": target.gear.melee_defense,
+    }
+    if abilities.window(b, target, "bind_the_blade", facts) == "bind_the_blade":
+        return 1
+    return 0
+
+
+def offer_shield_wall(
+    b: Battle,
+    attacker: CombatantState,
+    target: CombatantState,
+    attack: AttackRoll,
+    *,
+    use_melee: bool,
+    cover_bonus: int = 0,
+) -> AttackRoll:
+    """Shield Wall (Fighter T3, Packet 0.13.5): while using a shield, spend 1 then 2 held
+    stamina on an adjacent ally (or one reached via Intercept) for up to 2 non-action perfect
+    blocks using your Defense (+ ally cover), without raising the ally's block escalation."""
+    if b.outcome is not None or not target.active or attack.total <= 0:
+        return attack
+    order = b.state.order or tuple(c.id for c in b.state.combatants)
+    for aid in order:
+        if b.outcome is not None or not target.active:
+            return attack
+        ally = b.state.get(aid)
+        if (
+            ally.id == target.id
+            or ally.team != target.team
+            or not ally.active
+            or ally.gear.shield is None
+            or "shield_wall" not in ally.profile.abilities
+        ):
+            continue
+        held = ally.holds.get(target.id, 0)
+        if held < 1:
+            continue
+        adjacent = (
+            True
+            if b.field is None
+            else (
+                ally.pos is not None
+                and target.pos is not None
+                and distance(ally.pos, target.pos, b.rules.grid) <= 1
+            )
+        )
+        if not adjacent:
+            continue
+        sw_def = (
+            ally.gear.melee_defense if use_melee else ally.gear.ranged_defense
+        ) + cover_bonus
+        facts: dict[str, int | str] = {
+            "target": target.id,
+            "attacker": attacker.id,
+            "damage": attack.total,
+            "crit_dice": attack.crit_dice,
+            "sw_defense": sw_def,
+            "use_melee": int(use_melee),
+            "held": held,
+        }
+        used = abilities.window(b, ally, "shield_wall", facts)
+        if used in ("shield_wall_1", "shield_wall_2"):
+            n = 2 if used == "shield_wall_2" else 1
+            return replace(attack, penalty=attack.penalty + n * sw_def)
+    return attack
+
+
+def offer_merciless(
+    b: Battle, attacker: CombatantState, wounded_enemies: list[CombatantState]
+) -> bool:
+    """Merciless (Rogue T3 / Barbarian T3, Packet 0.13.5): once on your turn, after a non-OA
+    melee attack deals >=1 HP damage to an enemy in melee reach, make an OA against it,
+    immediately ending your turn straight into end-of-turn holds and recovery."""
+    if (
+        b.outcome is not None
+        or b.state.turn_of != attacker.id
+        or not attacker.active
+        or "merciless" not in attacker.profile.abilities
+        or attacker.merciless_ended_turn
+    ):
+        return False
+    from stamina_engine.engine.procedures.opportunity import (
+        OAContext,
+        can_make_oa,
+        opportunity_attack,
+    )
+
+    for enemy in wounded_enemies:
+        if b.outcome is not None or not attacker.active:
+            return False
+        if not enemy.active or enemy.team == attacker.team:
+            continue
+        if b.field is not None and (
+            enemy.pos is None
+            or attacker.id not in b.arena.threatening(b.state, enemy, enemy.pos)
+        ):
+            continue
+        sq = enemy.pos or (0, 0)
+        oa = OAContext()
+        if not can_make_oa(b, attacker, enemy, sq, oa):
+            continue
+        with b.context.frame(f"merciless {attacker.id}"):
+            res = opportunity_attack(b, attacker, enemy, sq, oa)
+        if res.acted:
+            if attacker.active:
+                b.ops.mark_merciless_end_turn(attacker)
+            return True
+    return False
+
+
+def sand_in_the_eyes_targets(
+    b: Battle, c: CombatantState, max_spend: int | None = None
+) -> tuple[tuple[str, ...], int | None]:
+    """Sand in the Eyes (Rogue T1, Packet 0.13.5): adjacent active enemies not yet hit since
+    their last turn ended, when `c` has a free hand and can afford the base-1 action."""
+    if (
+        not c.active
+        or "sand_in_the_eyes" not in c.profile.abilities
+        or not c.gear.has_free_hand
+    ):
+        return (), None
+    quote = b.pricing.sand_in_the_eyes(c.trackers, extra=c.gear.armor_action_extra)
+    limit = c.stamina if max_spend is None else min(c.stamina, max_spend)
+    if quote.total > limit:
+        return (), None
+    out: list[str] = []
+    for o in b.state.enemies_of(c):
+        if not o.active or o.sand_in_the_eyes_hit:
+            continue
+        if b.field is None or (
+            c.pos is not None
+            and o.pos is not None
+            and o.pos in reach_cells(b.field, c.pos, 1, b.rules.grid)
+        ):
+            out.append(o.id)
+    return (tuple(out), quote.total) if out else ((), None)
+
+
+def sand_in_the_eyes(
+    b: Battle,
+    actor: CombatantState,
+    target: CombatantState,
+    *,
+    on_commit: Callable[[int], None] | None = None,
+    before_resolve: Callable[[], bool] | None = None,
+) -> bool:
+    """Resolve Sand in the Eyes (Rogue T1, Packet 0.13.5). Pays first, runs optional slip,
+    then increases target's escalation by +1. Returns True if applied, False if slip failed."""
+    quote = b.pricing.sand_in_the_eyes(actor.trackers, extra=actor.gear.armor_action_extra)
+    with b.context.frame(f"sand_in_the_eyes {actor.id}->{target.id}"):
+        if on_commit is not None:
+            on_commit(quote.total)
+        b.ops.spend(actor, quote, "ability:sand_in_the_eyes")
+        if before_resolve is not None and not before_resolve():
+            if b.outcome is None:
+                b.ops.emit(AttackAvoided(actor.id, target.id))
+            return False
+        window = "turn" if b.state.turn_of == actor.id else "off_turn"
+        b.ops.add_escalation(target, 1, source="sand_in_the_eyes", by=actor.id)
+        b.ops.ability_used(actor, "sand_in_the_eyes", window, 0)
+        return True
+
+
 def melee_attack(
     b: Battle,
     attacker: CombatantState,
@@ -68,6 +279,7 @@ def melee_attack(
     on_commit: Callable[[int], None] | None = None,
     allow_withdraw: bool = True,
     before_roll: Callable[[], bool] | None = None,
+    circle_guard_slip: bool = False,
 ) -> bool:
     """Step 1, declaring the target, came with the TurnCommand (or OffTurnMove for Rogue's
     Opportunist). Returns True if the attack was declared and paid, False if withdrawn.
@@ -82,13 +294,38 @@ def melee_attack(
         heavy_extra = 1 if declared_ability == "heavy_swing" else 0
         use_cornered = declared_ability == "cornered"
         prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
-        many_hands_active = (
+        measured_tempo_active = (
             b.state.turn_of == attacker.id
+            and "measured_tempo" in attacker.profile.abilities
+            and attacker.gear.duelist_active
+            and not attacker.measured_tempo_used
+        )
+        many_hands_active = (
+            not measured_tempo_active
+            and b.state.turn_of == attacker.id
             and "many_hands" in attacker.profile.abilities
             and target.team != attacker.team
             and bool(attacker.attacked_enemies_turn)
             and target.id not in attacker.attacked_enemies_turn
             and attacker.many_hands_used < 2
+        )
+        circle_guard_active = (
+            not measured_tempo_active
+            and not many_hands_active
+            and "circle_the_guard" in attacker.profile.abilities
+            and target.team != attacker.team
+            and (
+                (
+                    b.state.turn_of == attacker.id
+                    and not attacker.circle_guard_turn_used
+                    and target.id in attacker.circled_enemies_turn
+                )
+                or (
+                    b.state.turn_of is None
+                    and not attacker.circle_guard_opp_used
+                    and (circle_guard_slip or target.id in attacker.circled_enemies_opp)
+                )
+            )
         )
         commit_info = declare_steps(
             b,
@@ -98,19 +335,26 @@ def melee_attack(
             heavy_extra + attacker.gear.armor_action_extra + prone_extra,
             max_spend=max_spend,
             on_commit=on_commit,
-            freeze_first_step=many_hands_active,
+            freeze_first_step=(
+                measured_tempo_active or many_hands_active or circle_guard_active
+            ),
             use_cornered=use_cornered,
             allow_withdraw=allow_withdraw,
         )
         if commit_info is None:
             return False
         steps, max_step_cost, sweep_cells = commit_info
+        if measured_tempo_active:
+            b.ops.mark_measured_tempo(attacker)
+        if circle_guard_active:
+            b.ops.mark_circle_guard(attacker, on_turn=(b.state.turn_of == attacker.id))
         if before_roll is not None and not before_roll():
             if b.outcome is None:
                 b.ops.emit(AttackAvoided(attacker.id, target.id))
             return True
         if b.state.turn_of == attacker.id and target.team != attacker.team:
             b.ops.record_melee_target(attacker, target.id, used_many_hands=many_hands_active)
+        hi_pierce = heavy_impact_pierce(attacker, weapon, steps, is_oa=False)
         attack = roll(b, attacker, weapon, steps)
         step1_attack = AttackRoll((attack.steps[0],)) if sweep_cells else attack
         # Collect swept secondary targets before primary resolution mutates positions/status.
@@ -123,6 +367,7 @@ def melee_attack(
                         seen_ids.add(occ.id)
                         swept_targets.append(occ)
         wounded_all: list[CombatantState] = []
+        wounded_enemies: list[CombatantState] = []
         wounded_enemy = False
         slip_bonus = offer_slip_away(b, attacker, target, attack, weapon)
         if (
@@ -133,25 +378,30 @@ def melee_attack(
             interpose_bonus = offer_interpose_and_intercept(
                 b, attacker, target, attack, use_melee=True
             )
-            defense = target.gear.melee_defense + slip_bonus + interpose_bonus
+            bind_bonus = offer_bind_the_blade(b, attacker, target, attack)
+            sw_attack = offer_shield_wall(b, attacker, target, attack, use_melee=True)
+            defense = target.gear.melee_defense + slip_bonus + interpose_bonus + bind_bonus
+            faced = max(0, faced_armor(target, weapon) - hi_pierce)
             blocks = declare_blocks(
-                b, attacker, target, attack, defense=defense, armor=faced_armor(target, weapon)
+                b, attacker, target, sw_attack, defense=defense, armor=faced
             )
             _apply_off_balance(b, attacker, target, blocks)
             outcome = armor_and_crits(
                 b,
                 attacker,
                 target,
-                attack,
+                sw_attack,
                 blocks,
                 defense=defense,
-                pierce=2 * heavy_extra + weapon.piercing,
+                pierce=2 * heavy_extra + weapon.piercing + hi_pierce,
             )
             lose_hp(b, target, outcome)
+            apply_disrupting_strike(b, attacker, target, outcome.injury, "melee")
             if outcome.injury >= 1:
                 wounded_all.append(target)
                 if target.team != attacker.team:
                     wounded_enemy = True
+                    wounded_enemies.append(target)
             if blocks.perfect and b.outcome is None:
                 riposte(b, target, attacker, blocks=blocks, outcome=outcome)
         # Resolve swept creatures against step 1 only (Packet: Sweep).
@@ -167,30 +417,37 @@ def melee_attack(
                 s_interpose = offer_interpose_and_intercept(
                     b, attacker, secondary, step1_attack, use_melee=True
                 )
-                s_def = secondary.gear.melee_defense + s_slip + s_interpose
+                s_bind = offer_bind_the_blade(b, attacker, secondary, step1_attack)
+                s_sw_attack = offer_shield_wall(
+                    b, attacker, secondary, step1_attack, use_melee=True
+                )
+                s_def = secondary.gear.melee_defense + s_slip + s_interpose + s_bind
+                s_faced = max(0, faced_armor(secondary, weapon) - hi_pierce)
                 s_blocks = declare_blocks(
                     b,
                     attacker,
                     secondary,
-                    step1_attack,
+                    s_sw_attack,
                     defense=s_def,
-                    armor=faced_armor(secondary, weapon),
+                    armor=s_faced,
                 )
                 _apply_off_balance(b, attacker, secondary, s_blocks)
                 s_out = armor_and_crits(
                     b,
                     attacker,
                     secondary,
-                    step1_attack,
+                    s_sw_attack,
                     s_blocks,
                     defense=s_def,
-                    pierce=2 * heavy_extra + weapon.piercing,
+                    pierce=2 * heavy_extra + weapon.piercing + hi_pierce,
                 )
                 lose_hp(b, secondary, s_out)
+                apply_disrupting_strike(b, attacker, secondary, s_out.injury, "melee")
                 if s_out.injury >= 1:
                     wounded_all.append(secondary)
                     if secondary.team != attacker.team:
                         wounded_enemy = True
+                        wounded_enemies.append(secondary)
                 if s_blocks.perfect and b.outcome is None:
                     riposte(b, secondary, attacker, blocks=s_blocks, outcome=s_out)
         if (
@@ -212,7 +469,17 @@ def melee_attack(
             )
         if b.outcome is None and wounded_all:
             offer_shove(b, attacker, wounded_all)
-        if b.outcome is None and attacker.active and target.team != attacker.team:
+        ended_merciless = (
+            offer_merciless(b, attacker, wounded_enemies)
+            if (b.outcome is None and wounded_enemies)
+            else False
+        )
+        if (
+            not ended_merciless
+            and b.outcome is None
+            and attacker.active
+            and target.team != attacker.team
+        ):
             offer_duelist_footwork(b, attacker, target)
         return True
 
@@ -481,19 +748,49 @@ def offer_duelist_footwork(
             and effective_hold_on(b, target, attacker, in_reach=True) > 0
         )
         assert attacker.pos is not None
-        leave(
+        frm = attacker.pos
+        near_before = (
+            {
+                o.id
+                for o in b.state.enemies_of(attacker)
+                if o.active
+                and o.pos is not None
+                and (
+                    distance(frm, o.pos, b.rules.grid) <= 1
+                    or o.id in b.arena.threatening(b.state, attacker, frm)
+                )
+            }
+            if "circle_the_guard" in attacker.profile.abilities
+            else set()
+        )
+        locker = leave(
             b,
             attacker,
-            attacker.pos,
+            frm,
             on_turn=True,
             oa=OAContext(),
             skip_enemies=frozenset() if held else frozenset({target.id}),
         )
+        if locker is not None:
+            b.ops.cancel_free_movement(attacker)
+            b.ops.emit(LockedDown(locker, attacker.id, frm, "free"))
+            return
         if b.outcome is None and attacker.active:
             b.ops.move_to(attacker, ans.dest, "free", squares=attacker.free_move_left)
             b.ops.end_move(attacker)
             b.ops.mark_duelist_footwork(attacker)
             b.ops.ability_used(attacker, "duelist", "turn", 0)
+            if near_before and attacker.pos is not None:
+                circled = [
+                    o.id
+                    for o in b.state.enemies_of(attacker)
+                    if o.id in near_before
+                    and o.active
+                    and o.pos is not None
+                    and attacker.id in b.arena.threatening(b.state, o, o.pos)
+                ]
+                if circled:
+                    b.ops.record_circled(attacker, circled, on_turn=True)
             if b.objectives:
                 b.check_end()
 
@@ -742,7 +1039,7 @@ def offer_shove(
                 from stamina_engine.engine.procedures.opportunity import OAContext
 
                 assert attacker.pos is not None
-                leave(
+                locker = leave(
                     b,
                     attacker,
                     attacker.pos,
@@ -750,7 +1047,9 @@ def offer_shove(
                     oa=OAContext(),
                     skip_enemies=frozenset({target.id}),
                 )
-                if b.outcome is None and attacker.active:
+                if locker is not None:
+                    b.ops.emit(LockedDown(locker, attacker.id, attacker.pos, "slip"))
+                elif b.outcome is None and attacker.active:
                     b.ops.move_to(attacker, old_pos, "off_turn", squares=0)
                     b.ops.end_move(attacker)
                     if b.objectives:

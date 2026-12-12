@@ -189,6 +189,7 @@ def builder_schema(ruleset_name: str | None = None) -> dict[str, Any]:
 def _attr_hints(build: Build, rules: RuleSet, table: EquipmentTable) -> dict[str, dict[str, Any]]:
     """Per-attribute next-point EP cost and concise rule breakpoint hint."""
     attrs = build.attributes.as_dict()
+    cat_ver = rules.resources.ability_catalog_version()
     hints: dict[str, dict[str, Any]] = {}
     for attr in ATTRIBUTES:
         cur = attrs[attr]
@@ -205,6 +206,11 @@ def _attr_hints(build: Build, rules: RuleSet, table: EquipmentTable) -> dict[str
                 parts.append("Shield +1 RD")
             elif nxt == 2:
                 parts.append("Shield +1 MD")
+            if cat_ver == "v0_13_5":
+                if nxt == 3:
+                    parts.append("Heavy Impact 2-step & unlocks Shield Wall (Fighter T3)")
+                elif nxt == 5:
+                    parts.append("Heavy Impact 1-step & OAs")
             # Check armor STR req on loadouts
             for _, lo in build.loadouts:
                 try:
@@ -227,23 +233,32 @@ def _attr_hints(build: Build, rules: RuleSet, table: EquipmentTable) -> dict[str
                 if nxt % 2 == 0
                 else "+1 crit range, +1 band width, +1 OA cap (odd FIN)"
             )
+            if cat_ver == "v0_13_5":
+                if nxt == 2:
+                    note += ", unlocks Bind the Blade (Fighter T3)"
+                elif nxt == 3:
+                    note += ", unlocks Measured Tempo (Fighter T3)"
         elif attr == "INT":
             note = (
                 "+1 AP on L10/40/70 schedule (even INT), +1 Help Dying"
                 if nxt % 2 == 0
                 else "+1 Help Dying rolls"
             )
-            if nxt == 3 and rules.resources.ability_catalog_version() == "v0_13_4":
+            if nxt == 3 and cat_ver in ("v0_13_4", "v0_13_5"):
                 note += ", unlocks Trained Guard (Monk T3)"
         elif attr == "WIL":
             note = "+1 Ready Poise hold & Unshaken HP threshold"
-            if nxt == 3 and rules.resources.ability_catalog_version() == "v0_13_4":
+            if nxt == 3 and cat_ver in ("v0_13_4", "v0_13_5"):
                 note += ", unlocks Trained Guard (Monk T3)"
         elif attr == "CUN":
             note = "+1 Initiative & Opportunist budget"
-            if rules.resources.ability_catalog_version() == "v0_13_4":
-                if nxt == 2:
+            if cat_ver in ("v0_13_4", "v0_13_5"):
+                if nxt == 1 and cat_ver == "v0_13_5":
+                    note += ", unlocks Sand in the Eyes (Rogue T1)"
+                elif nxt == 2:
                     note += ", unlocks Slip Away (Rogue T2)"
+                elif nxt == 3 and cat_ver == "v0_13_5":
+                    note += ", unlocks Circle the Guard (Rogue T3)"
                 elif nxt == 4:
                     note += ", unlocks Clean Escape (Rogue T3)"
         hints[attr] = {

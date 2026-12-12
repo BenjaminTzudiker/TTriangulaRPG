@@ -48,6 +48,7 @@ class CombatantView:
     banked: int | None = None  # only for the observer itself
     prone: bool = False  # public condition (Packet 0.13.0)
     off_balance: bool = False  # public status: ready-stamina OAs disabled (Packet 0.13.4)
+    sand_in_the_eyes_hit: bool = False  # public status: already hit by Sand in the Eyes (0.13.5)
 
 
 @dataclass(frozen=True)
@@ -150,6 +151,8 @@ class TurnCommand:
     help_targets: tuple[str, ...] = ()  # dying creatures within 1 sq (0.11.2+)
     can_drop_prone: bool = False  # free drop prone (Packet 0.13.0)
     stand_up_cost: int | None = None  # stamina to spend 2 movement squares to stand up (0.13.0)
+    sand_targets: tuple[str, ...] = ()  # Sand in the Eyes (Rogue T1, 0.13.5): adjacent enemies
+    sand_cost: int | None = None  # stamina cost of Sand in the Eyes action
 
     @property
     def option_count(self) -> int:
@@ -161,6 +164,7 @@ class TurnCommand:
             + len(self.help_targets)
             + int(self.can_drop_prone)
             + int(self.stand_up_cost is not None)
+            + len(self.sand_targets)
         )
         return len(self.targets) + 1 + moves + len(self.shots) + len(self.draws) + extra
 
@@ -169,6 +173,22 @@ class TurnCommand:
 class Attack:
     target: str
     slip_path: tuple[Cell, ...] = ()  # 0.13.4 Opportunist free melee slip path before attacking
+
+
+@dataclass(frozen=True)
+class SandInTheEyes:
+    """Sand in the Eyes (Rogue T1, 0.13.5): base-1 action on adjacent foe (+1 escalation)."""
+
+    target: str
+    slip_path: tuple[Cell, ...] = ()  # Opportunist free slip path before Sand in the Eyes
+
+
+@dataclass(frozen=True)
+class ShiftHold:
+    """Fluid Reserve (Monk T3, 0.13.5): spend 1 held stam on `source` to move remaining hold."""
+
+    source: str
+    transfers: Mapping[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -208,6 +228,7 @@ class Pass:
 class Shoot:
     target: str
     hand: str = ""  # "" = default (bow/main/off), or explicit "main" / "off" for thrown weapons
+    slip_path: tuple[Cell, ...] = ()  # 0.13.5 Hit and Run pre-shot Opportunist slip path
 
 
 @dataclass(frozen=True)
@@ -235,6 +256,7 @@ TurnAnswer = (
     Attack
     | Move
     | Shoot
+    | SandInTheEyes
     | Draw
     | Flee
     | Surrender
@@ -244,7 +266,19 @@ TurnAnswer = (
     | StandUp
     | EndTurn
 )
-MoveAnswer = Move | Draw | UseAbility | Attack | Shoot | DropProne | StandUp | Holds | Pass
+MoveAnswer = (
+    Move
+    | Draw
+    | UseAbility
+    | Attack
+    | Shoot
+    | SandInTheEyes
+    | ShiftHold
+    | DropProne
+    | StandUp
+    | Holds
+    | Pass
+)
 
 
 @dataclass(frozen=True)
@@ -271,6 +305,12 @@ class OffTurnMove:
     allow_reach_hold: bool = False  # Hold the Line (Fighter T3) in dash phases
     opportunist_slip: MoveOptions | None = None  # 0.13.4 free dash-distance melee slip options
     opportunist_slip_targets: Mapping[Cell, tuple[str, ...]] = field(default_factory=dict)
+    sand_targets: tuple[str, ...] = ()  # 0.13.5 Sand in the Eyes (Opportunist) adjacent enemies
+    sand_cost: int | None = None  # 0.13.5 Sand in the Eyes stamina cost
+    opportunist_sand_slip_targets: Mapping[Cell, tuple[str, ...]] = field(default_factory=dict)
+    opportunist_shot_slip_targets: Mapping[Cell, tuple[str, ...]] = field(default_factory=dict)
+    fluid_sources: Mapping[str, int] = field(default_factory=dict)  # Fluid Reserve enemy holds >=2
+    fluid_targets: tuple[str, ...] = ()  # Fluid Reserve visible active enemies
 
     @property
     def option_count(self) -> int:
@@ -280,13 +320,19 @@ class OffTurnMove:
             if self.hold_limit > 0
             else 0
         )
+        fluid_opts = sum(
+            (amt - 1) * sum(1 for t in self.fluid_targets if t != src)
+            for src, amt in self.fluid_sources.items()
+        )
         return (
             moves
             + len(self.draws)
             + len(self.abilities)
             + len(self.targets)
             + len(self.shots)
+            + len(self.sand_targets)
             + hold_opts
+            + fluid_opts
             + int(self.can_drop_prone)
             + int(self.stand_up_cost is not None)
             + 1
@@ -389,6 +435,7 @@ class DiveRequest:
     stand_up_cost: int | None = None  # 0.13.0: spend 2 movement squares via dashes to stand up
     intercept_target: str | None = None  # Intercept (Fighter T2): ally id being intercepted for
     melee_dive_bonus: int = 0  # Slip Away (+1) / Clean Escape (+2) Step-4 melee dive bonus (0.13.4)
+    hit_and_run: bool = False  # Hit and Run (Rogue T3, 0.13.5): free post-action Opportunist slip
 
     @property
     def option_count(self) -> int:

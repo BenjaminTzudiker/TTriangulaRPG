@@ -58,15 +58,36 @@ def _make_build(
 
 
 def test_tree_catalog_covers_all_packet_abilities() -> None:
-    assert len(TREE_ABILITIES) == 33
+    assert len(TREE_ABILITIES) == 47
     assert "quick_throw" in TREE_ABILITIES
     assert {"duelist", "off_balance", "slip_away", "clean_escape", "trained_guard"} <= set(
         TREE_ABILITIES
     )
+    assert {
+        "heavy_impact",
+        "lock_down",
+        "shield_wall",
+        "bind_the_blade",
+        "measured_tempo",
+        "sand_in_the_eyes",
+        "hit_and_run",
+        "pinpoint_aim",
+        "merciless",
+        "circle_the_guard",
+        "swift_step",
+        "fluid_reserve",
+        "disrupting_strike",
+        "closing_charge",
+    } <= set(TREE_ABILITIES)
     assert set(CORE_TREES) == {"fighter", "rogue", "barbarian", "monk"}
     for t in CORE_TREES:
         assert (t, 2) in TIER_UNLOCKS
         assert (t, 3) in TIER_UNLOCKS
+    schema_135 = tree_schema("v0_13_5")
+    assert len(schema_135["abilities"]) == 46  # type: ignore[arg-type]
+    assert "patient_opportunist" not in {
+        a["id"] for a in schema_135["abilities"]  # type: ignore[attr-defined]
+    }
     schema_134 = tree_schema("v0_13_4")
     assert len(schema_134["abilities"]) == 32  # type: ignore[arg-type]
     assert "patient_opportunist" not in {

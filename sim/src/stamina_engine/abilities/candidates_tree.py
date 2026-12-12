@@ -9,6 +9,7 @@ Timing windows used:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from stamina_engine.abilities.framework import Ability, Facts, register
@@ -28,9 +29,9 @@ def effective_hold_on(
     in_reach: bool | None = None,
 ) -> int:
     """Stamina `holder` currently holds on `target`, including Hold the Line reach holds when
-    `target` is within `holder`'s melee reach."""
+    `target` is an enemy within `holder`'s melee reach."""
     total = holder.holds.get(target.id, 0)
-    if holder.reach_hold > 0 and holder.active:
+    if holder.reach_hold > 0 and holder.active and target.team != holder.team:
         if in_reach is None:
             if b.field is None:
                 in_reach = True
@@ -159,5 +160,101 @@ DRIVE_THROUGH = register(
         usable=_drive_through_usable,
         apply=_noop,
         cites=("Packet: Abilities", "Packet: Forced Movement"),
+    )
+)
+
+
+def _shield_wall_cost(b: Battle, c: CombatantState, n: int) -> int:
+    extra = b.rules.movement.prone_stamina_extra() if c.prone else 0
+    return b.pricing.shield_wall_blocks(n, extra=extra).total
+
+
+def _shield_wall_usable(
+    n: int,
+) -> Callable[[Battle, CombatantState, str, Facts], bool]:
+    def check(b: Battle, c: CombatantState, window: str, facts: Facts) -> bool:
+        """Fighter Tier 3 (Shield Wall): while using a shield, spend 1 then 2 held stamina on
+        an adjacent ally (or one reached via Intercept) in Step 4 for up to 2 perfect blocks."""
+        if not c.active or c.gear.shield is None or int(facts.get("damage", 0)) <= 0:
+            return False
+        tid = str(facts.get("target", ""))
+        if not tid or tid == c.id:
+            return False
+        target = b.state.get(tid)
+        if target.team != c.team or not target.active:
+            return False
+        if b.field is not None:
+            if c.pos is None or target.pos is None:
+                return False
+            from stamina_engine.grid.geometry import distance
+
+            if distance(c.pos, target.pos, b.rules.grid) > 1:
+                return False
+        return c.holds.get(tid, 0) >= _shield_wall_cost(b, c, n)
+
+    return check
+
+
+def _shield_wall_apply(
+    n: int,
+) -> Callable[[Battle, CombatantState, str, Facts], None]:
+    def apply(b: Battle, c: CombatantState, window: str, facts: Facts) -> None:
+        tid = str(facts["target"])
+        b.ops.spend_hold(c, tid, _shield_wall_cost(b, c, n))
+
+    return apply
+
+
+SHIELD_WALL_1 = register(
+    Ability(
+        "shield_wall_1",
+        frozenset({"shield_wall"}),
+        strain=0,
+        stamina=0,
+        usable=_shield_wall_usable(1),
+        apply=_shield_wall_apply(1),
+        cites=("Packet: Abilities", "Packet: Holds", "Packet: Shields"),
+    )
+)
+
+SHIELD_WALL_2 = register(
+    Ability(
+        "shield_wall_2",
+        frozenset({"shield_wall"}),
+        strain=0,
+        stamina=0,
+        usable=_shield_wall_usable(2),
+        apply=_shield_wall_apply(2),
+        cites=("Packet: Abilities", "Packet: Holds", "Packet: Shields"),
+    )
+)
+
+
+def _bind_the_blade_usable(b: Battle, c: CombatantState, window: str, facts: Facts) -> bool:
+    """Fighter Tier 3 (Bind the Blade): in Duelist empty-off-hand grip, spend 1 held stamina
+    on a melee attacker in Step 4 for +1 Melee Defense against that attack."""
+    if not c.active or not c.gear.duelist_active or int(facts.get("damage", 0)) <= 0:
+        return False
+    if not b.rules.opportunity.holds_on():
+        return False
+    attacker_id = str(facts.get("attacker", ""))
+    if not attacker_id:
+        return False
+    return effective_hold_on(b, c, b.state.get(attacker_id)) >= 1
+
+
+def _bind_the_blade_apply(b: Battle, c: CombatantState, window: str, facts: Facts) -> None:
+    spend_effective_hold(b, c, str(facts["attacker"]), 1)
+
+
+BIND_THE_BLADE = register(
+    Ability(
+        "bind_the_blade",
+        frozenset({"bind_the_blade"}),
+        strain=0,
+        stamina=0,
+        usable=_bind_the_blade_usable,
+        apply=_bind_the_blade_apply,
+        cites=("Packet: Abilities", "Packet: Holds", "Packet: Defenses"),
     )
 )

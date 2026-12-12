@@ -186,6 +186,7 @@
     "stamina_level_div": 5,
     "start_stamina": "max",
     "start_strain": 0,
+    "steady_aim_turn_only": false,
     "strain_base": 6,
     "strain_enabled": true,
     "strain_level_div": 5

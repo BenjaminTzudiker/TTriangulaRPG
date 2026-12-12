@@ -575,7 +575,7 @@ def format_event_log(events: Sequence[Event], *, uses_shock: bool = True) -> lis
         elif kind == "AbilityUsed":
             who = str(d["who"])
             abil = str(d["ability"])
-            for adj in (i - 1, i + 1):
+            for adj in (i - 1, i + 1, i - 2):
                 if (
                     0 <= adj < n
                     and raws[adj].get("event") == "Spent"
@@ -739,6 +739,16 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
     if kind == "HoldSpent":
         tgt = "entire reach" if d["target"] == "*" else d["target"]
         return f"{d['who']} spends {d['tokens']} held stam on {tgt}."
+    if kind == "HoldShifted":
+        tr = ", ".join(f"{k}:{v}" for k, v in d.get("transfers", ()))
+        return f"{d['who']} shifts held stam from {d['source']} -> {tr} (Fluid Reserve)."
+    if kind == "EscalationAdded":
+        src = str(d.get("source", "")).replace("_", " ")
+        return f"{d['who']} gains +{d['amount']} escalation ({src}, now +{d['actions_after']})."
+    if kind == "LockedDown":
+        mode = str(d.get("mode", ""))
+        extra = " (free movement ended)" if mode == "free" else f" ({mode} halted)"
+        return f"{d['attacker']} locks down {d['target']} at {d['square']}{extra}!"
     if kind == "HoldsReturned":
         tok = int(d["tokens"])
         after = int(d["stamina_after"])
@@ -1505,6 +1515,9 @@ class Room:
                     skip_next_recovery=c.skip_next_recovery,
                     opportunist_used=c.opportunist_used,
                     press_wound_used=c.press_wound_used,
+                    measured_tempo_used=c.measured_tempo_used,
+                    closing_charge_used=c.closing_charge_used,
+                    circle_guard_used=(c.circle_guard_turn_used or c.circle_guard_opp_used),
                     main_thrown=c.main_thrown,
                     off_thrown=c.off_thrown,
                 )
@@ -1535,7 +1548,7 @@ class Room:
             return None
         if (
             pending.kind == "ability"
-            and getattr(pending.request, "window", None) != "before_blocks"
+            and getattr(pending.request, "window", None) not in ("before_blocks", "bind_the_blade")
         ):
             return None
         cached = self._defense_cache
@@ -1551,7 +1564,7 @@ class Room:
         reactions: list[dict[str, Any]] = []
         pass_prefix: list[dict[str, Any]] = []
         found: dict[str, Any] | None = None
-        for _ in range(4):
+        for _ in range(5):
             if cur is None or cur.who != pending.who:
                 break
             if cur.kind == "react_draw":
@@ -1568,13 +1581,13 @@ class Room:
                 extra.append(RecordedAnswer(cur.who, "react_draw", {"action": "pass"}))
             elif (
                 cur.kind == "ability"
-                and getattr(cur.request, "window", None) == "before_blocks"
+                and getattr(cur.request, "window", None) in ("before_blocks", "bind_the_blade")
             ):
                 reactions.append(
                     {
                         "kind": "ability",
                         "who": cur.who,
-                        "window": "before_blocks",
+                        "window": str(getattr(cur.request, "window", "before_blocks")),
                         "options": to_wire(getattr(cur.request, "options", ())),
                         "facts": to_wire(getattr(cur.request, "facts", {})),
                         "pass_prefix": list(pass_prefix),
@@ -2244,8 +2257,14 @@ class Room:
                     "draws": [d.loadout for d in draws],
                     "abilities": [a.name for a in abils],
                     "opportunist": bool(
-                        opp_t or opp_s or getattr(req, "opportunist_slip_targets", None)
+                        opp_t
+                        or opp_s
+                        or getattr(req, "sand_targets", ())
+                        or getattr(req, "opportunist_slip_targets", None)
+                        or getattr(req, "opportunist_sand_slip_targets", None)
+                        or getattr(req, "opportunist_shot_slip_targets", None)
                     ),
+                    "fluid_reserve": bool(getattr(req, "fluid_sources", None)),
                     "can_drop_prone": bool(getattr(req, "can_drop_prone", False)),
                     "drop_prone_cost": getattr(req, "drop_prone_cost", None),
                     "stand_up_cost": getattr(req, "stand_up_cost", None),

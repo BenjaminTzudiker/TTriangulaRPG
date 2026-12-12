@@ -64,6 +64,7 @@ from stamina_engine.engine.procedures.melee import (
     faced_armor,
     lose_hp,
     offer_interpose_and_intercept,
+    offer_shield_wall,
 )
 from stamina_engine.engine.procedures.movement import (
     avoid,
@@ -242,6 +243,8 @@ def shoot(
     max_spend: int | None = None,
     on_commit: Callable[[int], None] | None = None,
     hand: str = "",
+    before_roll: Callable[[], bool] | None = None,
+    firing_from: Cell | None = None,
 ) -> bool:
     picked = ranged_weapon_for(shooter.gear, hand)
     if picked is not None and not hand:
@@ -260,16 +263,22 @@ def shoot(
     grid = b.rules.grid
     declared: tuple[str, ...] | None = None
     with b.context.frame(f"shot {shooter.id}->{target.id}"):
-        at_declaration = distance(shooter.pos, target.pos, grid)
+        shot_origin = firing_from if firing_from is not None else shooter.pos
+        at_declaration = distance(shot_origin, target.pos, grid)
         band = r.band(at_declaration, weapon.ranges, weapon.band_width)
-        level = cover_from(b, shooter, target)
+        assert b.field is not None
+        level = (
+            cover(b.field, grid, shot_origin, target.pos, _others(b, shooter, target))
+            if firing_from is not None
+            else cover_from(b, shooter, target)
+        )
         required = r.required_aims(band)
-        if b.rules.opportunity.point_blank_needs_declared():
+        if b.rules.opportunity.point_blank_needs_declared() and before_roll is None:
             declared = b.arena.threatening(b.state, shooter, shooter.pos)
-        melee_at_declaration = point_blank(b, target, shooter)
+        melee_at_declaration = point_blank(b, target, shooter) if firing_from is None else False
         start_loadout = shooter.loadout
         start_thrown = (shooter.main_thrown, shooter.off_thrown)
-        if b.rules.opportunity.point_blank_first():
+        if b.rules.opportunity.point_blank_first() and before_roll is None:
             point_blank_oas(b, shooter)
             if b.outcome is not None or not shooter.active:
                 b.ops.emit(ShotCancelled(shooter.id, target.id, "incapacitated"))
@@ -313,11 +322,16 @@ def shoot(
                 break
             quotes.append(q)
         # Steady Aim (Rogue T1 / Fighter T2): spend held stamina on target for non-escalating aims.
-        steady_held = (
-            effective_hold_on(b, shooter, target)
-            if "steady_aim" in shooter.profile.abilities and b.rules.opportunity.holds_on()
-            else 0
+        # Packet 0.13.5 restricts Steady Aim to shots made on your turn.
+        steady_allowed = (
+            "steady_aim" in shooter.profile.abilities
+            and b.rules.opportunity.holds_on()
+            and (
+                not b.rules.resources.steady_aim_on_turn_only()
+                or b.state.turn_of == shooter.id
+            )
         )
+        steady_held = effective_hold_on(b, shooter, target) if steady_allowed else 0
         after_shot_esc = shooter.trackers.actions_this_turn + (1 if r.shot_is_action() else 0)
         steady_unit = b.pricing.aim_step(after_shot_esc, extra=shot_extra) if steady_held else 0
         max_held_aims = steady_held // steady_unit if steady_unit > 0 else 0
@@ -374,6 +388,32 @@ def shoot(
         b.ops.spend(shooter, paid_quote, "shot")
         if b.state.turn_of == shooter.id or b.rules.ranged.uses_modern_draw():
             b.ops.use_weapon(shooter, bow=True)
+        if before_roll is not None:
+            if not before_roll():
+                if b.outcome is None:
+                    b.ops.emit(ShotMissed(shooter.id, target.id, "slip stopped"))
+                return True
+            assert shooter.pos is not None and target.pos is not None
+            at_declaration = distance(shooter.pos, target.pos, grid)
+            band = r.band(at_declaration, weapon.ranges, weapon.band_width)
+            level = cover_from(b, shooter, target)
+            required = r.required_aims(band)
+            melee_at_declaration = point_blank(b, target, shooter)
+            if band == "beyond" or level >= Cover.TOTAL:
+                b.ops.emit(ShotMissed(shooter.id, target.id, "blocked after slip"))
+                return True
+            if b.rules.opportunity.point_blank_needs_declared():
+                declared = b.arena.threatening(b.state, shooter, shooter.pos)
+            if b.rules.opportunity.point_blank_first():
+                pre_lo = shooter.loadout
+                pre_th = (shooter.main_thrown, shooter.off_thrown)
+                point_blank_oas(b, shooter)
+                if b.outcome is not None or not shooter.active:
+                    b.ops.emit(ShotCancelled(shooter.id, target.id, "incapacitated"))
+                    return True
+                if shooter.loadout != pre_lo or (shooter.main_thrown, shooter.off_thrown) != pre_th:
+                    b.ops.emit(ShotCancelled(shooter.id, target.id, "drew a weapon"))
+                    return True
         if weapon.is_thrown:
             b.ops.throw_weapon(shooter, weapon.name, hand_used)
         if aims < required:
@@ -381,7 +421,13 @@ def shoot(
         else:
             fin = shooter.gear.attributes.FIN
             rolled = roll_shot(
-                weapon, aims, fin, band, b.rules, b.dice.dice(f"attack:{shooter.id}")
+                weapon,
+                aims,
+                fin,
+                band,
+                b.rules,
+                b.dice.dice(f"attack:{shooter.id}"),
+                pinpoint_aim=("pinpoint_aim" in shooter.profile.abilities),
             )
             origin = shooter.pos
 
@@ -426,23 +472,26 @@ def shoot(
                 interpose_bonus = offer_interpose_and_intercept(
                     b, shooter, target, attack, use_melee=melee
                 )
+                bonus = r.cover_bonus(int(level))
+                sw_attack = offer_shield_wall(
+                    b, shooter, target, attack, use_melee=melee, cover_bonus=bonus
+                )
                 defense = (
                     shot_defense(b, shooter, target, int(level), dived, melee) + interpose_bonus
                 )
-                bonus = r.cover_bonus(int(level))
                 blocks = declare_blocks(
                     b,
                     shooter,
                     target,
-                    attack,
+                    sw_attack,
                     defense,
                     True,
                     bonus,
                     faced_armor(target, weapon),
-                    attack.limit,
+                    sw_attack.limit,
                 )
                 outcome = armor_and_crits(
-                    b, shooter, target, attack, blocks, defense, pierce=weapon.piercing
+                    b, shooter, target, sw_attack, blocks, defense, pierce=weapon.piercing
                 )
                 lose_hp(b, target, outcome)
     if b.outcome is None and shooter.active and not b.rules.opportunity.point_blank_first():
@@ -560,10 +609,12 @@ def dive(
     if not isinstance(answer, Move) or not answer.path:
         return level, 0, False
     with b.context.frame(f"dive {target.id}"):
-        move(b, target, answer.path, on_turn=False, drop_prone=answer.drop_prone)
+        moved_sq = move(b, target, answer.path, on_turn=False, drop_prone=answer.drop_prone)
+    if moved_sq <= 0:
+        return level, 0, False
     new = Cover(_dive_cover_level(target, r.dive_cover(int(cover_from(b, shooter, target))), True))
     b.ops.emit(Dived(target.id, int(new)))
-    return new, len(answer.path) * step_cost, True
+    return new, moved_sq * step_cost, True
 
 
 def point_blank_oas(

@@ -412,6 +412,36 @@ class HoldsReturned(Event):
 
 
 @dataclass(frozen=True)
+class HoldShifted(Event):
+    """Fluid Reserve (Monk T3, Packet 0.13.5): moved held stamina onto other visible enemies."""
+
+    who: str
+    source: str
+    transfers: tuple[tuple[str, int], ...]
+
+
+@dataclass(frozen=True)
+class EscalationAdded(Event):
+    """Sand in the Eyes / Disrupting Strike (Packet 0.13.5): increased target's escalation."""
+
+    who: str
+    amount: int
+    source: str
+    by: str
+    actions_after: int
+
+
+@dataclass(frozen=True)
+class LockedDown(Event):
+    """Lock Down (Fighter T3, Packet 0.13.5): held movement OA stopped mover in place."""
+
+    attacker: str
+    target: str
+    square: tuple[int, int]
+    mode: str  # "free", "dash", or "slip"
+
+
+@dataclass(frozen=True)
 class BattleEnded(Event):
     reason: str  # side_out, round_cap, objective:<id>, objective_failed:<id>
     winner: str | None  # winning team, or None for a draw

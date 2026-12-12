@@ -65,7 +65,7 @@ def profile(build: str | Build, rules: RuleSet = RULES) -> CombatProfile:
 
 
 def test_baseline_and_sample_character_v0_12_1() -> None:
-    assert BASELINE == "v0.13.4"
+    assert BASELINE == "v0.13.5"
     assert equipment_for(RULES) == "v0_12_1"
     assert equipment_for(RULES_12_0) == "v0_12"
     p = profile("l1_sample")

@@ -83,6 +83,10 @@ class AbilityPolicy:
             poised = self._poised_guard(request)
             if poised is not None:
                 return poised
+        if request.window == "shield_wall":
+            sw = self._shield_wall(request)
+            if sw is not None:
+                return sw
         for option in request.options:
             if self._wants(request, option, pending):
                 return UseAbility(option.name)
@@ -110,6 +114,8 @@ class AbilityPolicy:
             return int(request.facts.get("damage", 0)) >= 3 and (
                 me.stamina - option.quote.total >= 2
             )
+        if window == "bind_the_blade" and name == "bind_the_blade":
+            return self._bind_the_blade(request)
         if window == "resist_forced_move" and name == "stand_your_ground":
             me = request.observation.me
             return me.stamina - option.quote.total >= 3
@@ -190,6 +196,34 @@ class AbilityPolicy:
                 best_name = name
         return UseAbility(best_name) if best_name is not None else None
 
+    def _shield_wall(self, request: AbilityRequest) -> UseAbility | None:
+        """0.13.5 Fighter (Shield Wall): spend 1 or 3 held stamina on an adjacent ally when
+        incoming damage warrants 1 or 2 perfect blocks at our Defense."""
+        offered = {o.name for o in request.options}
+        dmg = int(request.facts.get("damage", 0))
+        sw_def = int(request.facts.get("sw_defense", 1))
+        if "shield_wall_2" in offered and dmg >= sw_def + 2:
+            return UseAbility("shield_wall_2")
+        if "shield_wall_1" in offered and dmg >= 2:
+            return UseAbility("shield_wall_1")
+        return None
+
+    def _bind_the_blade(self, request: AbilityRequest) -> bool:
+        """0.13.5 Fighter (Bind the Blade): spend 1 held stamina for +1 MD when it saves >1."""
+        me, facts = request.observation.me, request.facts
+        cur_def = int(facts.get("defense", me.gear.melee_defense))
+        now = self._score(request, me.stamina)
+        boosted_req = AbilityRequest(
+            request.who,
+            request.observation,
+            request.context,
+            request.window,
+            request.options,
+            {**dict(facts), "defense": cur_def + 1},
+        )
+        after = self._score(boosted_req, me.stamina)
+        return now - after > 1
+
     def opportunist(
         self, request: OffTurnMove
     ) -> tuple[Attack | Shoot, int] | None:
@@ -267,7 +301,8 @@ class AbilityPolicy:
             or unit is None
         ):
             return None
-        if not request.targets:
+        enemy_targets = [t for t in request.targets if obs.view(t).team != me.team]
+        if not enemy_targets:
             return None
         # Keep at least 4 ready stamina after recovery so blocking remains comfortable.
         pg_cap = 3 if "trained_guard" in me.profile.abilities else 2
@@ -280,14 +315,14 @@ class AbilityPolicy:
         if obs.field is not None and me.pos is not None:
             here = me.pos
             tid = min(
-                request.targets,
+                enemy_targets,
                 key=lambda t: (
                     distance(here, obs.view(t).pos or here, self.rules.grid),
                     obs.view(t).stamina,
                 ),
             )
         else:
-            tid = min(request.targets, key=lambda t: (obs.view(t).stamina, obs.view(t).hp))
+            tid = min(enemy_targets, key=lambda t: (obs.view(t).stamina, obs.view(t).hp))
         return Holds({tid: spare})
 
     def _monk(self, request: AbilityRequest, option: AbilityOption) -> bool:
@@ -428,6 +463,11 @@ class AbilityPolicy:
 def is_riposte(context: tuple[str, ...]) -> bool:
     """An OA request offered by Riposte (the procedure frames it "riposte <id>")."""
     return any(frame.startswith("riposte ") for frame in context)
+
+
+def is_merciless(context: tuple[str, ...]) -> bool:
+    """An OA request offered by Merciless (the procedure frames it "merciless <id>")."""
+    return any(frame.startswith("merciless ") for frame in context)
 
 
 def make_policy(mode: str, rules: RuleSet, w: Fraction) -> AbilityPolicy | None:

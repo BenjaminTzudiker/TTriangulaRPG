@@ -50,7 +50,7 @@ class Dice:
 
 
 def test_v0_12_4_settings_and_poised_guard_cost_table() -> None:
-    assert BASELINE == "v0.13.4"
+    assert BASELINE == "v0.13.5"
     assert equipment_for(RULES) == "v0_12_2"
     assert RULES.defenses.has_free_hand_unarmed()
     assert not RULES_12_3.defenses.has_free_hand_unarmed()

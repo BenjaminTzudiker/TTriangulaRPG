@@ -98,6 +98,7 @@ class LoadoutProfile:
     shield_melee_bonus: int = 0  # Active shield MD bonus (0 if no shield or STR too low)
     shield_ranged_bonus: int = 0  # Active shield RD bonus (0 if no shield or STR too low)
     duelist_active: bool = False  # Duelist (Fighter/Rogue T1): 1H light/med melee, empty off-hand
+    has_free_hand: bool = False  # At least one hand free (unarmed strikes, Sand in the Eyes)
 
 
 @dataclass(frozen=True)
@@ -357,6 +358,7 @@ def _loadout_profile(
         and off is None
         and shield is None
     )
+    swift_bonus = 1 if "swift_step" in abilities else 0
     return LoadoutProfile(
         name=name,
         attributes=attrs,
@@ -387,10 +389,14 @@ def _loadout_profile(
             + (1 if "long_stride" in abilities else 0)
             + (1 if duelist_active else 0)
         ),
-        squares_per_purchase=mv.squares_per_purchase(attrs.AGI),
+        squares_per_purchase=mv.squares_per_purchase(attrs.AGI) + swift_bonus,
         initiative_bonus=rules.turn_order.initiative_bonus(attrs.AGI, attrs.CUN),
         oa_cap=oa_cap,
-        extra_squares_per_purchase=mv.extra_squares_per_purchase(attrs.AGI),
+        extra_squares_per_purchase=(
+            mv.extra_squares_per_purchase(attrs.AGI) + swift_bonus
+            if mv.extra_is_action()
+            else mv.extra_squares_per_purchase(attrs.AGI)
+        ),
         armor_action_extra=armor_action_extra,
         armor_dash_extra=armor_dash_extra,
         unarmed=unarmed,
@@ -399,6 +405,7 @@ def _loadout_profile(
         shield_melee_bonus=shield_md,
         shield_ranged_bonus=shield_rd,
         duelist_active=duelist_active,
+        has_free_hand=has_free_hand,
     )
 
 

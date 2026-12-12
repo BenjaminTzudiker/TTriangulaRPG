@@ -16,7 +16,12 @@ from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from typing import TYPE_CHECKING, Protocol
 
-from stamina_engine.agents.ability_policy import AbilityPolicy, is_riposte, make_policy
+from stamina_engine.agents.ability_policy import (
+    AbilityPolicy,
+    is_merciless,
+    is_riposte,
+    make_policy,
+)
 from stamina_engine.agents.blocking import solver_blocks
 from stamina_engine.agents.decisions import (
     AbilityRequest,
@@ -491,7 +496,9 @@ class ScriptedAgent:
         return avoid_choice(request, self.rules, self.w, self.avoid_mode)
 
     def take_oa(self, request: TakeOA) -> OATake:
-        if self.abilities is None and is_riposte(request.context):
+        if self.abilities is None and (
+            is_riposte(request.context) or is_merciless(request.context)
+        ):
             return OATake()
         return sized_oa(request, self.commit) if self.oa_mode == "max" else OATake()
 
@@ -502,7 +509,11 @@ class ScriptedAgent:
     def dive(self, request: DiveRequest) -> MoveAnswer:
         """Scripted agents never dive for cover; with abilities on, they make Tactical
         Withdrawal's move."""
-        if request.intercept_target is not None or request.melee_dive_bonus > 0:
+        if (
+            request.intercept_target is not None
+            or request.melee_dive_bonus > 0
+            or request.hit_and_run
+        ):
             return Pass()
         if self.abilities is not None:
             step = self.abilities.withdrawal_move(request)

@@ -375,7 +375,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--ruleset",
         default=BASELINE,
-        help="A preset name (v0.9 through v0.13.4, review-candidate, review-sim, exp-0.11.*) "
+        help="A preset name (v0.9 through v0.13.5, review-candidate, review-sim, exp-0.11.*) "
         "or a .toml file.",
     )
     p.add_argument(

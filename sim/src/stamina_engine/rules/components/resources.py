@@ -42,8 +42,8 @@ class ResourceRule(Component):
         # allowed in armor/shields at 1 + armor tier + 2 per shield held stamina (0.12.4).
         "poised_guard_mode": frozenset({"unarmored_only", "armor_tax"}),
         # Active class-tree ability catalog version (0.13.4 shelves Patient Opportunist and adds
-        # Duelist, Off-Balance, Slip Away, Clean Escape, Trained Guard).
-        "abilities_version": frozenset({"v0_13_3", "v0_13_4"}),
+        # Duelist, Off-Balance, Slip Away, Clean Escape, Trained Guard; 0.13.5 adds 14 abilities).
+        "abilities_version": frozenset({"v0_13_3", "v0_13_4", "v0_13_5"}),
     }
 
     def hp_max(self, strength: int) -> int:
@@ -90,6 +90,11 @@ class ResourceRule(Component):
         """Which version of the class-tree ability catalog is active."""
         return "v0_13_3"
 
+    def steady_aim_on_turn_only(self) -> bool:
+        """Packet 0.13.5: Steady Aim may only be used on shots made on your turn (not during
+        Opportunist in a dash phase)."""
+        return False
+
     def expertise_budget(self, level: int) -> int:
         raise NotImplementedError
 
@@ -134,7 +139,8 @@ class V09Resources(ResourceRule):
     second_wind_turn_start: bool = False  # Packet 0.13.3: usable at turn start before acting
     opportunist_base: int = 1  # Packet 0.13.4: 2 + Cunning budget cap
     opportunist_melee_slip: bool = False  # Packet 0.13.4: built-in dash-distance melee slip
-    abilities_version: str = "v0_13_3"  # Packet 0.13.4 updates tree ability catalog
+    abilities_version: str = "v0_13_3"  # Packet 0.13.4+ updates tree ability catalog
+    steady_aim_turn_only: bool = False  # Packet 0.13.5: Steady Aim on your turn only
 
     def hp_max(self, strength: int) -> int:
         """v0.9: 6 + Strength. 0.9.1: 6 + 2 per even; 0.9.2: 8 + 2 per even; 0.12.2: 10 + 2."""
@@ -177,6 +183,9 @@ class V09Resources(ResourceRule):
 
     def ability_catalog_version(self) -> str:
         return self.abilities_version
+
+    def steady_aim_on_turn_only(self) -> bool:
+        return self.steady_aim_turn_only
 
     def expertise_budget(self, level: int) -> int:
         """4 + levels 1..L whose last digit grants Expertise (L1 gives 5)."""

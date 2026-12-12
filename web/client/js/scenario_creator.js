@@ -32,7 +32,7 @@ function defaultMapText(w = 12, h = 8) {
   return rows.join("\n");
 }
 
-function defaultScenarioDraft(ruleset = "v0.13.4") {
+function defaultScenarioDraft(ruleset = "v0.13.5") {
   return {
     id: null,
     name: "New Skirmish",
@@ -140,7 +140,7 @@ export class ScenarioCreator {
   async open(opts = {}) {
     const cat = await api.catalog();
     this.catalog = cat;
-    const rs = this.draft.spec.ruleset || cat.baseline_ruleset || "v0.13.4";
+    const rs = this.draft.spec.ruleset || cat.baseline_ruleset || "v0.13.5";
     if (!this.schema || this.schema.ruleset !== rs) {
       this.schema = await api.builderSchema(rs);
     }
@@ -154,7 +154,7 @@ export class ScenarioCreator {
     } else if (opts.remixSpec) {
       this.loadRemix(opts.remixSpec);
     } else if (!this._mounted) {
-      this.draft = defaultScenarioDraft(cat.baseline_ruleset || "v0.13.4");
+      this.draft = defaultScenarioDraft(cat.baseline_ruleset || "v0.13.5");
       this.dirty = false;
       this.selectedUnitId = this.draft.spec.combatants[0]?.id || null;
     }
@@ -246,7 +246,7 @@ export class ScenarioCreator {
 
   _normalizeDraft() {
     const s = this.draft.spec;
-    s.ruleset = s.ruleset || this.catalog?.baseline_ruleset || "v0.13.4";
+    s.ruleset = s.ruleset || this.catalog?.baseline_ruleset || "v0.13.5";
     s.round_cap = Number(s.round_cap || 30);
     s.seed = Number(s.seed ?? 1);
     s.arena = s.arena || (s.map_text || s.map ? "map" : "all_adjacent");
@@ -260,7 +260,7 @@ export class ScenarioCreator {
   }
 
   startNew() {
-    this.draft = defaultScenarioDraft(this.catalog?.baseline_ruleset || "v0.13.4");
+    this.draft = defaultScenarioDraft(this.catalog?.baseline_ruleset || "v0.13.5");
     this.dirty = false;
     this.selectedUnitId = this.draft.spec.combatants[0]?.id || null;
     this.undoStack = [];
@@ -768,7 +768,7 @@ export class ScenarioCreator {
             return `<div class="lib-item ${active}" data-sc-load="${esc(s.id)}">
               <div class="lib-item-main">
                 <div class="lib-item-title">${esc(s.name)}</div>
-                <div class="lib-item-sub">${nUnits} units · ${esc(s.spec?.ruleset || "v0.13.4")}</div>
+                <div class="lib-item-sub">${nUnits} units · ${esc(s.spec?.ruleset || "v0.13.5")}</div>
               </div>
               <button class="btn-icon" data-sc-del-id="${esc(s.id)}" title="Delete scenario">✕</button>
             </div>`;

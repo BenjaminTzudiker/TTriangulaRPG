@@ -12,7 +12,11 @@ from collections.abc import Mapping
 from fractions import Fraction
 from typing import Any
 
-from stamina_engine.abilities.tree import TREE_ABILITIES, core_ability_spec
+from stamina_engine.abilities.tree import (
+    TREE_ABILITIES,
+    core_ability_spec,
+    heavy_impact_min_steps,
+)
 from stamina_engine.agents.decisions import (
     AbilityRequest,
     AimChoice,
@@ -41,6 +45,8 @@ from stamina_engine.agents.decisions import (
     OffTurnMove,
     Pass,
     ReactDrawRequest,
+    SandInTheEyes,
+    ShiftHold,
     Shoot,
     StandUp,
     Surrender,
@@ -122,6 +128,9 @@ def _ability_details(
     skip_next_recovery: bool = False,
     opportunist_used: bool = False,
     press_wound_used: bool = False,
+    measured_tempo_used: bool = False,
+    closing_charge_used: bool = False,
+    circle_guard_used: bool = False,
 ) -> list[dict[str, Any]]:
     """Structured character abilities and rule-accurate explanations for the active RuleSet."""
     g = v.gear
@@ -283,17 +292,54 @@ def _ability_details(
                 + (" unlock" if spec.unlocks_tier is not None else "")
                 for t, r in spec.trees
             )
+            lines = list(spec.details)
+            spent = False
+            status_note = None
+            if raw == "steady_aim" and not rules.resources.steady_aim_on_turn_only():
+                lines[0] = (
+                    "When shooting a creature you hold (including Opportunist in this ruleset), "
+                    "spend held stamina to pay for aim steps."
+                )
+            elif raw == "heavy_impact":
+                min_s = heavy_impact_min_steps(attrs.STR)
+                oa_note = " (and OAs)" if attrs.STR >= 5 else ""
+                lines.append(
+                    f"Current threshold at STR {attrs.STR}: {min_s}+ steps{oa_note} "
+                    "with a base-3+ melee weapon."
+                )
+            elif raw == "sand_in_the_eyes" and not g.has_free_hand:
+                spent = True
+                status_note = "needs free hand"
+                lines.append("Requirement: a free hand — NOT MET with current gear.")
+            elif raw == "bind_the_blade" and not g.duelist_active:
+                spent = True
+                status_note = "needs Duelist gear"
+            elif raw == "measured_tempo":
+                if not g.duelist_active:
+                    spent = True
+                    status_note = "needs Duelist gear"
+                elif measured_tempo_used:
+                    spent = True
+                    status_note = "used"
+            elif raw == "shield_wall" and g.shield is None:
+                spent = True
+                status_note = "needs shield"
+            elif (raw == "closing_charge" and closing_charge_used) or (
+                raw == "circle_the_guard" and circle_guard_used
+            ):
+                spent = True
+                status_note = "used"
             out.append(
                 {
                     "id": raw,
                     "name": spec.name,
                     "kind": "ability",
                     "active": True,
-                    "spent": False,
-                    "status_note": None,
+                    "spent": spent,
+                    "status_note": status_note,
                     "title": f"{spec.name} ({tree_tags})",
                     "summary": spec.summary,
-                    "lines": list(spec.details),
+                    "lines": lines,
                 }
             )
         elif raw == "heavy_swing":
@@ -378,6 +424,9 @@ def combatant_explanations(
     skip_next_recovery: bool = False,
     opportunist_used: bool = False,
     press_wound_used: bool = False,
+    measured_tempo_used: bool = False,
+    closing_charge_used: bool = False,
+    circle_guard_used: bool = False,
 ) -> dict[str, dict[str, Any]]:
     """Rule-accurate mouseover breakdown for every number and item on a character sheet."""
     eq = table or load_table(equipment_for(rules))
@@ -588,11 +637,12 @@ def combatant_explanations(
             "Duelist active (1H light/medium weapon, empty off-hand): once/turn after a melee "
             "attack, spend all remaining free movement to step 1 sq (no OA from target unless held)"
         )
+    swift_note = " (includes +1 Swift Step)" if "swift_step" in v.profile.abilities else ""
     mov_potential = [
-        f"Extra on-turn move: +{g.extra_squares_per_purchase} sq/purchase "
-        f"(base {dash_base} stam + escalation)",
-        f"Off-turn dash: {g.squares_per_purchase} sq/purchase "
-        f"(base {dash_base} stam + escalation)",
+        f"Extra on-turn move: +{g.extra_squares_per_purchase} sq/purchase"
+        f"{swift_note} (base {dash_base} stam + escalation)",
+        f"Off-turn dash: {g.squares_per_purchase} sq/purchase"
+        f"{swift_note} (base {dash_base} stam + escalation)",
     ]
     if mv_rule.allows_prone():
         if v.prone:
@@ -714,16 +764,25 @@ def combatant_explanations(
             if spec.strength:
                 lines.append(f"Strength req: {spec.strength} (character STR {attrs.STR})")
             band1 = "band 1" if rules.ranged.uses_band_width() else "short"
+            pinpoint = "pinpoint_aim" in v.profile.abilities
             d0 = _damage_summary(
-                ranged_totals(ranged_shot_dist(wp, 0, attrs.FIN, band1, rules, 0))
+                ranged_totals(
+                    ranged_shot_dist(wp, 0, attrs.FIN, band1, rules, 0, pinpoint_aim=pinpoint)
+                )
             )
             d2 = _damage_summary(
-                ranged_totals(ranged_shot_dist(wp, 2, attrs.FIN, band1, rules, 0))
+                ranged_totals(
+                    ranged_shot_dist(wp, 2, attrs.FIN, band1, rules, 0, pinpoint_aim=pinpoint)
+                )
             )
             lines.append(
                 f"Band 1 avg: 0 aim {d0['avg']} ({d0['min']}–{d0['max']}) · "
                 f"2 aims {d2['avg']} ({d2['min']}–{d2['max']})"
             )
+            if pinpoint:
+                lines.append(
+                    "Pinpoint Aim: up to 1 aim die per shot can also crit (d6 crit table)."
+                )
         else:
             lines.append(f"Reach: {wp.reach} square{'s' if wp.reach != 1 else ''}")
             d1 = _damage_summary(dist_attack(wp, 1, rules.crit))
@@ -734,6 +793,12 @@ def combatant_explanations(
             lines.append(
                 f"2 steps: avg {d2['avg']} ({d2['min']}–{d2['max']}), {d2['crit_pct']}% crit"
             )
+            if "heavy_impact" in v.profile.abilities and wp.base >= 3:
+                min_s = heavy_impact_min_steps(attrs.STR)
+                oa_txt = " (and OAs)" if attrs.STR >= 5 else ""
+                lines.append(
+                    f"Heavy Impact (STR {attrs.STR}): Piercing 1 at {min_s}+ steps{oa_txt}."
+                )
             oa_cap = g.oa_cap
             if oa_cap is None:
                 lines.append("OA cap: none (limited only by stamina)")
@@ -764,11 +829,20 @@ def combatant_explanations(
                 f"Thrown band width: {tw.band_width} sq{qt_note} "
                 f"(−{pen} dmg per band beyond Band 1)"
             )
+            pinpoint_t = "pinpoint_aim" in v.profile.abilities
             td0 = _damage_summary(
-                ranged_totals(ranged_shot_dist(tw, 0, attrs.FIN, "band 1", rules, 0))
+                ranged_totals(
+                    ranged_shot_dist(
+                        tw, 0, attrs.FIN, "band 1", rules, 0, pinpoint_aim=pinpoint_t
+                    )
+                )
             )
             td2 = _damage_summary(
-                ranged_totals(ranged_shot_dist(tw, 2, attrs.FIN, "band 1", rules, 0))
+                ranged_totals(
+                    ranged_shot_dist(
+                        tw, 2, attrs.FIN, "band 1", rules, 0, pinpoint_aim=pinpoint_t
+                    )
+                )
             )
             lines.append(
                 f"Thrown Band 1 avg: 0 aim {td0['avg']} ({td0['min']}–{td0['max']}) · "
@@ -808,6 +882,9 @@ def combatant_explanations(
         skip_next_recovery=skip_next_recovery,
         opportunist_used=opportunist_used,
         press_wound_used=press_wound_used,
+        measured_tempo_used=measured_tempo_used,
+        closing_charge_used=closing_charge_used,
+        circle_guard_used=circle_guard_used,
     )
     if rules.off_turn.unified():
         esc_summary = (
@@ -910,6 +987,14 @@ def combatant_explanations(
                     "Ready stamina)."
                 ),
                 "Unspent held stamina returns to Ready at the end of your next turn.",
+                *(
+                    [
+                        "Shield Wall: you may also hold stamina on allies to lend 1–2 Step-4 "
+                        "shield blocks at your own Defense."
+                    ]
+                    if "shield_wall" in v.profile.abilities
+                    else []
+                ),
             ],
         },
         "prone": {
@@ -942,6 +1027,15 @@ def combatant_explanations(
                 "Cannot spend ready (non-held) stamina on opportunity attacks until the end "
                 "of the next turn.",
                 "Held stamina on a target can still be spent on opportunity attacks as normal.",
+            ],
+        },
+        "sand_in_the_eyes": {
+            "title": "Sand in the Eyes",
+            "summary": "Hit by Sand in the Eyes (+1 action escalation).",
+            "lines": [
+                "Already suffered +1 action escalation from Sand in the Eyes since your last "
+                "turn ended.",
+                "Cannot be affected by Sand in the Eyes again until after your next turn ends.",
             ],
         },
     }
@@ -992,6 +1086,9 @@ def combatant_card(
     skip_next_recovery: bool = False,
     opportunist_used: bool = False,
     press_wound_used: bool = False,
+    measured_tempo_used: bool = False,
+    closing_charge_used: bool = False,
+    circle_guard_used: bool = False,
     main_thrown: bool = False,
     off_thrown: bool = False,
 ) -> dict[str, Any]:
@@ -1013,6 +1110,8 @@ def combatant_card(
             "stamina_max_full": v.profile.stamina_max,
             "prone": v.prone,
             "off_balance": v.off_balance,
+            "sand_in_the_eyes_hit": v.sand_in_the_eyes_hit,
+            "has_free_hand": g.has_free_hand,
             "duelist_active": g.duelist_active,
             "reach_hold": v.reach_hold,
             "skip_next_recovery": skip_next_recovery,
@@ -1066,6 +1165,9 @@ def combatant_card(
             skip_next_recovery=skip_next_recovery,
             opportunist_used=opportunist_used,
             press_wound_used=press_wound_used,
+            measured_tempo_used=measured_tempo_used,
+            closing_charge_used=closing_charge_used,
+            circle_guard_used=circle_guard_used,
         )
         out["ability_cards"] = [
             {
@@ -1085,6 +1187,9 @@ def combatant_card(
             skip_next_recovery=skip_next_recovery,
             opportunist_used=opportunist_used,
             press_wound_used=press_wound_used,
+            measured_tempo_used=measured_tempo_used,
+            closing_charge_used=closing_charge_used,
+            circle_guard_used=circle_guard_used,
         )
     return out
 
@@ -1330,10 +1435,15 @@ def _shot_previews_hint(
         penalty = rules.ranged.range_penalty(dist, weapon.band_width)
         required = rules.ranged.required_aims(band)
         quotes = []
+        pinpoint = "pinpoint_aim" in obs.me.profile.abilities
         for aims, parts, total in aim_base_quotes:
             dmg = (
                 _damage_summary(
-                    ranged_totals(ranged_shot_dist(weapon, aims, finesse, band, rules, penalty))
+                    ranged_totals(
+                        ranged_shot_dist(
+                            weapon, aims, finesse, band, rules, penalty, pinpoint_aim=pinpoint
+                        )
+                    )
                 )
                 if aims >= required
                 else None
@@ -1419,6 +1529,18 @@ def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
                     if tid not in slip_targets_all:
                         slip_targets_all.append(tid)
             hints["opportunist_slip_by_target"] = by_target
+        if req.opportunist_sand_slip_targets:
+            sand_by_target: dict[str, list[list[int]]] = {}
+            for cell, tgts in sorted(req.opportunist_sand_slip_targets.items()):
+                for tid in tgts:
+                    sand_by_target.setdefault(tid, []).append([cell[0], cell[1]])
+            hints["opportunist_sand_slip_by_target"] = sand_by_target
+        if req.opportunist_shot_slip_targets:
+            shot_by_target: dict[str, list[list[int]]] = {}
+            for cell, tgts in sorted(req.opportunist_shot_slip_targets.items()):
+                for tid in tgts:
+                    shot_by_target.setdefault(tid, []).append([cell[0], cell[1]])
+            hints["opportunist_shot_slip_by_target"] = shot_by_target
         all_melee_targets = tuple(dict.fromkeys([*req.targets, *slip_targets_all]))
         if all_melee_targets:
             hints["attack_quotes"] = _attack_quotes_hint(
@@ -1428,6 +1550,9 @@ def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
             hints["shot_previews"] = _shot_previews_hint(
                 obs, req.shots, rules, max_spend=req.opportunist_budget
             )
+    elif isinstance(req, HoldRequest):
+        hints["ally_targets"] = [t for t in req.targets if obs.view(t).team == obs.me.team]
+        hints["enemy_targets"] = [t for t in req.targets if obs.view(t).team != obs.me.team]
     elif isinstance(req, DiveRequest):
         hints["cheapest_paths"] = _paths_hint(obs, req.moves, rules)
     elif isinstance(req, Commitment):
@@ -1447,12 +1572,21 @@ def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
             hints["weapon_name"] = weapon.name
             hints["precise"] = weapon.precise
             fin = obs.me.gear.attributes.FIN
+            pinpoint = "pinpoint_aim" in obs.me.profile.abilities
             max_k = max(len(req.quotes), len(req.steady_aim_quotes))
             hints["aim_damage"] = [
                 (
                     _damage_summary(
                         ranged_totals(
-                            ranged_shot_dist(weapon, k, fin, req.band, rules, req.penalty)
+                            ranged_shot_dist(
+                                weapon,
+                                k,
+                                fin,
+                                req.band,
+                                rules,
+                                req.penalty,
+                                pinpoint_aim=pinpoint,
+                            )
                         )
                     )
                     if k >= req.required
@@ -1503,7 +1637,20 @@ def encode_answer(kind: str, answer: object) -> dict[str, Any]:
             out_sh: dict[str, Any] = {"action": "shoot", "target": answer.target}
             if answer.hand:
                 out_sh["hand"] = answer.hand
+            if answer.slip_path:
+                out_sh["slip_path"] = [[x, y] for x, y in answer.slip_path]
             return out_sh
+        if isinstance(answer, SandInTheEyes):
+            out_sand: dict[str, Any] = {"action": "sand", "target": answer.target}
+            if answer.slip_path:
+                out_sand["slip_path"] = [[x, y] for x, y in answer.slip_path]
+            return out_sand
+        if isinstance(answer, ShiftHold):
+            return {
+                "action": "shift_hold",
+                "source": answer.source,
+                "transfers": {str(k): int(v) for k, v in answer.transfers.items() if v},
+            }
         if isinstance(answer, Move):
             out_mv: dict[str, Any] = {"action": "move", "path": [[x, y] for x, y in answer.path]}
             if answer.drop_prone:
@@ -1631,6 +1778,29 @@ def _decode_move(
     raise RulesError("move answer needs either 'path' or 'dest'")
 
 
+def _decode_slip_path(
+    req: OffTurnMove, payload: Mapping[str, Any], rules: RuleSet
+) -> tuple[Cell, ...]:
+    if "slip_path" in payload and payload["slip_path"] is not None:
+        raw_sp = payload["slip_path"]
+        if not isinstance(raw_sp, list) or not raw_sp:
+            raise RulesError("slip_path must be a non-empty list of [x, y] squares")
+        return tuple(_cell(c, "slip_path") for c in raw_sp)
+    if "slip_dest" in payload and payload["slip_dest"] is not None:
+        if req.opportunist_slip is None:
+            raise RulesError("opportunist slip is not available right now")
+        dest = _cell(payload["slip_dest"], "slip_dest")
+        if dest not in req.opportunist_slip.destinations:
+            raise RulesError(f"cannot slip to square {dest}")
+        route = Board(req.observation, rules).route(
+            req.opportunist_slip, [dest], req.opportunist_slip.max_squares
+        )
+        if route is None:
+            raise RulesError(f"no legal slip path to {dest}")
+        return route.path
+    return ()
+
+
 def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> Any:
     """Decode a structured JSON answer into the typed object expected by `Broker`."""
     if not isinstance(payload, Mapping):
@@ -1641,6 +1811,8 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
             return Attack(_str(payload.get("target"), "target"))
         if action == "shoot":
             return Shoot(_str(payload.get("target"), "target"), hand=str(payload.get("hand") or ""))
+        if action == "sand":
+            return SandInTheEyes(_str(payload.get("target"), "target"))
         if action == "move":
             return _decode_move(req.observation, req.moves, payload, rules)
         if action == "drop_prone":
@@ -1696,27 +1868,24 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
             return UseAbility(_str(payload.get("name"), "name"))
         if action == "attack":
             target_id = _str(payload.get("target"), "target")
-            slip_path: tuple[Cell, ...] = ()
-            if "slip_path" in payload and payload["slip_path"] is not None:
-                raw_sp = payload["slip_path"]
-                if not isinstance(raw_sp, list) or not raw_sp:
-                    raise RulesError("slip_path must be a non-empty list of [x, y] squares")
-                slip_path = tuple(_cell(c, "slip_path") for c in raw_sp)
-            elif "slip_dest" in payload and payload["slip_dest"] is not None:
-                if req.opportunist_slip is None:
-                    raise RulesError("opportunist slip is not available right now")
-                dest = _cell(payload["slip_dest"], "slip_dest")
-                if dest not in req.opportunist_slip.destinations:
-                    raise RulesError(f"cannot slip to square {dest}")
-                route = Board(req.observation, rules).route(
-                    req.opportunist_slip, [dest], req.opportunist_slip.max_squares
-                )
-                if route is None:
-                    raise RulesError(f"no legal slip path to {dest}")
-                slip_path = route.path
-            return Attack(target_id, slip_path=slip_path)
+            return Attack(target_id, slip_path=_decode_slip_path(req, payload, rules))
         if action == "shoot":
-            return Shoot(_str(payload.get("target"), "target"), hand=str(payload.get("hand") or ""))
+            target_id = _str(payload.get("target"), "target")
+            return Shoot(
+                target_id,
+                hand=str(payload.get("hand") or ""),
+                slip_path=_decode_slip_path(req, payload, rules),
+            )
+        if action == "sand":
+            target_id = _str(payload.get("target"), "target")
+            return SandInTheEyes(target_id, slip_path=_decode_slip_path(req, payload, rules))
+        if action == "shift_hold":
+            source = _str(payload.get("source"), "source")
+            raw_tr = payload.get("transfers", {})
+            if not isinstance(raw_tr, Mapping):
+                raise RulesError("shift_hold 'transfers' must be a map of enemy id -> integer")
+            transfers = {str(k): _int(v, f"transfers[{k!r}]") for k, v in raw_tr.items()}
+            return ShiftHold(source, {k: v for k, v in transfers.items() if v != 0})
         if action in ("hold", "holds"):
             raw_tok = payload.get("tokens", {})
             if not isinstance(raw_tok, Mapping):

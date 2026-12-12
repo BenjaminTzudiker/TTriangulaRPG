@@ -55,6 +55,8 @@ from stamina_engine.agents.decisions import (
     OffTurnMove,
     Pass,
     ReactDrawRequest,
+    SandInTheEyes,
+    ShiftHold,
     Shoot,
     StandUp,
     Surrender,
@@ -290,6 +292,11 @@ class HumanAgent:
         lines = [self._status(obs), f"Your turn {self._context(request.context)}. Options:"]
         lines += [f"  a {t:<9} attack" for t in request.targets]
         lines += [f"  s {t:<9} shoot" for t in request.shots]
+        if request.sand_targets and request.sand_cost is not None:
+            lines += [
+                f"  sand {t:<6} sand in the eyes ({request.sand_cost} stamina, +1 target esc)"
+                for t in request.sand_targets
+            ]
         lines += self._moves_line(request.moves)
         lines += self._draws_lines(request.draws) + self._ability_lines(request.abilities)
         lines += [f"  h {t:<9} help the dying" for t in request.help_targets]
@@ -312,6 +319,8 @@ class HumanAgent:
                 return Attack(_pick(arg, request.targets))
             if cmd == "s":
                 return Shoot(_pick(arg, request.shots))
+            if cmd == "sand" and request.sand_targets:
+                return SandInTheEyes(_pick(arg, request.sand_targets))
             if cmd == "m" and request.moves is not None:
                 return self._route(obs, request.moves, words[1:])
             if cmd == "d":
@@ -476,6 +485,37 @@ class HumanAgent:
                 f"  s {t:<9} opportunist shot (max {request.opportunist_budget} stamina)"
                 for t in request.shots
             ]
+            if request.opportunist_slip is not None and request.opportunist_shot_slip_targets:
+                by_shot: dict[str, list[Cell]] = {}
+                for cell, tgts in request.opportunist_shot_slip_targets.items():
+                    for t in tgts:
+                        by_shot.setdefault(t, []).append(cell)
+                for t, cells in sorted(by_shot.items()):
+                    sample = " ".join(f"{x},{y}" for x, y in sorted(cells)[:6])
+                    lines.append(
+                        f"  s {t:<9} X,Y  hit & run slip + shot (e.g. {sample})"
+                    )
+            if request.sand_targets and request.sand_cost is not None:
+                lines += [
+                    f"  sand {t:<6} opportunist sand in the eyes ({request.sand_cost} stamina)"
+                    for t in request.sand_targets
+                ]
+            if request.opportunist_slip is not None and request.opportunist_sand_slip_targets:
+                by_sand: dict[str, list[Cell]] = {}
+                for cell, tgts in request.opportunist_sand_slip_targets.items():
+                    for t in tgts:
+                        by_sand.setdefault(t, []).append(cell)
+                for t, cells in sorted(by_sand.items()):
+                    sample = " ".join(f"{x},{y}" for x, y in sorted(cells)[:6])
+                    lines.append(
+                        f"  sand {t:<6} X,Y  opportunist slip + sand (e.g. {sample})"
+                    )
+        if request.fluid_sources and request.fluid_targets:
+            srcs = ", ".join(f"{s}:{n}" for s, n in sorted(request.fluid_sources.items()))
+            dsts = ", ".join(request.fluid_targets)
+            lines.append(
+                f"  shift SRC DST:N ...  fluid reserve (-1 held from {srcs} -> {dsts})"
+            )
         if request.can_drop_prone:
             cost_txt = (
                 f"{request.drop_prone_cost} stamina"
@@ -504,8 +544,29 @@ class HumanAgent:
                     return Attack(_pick(arg, allowed), slip_path=slip_mv.path)
                 if request.targets:
                     return Attack(_pick(arg, request.targets))
-            if cmd == "s" and request.shots:
-                return Shoot(_pick(arg, request.shots))
+            if cmd == "s":
+                if len(words) >= 3 and request.opportunist_slip is not None:
+                    slip_mv = self._route(obs, request.opportunist_slip, words[2:])
+                    allowed = request.opportunist_shot_slip_targets.get(slip_mv.path[-1], ())
+                    return Shoot(_pick(arg, allowed), slip_path=slip_mv.path)
+                if request.shots:
+                    return Shoot(_pick(arg, request.shots))
+            if cmd == "sand":
+                if len(words) >= 3 and request.opportunist_slip is not None:
+                    slip_mv = self._route(obs, request.opportunist_slip, words[2:])
+                    allowed = request.opportunist_sand_slip_targets.get(slip_mv.path[-1], ())
+                    return SandInTheEyes(_pick(arg, allowed), slip_path=slip_mv.path)
+                if request.sand_targets:
+                    return SandInTheEyes(_pick(arg, request.sand_targets))
+            if cmd == "shift" and len(words) >= 3 and request.fluid_sources:
+                src = _pick(arg, list(request.fluid_sources))
+                transfers: dict[str, int] = {}
+                for tok in words[2:]:
+                    if ":" not in tok:
+                        raise _Invalid
+                    t, n_str = tok.split(":", 1)
+                    transfers[t] = transfers.get(t, 0) + int(n_str)
+                return ShiftHold(src, transfers)
             if cmd == "prone" and request.can_drop_prone:
                 return DropProne()
             if cmd == "stand" and request.stand_up_cost is not None:
@@ -661,7 +722,12 @@ class HumanAgent:
     def dive(self, request: DiveRequest) -> MoveAnswer:
         obs = request.observation
         better = sorted(c for c, level in request.cover_after.items() if level > request.cover)
-        if request.melee_dive_bonus > 0:
+        if request.hit_and_run:
+            intro = (
+                f"Hit and Run {self._context(request.context)}: free post-action Opportunist "
+                f"movement (up to {request.moves.max_squares} sq, normal OAs apply), or p to stay."
+            )
+        elif request.melee_dive_bonus > 0:
             label = "Clean Escape" if request.melee_dive_bonus >= 2 else "Slip Away"
             intro = (
                 f"{request.shooter}'s melee attack {self._context(request.context)}: "

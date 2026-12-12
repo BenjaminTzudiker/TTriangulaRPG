@@ -72,6 +72,15 @@ class CombatantState:
     # Packet 0.13.4: Duelist fencing footwork & Off-Balance non-hold OA lockout countdown
     duelist_footwork_used: bool = False
     off_balance_turns: int = 0  # >0: ready-stamina OAs disabled; decrements at each end_turn
+    # Packet 0.13.5: Measured Tempo, Closing Charge, Merciless, Sand in the Eyes, Circle the Guard
+    measured_tempo_used: bool = False  # Measured Tempo (Fighter T3): used this turn
+    closing_charge_used: bool = False  # Closing Charge (Barbarian T2): used this turn
+    merciless_ended_turn: bool = False  # Merciless (Rogue/Barb T3): ended turn immediately
+    sand_in_the_eyes_hit: bool = False  # Sand in the Eyes: hit since last turn ended (max 1)
+    circled_enemies_turn: set[str] = field(default_factory=set)  # Circle the Guard (this turn)
+    circle_guard_turn_used: bool = False  # Circle the Guard: used this turn
+    circled_enemies_opp: set[str] = field(default_factory=set)  # Circle the Guard (dash phase)
+    circle_guard_opp_used: bool = False  # Circle the Guard: used this Opportunist activation
 
     @property
     def hp(self) -> int:

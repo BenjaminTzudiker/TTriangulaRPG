@@ -54,6 +54,8 @@ def shot(
     band: str,
     rules: RuleSet,
     penalty: int = 0,
+    *,
+    pinpoint_aim: bool = False,
 ) -> ShotJoint:
     """The exact (total, crit dice, aim limit) distribution of one shot, as
     exchange.roll_shot rolls it, less a known range penalty (linear bands)."""
@@ -62,7 +64,8 @@ def shot(
     widen = weapon.crit_widen + (aims if precision else 0)
     aim = POINT
     if not precision:
-        aim_widen = rules.crit.aim_widen(weapon.crit_widen)
+        use_pinpoint = pinpoint_aim and not rules.crit.aim_dice_can_crit
+        aim_widen = weapon.crit_widen if use_pinpoint else rules.crit.aim_widen(weapon.crit_widen)
         fin = finesse if r.aim_adds_finesse() else 0
         free = r.free_aims()
         for i in range(free + aims):
@@ -75,6 +78,11 @@ def shot(
                 crit = int(aim_widen >= 0 and rules.crit.is_crit(f, size, aim_widen))
                 one[(max(0, f + fin), crit)] += Fraction(1, size)
             aim = convolve(aim, dict(one))
+            if use_pinpoint:
+                clamped: dict[tuple[int, int], Fraction] = defaultdict(Fraction)
+                for (ta, ca), pa in aim.items():
+                    clamped[(ta, min(1, ca))] += pa
+                aim = dict(clamped)
     k = r.penalty_dice(band)
     if k:
         for _ in range(k):

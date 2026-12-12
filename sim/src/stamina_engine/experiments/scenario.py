@@ -3,8 +3,8 @@
 ```toml
 [scenario]
 name = "l1-duel"
-ruleset = { base = "v0.13.4" }        # or "v0.13.4", or { file = "mine.toml" }, plus overrides;
-                                    # without a ruleset, the baseline (v0.13.4)
+ruleset = { base = "v0.13.5" }        # or "v0.13.5", or { file = "mine.toml" }, plus overrides;
+                                    # without a ruleset, the baseline (v0.13.5)
 equipment = "v0_12_2"                # or a variant table in data/equipment; without it, the
                                     # RuleSet's own (v0_12_2 from 0.12.2, v0_12_1 for 0.12.1, ...)
 round_cap = 30

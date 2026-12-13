@@ -10,7 +10,7 @@ next: "[[Skill Checks]]"
 > [!note] Status and tuning
 > Each ability below carries its own status and intent notes—ranging from locked ideas to exploratory fillers and placeholders. Don't micro-tune their numbers or add new supporting subsystems for them until playtesting tests the core combat loop.
 
-Abilities purchasable through class trees (organized into up to 6 tiers; see [[Class Trees]] and [[Core Abilities]]). Where each one sits is part of the design. A Tier 1 feature needs the tree's core ability, and a Tier N feature (Tiers 2–6) needs the tree's Tier N ability. An ability listed in two trees can be bought through either. Earlier and shelved abilities are kept in [[Not in This Version#Earlier and Shelved Abilities|Earlier and Shelved Abilities]].
+Abilities purchasable through class trees (organized into up to 6 tiers; see [[Class Trees]] and [[Core Abilities]]), plus general **classless abilities** that belong to no tree (costing 1 AP; see [[Costs]]). Where each one sits is part of the design. A Tier 1 feature needs the tree's core ability, and a Tier N feature (Tiers 2–6) needs the tree's Tier N ability. An ability listed in two trees can be bought through either. Earlier and shelved abilities are kept in [[Not in This Version#Earlier and Shelved Abilities|Earlier and Shelved Abilities]].
 
 | Ability | Fighter | Rogue | Barbarian | Monk |
 |---|---|---|---|---|
@@ -62,6 +62,9 @@ Abilities purchasable through class trees (organized into up to 6 tiers; see [[C
 | [[#Relentless Fury]] | | | Tier 4 | |
 
 Each class's **Tier 2 ability** ([[#Battle-Ready]], [[#Quick Hands]], [[#Brawler]], [[#Martial Artist]]), **Tier 3 ability** ([[#Stand Your Ground]], [[#Duck and Roll]], [[#Tear Free]], [[#Ready Poise]]), and **Tier 4 ability** (Fighter **TBD**, Rogue **TBD**, [[#Cornered]], [[#Release the Breath]]) are the 1-AP unlock abilities you buy to reach those tiers, not standalone tier features. **Tier 5** and **Tier 6** unlock abilities and features are **TBD** across all classes. (Caster spell categories and unlock abilities are being added under [[Magic]].)
+
+**Classless abilities** (no class tree required; 1 AP each):
+- [[#Iron Mind]] (prerequisite: [[Intelligence]] 3, [[Will]] 3, or [[Cunning]] 3)
 
 ## Great Weapon Training
 
@@ -706,3 +709,18 @@ Your Barbarian core ability (**Press the Wound**; see [[Core Abilities]]) recove
 > Scales [[Core Abilities#Press the Wound|Press the Wound]] for higher commitment and later levels without overpowering Tier 0 or erasing the core's heavy-weapon lean at level 1; moved to Tier 4 now that deeper tiers exist.
 >
 > **Open:** In duel testing it gained more with a medium weapon (longsword) than a heavy one (greatsword), because multi-step escalation makes the final step large either way—worth checking whether it still leans toward heavy weapons as intended.
+
+## Iron Mind
+
+*Status: Exploratory (name, idea, classless placement, and mental-stat prerequisite); Numbers placeholder (1 mental armor; Intelligence 3, Will 3, or Cunning 3)*
+
+**Where:** Classless (1 AP; requires no class tree; see [[Class Trees]]). **Prerequisite:** [[Intelligence]] 3, [[Will]] 3, or [[Cunning]] 3.
+
+You have **1 armor against mental attacks and effects** (see [[Defenses#Mental Defense|Mental Defense]] and [[Armor]]).
+- After you declare blocks against an attack or effect that uses your Mental Defense, reduce the remaining unblocked total (including any grazing leaks) by **1** (minimum 0).
+- Like physical armor, this applies after blocks; unlike physical armor, it applies only to Mental Defense (not to Melee or Ranged Defense).
+
+> [!note] Intent
+> First classless combat ability, giving builds that invest in any mental attribute (`Intelligence`, `Will`, or `Cunning`) a clean, non-multiplying mental-defense cushion—absorbing 1 grazing leak or overflow point per mental attack without letting zero-mental-stat characters bypass [[Will]] for 1 AP. Because `1` armor helps lower-Will characters (`Def 3`) more than high-Will characters (`Def 6`), it softens the Mental Defense spread while keeping `Will` valuable.
+>
+> **Open:** Watch how often mental attacks and effects appear in playtesting so this neither sits as an encounter-dependent dead AP in mostly physical campaigns nor turns into a mandatory defensive tax in magic-heavy ones.

@@ -41,5 +41,5 @@ Resisting mental intrusion, compulsion and spiritual pressure with resolve and c
 | Each even Will value (see [[Will]]) | +1 each |
 | Abilities and equipment | as stated |
 
-- **No armor by default:** physical armor does not reduce unblocked mental force or grazing leaks unless an ability or effect says otherwise.
+- **No armor by default:** physical armor does not reduce unblocked mental force or grazing leaks unless an ability or effect says otherwise (such as [[Abilities#Iron Mind|Iron Mind]]).
 - **Effects of unblocked force:** mental effects use the same [[Blocking]] procedure (perfect blocks and grazing blocks), but what happens to whatever gets through—including grazing leaks—is defined by the spell or effect itself (typically immediate in-fight disruption or control thresholds rather than lasting HP loss).

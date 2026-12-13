@@ -11,7 +11,7 @@ Each class is a tree of purchasable features, organized into **up to 6 tiers** (
 
 **Keystone abilities and Core abilities.** **Keystones** share a single rising AP cost: your first Keystone costs 1 AP, and each additional Keystone you already own makes the next cost 1 AP more (`1, 2, 3…`; see [[Costs]]).
 - **Core ability (Class Core):** you open a class tree by buying its core ability. Every Class Core is a **Keystone**—it grants the tree's signature feature and is the prerequisite for the tree's Tier 1 features. Because every Class Core is a Keystone, opening a second tree costs more than going deeper in one.
-- **Other Keystones:** selected build-defining abilities inside a tree—such as lower-tier school or subclass specializations—are also marked **Keystone**. They share the same escalating AP cost without opening a new class tree, creating a soft trade-off between specializing deeply, taking multiple specializations, and multiclassing.
+- **Other Keystones:** selected build-defining abilities inside a tree—such as lower-tier school or subclass specializations—are also marked **Keystone**. They share the same escalating AP cost without opening a new class tree, creating a soft trade-off between specializing deeply, taking multiple specializations, and multiclassing. Each odd [[Intelligence]] value exempts one non-core Keystone from Keystone costs (it costs 1 AP and does not escalate your other Keystones; Class Cores are never exempted).
 
 **Tier abilities.** To reach Tier N of a tree (Tiers 2 through 6), buy that tree's **Tier N ability** for 1 AP.
 - It's mostly an opportunity cost, but it carries a minor benefit that fits the tree's theme.

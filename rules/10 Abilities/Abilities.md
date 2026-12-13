@@ -583,7 +583,7 @@ Your Monk core ability (**Poised Guard**; see [[Core Abilities]]) can buy up to 
 >
 > Not meant to be an automatic pick: it's a generic defensive option, which the designer sees as one of the riskier kinds of automatic pick to add by accident. Attacks that need more than 3 perfect blocks are expected to be common for Monks facing large commitments, even at lower levels.
 >
-> **Open:** Until [[Will]] gains base combat benefits and odd [[Intelligence]] receives its replacement bonus, `Intelligence 3` is currently a stronger unlock path than `Will 3` (since `Intelligence 2` refunds AP at levels 10 and 40, while [[#Ready Poise]] already hits 3 opening held stamina at `Will 2`).
+> **Open:** Revisit how `Intelligence 3` and `Will 3` compare as unlock paths now that both [[Will]] (Mental Defense and hold resilience) and odd [[Intelligence]] (non-core Keystone exemptions, alongside even Intelligence's `0/30/60/90` AP schedule) have live mechanics.
 
 ## Fluid Reserve
 

@@ -65,6 +65,7 @@ The running totals for perfect blocks, attribute costs and skill ranks.
   - Strength: +1 HP recovered per night.
   - Agility: free movement squares, squares per dash.
   - Finesse: critical range, squares of band width on ranged weapons, opportunity attack cap.
+  - Intelligence: exempts 1 non-core Keystone per odd value from escalating Keystone costs (see [[Intelligence]]).
   - Will: hold resilience (single attacks dealing HP no greater than this don't end holds).
 - **Even-value bonuses:**
   - Strength: +2 maximum HP each (and unlocks Agility's defense bonus in medium and heavy armor; see [[Armor]]).

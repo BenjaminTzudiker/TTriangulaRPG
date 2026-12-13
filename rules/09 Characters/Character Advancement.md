@@ -26,6 +26,6 @@ Each level grants a benefit based on its last digit:
 
 The stamina lines are what the round(Level / 5) and round(Level / 10) formulas produce (see [[Stamina]]).
 
-Even Intelligence values add Ability Points at some levels ending in 0 (see [[Intelligence]]).
+Even Intelligence values add Ability Points at levels ending in 0—including level 0 at character creation for Intelligence 2+ (see [[Intelligence]]).
 
 "Tier" may still be used as a loose name for a band of levels. But tiers in a class tree come only from tier abilities.

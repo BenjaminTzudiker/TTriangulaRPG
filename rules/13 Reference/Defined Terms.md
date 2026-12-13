@@ -28,5 +28,6 @@ next: "[[Open Questions]]"
 | Cover | Half +1, three-quarters +2, to the defense used against a ranged attack. | [[Cover]] |
 | Incapacitated | Condition at 0 HP or below: can't move, act, block, spend or recover stamina, hold, or make opportunity attacks; active holds end; doesn't threaten or block squares; max stamina's HP term floors at 0. | [[Conditions and Control Effects]] |
 | Dying | Condition entered below 0 HP (includes Incapacitated): roll 2d12 + STR each turn (lose 1 HP below 10 + (−HP); stabilize at 17 + (−HP)); die at −Max HP. | [[Dying and Death]] |
-| Core ability | The first purchase in a class tree. | [[Class Trees]] |
-| Tier ability | The 1-AP purchase that opens a tree's next tier. | [[Class Trees]] |
+| Keystone ability | An ability sharing the escalating AP cost (`1, 2, 3…`): includes every class's Core ability plus any other ability marked Keystone (such as lower-tier specializations). | [[Class Trees]] |
+| Core ability | The Keystone ability that opens a class tree and grants its Tier-0 feature. | [[Class Trees]] |
+| Tier ability | The 1-AP purchase that opens a tree's next tier (Tiers 2 through 6). | [[Class Trees]] |

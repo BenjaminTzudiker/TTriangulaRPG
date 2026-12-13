@@ -10,7 +10,7 @@ next: "[[Abilities]]"
 > [!note] Status and tuning
 > All four martial cores below replaced the earlier strain-based cores and each carries its own status and intent notes. Don't micro-tune their numbers until playtesting tests the core combat loop.
 
-Each core ability is simple, defining and paid for inside the fight (through ready stamina, held stamina, escalation or timing).
+Each core ability is a [[Class Trees|Keystone]] that opens its class tree (costing `1, 2, 3…` AP alongside any other Keystone abilities you own; see [[Costs]]). Each martial core is simple, defining and paid for inside the fight (through ready stamina, held stamina, escalation or timing).
 
 | Class | Core ability |
 |---|---|

@@ -11,8 +11,8 @@ Stamina is the effort immediately available to you: footwork, weapon control, co
 
 At any moment, each point of stamina you have is in one of three states (plus stamina you've **spent**, which is gone until you recover it):
 - **Ready stamina** is in your active pool and available to spend now. (When the rules say "stamina" without qualifying it, they mean ready stamina.)
-- **Held stamina** is committed to an active hold on an enemy or your reach (see [[Holds]]).
-- **Returning stamina** is left over from a hold that ended without its stamina being spent. It is no longer attached to anything and can't be used, and it returns to your ready stamina at the end of your next turn (see [[Holds]]).
+- **Held stamina** is committed to an active hold on an enemy, an ally, your reach, or a sustained spell (see [[Holds]] and [[Magic]]).
+- **Returning stamina** is unspent stamina left over from a hold that ended—or stamina **locked** by a spell cast on your previous turn. It is no longer attached to anything and can't be used, and it returns to your ready stamina at the end of your next turn (see [[Holds]] and [[Magic]]).
 
 **Visibility:** for now, stamina is public—everyone at the table can see each creature's ready, held and returning stamina (see [[Open Questions]]).
 

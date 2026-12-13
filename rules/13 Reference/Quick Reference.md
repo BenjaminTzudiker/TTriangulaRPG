@@ -15,7 +15,7 @@ next: "[[Defined Terms]]"
 
 ## Stamina Costs
 
-*Restates [[Melee Attacks]], [[Actions and Escalation]], [[Ranged Attacks]], [[Aim]], [[Dash]], [[Opportunity Attacks]], [[Holds]], [[Dying and Death]], [[Blocking]], [[Drawing Weapons]], [[Shields]] and [[Armor]].*
+*Restates [[Melee Attacks]], [[Actions and Escalation]], [[Ranged Attacks]], [[Aim]], [[Dash]], [[Opportunity Attacks]], [[Holds]], [[Dying and Death]], [[Blocking]], [[Drawing Weapons]], [[Shields]], [[Armor]] and [[Magic]].*
 
 **Escalation:** +1 per action you've taken since your last turn ended. It resets when your turn ends. Wearing armor below its Strength requirement adds +1 stamina to every action per point of Strength short (see [[Armor]]).
 
@@ -24,6 +24,7 @@ next: "[[Defined Terms]]"
 | Melee attack step | Weapon base + escalation (unarmed: base 1, requires a free hand) | Yes |
 | Ranged shot | Shot cost + escalation (includes one free aim die) | Yes |
 | Aim step | 1 + escalation | Yes |
+| Spell action | Spell base + escalation (+1 / +2 / +3 per action in light / medium / heavy armor); spells may also lock or sustain stamina (see [[Magic]]) | Yes |
 | Dash | 1 + escalation (2 + escalation in medium armor, 3 + escalation in heavy armor) | Yes |
 | Help the dying | 5 + escalation | Yes |
 | Draw a normal weapon (outside your turn) | Weapon base + escalation (only if you haven't attacked, shot or cast since turn start) | Yes |

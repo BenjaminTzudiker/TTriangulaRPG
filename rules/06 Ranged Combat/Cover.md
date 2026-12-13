@@ -17,6 +17,7 @@ Cover is defined much as in 5e. Its bonus applies to whatever defense you use ag
 - **Diving in reaction** to the shot gives you **+1 Ranged Defense** against that shot (see [[Ranged Defense]]).
 - **Closing in:** if the shooter ends up within your reach, you block with Melee Defense (see [[Ranged Defense]]). It's your reach that counts, not the shooter's.
 - **Range penalty stays locked:** the shot's range penalty is measured before you react (see [[Range Bands]]), so backing away doesn't increase it—though moving still grants the +1 Ranged Defense for diving and can put you in cover.
+- **Diving out of an area effect:** when targeted by an area-of-effect spell, diving outside the area counts as **three-quarters cover (+2)** rather than negating the spell (does not stack with other cover; for now, the +1 Ranged Defense bonus for diving still applies on top; see [[Magic]]).
 
 > [!example] Example: Diving for Cover
 > An archer targets a warrior standing in the open and rolls damage. The warrior dashes and dives behind a stone wall.

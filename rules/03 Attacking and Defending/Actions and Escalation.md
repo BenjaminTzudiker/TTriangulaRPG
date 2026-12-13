@@ -16,7 +16,8 @@ An **action** is one of:
 - a **dash** (see [[Dash]]);
 - **helping the dying** (see [[Dying and Death#Helping the Dying|Helping the Dying]]);
 - **drawing a weapon** after attacking, shooting or casting on your turn, or outside your turn (see [[Drawing Weapons]]);
-- **equipping or removing a shield** (see [[Shields]]).
+- **equipping or removing a shield** (see [[Shields]]);
+- a **spell action** (see [[Magic]]).
 
 Each action costs its base **+1 stamina for every action you've taken since your last turn ended**. That number is your **escalation**.
 - There's one escalation. It counts actions you take outside your turn (dashes and off-turn weapon draws) as well as everything you do on it, so acting between turns makes your own turn more expensive.
@@ -35,7 +36,7 @@ These aren't actions. They don't add to your escalation, and your escalation doe
 
 Outside your turn, the only actions you can take are a dash and drawing a weapon (see [[Drawing Weapons]]).
 
-**Spells** each say how they work, including how they interact with escalation.
+**Spells** list how many actions (or steps) they take; each spell action pays your escalation and any armor casting surcharge as usual (see [[Magic]]).
 
 > [!example] Example: Escalation
 > An archer shoots at you and you dash for cover: 1.

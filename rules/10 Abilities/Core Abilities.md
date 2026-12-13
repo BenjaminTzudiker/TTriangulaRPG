@@ -18,7 +18,8 @@ Each core ability is a [[Class Trees|Keystone]] that opens its class tree (costi
 | **Rogue** | [[#Opportunist]] |
 | **Barbarian** | [[#Press the Wound]] |
 | **Monk** | [[#Poised Guard]] |
-| **Wizard** (and other casters) | [[#Spellcasting]] (**TODO**) |
+| **Wizard** | [[#Spellcasting|Wizard Core]] (Spellcasting; **TODO** starter list) |
+| **Cleric** | [[#Spellcasting|Cleric Core]] (Spellcasting; **TODO** starter list) |
 
 ## Second Wind
 
@@ -73,8 +74,8 @@ When an enemy you hold makes a melee attack on you (including an opportunity att
 
 ## Spellcasting
 
-*Status: TODO*
+*Status: Exploratory (Core grants 1 free Tier-1 spell category); TODO (starter spell lists)*
 
-**Class:** Wizard (and other casters).
+**Classes:** Wizard (casting stat [[Intelligence]]) and Cleric (casting stat [[Will]]).
 
-Grants spellcasting (**TODO**; see [[Magic]]).
+Each caster class's Core ability (a [[Class Trees|Keystone]]) opens its class tree and grants **1 free Tier-1 spell category** (including 1 spell from that category; see [[Magic]]). Specific starter spell lists and lower-tier Keystone specializations are pending review.

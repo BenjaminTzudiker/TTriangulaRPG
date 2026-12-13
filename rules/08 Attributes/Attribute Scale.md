@@ -8,8 +8,9 @@ next: "[[Odd and Even Values]]"
 *Status: Numbers placeholder (ranges); the descriptions are a draft*
 
 - **Expertise** sets each attribute from **0 to +6**. That value applies everywhere.
-- **Skill Points** can add up to **+4 more, for skill checks only**. That's broad talent or education that doesn't hold up under the pressure of combat.
-- So a skill check can use up to +10.
+- **Skill Points** can add up to **+4 more, for skill checks only** (costing 1, 2, 4, 8 Skill Points; see [[Costs]]). That's broad talent or education that doesn't hold up under the pressure of combat.
+- **Combined total (up to +10):** the flavor descriptions below describe a character's **combined** attribute total (Expertise plus Skill Point bonus). At level 1, buying +2 from Skill Points in all six attributes costs `(1 + 2) × 6 = 18` of your 25 starting Skill Points, putting an untrained adventurer around "an average person" across the board alongside their 5 starting Expertise.
+- You can upgrade Skill-Point attribute points into Expertise one-way as you raise combat attributes (see [[Costs]]).
 
 No value on this scale is superhuman. Even 10 is the limit of real human ability. This isn't a game where the strongest hero suplexes a 5,000 lb monster.
 

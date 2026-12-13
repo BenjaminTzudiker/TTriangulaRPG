@@ -64,11 +64,13 @@ The running totals for perfect blocks, attribute costs and skill ranks.
   - Strength: +1 HP recovered per night.
   - Agility: free movement squares, squares per dash.
   - Finesse: critical range, squares of band width on ranged weapons, opportunity attack cap.
+  - Will: hold resilience (single attacks dealing HP no greater than this don't end holds).
 - **Even-value bonuses:**
   - Strength: +2 maximum HP each (and unlocks Agility's defense bonus in medium and heavy armor; see [[Armor]]).
   - Agility: Melee and Ranged Defense. In medium armor, capped at your even Strength bonuses; in heavy armor, capped at one less than your even Strength bonuses (minimum 0; see [[Armor]]).
   - Finesse: Melee Defense while wielding a melee weapon. Armor doesn't change this.
   - Intelligence: extra Ability Points on a level schedule (see [[Intelligence]]).
+  - Will: Mental Defense, starting from base 3 (see [[Defenses#Mental Defense|Mental Defense]]).
 - **Every point:** Strength adds 1 to the dying roll; Cunning adds 1 to initiative; Intelligence adds 1 to the roll to help the dying.
 - **Initiative ties:** the higher Agility + Cunning goes first.
 

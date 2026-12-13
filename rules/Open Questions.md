@@ -26,8 +26,8 @@ next: "[[Not in This Version]]"
 - The TODO details marked through this packet.
 
 **Attributes**
-- Combat benefits for Will (the dying roll moved to [[Strength]] in 0.13.0), more combat benefits for Cunning (beyond initiative), and a replacement odd-value bonus for Intelligence (the earlier multiclass core-ability discount is shelved in [[Not in This Version]]). Intelligence's in-play role, beyond helping the dying, is expected to come from abilities and spells.
-- Starting attributes against the attribute scale. With 5 Expertise and attributes starting at 0, a new character can raise at most one attribute to 2 (for example 2/1/1, or 1/1/1/1/1). The scale calls 2 "an average person" and 1 "below average", so every starting adventurer is below an average person in at least five attributes. Start attributes at 1, raise the budget, or re-anchor the scale?
+- More combat benefits for Cunning (beyond initiative), a replacement odd-value bonus for Intelligence (the earlier multiclass core-ability discount is shelved in [[Not in This Version]]), and tuning Will's new exploratory Mental Defense (base 3 + even Will) and odd-Will hold resilience (`1/2/3` HP). Intelligence's in-play role, beyond helping the dying, is expected to come from abilities and spells.
+- Starting attributes against the attribute scale. With 5 Expertise and attributes starting at 0, a new character's combat Expertise reaches at most one attribute at 2 (for example 2/1/1, or 1/1/1/1/1), though the 25 starting Skill Points let an untrained level-1 character reach `+2` ("an average person") across all six attributes for skill checks via `1, 2, 4, 8` SP costs (18 SP total; see [[Attribute Scale]] and [[Costs]]). Still open whether combat Expertise alone should start higher or the scale should re-anchor.
 - Strength's nightly HP recovery: its value depends on how many fights fall between rests, and the Strength 0 character heals slowest.
 
 **Effects**

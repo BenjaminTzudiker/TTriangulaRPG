@@ -41,7 +41,7 @@ Setting holds is how you end your turn: say who you're holding and with how much
 A hold ends:
 - **when the creature you hold leaves a square in your reach.** It ends whether the creature pays, takes your opportunity attack, or doesn't pay and you choose not to attack;
 - **when you spend all of its held stamina;**
-- **when you lose any HP.**
+- **when you lose more HP from a single attack than your odd-Will hold resilience** (0 at Will 0, 1 at Will 1–2, 2 at Will 3–4, 3 at Will 5–6; see [[Will]]), or **when you lose any HP from a non-attack source** (such as [[Abilities#Tear Free|Tear Free]]). Even when a small wound doesn't end your holds, it still lowers your maximum stamina, so you must still drop any excess ready, held or returning stamina above your new maximum (see [[Stamina]]).
 
 When a hold ends, any stamina still held on it isn't spent and doesn't return early: it becomes **returning stamina** until it returns to your ready stamina at the end of your next turn. Stamina held on a creature that goes down becomes **returning stamina** in the same way.
 

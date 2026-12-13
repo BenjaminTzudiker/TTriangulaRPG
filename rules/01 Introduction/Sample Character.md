@@ -5,7 +5,7 @@ next: "[[Starting Combat and Turn Structure]]"
 ---
 # Sample Character
 
-*Restates [[Character Creation]], [[Costs]], [[HP]], [[Stamina]], [[Rest and Healing]], [[Defenses]], [[Ranged Defense]], [[Free Movement]], [[Dying and Death]], [[Dash]], [[Starting Combat and Turn Structure]], [[Critical Hits]], [[Weapons]], [[Armor]], [[Shields]], [[Opportunity Attacks]] and [[Core Abilities]].*
+*Restates [[Character Creation]], [[Costs]], [[HP]], [[Stamina]], [[Rest and Healing]], [[Defenses]], [[Ranged Defense]], [[Will]], [[Free Movement]], [[Dying and Death]], [[Dash]], [[Starting Combat and Turn Structure]], [[Critical Hits]], [[Weapons]], [[Armor]], [[Shields]], [[Opportunity Attacks]] and [[Core Abilities]].*
 
 *Illustrative only*
 
@@ -19,6 +19,7 @@ A level-1 **Fighter**, using the starting 5 Expertise and 1 Ability Point. Every
 | **Gear** | Longsword (one-handed), shield, medium armor (2). STR 2 meets medium armor's and the shield's requirements. |
 | **Melee Defense** | 4: base 2 + melee weapon 1 + shield 1 |
 | **Ranged Defense** | 2: base 1 + shield 1; +1 against a shot it dives in reaction to |
+| **Mental Defense** | 3: base 3 (WIL 0) |
 | **Movement** | 6 squares; 2 squares per dash (dash base 2 in medium armor) |
 | **Initiative** | 2d12 (CUN 0) |
 | **Dying roll** | 2d12 + 2 (STR 2) |

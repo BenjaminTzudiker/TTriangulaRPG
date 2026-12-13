@@ -24,6 +24,7 @@ Abilities purchasable through class trees (organized into up to 6 tiers; see [[C
 | [[#Intercept]] | Tier 2 | | | |
 | [[#Steady Aim]] | Tier 2 | Tier 1 | | |
 | [[#Heavy Impact]] | Tier 2 | | Tier 2 | |
+| [[#War Caster]] | Tier 2 | | | |
 | [[#Stand Your Ground]] | Tier 3 ability | | | |
 | [[#Unshaken]] | Tier 3 | | | |
 | [[#Bind the Blade]] | Tier 3 | | | |
@@ -228,6 +229,23 @@ When you make a melee attack with a heavy melee weapon (base cost 3) that commit
 > Gives heavy melee weapons a Strength-scaling anti-armor identity that rewards odd Strength breakpoints (`STR 3` matching Heavy Armor and Warbow; `STR 5` letting every heavy swing crack armor) while keeping `Piercing 1` bounded to risky all-in commitments at low Strength (`3` steps = `12` stamina at `STR 0–2`).
 >
 > **Open:** Watch `Piercing 2` stacking once hammer-type weapons (planned with innate `Piercing 1`) are added to [[Weapons]].
+
+## War Caster
+
+*Status: Exploratory (name, idea, mechanism, and placement at Fighter Tier 2); Numbers placeholder (Finesse 1 prerequisite)*
+
+**Where:** Fighter Tier 2. **Prerequisite:** [[Finesse]] 1.
+
+**One** hand you use to wield a **melee weapon** counts as a **free hand** for casting spells (see [[Magic]]).
+- While wielding a one-handed melee weapon and a shield, you count as having **1 free hand** (allowing one-handed spells, but not two-handed spells).
+- While wielding a one-handed melee weapon with your other hand empty, you count as having **2 free hands** (allowing both one-handed and two-handed spells).
+- While wielding a two-handed melee weapon in both hands, you count as having **1 free hand** (allowing one-handed spells without changing grip).
+- Shields and ranged weapons do not count as melee weapons for War Caster.
+
+> [!note] Intent
+> Hybrid gish bridge inside Fighter's tree so martial-caster multiclasses (sword-and-shield, spellswords, and two-handed battlemages) can weave spells alongside melee weapons without dropping weapons or letting single-class Wizards grab free melee-weapon defense via a classless feat. Requiring `Finesse 1` asks for a touch of weapon dexterity without shutting out Strength-focused battlemages, while keeping two-handed spells incompatible with shields preserves the shield-vs.-two-handed hand economy.
+>
+> **Open:** Whether a higher [[Finesse]] breakpoint (such as `Finesse 3`) should also let a two-handed melee weapon count both hands as free for two-handed spells, and adding a parallel Cleric ability once Cleric's tree is written.
 
 ## Stand Your Ground
 

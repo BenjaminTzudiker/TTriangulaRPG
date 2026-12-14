@@ -1,7 +1,7 @@
 ---
 up: "[[Playtest Packet]]"
 prev: "[[Core Abilities]]"
-next: "[[Skill Checks]]"
+next: "[[Spells]]"
 ---
 # Abilities
 
@@ -62,9 +62,23 @@ Abilities purchasable through class trees (organized into up to 6 tiers; see [[C
 | [[#Drive Through]] | | | Tier 3 | | | |
 | [[#Cornered]] | | | Tier 4 ability | | | |
 | [[#Relentless Fury]] | | | Tier 4 | | | |
+| [[#Basic Blasts]] | | | | | Tier 1 | |
+| [[#Close AoE]] | | | | | Tier 1 | |
+| [[#Basic Wards]] | | | | | Tier 1 | |
+| [[#Focused Rays]] | | | | | Tier 2 | |
+| [[#Aegis]] | | | | | Tier 2 | |
+| [[#Area Blasts]] | | | | | Tier 3 | |
+| [[#Barriers]] | | | | | Tier 3 | |
+| [[#Basic Blessings]] | | | | | | Tier 1 |
+| [[#Radiant Strikes]] | | | | | | Tier 1 |
+| [[#Words of Command]] | | | | | | Tier 1 |
 | [[#Frontline Casting]] | | | | | | Tier 2 |
+| [[#Aegis Prayers]] | | | | | | Tier 2 |
+| [[#Radiant Judgment]] | | | | | | Tier 2 |
+| [[#Consecration]] | | | | | | Tier 3 |
+| [[#Wrath]] | | | | | | Tier 3 |
 
-Each class's **Tier 2 ability** ([[#Battle-Ready]], [[#Quick Hands]], [[#Brawler]], [[#Martial Artist]]; Wizard and Cleric **TBD**), **Tier 3 ability** ([[#Stand Your Ground]], [[#Duck and Roll]], [[#Tear Free]], [[#Ready Poise]]; Wizard and Cleric **TBD**), and **Tier 4 ability** (Fighter **TBD**, Rogue **TBD**, [[#Cornered]], [[#Release the Breath]]; Wizard and Cleric **TBD**) are the 1-AP unlock abilities you buy to reach those tiers, not standalone tier features. **Tier 5** and **Tier 6** unlock abilities and features are **TBD** across all classes. (Caster spell categories are being added under [[Magic]].)
+Each class's **Tier 2 ability** ([[#Battle-Ready]], [[#Quick Hands]], [[#Brawler]], [[#Martial Artist]]; Wizard and Cleric **TBD**), **Tier 3 ability** ([[#Stand Your Ground]], [[#Duck and Roll]], [[#Tear Free]], [[#Ready Poise]]; Wizard and Cleric **TBD**), and **Tier 4 ability** (Fighter **TBD**, Rogue **TBD**, [[#Cornered]], [[#Release the Breath]]; Wizard and Cleric **TBD**) are the 1-AP unlock abilities you buy to reach those tiers, not standalone tier features. **Tier 5** and **Tier 6** unlock abilities and features are **TBD** across all classes. Spell cards for the caster categories below live in [[Spells]].
 
 **Classless abilities** (no class tree required; 1 AP each):
 - [[#Iron Mind]] (prerequisite: [[Will]] 3)
@@ -745,6 +759,112 @@ Your Barbarian core ability (**Press the Wound**; see [[Core Abilities]]) recove
 >
 > **Open:** In duel testing it gained more with a medium weapon (longsword) than a heavy one (greatsword), because multi-step escalation makes the final step large either way—worth checking whether it still leans toward heavy weapons as intended.
 
+## Basic Blasts
+
+*Status: Exploratory (Wizard Evocation Tier 1 category)*
+
+**Where:** Wizard Tier 1. **School:** Evocation.
+
+Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
+- [[Spells#Fire Bolt|Fire Bolt]]
+- [[Spells#Acid Bolt|Acid Bolt]]
+
+Owning any Evocation category also lets you buy Evocation utility spells for **1 SP** each ([[Spells#Evocation Utility Spells|Evocation Utility Spells]]).
+
+## Close AoE
+
+*Status: Exploratory (Wizard Evocation Tier 1 category)*
+
+**Where:** Wizard Tier 1. **School:** Evocation.
+
+Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
+- [[Spells#Burning Hands|Burning Hands]]
+- [[Spells#Thunderwave|Thunderwave]]
+
+## Basic Wards
+
+*Status: Exploratory (Wizard Abjuration Tier 1 category)*
+
+**Where:** Wizard Tier 1. **School:** Abjuration.
+
+Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
+- [[Spells#Arcane Shield|Arcane Shield]]
+- [[Spells#Mage Ward|Mage Ward]]
+
+Owning any Abjuration category also lets you buy Abjuration utility spells for **1 SP** each ([[Spells#Abjuration Utility Spells|Abjuration Utility Spells]]).
+
+## Focused Rays
+
+*Status: Exploratory (Wizard Evocation Tier 2 category)*
+
+**Where:** Wizard Tier 2. **School:** Evocation. **Prerequisite:** any Tier 1 Evocation category ([[#Basic Blasts]] or [[#Close AoE]]).
+
+Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
+- [[Spells#Scorching Ray|Scorching Ray]]
+- [[Spells#Lightning Line|Lightning Line]]
+
+## Aegis
+
+*Status: Exploratory (Wizard Abjuration Tier 2 category)*
+
+**Where:** Wizard Tier 2. **School:** Abjuration. **Prerequisite:** any Tier 1 Abjuration category ([[#Basic Wards]]).
+
+Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
+- [[Spells#Warding Shell|Warding Shell]]
+- [[Spells#Spellbreak|Spellbreak]]
+
+## Area Blasts
+
+*Status: Exploratory (Wizard Evocation Tier 3 category)*
+
+**Where:** Wizard Tier 3. **School:** Evocation. **Prerequisite:** any Tier 2 Evocation category ([[#Focused Rays]]).
+
+Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
+- [[Spells#Fireball|Fireball]]
+- [[Spells#Shatterburst|Shatterburst]]
+
+## Barriers
+
+*Status: Exploratory (Wizard Abjuration Tier 3 category)*
+
+**Where:** Wizard Tier 3. **School:** Abjuration. **Prerequisite:** any Tier 2 Abjuration category ([[#Aegis]]).
+
+Unlocks [[Spells#Force Wall|Force Wall]] (additional Barrier spells added later will cost **1 SP**; see [[Magic]] and [[Spells]]).
+
+## Basic Blessings
+
+*Status: Exploratory (Cleric Benediction Tier 1 category)*
+
+**Where:** Cleric Tier 1. **School:** Benediction.
+
+Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
+- [[Spells#Bless|Bless]]
+- [[Spells#Guiding Ward|Guiding Ward]]
+
+Owning any Benediction category also lets you buy Benediction utility spells for **1 SP** each ([[Spells#Benediction Utility Spells|Benediction Utility Spells]]).
+
+## Radiant Strikes
+
+*Status: Exploratory (Cleric Judgment Tier 1 category)*
+
+**Where:** Cleric Tier 1. **School:** Judgment.
+
+Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
+- [[Spells#Sacred Flame|Sacred Flame]]
+- [[Spells#Radiant Smite|Radiant Smite]]
+
+Owning any Judgment category also lets you buy Judgment utility spells for **1 SP** each ([[Spells#Judgment Utility Spells|Judgment Utility Spells]]).
+
+## Words of Command
+
+*Status: Exploratory (Cleric Judgment Tier 1 category)*
+
+**Where:** Cleric Tier 1. **School:** Judgment.
+
+Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
+- [[Spells#Rebuke|Rebuke]]
+- [[Spells#Compel Step|Compel Step]]
+
 ## Frontline Casting
 
 *Status: Exploratory (name, idea, stacking armor-surcharge reduction, and placement at Cleric Tier 2)*
@@ -757,6 +877,42 @@ Reduce the **armor casting surcharge** on spells you cast by **1 stamina per spe
 
 > [!note] Intent
 > Cleric counterpart to Fighter's [[#Armored Casting]], giving armored frontline Clerics a native way to ease the universal armor casting surcharge without building special armor exemptions into Cleric's Core or making zero-downside Light Armor available to single-class Wizards for 1 AP. Stacking with [[#Armored Casting]] rewards dedicated Fighter/Cleric heavy-armor caster builds.
+
+## Aegis Prayers
+
+*Status: Exploratory (Cleric Benediction Tier 2 category)*
+
+**Where:** Cleric Tier 2. **School:** Benediction. **Prerequisite:** any Tier 1 Benediction category ([[#Basic Blessings]]).
+
+Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
+- [[Spells#Shield of Faith|Shield of Faith]]
+- [[Spells#Bolster Resolve|Bolster Resolve]]
+
+## Radiant Judgment
+
+*Status: Exploratory (Cleric Judgment Tier 2 category)*
+
+**Where:** Cleric Tier 2. **School:** Judgment. **Prerequisite:** any Tier 1 Judgment category ([[#Radiant Strikes]] or [[#Words of Command]]).
+
+Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
+- [[Spells#Guiding Bolt|Guiding Bolt]]
+- [[Spells#Dazzling Rebuke|Dazzling Rebuke]]
+
+## Consecration
+
+*Status: Exploratory (Cleric Benediction Tier 3 category)*
+
+**Where:** Cleric Tier 3. **School:** Benediction. **Prerequisite:** any Tier 2 Benediction category ([[#Aegis Prayers]]).
+
+Unlocks [[Spells#Aura of Protection|Aura of Protection]] (additional Consecration spells added later will cost **1 SP**; see [[Magic]] and [[Spells]]).
+
+## Wrath
+
+*Status: Exploratory (Cleric Judgment Tier 3 category)*
+
+**Where:** Cleric Tier 3. **School:** Judgment. **Prerequisite:** any Tier 2 Judgment category ([[#Radiant Judgment]]).
+
+Unlocks [[Spells#Spirit Guardians|Spirit Guardians]] (additional Wrath spells added later will cost **1 SP**; see [[Magic]] and [[Spells]]).
 
 ## Iron Mind
 

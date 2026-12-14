@@ -62,7 +62,7 @@ These ideas are deliberately left out of the current rules. They're strong candi
   - **What would bring it back:** spells, monsters or hazards that you can't block with a weapon or shield and that need a defense of their own.
 - **Lingering and permanent injuries.**
 - **Extended contests** for grapples, holds and charms. These are control effects, not the hold in [[Holds]].
-- **Spell lists and specializations:** the general spellcasting, locked-stamina, Sustain, and caster-tree structure now lives in [[Magic]], while concrete starter spell lists and Keystone school specializations are still pending review.
+- **Higher-tier spells, additional schools, and specializations:** the general spellcasting rules live in [[Magic]] and the initial exploratory Tier 1–3 Wizard (Evocation, Abjuration) and Cleric (Benediction, Judgment) starter spell lists live in [[Spells]], while Tier 4–6 spells/modifiers, additional schools, and Keystone school specializations are still TODO.
 - **NPC aggression profiles:** balance-tested defaults for how NPCs play.
 - **Improvised weapons and non-weapon melee defense:** allowing sturdy non-weapon objects (such as a chair, bucket or heavy stick) to grant the +1 Melee Defense for holding a weapon without Finesse's even-value bonus, and potentially even allowing fragile items like a bow as a single-use melee defense bonus, with the rule that non-weapons unable to survive a weapon strike are destroyed when used to block an attack. Left out of the live rules for now to avoid adding an improvised-equipment subsystem before playtesting.
 - **Initiative you have agency over,** rather than only a die roll. The leading idea is bidding: at the start of a fight, each creature may pay stamina from its starting pool to act earlier.

@@ -29,4 +29,4 @@ There are no separately unlocked tiers, and tiers don't come from levelling. The
 - An Ability Point purchase should be a real power boost, not just more versatility.
 - Once a creature uses an ability, that ability is revealed to the table (including how it works).
 
-The class core abilities and tree abilities live in [[Core Abilities]] and [[Abilities]].
+The class core abilities, tree abilities, and spells live in [[Core Abilities]], [[Abilities]], and [[Spells]].

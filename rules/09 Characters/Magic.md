@@ -36,16 +36,16 @@ Spells use the general combat rules in [[Attack Procedure]], [[Ranged Attacks]],
 
 ## Caster Progression and Schools
 
-*Status: Exploratory; specific starter spell lists and specializations pending review*
+*Status: Exploratory (starter schools and spell lists in [[Spells]]; specializations and higher tiers TODO)*
 
-- **Shared 6-tier trunk:** caster trees (**Wizard**, casting stat [[Intelligence]]; **Cleric**, casting stat [[Will]]) use the same shared Tier 2–6 unlock trunk as martial trees (see [[Class Trees]]).
-- **Core ability (Keystone):** opening a caster tree via its Core ability grants **1 free Tier-1 spell category** (so a level-1 caster starts with usable spells).
-- **Spell categories and broad school prerequisites:** Tier-1 spell categories require only the class's Core ability. A Tier-N spell category (Tiers 2–6) requires the class's Tier-N unlock ability **plus at least one Tier N−1 category in that same school**.
-- **Extra spells (`1 SP`):** unlocking a category (`1 AP`) grants **1 spell** from it. Buying any additional sidegrade spell inside an unlocked category costs **1 Skill Point**. Non-combat/utility spells tied to a school you have access to also cost **1 Skill Point**.
+- **Shared 6-tier trunk:** caster trees (**Wizard**, casting stat `STAT` = [[Intelligence]]; **Cleric**, casting stat `STAT` = [[Will]]) use the same shared Tier 2–6 unlock trunk as martial trees (see [[Class Trees]]).
+- **Core ability (Keystone):** opening a caster tree via its Core ability grants **1 free Tier-1 spell category** (so a level-1 caster starts with usable spells; see [[Core Abilities]]).
+- **Spell categories and broad school prerequisites:** Tier-1 spell categories require only the class's Core ability. A Tier-N spell category (Tiers 2–6) requires the class's Tier-N unlock ability **plus at least one Tier N−1 category in that same school** (see [[Abilities]]).
+- **Extra spells (`1 SP`):** unlocking a category (`1 AP`) grants **1 spell** from it. Buying any additional sidegrade spell inside an unlocked category costs **1 Skill Point**. Non-combat/utility spells tied to a school you have access to also cost **1 Skill Point** (see [[Spells]]).
 - **School specializations (Keystones):** lower-tier (Tier 1–2) **Keystone** abilities inside caster trees are planned as subclass equivalents (for example, letting an Evocation specialist exempt allies from AoEs, or an Abjuration specialist extend personal wards to allies), gating deeper specialist features at higher tiers.
 
 **TODO:**
-- Finalize the initial Wizard (Evocation, Abjuration) and Cleric (Benediction, Judgment) starter spell lists and specializations.
+- Finalize Wizard and Cleric Tier 2–6 unlock abilities, Tier 1–2 Keystone school specializations, and Tier 4–6 spells/modifiers (including whether multi-turn channeled casting or action-compressed variants live as separate spells or school-wide modifiers).
 - Decide how non-combat and strategic magic is limited across fights or outside combat now that strain is shelved (see [[Not in This Version]]).
 - There are no HP-restoring spells (see [[Rest and Healing]]).
 

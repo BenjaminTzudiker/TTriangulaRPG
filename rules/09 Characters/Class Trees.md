@@ -21,7 +21,7 @@ Each class is a tree of purchasable features, organized into **up to 6 tiers** (
 There are no separately unlocked tiers, and tiers don't come from levelling. The tier abilities *are* the unlocks.
 
 **Other rules:**
-- Some features belong to no tree, such as languages and classless abilities (for example [[Abilities#Iron Mind|Iron Mind]]). It's possible to own no tree at all.
+- Some features belong to no tree, such as languages and classless abilities (for example [[Abilities#Iron Mind|Iron Mind]], [[Abilities#Lucid Mind|Lucid Mind]], and [[Abilities#Slippery Mind|Slippery Mind]]). It's possible to own no tree at all.
 - If a later feature grants something you already bought, the earlier purchase is refunded.
 - **Flavor and ribbon unlocks (TBD):** trees are expected to include occasional out-of-combat flavor or ribbon unlocks (such as cheaper skill-proficiency hooks or situational non-combat perks) once the skill list is written.
 - **Martial trees** have one defining core ability that stays roughly the same (sometimes upgraded by later features), plus mostly passives and active abilities whose costs are paid inside the fight: ready stamina, held stamina, escalation, or what you can do this turn.

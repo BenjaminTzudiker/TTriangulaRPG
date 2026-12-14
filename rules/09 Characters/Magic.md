@@ -14,7 +14,7 @@ Magic should be optional for anyone and never required.
 *Status: Exploratory; Numbers placeholder (armor surcharge)*
 
 - **Free hands:** each spell states whether it requires **1 free hand** or **2 free hands**. Shields are allowed as long as you still have the required free hand(s) (see [[Shields]]).
-- **Armor casting surcharge:** casting in armor is allowed, but adds **+1 stamina per spell action** in light armor, **+2** in medium armor, and **+3** in heavy armor (see [[Armor]]). If you are also below your armor's Strength requirement, the Strength-shortfall penalty adds on top of this. Specific abilities may reduce this surcharge.
+- **Armor casting surcharge:** casting in armor is allowed, but adds **+1 stamina per spell action** in light armor, **+2** in medium armor, and **+3** in heavy armor (see [[Armor]]). If you are also below your armor's Strength requirement, the Strength-shortfall penalty adds on top of this. Specific abilities (such as [[Abilities#Armored Casting|Armored Casting]] and [[Abilities#Frontline Casting|Frontline Casting]]) may reduce this surcharge.
 - **Actions and escalation:** every spell lists how many **actions** (or variable steps) it takes. Each spell action pays your current escalation—raising your escalation by +1 after each action—plus any armor surcharge (see [[Actions and Escalation]]).
 - **Casting in melee:** casting a ranged or two-handed spell while within an enemy's melee reach provokes [[Opportunity Attacks]] before you pay, just like shooting a bow (see [[Ranged Attacks#Procedure|Ranged Attacks]]). Melee and reaction spells do not provoke opportunity attacks unless stated otherwise.
 

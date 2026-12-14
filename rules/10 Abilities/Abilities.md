@@ -12,57 +12,59 @@ next: "[[Skill Checks]]"
 
 Abilities purchasable through class trees (organized into up to 6 tiers; see [[Class Trees]] and [[Core Abilities]]), plus general **classless abilities** that belong to no tree (costing 1 AP; see [[Costs]]). Where each one sits is part of the design. A Tier 1 feature needs the tree's core ability, and a Tier N feature (Tiers 2–6) needs the tree's Tier N ability. An ability listed in two trees can be bought through either. Earlier and shelved abilities are kept in [[Not in This Version#Earlier and Shelved Abilities|Earlier and Shelved Abilities]].
 
-| Ability | Fighter | Rogue | Barbarian | Monk |
-|---|---|---|---|---|
-| [[#Great Weapon Training]] | Tier 1 | | | |
-| [[#Interpose]] | Tier 1 | | | |
-| [[#Quick Throw]] | Tier 1 | Tier 1 | | |
-| [[#Duelist]] | Tier 1 | Tier 1 | | |
-| [[#Battle-Ready]] | Tier 2 ability | | | |
-| [[#Sweep]] | Tier 2 | | Tier 1 | |
-| [[#Hard to Shake]] | Tier 2 | | | |
-| [[#Intercept]] | Tier 2 | | | |
-| [[#Steady Aim]] | Tier 2 | Tier 1 | | |
-| [[#Heavy Impact]] | Tier 2 | | Tier 2 | |
-| [[#War Caster]] | Tier 2 | | | |
-| [[#Stand Your Ground]] | Tier 3 ability | | | |
-| [[#Unshaken]] | Tier 3 | | | |
-| [[#Bind the Blade]] | Tier 3 | | | |
-| [[#Hold the Line]] | Tier 4 | | | |
-| [[#Lock Down]] | Tier 4 | | | |
-| [[#Shield Wall]] | Tier 4 | | | |
-| [[#Measured Tempo]] | Tier 4 | | | |
-| [[#Riposte]] | | Tier 1 | | Tier 2 |
-| [[#Tumble]] | | Tier 1 | | Tier 1 |
-| [[#Sand in the Eyes]] | | Tier 1 | | |
-| [[#Quick Hands]] | | Tier 2 ability | | |
-| [[#Off-Balance]] | | Tier 2 | | |
-| [[#Slip Away]] | | Tier 2 | | |
-| [[#Duck and Roll]] | | Tier 3 ability | | |
-| [[#Hit and Run]] | | Tier 3 | | |
-| [[#Pinpoint Aim]] | | Tier 3 | | |
-| [[#Merciless]] | | Tier 3 | Tier 3 | |
-| [[#Clean Escape]] | | Tier 4 | | |
-| [[#Circle the Guard]] | | Tier 4 | | |
-| [[#Many Hands]] | | | | Tier 1 |
-| [[#Long Stride]] | | | Tier 2 | Tier 1 |
-| [[#Martial Artist]] | | | | Tier 2 ability |
-| [[#Deflect Missiles]] | | | | Tier 2 |
-| [[#Swift Step]] | | | | Tier 2 |
-| [[#Ready Poise]] | | | | Tier 3 ability |
-| [[#Trained Guard]] | | | | Tier 3 |
-| [[#Fluid Reserve]] | | | | Tier 3 |
-| [[#Release the Breath]] | | | | Tier 4 ability |
-| [[#Disrupting Strike]] | | | | Tier 4 |
-| [[#Shove]] | | | Tier 1 | Tier 2 |
-| [[#Brawler]] | | | Tier 2 ability | |
-| [[#Closing Charge]] | | | Tier 2 | |
-| [[#Tear Free]] | | | Tier 3 ability | |
-| [[#Drive Through]] | | | Tier 3 | |
-| [[#Cornered]] | | | Tier 4 ability | |
-| [[#Relentless Fury]] | | | Tier 4 | |
+| Ability | Fighter | Rogue | Barbarian | Monk | Wizard | Cleric |
+|---|---|---|---|---|---|---|
+| [[#Great Weapon Training]] | Tier 1 | | | | | |
+| [[#Interpose]] | Tier 1 | | | | | |
+| [[#Quick Throw]] | Tier 1 | Tier 1 | | | | |
+| [[#Duelist]] | Tier 1 | Tier 1 | | | | |
+| [[#Battle-Ready]] | Tier 2 ability | | | | | |
+| [[#Sweep]] | Tier 2 | | Tier 1 | | | |
+| [[#Hard to Shake]] | Tier 2 | | | | | |
+| [[#Intercept]] | Tier 2 | | | | | |
+| [[#Steady Aim]] | Tier 2 | Tier 1 | | | | |
+| [[#Heavy Impact]] | Tier 2 | | Tier 2 | | | |
+| [[#War Caster]] | Tier 2 | Tier 2 | | Tier 2 | | |
+| [[#Armored Casting]] | Tier 2 | | | | | |
+| [[#Stand Your Ground]] | Tier 3 ability | | | | | |
+| [[#Unshaken]] | Tier 3 | | | | | |
+| [[#Bind the Blade]] | Tier 3 | | | | | |
+| [[#Hold the Line]] | Tier 4 | | | | | |
+| [[#Lock Down]] | Tier 4 | | | | | |
+| [[#Shield Wall]] | Tier 4 | | | | | |
+| [[#Measured Tempo]] | Tier 4 | | | | | |
+| [[#Riposte]] | | Tier 1 | | Tier 2 | | |
+| [[#Tumble]] | | Tier 1 | | Tier 1 | | |
+| [[#Sand in the Eyes]] | | Tier 1 | | | | |
+| [[#Quick Hands]] | | Tier 2 ability | | | | |
+| [[#Off-Balance]] | | Tier 2 | | | | |
+| [[#Slip Away]] | | Tier 2 | | | | |
+| [[#Duck and Roll]] | | Tier 3 ability | | | | |
+| [[#Hit and Run]] | | Tier 3 | | | | |
+| [[#Pinpoint Aim]] | | Tier 3 | | | | |
+| [[#Merciless]] | | Tier 3 | Tier 3 | | | |
+| [[#Clean Escape]] | | Tier 4 | | | | |
+| [[#Circle the Guard]] | | Tier 4 | | | | |
+| [[#Many Hands]] | | | | Tier 1 | | |
+| [[#Long Stride]] | | | Tier 2 | Tier 1 | | |
+| [[#Martial Artist]] | | | | Tier 2 ability | | |
+| [[#Deflect Missiles]] | | | | Tier 2 | | |
+| [[#Swift Step]] | | | | Tier 2 | | |
+| [[#Ready Poise]] | | | | Tier 3 ability | | |
+| [[#Trained Guard]] | | | | Tier 3 | | |
+| [[#Fluid Reserve]] | | | | Tier 3 | | |
+| [[#Release the Breath]] | | | | Tier 4 ability | | |
+| [[#Disrupting Strike]] | | | | Tier 4 | | |
+| [[#Shove]] | | | Tier 1 | Tier 2 | | |
+| [[#Brawler]] | | | Tier 2 ability | | | |
+| [[#Closing Charge]] | | | Tier 2 | | | |
+| [[#Tear Free]] | | | Tier 3 ability | | | |
+| [[#Drive Through]] | | | Tier 3 | | | |
+| [[#Cornered]] | | | Tier 4 ability | | | |
+| [[#Relentless Fury]] | | | Tier 4 | | | |
+| [[#Frontline Casting]] | | | | | | Tier 2 |
 
-Each class's **Tier 2 ability** ([[#Battle-Ready]], [[#Quick Hands]], [[#Brawler]], [[#Martial Artist]]), **Tier 3 ability** ([[#Stand Your Ground]], [[#Duck and Roll]], [[#Tear Free]], [[#Ready Poise]]), and **Tier 4 ability** (Fighter **TBD**, Rogue **TBD**, [[#Cornered]], [[#Release the Breath]]) are the 1-AP unlock abilities you buy to reach those tiers, not standalone tier features. **Tier 5** and **Tier 6** unlock abilities and features are **TBD** across all classes. (Caster spell categories and unlock abilities are being added under [[Magic]].)
+Each class's **Tier 2 ability** ([[#Battle-Ready]], [[#Quick Hands]], [[#Brawler]], [[#Martial Artist]]; Wizard and Cleric **TBD**), **Tier 3 ability** ([[#Stand Your Ground]], [[#Duck and Roll]], [[#Tear Free]], [[#Ready Poise]]; Wizard and Cleric **TBD**), and **Tier 4 ability** (Fighter **TBD**, Rogue **TBD**, [[#Cornered]], [[#Release the Breath]]; Wizard and Cleric **TBD**) are the 1-AP unlock abilities you buy to reach those tiers, not standalone tier features. **Tier 5** and **Tier 6** unlock abilities and features are **TBD** across all classes. (Caster spell categories are being added under [[Magic]].)
 
 **Classless abilities** (no class tree required; 1 AP each):
 - [[#Iron Mind]] (prerequisite: [[Will]] 3)
@@ -234,9 +236,9 @@ When you make a melee attack with a heavy melee weapon (base cost 3) that commit
 
 ## War Caster
 
-*Status: Exploratory (name, idea, mechanism, and placement at Fighter Tier 2); Numbers placeholder (Finesse 1 prerequisite)*
+*Status: Exploratory (name, idea, mechanism, and placement at Fighter, Rogue, and Monk Tier 2); Numbers placeholder (Finesse 2 prerequisite)*
 
-**Where:** Fighter Tier 2. **Prerequisite:** [[Finesse]] 1.
+**Where:** Fighter Tier 2, Rogue Tier 2, and Monk Tier 2. **Prerequisite:** [[Finesse]] 2.
 
 **One** hand you use to wield a **melee weapon** counts as a **free hand** for casting spells (see [[Magic]]).
 - While wielding a one-handed melee weapon and a shield, you count as having **1 free hand** (allowing one-handed spells, but not two-handed spells).
@@ -245,9 +247,22 @@ When you make a melee attack with a heavy melee weapon (base cost 3) that commit
 - Shields and ranged weapons do not count as melee weapons for War Caster.
 
 > [!note] Intent
-> Hybrid gish bridge inside Fighter's tree so martial-caster multiclasses (sword-and-shield, spellswords, and two-handed battlemages) can weave spells alongside melee weapons without dropping weapons or letting single-class Wizards grab free melee-weapon defense via a classless feat. Requiring `Finesse 1` asks for a touch of weapon dexterity without shutting out Strength-focused battlemages, while keeping two-handed spells incompatible with shields preserves the shield-vs.-two-handed hand economy.
+> Hybrid gish bridge inside Fighter, Rogue, and Monk so martial-caster multiclasses (sword-and-shield, spellswords, shadow-mages, weapon-monk casters, and two-handed battlemages) can weave spells alongside melee weapons without dropping weapons or letting single-class casters grab free melee-weapon defense via a classless feat. Requiring `Finesse 2` asks for real weapon dexterity while keeping two-handed spells incompatible with shields to preserve the shield-vs.-two-handed hand economy.
 >
-> **Open:** Whether a higher [[Finesse]] breakpoint (such as `Finesse 3`) should also let a two-handed melee weapon count both hands as free for two-handed spells, and adding a parallel Cleric ability once Cleric's tree is written.
+> **Open:** Whether a higher [[Finesse]] breakpoint (such as `Finesse 3`) should also let a two-handed melee weapon count both hands as free for two-handed spells, and whether Cleric should also carry a parallel weapon-hand ability.
+
+## Armored Casting
+
+*Status: Exploratory (name, idea, stacking armor-surcharge reduction, and placement at Fighter Tier 2)*
+
+**Where:** Fighter Tier 2.
+
+Reduce the **armor casting surcharge** on spells you cast by **1 stamina per spell action** (minimum 0: Light armor +0, Medium armor +1, Heavy armor +2; see [[Magic]] and [[Armor]]).
+- Does not reduce armor Strength-shortfall penalties if you are below your armor's Strength requirement.
+- **Stacks** with Cleric's [[#Frontline Casting]] (for example, owning both reduces Medium armor's casting surcharge to +0 and Heavy armor's to +1 per spell action).
+
+> [!note] Intent
+> Gives Fighter/Caster multiclasses a dedicated armor-casting bridge inside Fighter's tree—requiring real Fighter investment (`2+` AP Keystone + Tier 2 unlock + `1` AP) rather than letting single-class Wizards grab zero-downside Light Armor for 1 AP classlessly. Stacking with Cleric's [[#Frontline Casting]] rewards heavy Fighter/Cleric armored-caster builds.
 
 ## Stand Your Ground
 
@@ -729,6 +744,19 @@ Your Barbarian core ability (**Press the Wound**; see [[Core Abilities]]) recove
 > Scales [[Core Abilities#Press the Wound|Press the Wound]] for higher commitment and later levels without overpowering Tier 0 or erasing the core's heavy-weapon lean at level 1; moved to Tier 4 now that deeper tiers exist.
 >
 > **Open:** In duel testing it gained more with a medium weapon (longsword) than a heavy one (greatsword), because multi-step escalation makes the final step large either way—worth checking whether it still leans toward heavy weapons as intended.
+
+## Frontline Casting
+
+*Status: Exploratory (name, idea, stacking armor-surcharge reduction, and placement at Cleric Tier 2)*
+
+**Where:** Cleric Tier 2.
+
+Reduce the **armor casting surcharge** on spells you cast by **1 stamina per spell action** (minimum 0: Light armor +0, Medium armor +1, Heavy armor +2; see [[Magic]] and [[Armor]]).
+- Does not reduce armor Strength-shortfall penalties if you are below your armor's Strength requirement.
+- **Stacks** with Fighter's [[#Armored Casting]] (owning both reduces Medium armor's casting surcharge to +0 and Heavy armor's to +1 per spell action).
+
+> [!note] Intent
+> Cleric counterpart to Fighter's [[#Armored Casting]], giving armored frontline Clerics a native way to ease the universal armor casting surcharge without building special armor exemptions into Cleric's Core or making zero-downside Light Armor available to single-class Wizards for 1 AP. Stacking with [[#Armored Casting]] rewards dedicated Fighter/Cleric heavy-armor caster builds.
 
 ## Iron Mind
 

@@ -68,8 +68,8 @@ Each class's **Tier 2 ability** ([[#Battle-Ready]], [[#Quick Hands]], [[#Brawler
 
 **Classless abilities** (no class tree required; 1 AP each):
 - [[#Iron Mind]] (prerequisite: [[Will]] 3)
-- [[#Lucid Mind]] (prerequisite: [[Intelligence]] 3)
-- [[#Slippery Mind]] (prerequisite: [[Cunning]] 3)
+- [[#Clear Mind]] (prerequisite: [[Intelligence]] 3)
+- [[#Guarded Mind]] (prerequisite: [[Cunning]] 3)
 
 ## Great Weapon Training
 
@@ -766,33 +766,33 @@ Reduce the **armor casting surcharge** on spells you cast by **1 stamina per spe
 
 Through sheer resolve and fortitude, you gain **+1 armor against mental attacks and effects** (see [[Defenses#Mental Defense|Mental Defense]] and [[Armor]]).
 - After you declare blocks against an attack or effect that uses your Mental Defense, reduce the remaining unblocked total (including any grazing leaks) by your mental armor (minimum 0).
-- Stacks with [[#Lucid Mind]] and [[#Slippery Mind]] (up to 3 total mental armor if you meet multiple mental-stat prerequisites and buy each ability). Applies only to Mental Defense (not Melee or Ranged Defense).
+- Stacks with [[#Clear Mind]] and [[#Guarded Mind]] (up to 3 total mental armor if you meet multiple mental-stat prerequisites and buy each ability). Applies only to Mental Defense (not Melee or Ranged Defense).
 
 > [!note] Intent
-> Part of a three-ability classless mental-armor trio ([[#Iron Mind]], [[#Lucid Mind]], [[#Slippery Mind]]) showing that parallel, flavor-distinct abilities with overlapping mechanical payoffs are allowed across different attribute investments (and letting heavy multi-mental-stat builds reach up to `3` mental armor at steep Expertise and AP cost: `12 EP + 2 AP` for `2`, `18 EP + 3 AP` for `3`).
+> Part of a three-ability classless mental-armor trio ([[#Iron Mind]], [[#Clear Mind]], [[#Guarded Mind]]) showing that parallel, flavor-distinct abilities with overlapping mechanical payoffs are allowed across different attribute investments (and letting heavy multi-mental-stat builds reach up to `3` mental armor at steep Expertise and AP cost: `12 EP + 2 AP` for `2`, `18 EP + 3 AP` for `3`).
 >
 > **Open:** Watch both encounter frequency and `2–3` stacked mental armor in playtesting—cut stacking or adjust if mental attacks become too easy to shut down at higher levels.
 
-## Lucid Mind
+## Clear Mind
 
 *Status: Exploratory (name, idea, classless placement, and stacking mental armor); Numbers placeholder (+1 mental armor; Intelligence 3)*
 
 **Where:** Classless (1 AP; requires no class tree; see [[Class Trees]]). **Prerequisite:** [[Intelligence]] 3.
 
 Through analytical detachment—recognizing magical compulsion or psychic distortion as foreign noise and reasoning past it—you gain **+1 armor against mental attacks and effects** (see [[Defenses#Mental Defense|Mental Defense]] and [[Armor]]).
-- Works identically to [[#Iron Mind]] and stacks with [[#Iron Mind]] and [[#Slippery Mind]] (up to 3 total mental armor).
+- Works identically to [[#Iron Mind]] and stacks with [[#Iron Mind]] and [[#Guarded Mind]] (up to 3 total mental armor).
 
 > [!note] Intent
-> The [[Intelligence]] counterpart to [[#Iron Mind]] and [[#Slippery Mind]], letting analytical high-Intelligence builds defend their minds through detachment without dipping [[Will]].
+> The [[Intelligence]] counterpart to [[#Iron Mind]] and [[#Guarded Mind]], letting analytical high-Intelligence builds defend their minds through detachment without dipping [[Will]].
 
-## Slippery Mind
+## Guarded Mind
 
 *Status: Exploratory (name, idea, classless placement, and stacking mental armor); Numbers placeholder (+1 mental armor; Cunning 3)*
 
 **Where:** Classless (1 AP; requires no class tree; see [[Class Trees]]). **Prerequisite:** [[Cunning]] 3.
 
 Through instinctive distrust and mental footwork—never letting manipulation or feints find a clean grip—you gain **+1 armor against mental attacks and effects** (see [[Defenses#Mental Defense|Mental Defense]] and [[Armor]]).
-- Works identically to [[#Iron Mind]] and stacks with [[#Iron Mind]] and [[#Lucid Mind]] (up to 3 total mental armor).
+- Works identically to [[#Iron Mind]] and stacks with [[#Iron Mind]] and [[#Clear Mind]] (up to 3 total mental armor).
 
 > [!note] Intent
-> The [[Cunning]] counterpart to [[#Iron Mind]] and [[#Lucid Mind]], letting sharp-minded, streetwise builds deflect mental pressure through skepticism without dipping [[Will]].
+> The [[Cunning]] counterpart to [[#Iron Mind]] and [[#Clear Mind]], letting sharp-minded, streetwise builds deflect mental pressure through skepticism without dipping [[Will]].

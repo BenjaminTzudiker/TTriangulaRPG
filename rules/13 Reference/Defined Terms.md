@@ -11,7 +11,7 @@ next: "[[Open Questions]]"
 | Attack step | One unit of commitment in a melee attack, adding one weapon damage roll. | [[Melee Attacks]] |
 | Aim step | Adds 1d6 to a ranged attack's total; it's an action. Every shot also comes with one free aim die, also 1d6. | [[Aim]] |
 | Aim limit | The HP a shot takes can't exceed the weapon's damage roll; critical bonuses add on top. | [[Aim]] |
-| Band width | How many squares each of a ranged weapon's range bands covers. Each band beyond the first is −2 to the shot's total. | [[Range Bands]] |
+| Band width | How many squares each range band covers on a ranged weapon or range-band spell. Each band beyond the first is −2 to the attack's total. | [[Range Bands]] |
 | Piercing N | The weapon ignores N armor. | [[Weapons]] |
 | Escalation | +1 per action you've taken since your last turn ended. It resets when your turn ends. | [[Actions and Escalation]] |
 | Perfect block | Subtract your defense; costs 1, 2, 3… within one attack. | [[Blocking]] |

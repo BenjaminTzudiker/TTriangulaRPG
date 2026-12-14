@@ -7,22 +7,22 @@ next: "[[Drawing Weapons]]"
 
 *Status: Numbers placeholder*
 
-Ranged combat follows the same structure as melee wherever it can.
+Ranged combat follows the same structure as melee wherever it can. This procedure applies to all ranged attacks—bows, thrown weapons, and ranged attack or area spells (see [[Weapons]] and [[Magic]]).
 
 ## Procedure
 
-1. **Declare the target.** If you're within any enemy's reach, every enemy threatening you may now make an opportunity attack against you, before you pay anything (see [[Opportunity Attacks]]). An enemy that holds you can spend its held stamina on it (see [[Holds]]).
-   - You block these with whatever you're holding. If you draw a weapon to block them, you give up the shot (see [[Drawing Weapons]]).
-2. **Pay for the shot, or cancel it.** A shot is an action: it costs the weapon's shot cost + your escalation (see [[Actions and Escalation]] and the [[Weapons#Weapon Table|Weapon Table]]). Every shot comes with one free aim die (see [[Aim]]). If you cancel, you pay nothing, and it isn't an action.
-3. **Buy any number of aim steps.**
-4. **Roll and total** the weapon's damage, the free aim die and every aim step, then apply the **range penalty** for the distance to the target (see [[Range Bands]]). Note any critical dice.
-5. **The target may react** with up to one dash: dive for cover, reposition, or close in on you (see [[Cover]]).
-6. **The target blocks,** with Ranged Defense (see [[Ranged Defense]]) or, if you're now within its reach, with Melee Defense. Cover applies either way.
+1. **Declare the target (or area).** If you're within any enemy's reach, every enemy threatening you may now make an opportunity attack against you, before you pay anything (see [[Opportunity Attacks]]). An enemy that holds you can spend its held stamina on it (see [[Holds]]).
+   - You block these with whatever you're holding. If you draw a weapon to block them, you give up the ranged attack (see [[Drawing Weapons]]).
+2. **Pay for the attack, or cancel it.** Each shot or spell action costs its base cost + your escalation (plus any armor penalties; see [[Actions and Escalation]], [[Weapons#Weapon Table|Weapon Table]] and [[Magic]]). Weapon shots (bows and thrown weapons) come with one free aim die (see [[Aim]]). If you cancel, you pay nothing, and it isn't an action.
+3. **Buy aim steps (if the attack uses Aim).** Bows and thrown weapons may buy any number of aim steps; ranged spells do not use Aim (no free aim die, aim steps, or aim limit) unless a spell says otherwise.
+4. **Roll and total** the attack's dice (plus any aim dice), then apply the **range penalty** if the attack uses range bands (see [[Range Bands]]). Note any critical dice (see [[Critical Hits]]).
+5. **Each target may react** with up to one dash: dive for cover, dive out of an area effect, reposition, or close in on you (see [[Cover]]).
+6. **Each target blocks,** with Ranged Defense (see [[Ranged Defense]])—or, if you're now within its reach on a non-area ranged attack, with Melee Defense—unless a spell specifies another defense (such as [[Defenses#Mental Defense|Mental Defense]]). Cover applies to Melee and Ranged Defense.
 7. **Resolve:**
-   - armor reduces what's left (Piercing and critical dice ignore some of it);
-   - the aim limit caps the HP lost at the weapon's damage roll (see [[Aim]]);
+   - armor reduces what's left, if armor applies (Piercing and critical dice ignore some of it);
+   - if the attack uses Aim, the aim limit caps the HP lost at the weapon's damage roll (see [[Aim]]);
    - if any damage is left, add 1 per critical die;
-   - the target loses that much HP.
+   - apply the result (HP loss for damage attacks, or the effect specified for unblocked non-damage totals).
 
 > [!example] Example: Shooting in Melee
 > An archer with a longbow stands next to an orc and declares a shot at a goblin 6 squares away. The orc makes its opportunity attack first, and the archer blocks it with the bow still in hand. Hurt, the archer cancels: it pays nothing, and it can still draw its dagger for free, since it hasn't shot yet. Had it drawn the dagger to block, it would have given up the shot anyway.

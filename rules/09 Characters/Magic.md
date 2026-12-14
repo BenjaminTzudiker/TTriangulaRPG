@@ -16,7 +16,6 @@ Magic should be optional for anyone and never required.
 - **Free hands:** each spell states whether it requires **1 free hand** or **2 free hands**. Shields are allowed as long as you still have the required free hand(s) (see [[Shields]]).
 - **Armor casting surcharge:** casting in armor is allowed, but adds **+1 stamina per spell action** in light armor, **+2** in medium armor, and **+3** in heavy armor (see [[Armor]]). If you are also below your armor's Strength requirement, the Strength-shortfall penalty adds on top of this. Specific abilities (such as [[Abilities#Armored Casting|Armored Casting]] and [[Abilities#Frontline Casting|Frontline Casting]]) may reduce this surcharge.
 - **Actions and escalation:** every spell lists how many **actions** (or variable steps) it takes. Each spell action pays your current escalation—raising your escalation by +1 after each action—plus any armor surcharge (see [[Actions and Escalation]]).
-- **Casting in melee:** casting a ranged or two-handed spell while within an enemy's melee reach provokes [[Opportunity Attacks]] before you pay, just like shooting a bow (see [[Ranged Attacks#Procedure|Ranged Attacks]]). Melee and reaction spells do not provoke opportunity attacks unless stated otherwise.
 
 ## Stamina Costs, Locked Stamina and Sustain
 
@@ -28,11 +27,12 @@ Magic should be optional for anyone and never required.
   - A sustained spell ends immediately—turning its unspent held stamina into returning stamina—if HP loss breaks your holds (exceeding your odd-Will hold resilience; see [[Will]] and [[Holds#When a Hold Ends|When a Hold Ends]]) or if maximum-stamina clamping drops the stamina held on it below its Sustain cost.
   - There is no fixed limit on how many spells you can sustain at once: each sustained spell ties up its own held stamina and shares the risk of losing holds.
 
-## Spell Defenses, Critical Hits and Area Effects
+## Spell Resolution
 
-- **Defenses:** each spell states whether targets block it with [[Defenses#Melee Defense|Melee Defense]], [[Ranged Defense]], or [[Defenses#Mental Defense|Mental Defense]] (and whether physical armor applies).
-- **Critical hits:** damage dice rolled by spells can be **critical dice** under the normal [[Critical Hits]] rules (using your odd Finesse critical range, ignoring 1 armor per critical die and adding +1 if any damage gets past blocks and armor). Non-damage rolls (such as mental control totals) are never critical.
-- **Area effects and diving:** targets inside an area-of-effect spell may use the normal 1-dash reactive dive (see [[Cover]]). Diving outside the area counts as **three-quarters cover (+2)** rather than negating the spell completely (does not stack with other cover; for now, the +1 Ranged Defense bonus for diving still applies on top).
+Spells use the general combat rules in [[Attack Procedure]], [[Ranged Attacks]], [[Range Bands]], [[Cover]], [[Defenses]], [[Blocking]], and [[Critical Hits]]—with only these spell-specific rules:
+- **Aim:** ranged spells do not include a free aim die, aim steps, or an aim limit unless a spell says otherwise (see [[Aim]]).
+- **Defenses and non-damage effects:** each spell states which defense targets block with (Melee, Ranged, or Mental) and whether it deals HP damage or applies another effect on unblocked totals. Damage dice crit normally under [[Critical Hits]]; non-damage rolls (such as mental control totals) never crit.
+- **Casting in melee:** ranged spells and two-handed spells provoke [[Opportunity Attacks]] before you pay; melee and reaction spells do not unless stated otherwise.
 
 ## Caster Progression and Schools
 

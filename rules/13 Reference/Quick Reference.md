@@ -7,11 +7,11 @@ next: "[[Defined Terms]]"
 
 ## Attack Sequence
 
-*Restates [[Attack Procedure]], [[Ranged Attacks]], [[Aim]], [[Range Bands]], [[Cover]], [[Blocking]], [[Armor]], [[Critical Hits]] and [[Opportunity Attacks]].*
+*Restates [[Attack Procedure]], [[Ranged Attacks]], [[Aim]], [[Range Bands]], [[Cover]], [[Blocking]], [[Armor]], [[Critical Hits]], [[Opportunity Attacks]] and [[Magic]].*
 
 **Melee:** Declare target → declare steps and pay → roll → target reacts (draw a weapon) → blocks → armor (less Piercing and critical dice) → +1 per critical die if any damage is left → lose HP
 
-**Ranged:** Declare target (if you're in an enemy's reach, its opportunity attacks come now, before you pay) → pay for the shot or cancel it → buy aim → roll & range penalty → target reacts (dive, close in, draw a weapon) → blocks → armor (less Piercing and critical dice) → aim limit → +1 per critical die if any damage is left → lose HP
+**Ranged (weapon shots and ranged spells):** Declare target or area (if you're in an enemy's reach, its opportunity attacks come now, before you pay) → pay or cancel → buy aim (weapon shots only) → roll & range penalty → targets react (dive, close in, draw a weapon) → blocks → armor (if applicable, less Piercing and critical dice) → aim limit (weapon shots only) → +1 per critical die if any damage is left → apply HP loss or effect
 
 ## Stamina Costs
 
@@ -64,7 +64,7 @@ The running totals for perfect blocks, attribute costs and skill ranks.
 - **Odd-value bonuses:**
   - Strength: +1 HP recovered per night.
   - Agility: free movement squares, squares per dash.
-  - Finesse: critical range, squares of band width on ranged weapons, opportunity attack cap.
+  - Finesse: critical range, squares of band width on range-band attacks, opportunity attack cap.
   - Intelligence: exempts 1 non-core Keystone per odd value from escalating Keystone costs (see [[Intelligence]]).
   - Will: hold resilience (single attacks dealing HP no greater than this don't end holds).
 - **Even-value bonuses:**

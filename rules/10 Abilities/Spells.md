@@ -21,28 +21,28 @@ Spells follow the generalized combat procedures in [[Attack Procedure]], [[Range
 |---|---|---|---|---|---|---|
 | [[#Fire Bolt]] | Evocation · Basic Blasts (T1) | 1H | 1+ steps (2 base/step) | Ranged, band 3 | Ranged | `1d6 + 1`/step, `+STAT` once |
 | [[#Acid Bolt]] | Evocation · Basic Blasts (T1) | 1H | 1+ steps (2 base/step) | Ranged, band 3 | Ranged | `1d4 + 1`/step, `+STAT` once; Piercing 1 |
-| [[#Burning Hands]] | Evocation · Close AoE (T1) | 2H | 2 actions (1 base/act, +3 locked) | Cone 3 | Ranged | `2d6 + STAT` (hits allies) |
-| [[#Thunderwave]] | Evocation · Close AoE (T1) | 2H | 2 actions (1 base/act, +3 locked) | Burst 1 | Ranged | `1d6 + 1 + STAT`, push 1 on HP loss (hits allies) |
-| [[#Scorching Ray]] | Evocation · Focused Rays (T2) | 2H | 2 actions (2 base/act, +5 locked) | Ranged, band 4 | Ranged | `3d6 + 2 + STAT`, or split 3 rays (`1d6 + 1` each) |
-| [[#Lightning Line]] | Evocation · Focused Rays (T2) | 2H | 2 actions (2 base/act, +5 locked) | Line 6 | Ranged | `2d8 + STAT`; Piercing 1 (hits allies) |
-| [[#Fireball]] | Evocation · Area Blasts (T3) | 2H | 3 actions (1 base/act, +8 locked) | Ranged, band 4, 3×3 | Ranged | `3d6 + 2 + STAT` (hits allies) |
-| [[#Shatterburst]] | Evocation · Area Blasts (T3) | 2H | 3 actions (1 base/act, +8 locked) | Ranged, band 3, 3×3 | Ranged | `2d8 + STAT`, Piercing 1, push 1 on HP loss (hits allies) |
+| [[#Burning Hands]] | Evocation · Close AoE (T1) | 2H | 2 actions (2 base/act; 5 at esc 0) | Cone 3 | Ranged | `2d6 + STAT` (hits allies) |
+| [[#Thunderwave]] | Evocation · Close AoE (T1) | 2H | 2 actions (2 base/act; 5 at esc 0) | Burst 1 | Ranged | `1d6 + 1 + STAT`, push 1 on HP loss (hits allies) |
+| [[#Scorching Ray]] | Evocation · Focused Rays (T2) | 2H | 2 actions (3 base/act; 7 at esc 0) | Ranged, band 4 | Ranged | `3d6 + 2 + STAT`, or split 3 rays (`1d6 + 1` each) |
+| [[#Lightning Line]] | Evocation · Focused Rays (T2) | 2H | 2 actions (3 base/act; 7 at esc 0) | Line 6 | Ranged | `2d8 + STAT`; Piercing 1 (hits allies) |
+| [[#Fireball]] | Evocation · Area Blasts (T3) | 2H | 3 actions (3 base/act; 12 at esc 0) | Ranged, band 4, 3×3 | Ranged | `3d6 + 2 + STAT` (hits allies) |
+| [[#Shatterburst]] | Evocation · Area Blasts (T3) | 2H | 3 actions (3 base/act; 12 at esc 0) | Ranged, band 3, 3×3 | Ranged | `2d8 + STAT`, Piercing 1, push 1 on HP loss (hits allies) |
 | [[#Arcane Shield]] | Abjuration · Basic Wards (T1) | 1H | 1 action (Step-4 reaction; 2 base) | Self | — | `+2` Melee or Ranged Def vs. that attack |
 | [[#Mage Ward]] | Abjuration · Basic Wards (T1) | 1H | 1 action (1 base, Sustain 3) | Self or adjacent | — | Physical Armor is at least 1 |
 | [[#Warding Shell]] | Abjuration · Aegis (T2) | 1H | 1 action (2 base, Sustain 4) | Range 4 | — | `+1` Melee & Ranged Def (`+1` Mental at STAT 3+) |
-| [[#Spellbreak]] | Abjuration · Aegis (T2) | 1H | 1 action (Reaction; 3 base, +3 locked) | Range 6 | — | `+2` Def to all targets of a declared spell |
+| [[#Spellbreak]] | Abjuration · Aegis (T2) | 1H | 1 action (Reaction; 4 base) | Range 6 | — | `+2` Def to all targets of a declared spell |
 | [[#Force Wall]] | Abjuration · Barriers (T3) | 2H | 2 actions (1 base/act, Sustain 6) | Range 5, 3-sq line | — | Blocks movement & gives full cover (12 HP, Armor 1) |
 | [[#Bless]] | Benediction · Basic Blessings (T1) | 1H | 1 action (2 base, Sustain 3+) | Range 4 (allies) | — | `+2` dmg once/attack & `+1` Mental Def |
-| [[#Guiding Ward]] | Benediction · Basic Blessings (T1) | 1H | 1 action (2 base, +2 locked) | Range 4 (ally) | — | `+2` Def vs. next attack before end of target's next turn |
+| [[#Guiding Ward]] | Benediction · Basic Blessings (T1) | 1H | 1 action (3 base) | Range 4 (ally) | — | `+2` Def vs. next attack before end of target's next turn |
 | [[#Shield of Faith]] | Benediction · Aegis Prayers (T2) | 1H | 1 action (2 base, Sustain 4) | Range 4 | — | `+1` Melee & Ranged Def |
-| [[#Bolster Resolve]] | Benediction · Aegis Prayers (T2) | 1H | 1 action (3 base, +3 locked) | Range 4 (ally) | — | `−2` current escalation & `+1` Mental Def |
+| [[#Bolster Resolve]] | Benediction · Aegis Prayers (T2) | 1H | 1 action (4 base) | Range 4 (ally) | — | `−2` current escalation & `+1` Mental Def |
 | [[#Aura of Protection]] | Benediction · Consecration (T3) | 1H | 2 actions (1 base/act, Sustain 6) | Aura 2 | — | `+1` Mental Def, `+1` hold resilience, `−2` first dmg/round |
 | [[#Sacred Flame]] | Judgment · Radiant Strikes (T1) | 1H | 1 action (3 base) | Ranged, band 3 | Ranged | `1d8 + 1 + STAT`; ignores Cover |
 | [[#Radiant Smite]] | Judgment · Radiant Strikes (T1) | 1H | 1 action (3 base) | Melee, reach 1 | Melee | `1d10 + 1 + STAT`; Piercing 1; no OA |
-| [[#Rebuke]] | Judgment · Words of Command (T1) | 1H | 1 action (3 base, +2 locked) | Range 4 | Mental | `1d8 + 2 + STAT` → esc / break holds / no free move |
-| [[#Compel Step]] | Judgment · Words of Command (T1) | 1H | 1 action (3 base, +2 locked) | Range 4 | Mental | `1d8 + 2 + STAT` → forced move 1–2 sq / OA-provoking step |
-| [[#Guiding Bolt]] | Judgment · Radiant Judgment (T2) | 1H | 2 actions (2 base/act, +3 locked) | Ranged, band 4 | Ranged | `2d8 + 1 + STAT`; on HP loss, next attack faces `−1` Def |
-| [[#Dazzling Rebuke]] | Judgment · Radiant Judgment (T2) | 1H | 2 actions (2 base/act, +3 locked) | Range 3 | Mental | `2d6 + 2 + STAT` → break holds / `−1` Melee & Ranged Def |
+| [[#Rebuke]] | Judgment · Words of Command (T1) | 1H | 1 action (4 base) | Range 4 | Mental | `1d8 + 2 + STAT` → esc / break holds / no free move |
+| [[#Compel Step]] | Judgment · Words of Command (T1) | 1H | 1 action (4 base) | Range 4 | Mental | `1d8 + 2 + STAT` → forced move 1–2 sq / OA-provoking step |
+| [[#Guiding Bolt]] | Judgment · Radiant Judgment (T2) | 1H | 2 actions (3 base/act; 7 at esc 0) | Ranged, band 4 | Ranged | `2d8 + 1 + STAT`; on HP loss, next attack faces `−1` Def |
+| [[#Dazzling Rebuke]] | Judgment · Radiant Judgment (T2) | 1H | 2 actions (3 base/act; 7 at esc 0) | Range 3 | Mental | `2d6 + 2 + STAT` → break holds / `−1` Melee & Ranged Def |
 | [[#Spirit Guardians]] | Judgment · Wrath (T3) | 1H | 2 actions (2 base/act, Sustain 6) | Aura 2 | Ranged | `1d8 + STAT` to enemies starting/entering aura (no cover/dive) |
 
 ---
@@ -73,20 +73,20 @@ Commit 1 or more steps. Each step adds **1d4 + 1** acid damage; add **+STAT** on
 
 ### Burning Hands
 
-*Status: Exploratory (Tier 1 close AoE); Numbers placeholder (2 actions, 1 base/action, +3 locked, 2d6 + STAT, Cone 3)*
+*Status: Exploratory (Tier 1 close AoE); Numbers placeholder (2 actions, 2 base/action, 2d6 + STAT, Cone 3)*
 
-*Evocation ([[Abilities#Close AoE|Close AoE]], Tier 1) · **2H** · **2 actions** · **1 base/action** (3 spent at esc 0) + **3 locked** · **Cone 3** · **Ranged Defense***
+*Evocation ([[Abilities#Close AoE|Close AoE]], Tier 1) · **2H** · **2 actions** · **2 base/action** (5 spent at esc 0) · **Cone 3** · **Ranged Defense***
 
 Roll **2d6 + STAT** fire damage once against every creature (including allies) in a 3-square cone starting from you. Measure cover from your square.
 
 > [!note] Intent
-> Early-tier short-range AoE calibrated to lose to [[#Fire Bolt]] on a single target (`6` upfront, `2H`, close danger, `avg 9.0` at `STAT 2`) while pulling ahead against 2–3+ clustered foes and pressuring defenders to spend stamina diving or blocking.
+> Early-tier short-range AoE calibrated to lose to 2-step [[#Fire Bolt]] on a single target (same `5` spent, `2H`, close danger, `avg 9.0` vs `11.0` at `STAT 2`) while pulling ahead against 2–3+ clustered foes and pressuring defenders to spend stamina diving or blocking.
 
 ### Thunderwave
 
-*Status: Exploratory (Tier 1 Close AoE sidegrade); Numbers placeholder (2 actions, 1 base/action, +3 locked, 1d6 + 1 + STAT, push 1)*
+*Status: Exploratory (Tier 1 Close AoE sidegrade); Numbers placeholder (2 actions, 2 base/action, 1d6 + 1 + STAT, push 1)*
 
-*Evocation ([[Abilities#Close AoE|Close AoE]], Tier 1) · **2H** · **2 actions** · **1 base/action** (3 spent at esc 0) + **3 locked** · **Burst 1 (all 8 adjacent squares)** · **Ranged Defense***
+*Evocation ([[Abilities#Close AoE|Close AoE]], Tier 1) · **2H** · **2 actions** · **2 base/action** (5 spent at esc 0) · **Burst 1 (all 8 adjacent squares)** · **Ranged Defense***
 
 Roll **1d6 + 1 + STAT** thunder damage once against every creature (including allies) adjacent to you (no cover applies unless a creature dives outside the burst). Each creature that takes at least **1 HP damage** is pushed **1 square** directly away from you (see [[Forced Movement]]).
 
@@ -95,20 +95,20 @@ Roll **1d6 + 1 + STAT** thunder damage once against every creature (including al
 
 ### Scorching Ray
 
-*Status: Exploratory (Tier 2 ray benchmark); Numbers placeholder (2 actions, 2 base/action, +5 locked, 3d6 + 2 + STAT, band 4)*
+*Status: Exploratory (Tier 2 ray benchmark); Numbers placeholder (2 actions, 3 base/action, 3d6 + 2 + STAT, band 4)*
 
-*Evocation ([[Abilities#Focused Rays|Focused Rays]], Tier 2) · **2H** · **2 actions** · **2 base/action** (5 spent at esc 0) + **5 locked** · **Ranged, band 4** · **Ranged Defense***
+*Evocation ([[Abilities#Focused Rays|Focused Rays]], Tier 2) · **2H** · **2 actions** · **3 base/action** (7 spent at esc 0) · **Ranged, band 4** · **Ranged Defense***
 
 Fire three rays of flame: either direct all three at one target for **3d6 + 2 + STAT** fire damage, or split the rays across up to three targets (each ray deals **1d6 + 1** fire damage; add **+STAT** to one ray of your choice; resolve each target's range penalty, reaction, and blocks separately).
 
 > [!note] Intent
-> Mid-tier single-target / split-fire step above [[#Fire Bolt]] introducing a `10`-stamina upfront gate (`5` spent + `5` locked) that leaves a low-level caster exposed if pressured while rewarding flexible target splitting against wounded foes.
+> Mid-tier single-target / split-fire upgrade over 3-step [[#Fire Bolt]] (`7` spent across `2` actions vs `9` spent across `3` actions for comparable `14.5` vs `15.5` average damage at `STAT 2`, at `band 4` and with flexible target splitting, paid for by `2H` and a Tier 2 AP).
 
 ### Lightning Line
 
-*Status: Exploratory (Tier 2 Focused Rays sidegrade); Numbers placeholder (2 actions, 2 base/action, +5 locked, 2d8 + STAT, Line 6, Piercing 1)*
+*Status: Exploratory (Tier 2 Focused Rays sidegrade); Numbers placeholder (2 actions, 3 base/action, 2d8 + STAT, Line 6, Piercing 1)*
 
-*Evocation ([[Abilities#Focused Rays|Focused Rays]], Tier 2) · **2H** · **2 actions** · **2 base/action** (5 spent at esc 0) + **5 locked** · **Line 6** · **Ranged Defense** · **Piercing 1***
+*Evocation ([[Abilities#Focused Rays|Focused Rays]], Tier 2) · **2H** · **2 actions** · **3 base/action** (7 spent at esc 0) · **Line 6** · **Ranged Defense** · **Piercing 1***
 
 Roll **2d8 + STAT** lightning damage once against every creature (including allies) in a 6-square straight line starting from you. Ignores 1 point of armor; measure cover from your square.
 
@@ -117,22 +117,22 @@ Roll **2d8 + STAT** lightning damage once against every creature (including alli
 
 ### Fireball
 
-*Status: Exploratory (Tier 3 AoE and locked-stamina pacing benchmark); Numbers placeholder (3 actions, 1 base/action, +8 locked, 3d6 + 2 + STAT, band 4, 3×3 area)*
+*Status: Exploratory (Tier 3 AoE pacing benchmark); Numbers placeholder (3 actions, 3 base/action, 3d6 + 2 + STAT, band 4, 3×3 area)*
 
-*Evocation ([[Abilities#Area Blasts|Area Blasts]], Tier 3) · **2H** · **3 actions** · **1 base/action** (6 spent at esc 0) + **8 locked** · **Ranged, band 4, 3×3 area** · **Ranged Defense***
+*Evocation ([[Abilities#Area Blasts|Area Blasts]], Tier 3) · **2H** · **3 actions** · **3 base/action** (12 spent at esc 0) · **Ranged, band 4, 3×3 area** · **Ranged Defense***
 
 Roll **3d6 + 2 + STAT** fire damage once against every creature (including allies) in a 3×3-square area centered on a target square. Measure cover from the center square.
 
 > [!note] Intent
-> Benchmark test case for decoupled `spent + locked` pacing (`6` spent + `8` locked = `14` upfront): enforces a hard every-other-turn cadence and real vulnerability (`2–4` ready stamina left) at Levels 10–20 even for an untouched backliner, while becoming smoothly castable every turn around Level 50 (`Max 24`, recovery `9`). Band 4 range drop-off encourages advancing into interactive range; `3×3` geometry lets edge targets dive out for three-quarters cover in 1 square while center targets need 2+ dash distance.
+> Benchmark test case for pure-spent heavy AoE pacing (`3 + 4 + 5 = 12` spent, zero extra stamina tracking): enforces a hard every-other-turn cadence at Level 10 (`16 → 4 → 9`), stays tight at Level 20 (`18 → 6 → 12 → 0`), sustains 5 consecutive rounds at Level 50 (`Max 24`, recovery `9`), and becomes unlimited at Level 75+. Band 4 range drop-off encourages advancing into interactive range; `3×3` geometry lets edge targets dive out for three-quarters cover in 1 square while center targets need 2+ dash distance.
 >
 > **Open:** Whether future Tier 4+ variants (such as an action-compressed cast trading higher spent stamina for fewer actions) or multi-turn channeled casting should live as separate spells or school-wide modifier abilities.
 
 ### Shatterburst
 
-*Status: Exploratory (Tier 3 Area Blasts sidegrade); Numbers placeholder (3 actions, 1 base/action, +8 locked, 2d8 + STAT, band 3, Piercing 1)*
+*Status: Exploratory (Tier 3 Area Blasts sidegrade); Numbers placeholder (3 actions, 3 base/action, 2d8 + STAT, band 3, Piercing 1)*
 
-*Evocation ([[Abilities#Area Blasts|Area Blasts]], Tier 3) · **2H** · **3 actions** · **1 base/action** (6 spent at esc 0) + **8 locked** · **Ranged, band 3, 3×3 area** · **Ranged Defense** · **Piercing 1***
+*Evocation ([[Abilities#Area Blasts|Area Blasts]], Tier 3) · **2H** · **3 actions** · **3 base/action** (12 spent at esc 0) · **Ranged, band 3, 3×3 area** · **Ranged Defense** · **Piercing 1***
 
 Roll **2d8 + STAT** thunder damage once against every creature (including allies) in a 3×3-square area centered on a target square. Ignores 1 point of armor; measure cover from the center square. Each creature that takes at least **1 HP damage** is pushed **1 square** away from the center square (see [[Forced Movement]]).
 
@@ -188,14 +188,14 @@ While sustained, the target gains **+1 Melee Defense** and **+1 Ranged Defense**
 
 ### Spellbreak
 
-*Status: Exploratory (anti-caster reaction); Numbers placeholder (1 action, 3 base, +3 locked, Range 6, +2 Defense)*
+*Status: Exploratory (anti-caster reaction); Numbers placeholder (1 action, 4 base, Range 6, +2 Defense)*
 
-*Abjuration ([[Abilities#Aegis|Aegis]], Tier 2) · **1H** · **1 action (Reaction)** · **3 base** + **3 locked** · **Range 6** · **No OA***
+*Abjuration ([[Abilities#Aegis|Aegis]], Tier 2) · **1H** · **1 action (Reaction)** · **4 base** · **Range 6** · **No OA***
 
 When a creature you can see within Range 6 declares a spell, every target of that spell treats its relevant Defense (Melee, Ranged, or Mental) as **+2 higher** against that spell.
 
 > [!note] Intent
-> Counterspelling built natively on the [[Blocking]] engine rather than binary spell cancellation—lets an Abjurer blunt an enemy's big blast or mental control spell across the whole party at a steep `6`-upfront + carried-escalation price.
+> Counterspelling built natively on the [[Blocking]] engine rather than binary spell cancellation—lets an Abjurer blunt an enemy's big blast or mental control spell across the whole party at a steep `4` spent + carried-escalation price.
 
 ### Force Wall
 
@@ -233,9 +233,9 @@ Choose **1** ally (or yourself) within Range 4, plus up to **odd STAT** addition
 
 ### Guiding Ward
 
-*Status: Exploratory (Tier 1 Basic Blessings instant rescue sidegrade); Numbers placeholder (1 action, 2 base, +2 locked, Range 4, +2 Defense)*
+*Status: Exploratory (Tier 1 Basic Blessings instant rescue sidegrade); Numbers placeholder (1 action, 3 base, Range 4, +2 Defense)*
 
-*Benediction ([[Abilities#Basic Blessings|Basic Blessings]], Tier 1) · **1H** · **1 action** · **2 base** + **2 locked** · **Range 4***
+*Benediction ([[Abilities#Basic Blessings|Basic Blessings]], Tier 1) · **1H** · **1 action** · **3 base** · **Range 4***
 
 Choose yourself or an ally within Range 4. Until the end of that target's next turn, it treats its Defense (Melee, Ranged, or Mental) as **+2 higher** against the next attack or spell targeting it.
 
@@ -257,9 +257,9 @@ While sustained, the target (yourself or an ally within Range 4) gains **+1 Mele
 
 ### Bolster Resolve
 
-*Status: Exploratory (Tier 2 Aegis Prayers escalation-relief sidegrade); Numbers placeholder (1 action, 3 base, +3 locked, Range 4, −2 escalation)*
+*Status: Exploratory (Tier 2 Aegis Prayers escalation-relief sidegrade); Numbers placeholder (1 action, 4 base, Range 4, −2 escalation)*
 
-*Benediction ([[Abilities#Aegis Prayers|Aegis Prayers]], Tier 2) · **1H** · **1 action** · **3 base** + **3 locked** · **Range 4***
+*Benediction ([[Abilities#Aegis Prayers|Aegis Prayers]], Tier 2) · **1H** · **1 action** · **4 base** · **Range 4***
 
 Choose an ally within Range 4: immediately reduce its current **escalation by 2** (minimum 0), and grant it **+1 Mental Defense** until the end of its next turn.
 
@@ -313,9 +313,9 @@ Roll **1d10 + 1 + STAT** radiant damage against an adjacent enemy. Ignores 1 poi
 
 ### Rebuke
 
-*Status: Exploratory (Tier 1 Mental Defense benchmark); Numbers placeholder (1 action, 3 base, +2 locked, 1d8 + 2 + STAT, Range 4)*
+*Status: Exploratory (Tier 1 Mental Defense benchmark); Numbers placeholder (1 action, 4 base, 1d8 + 2 + STAT, Range 4)*
 
-*Judgment ([[Abilities#Words of Command|Words of Command]], Tier 1) · **1H** · **1 action** · **3 base** + **2 locked** · **Range 4** · **Mental Defense***
+*Judgment ([[Abilities#Words of Command|Words of Command]], Tier 1) · **1H** · **1 action** · **4 base** · **Range 4** · **Mental Defense***
 
 Roll **1d8 + 2 + STAT** mental force. Apply the highest threshold reached by the unblocked total (after any mental armor, including grazing leaks):
 - **1–2:** target gains **+1 escalation** until the end of its next turn.
@@ -327,9 +327,9 @@ Roll **1d8 + 2 + STAT** mental force. Apply the highest threshold reached by the
 
 ### Compel Step
 
-*Status: Exploratory (Tier 1 Words of Command forced-movement sidegrade); Numbers placeholder (1 action, 3 base, +2 locked, 1d8 + 2 + STAT, Range 4)*
+*Status: Exploratory (Tier 1 Words of Command forced-movement sidegrade); Numbers placeholder (1 action, 4 base, 1d8 + 2 + STAT, Range 4)*
 
-*Judgment ([[Abilities#Words of Command|Words of Command]], Tier 1) · **1H** · **1 action** · **3 base** + **2 locked** · **Range 4** · **Mental Defense***
+*Judgment ([[Abilities#Words of Command|Words of Command]], Tier 1) · **1H** · **1 action** · **4 base** · **Range 4** · **Mental Defense***
 
 Roll **1d8 + 2 + STAT** mental force. Apply the highest threshold reached by the unblocked total (after any mental armor, including grazing leaks):
 - **1–2:** move the target **1 square** ([[Forced Movement]], any legal direction you choose).
@@ -341,20 +341,20 @@ Roll **1d8 + 2 + STAT** mental force. Apply the highest threshold reached by the
 
 ### Guiding Bolt
 
-*Status: Exploratory (Tier 2 team-setup blast); Numbers placeholder (2 actions, 2 base/action, +3 locked, 2d8 + 1 + STAT, band 4)*
+*Status: Exploratory (Tier 2 team-setup blast); Numbers placeholder (2 actions, 3 base/action, 2d8 + 1 + STAT, band 4)*
 
-*Judgment ([[Abilities#Radiant Judgment|Radiant Judgment]], Tier 2) · **1H** · **2 actions** · **2 base/action** (5 spent at esc 0) + **3 locked** · **Ranged, band 4** · **Ranged Defense***
+*Judgment ([[Abilities#Radiant Judgment|Radiant Judgment]], Tier 2) · **1H** · **2 actions** · **3 base/action** (7 spent at esc 0) · **Ranged, band 4** · **Ranged Defense***
 
 Roll **2d8 + 1 + STAT** radiant damage. If it deals at least **1 HP damage**, the next attack or spell against that target before the end of your next turn treats the target's Defense as **−1**.
 
 > [!note] Intent
-> Mid-tier Cleric offensive blast (`8` upfront, 1-handed) combining solid radiant damage (`12.0` at `STAT 2`) with a high-value team-setup rider gated cleanly on dealing HP damage.
+> Mid-tier Cleric offensive blast (`7` spent, 1-handed) combining solid radiant damage (`12.0` at `STAT 2`) with a high-value team-setup rider gated cleanly on dealing HP damage.
 
 ### Dazzling Rebuke
 
-*Status: Exploratory (Tier 2 Mental Defense debuff); Numbers placeholder (2 actions, 2 base/action, +3 locked, 2d6 + 2 + STAT, Range 3)*
+*Status: Exploratory (Tier 2 Mental Defense debuff); Numbers placeholder (2 actions, 3 base/action, 2d6 + 2 + STAT, Range 3)*
 
-*Judgment ([[Abilities#Radiant Judgment|Radiant Judgment]], Tier 2) · **1H** · **2 actions** · **2 base/action** (5 spent at esc 0) + **3 locked** · **Range 3** · **Mental Defense***
+*Judgment ([[Abilities#Radiant Judgment|Radiant Judgment]], Tier 2) · **1H** · **2 actions** · **3 base/action** (7 spent at esc 0) · **Range 3** · **Mental Defense***
 
 Roll **2d6 + 2 + STAT** mental force. Apply the highest threshold reached by the unblocked total (after any mental armor, including grazing leaks):
 - **1–2:** target's active holds end.

@@ -24,7 +24,7 @@ next: "[[Defined Terms]]"
 | Melee attack step | Weapon base + escalation (unarmed: base 1, requires a free hand) | Yes |
 | Ranged shot | Shot cost + escalation (includes one free aim die) | Yes |
 | Aim step | 1 + escalation | Yes |
-| Spell action | Spell base + escalation (+1 / +2 / +3 per action in light / medium / heavy armor); spells may also lock or sustain stamina (see [[Magic]]) | Yes |
+| Spell action | Spell base + escalation (+1 / +2 / +3 per action in light / medium / heavy armor); ongoing spells also hold Sustain stamina (see [[Magic]]) | Yes |
 | Dash | 1 + escalation (2 + escalation in medium armor, 3 + escalation in heavy armor) | Yes |
 | Help the dying | 5 + escalation | Yes |
 | Draw a normal weapon (outside your turn) | Weapon base + escalation (only if you haven't attacked, shot or cast since turn start) | Yes |

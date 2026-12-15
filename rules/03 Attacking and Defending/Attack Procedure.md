@@ -11,7 +11,7 @@ This is the whole sequence for one attack—melee, ranged, or spell (see [[Melee
 
 **Offense**
 1. Declare the target (or area). If a ranged attack or two-handed spell provokes opportunity attacks, resolve them before paying (see [[Opportunity Attacks#Triggers|Triggers]]).
-2. Declare your commitment (attack steps, shot and aim steps, or spell actions) and pay the stamina (including any locked or held stamina).
+2. Declare your commitment (attack steps, shot and aim steps, or spell actions) and pay the stamina (including any Sustain held stamina).
 3. Roll and add up the total (applying any range penalty; see [[Range Bands]]). Note any critical dice (see [[Critical Hits]]).
 
 **Defense**

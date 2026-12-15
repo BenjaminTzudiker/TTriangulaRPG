@@ -5,7 +5,7 @@ next: "[[Character Creation]]"
 ---
 # Magic
 
-*Status: Locked (access goal); Exploratory (casting rules, locked/sustained stamina, armor surcharge, caster tree structure); TODO (final spell lists, specializations, and out-of-combat magic limits)*
+*Status: Locked (access goal); Exploratory (casting rules, Sustain, armor surcharge, caster tree structure); TODO (specializations, higher tiers, and out-of-combat magic limits)*
 
 Magic should be optional for anyone and never required.
 
@@ -17,11 +17,10 @@ Magic should be optional for anyone and never required.
 - **Armor casting surcharge:** casting in armor is allowed, but adds **+1 stamina per spell action** in light armor, **+2** in medium armor, and **+3** in heavy armor (see [[Armor]]). If you are also below your armor's Strength requirement, the Strength-shortfall penalty adds on top of this. Specific abilities (such as [[Abilities#Armored Casting|Armored Casting]] and [[Abilities#Frontline Casting|Frontline Casting]]) may reduce this surcharge.
 - **Actions and escalation:** every spell lists how many **actions** (or variable steps) it takes. Each spell action pays your current escalation—raising your escalation by +1 after each action—plus any armor surcharge (see [[Actions and Escalation]]).
 
-## Stamina Costs, Locked Stamina and Sustain
+## Stamina Costs and Sustain
 
-**Spells run on the same stamina economy as everything else.** A spell's cost can combine up to three parts:
+**Spells run on the same stamina economy as everything else.** A spell's cost combines up to two parts:
 - **Spent stamina:** paid from ready stamina and gone until recovered, just like martial actions.
-- **Locked stamina:** heavier spells may also **lock** ready stamina until the end of your **next** turn. Stamina locked by a spell during your turn is set aside and enters your **returning stamina** at step 2 of your end of turn (so it does not return on the turn you cast it; it counts toward your maximum stamina and returns at the end of your next turn; see [[Stamina]] and [[Holds]]).
 - **Sustain (held stamina):** ongoing spells list a **Sustain** cost. When you cast a sustained spell on your turn, you immediately place its Sustain amount from your ready stamina onto the spell as **held stamina**.
   - At the end of your turn, you may **keep** that stamina held on the spell so it stays active through the next round, or **drop** it (ending the spell—so a spell cast and dropped at the end of the same turn lasted only for the rest of that turn). On later turns, keeping the spell active simply means leaving that stamina held on it at the end of your turn (no action or extra spent stamina unless the spell specifies an upkeep cost); ending it voluntarily during your turn turns its held stamina into returning stamina until your turn ends.
   - A sustained spell ends immediately—turning its unspent held stamina into returning stamina—if HP loss breaks your holds (exceeding your odd-Will hold resilience; see [[Will]] and [[Holds#When a Hold Ends|When a Hold Ends]]) or if maximum-stamina clamping drops the stamina held on it below its Sustain cost.

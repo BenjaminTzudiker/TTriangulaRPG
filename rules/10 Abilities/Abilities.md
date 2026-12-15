@@ -65,6 +65,9 @@ Abilities purchasable through class trees (organized into up to 6 tiers; see [[C
 | [[#Basic Blasts]] | | | | | Tier 1 | |
 | [[#Close AoE]] | | | | | Tier 1 | |
 | [[#Basic Wards]] | | | | | Tier 1 | |
+| [[#Evocation Specialist]] | | | | | Tier 1 (Keystone) | |
+| [[#Abjuration Specialist]] | | | | | Tier 1 (Keystone) | |
+| [[#Conjuration Specialist]] | | | | | Tier 1 (Keystone) | |
 | [[#Focused Rays]] | | | | | Tier 2 | |
 | [[#Aegis]] | | | | | Tier 2 | |
 | [[#Area Blasts]] | | | | | Tier 3 | |
@@ -793,6 +796,47 @@ Choose **1** spell from this category; any other spell in this category costs **
 - [[Spells#Mage Ward|Mage Ward]]
 
 Owning any Abjuration category also lets you buy Abjuration utility spells for **1 SP** each ([[Spells#Abjuration Utility Spells|Abjuration Utility Spells]]).
+
+## Evocation Specialist
+
+*Status: Exploratory (name, idea, mechanism, and Tier 1 vs. Tier 2 Keystone placement)*
+
+**Where:** Wizard Tier 1 (**[[Class Trees|Keystone]]**). **Prerequisite:** any Tier 1 Evocation category ([[#Basic Blasts]] or [[#Close AoE]]).
+
+Whenever you cast an area-of-effect **Evocation** spell (such as [[Spells#Burning Hands|Burning Hands]], [[Spells#Thunderwave|Thunderwave]], [[Spells#Lightning Line|Lightning Line]], [[Spells#Fireball|Fireball]], [[Spells#Shatterburst|Shatterburst]], or [[Spells#Flashfire|Flashfire]]), choose any number of creatures in the area: each chosen creature adds **your [[Intelligence]]** to its **[[Ranged Defense]]** against that spell.
+
+> [!note] Intent
+> First school-specialization Keystone acting as a subclass foundation without binary auto-exemption: fresh frontline allies block an Evoker's AoE cheaply and cleanly (`+INT` Ranged Defense), while drained `0`-stamina or downed allies remain genuinely at risk—preserving tactical friendly-fire tension while rewarding [[Intelligence]] investment and serving as a future prerequisite for deeper Evocation specialist abilities.
+>
+> **Open:** Whether school specialization Keystones settle at Tier 1 or Tier 2 once playtesting tests early progression alongside odd [[Intelligence]]'s non-core Keystone exemption.
+
+## Abjuration Specialist
+
+*Status: Exploratory (name, idea, mechanism, and Tier 1 vs. Tier 2 Keystone placement)*
+
+**Where:** Wizard Tier 1 (**[[Class Trees|Keystone]]**). **Prerequisite:** any Tier 1 Abjuration category ([[#Basic Wards]]).
+
+You may cast **Self** (and **Self or adjacent**) **Abjuration** spells—both reactive wards such as [[Spells#Arcane Shield|Arcane Shield]] and sustained wards such as [[Spells#Mage Ward|Mage Ward]]—targeting an **ally within your [[Intelligence]] in squares** instead of only yourself.
+- For a sustained self ward maintained on an ally this way, the ward's effect applies only while that ally remains within **your Intelligence in squares** of you. If the ally moves farther away, the ward's benefit is suppressed until it returns within range, without ending your Sustain hold.
+- At Intelligence 0, this gives no range beyond your own square.
+
+> [!note] Intent
+> Subclass-foundation Keystone turning personal Abjuration wards into a protective midline leash: lets an Abjurer throw reactive [[Spells#Arcane Shield|Arcane Shield]] onto nearby allies (paying carried escalation) and keep [[Spells#Mage Ward|Mage Ward]] on skirmishing teammates within `INT` squares, using suppression rather than hold-shattering out of range so forced movement doesn't unfairly break concentration.
+>
+> **Open:** Whether school specialization Keystones settle at Tier 1 or Tier 2.
+
+## Conjuration Specialist
+
+*Status: Exploratory (name, idea, mechanism, and Tier 1 vs. Tier 2 Keystone placement); Numbers placeholder (2 + Intelligence cap); TODO (Conjuration spell list)*
+
+**Where:** Wizard Tier 1 (**[[Class Trees|Keystone]]**). **Prerequisite:** Wizard Core *(will require a Tier 1 Conjuration category once Conjuration spells are written)*.
+
+Once between each of your turns—including in the **opening dash phase** before the first turn of a fight—during a **dash phase** (in normal dash-phase initiative order, combinable with dashes, weapon draws, or other dash-phase actions in the same uninterrupted activation; see [[Dash#The Dash Phase|The Dash Phase]]), you may cast a **Conjuration** spell, spending at most **2 + your [[Intelligence]]** stamina in total on its spell actions (including escalation and any armor surcharge). Every action you take counts toward your escalation as usual until your next turn ends.
+
+> [!note] Intent
+> Subclass-foundation Keystone paralleling Rogue's [[Core Abilities#Opportunist|Opportunist]] (`2 + INT` cap, once between turns, carrying escalation) for Conjuration spells—letting a Conjurer drop sudden off-turn terrain, hazards, or summons in a dash phase, and creating a strong future hook if multi-turn split-action casting lets a Conjurer sneak a spell's final action into a dash phase right after an escalation reset.
+>
+> **Open:** Conjuration spell list is **TODO**; watch interaction with Sustain holds if Conjuration includes sustained spells cast in dash phases (and whether Tier 1 or Tier 2 is the right slot).
 
 ## Focused Rays
 

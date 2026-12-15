@@ -42,11 +42,11 @@ Spells use the general combat rules in [[Attack Procedure]], [[Ranged Attacks]],
 - **Tier 2–6 unlock abilities (`1 AP` each):** for now, each caster Tier N unlock ability (Tiers 2–6) acts as both the tier unlock and grants **1 free Tier-N spell category** whose prerequisites you meet (additional tier-unlock mini-abilities may be added later).
 - **Spell categories and broad school prerequisites:** Tier-1 spell categories require only the class's Core ability. A Tier-N spell category (Tiers 2–6) requires the class's Tier-N unlock ability **plus at least one Tier N−1 category in that same school** (see [[Abilities]]).
 - **Extra spells (`1 SP`):** unlocking a category (`1 AP`) grants **1 spell** from it. Buying any additional sidegrade spell inside an unlocked category costs **1 Skill Point**. Non-combat/utility spells tied to a school you have access to also cost **1 Skill Point** (see [[Spells]]).
-- **School specializations (Keystones):** lower-tier (Tier 1–2) **Keystone** abilities inside caster trees are planned as subclass equivalents (for example, letting an Evocation specialist shield allies against their AoEs, an Abjuration specialist maintain self wards on nearby allies, or a Conjuration specialist cast during dash phases), gating deeper specialist features at higher tiers.
+- **School specializations (Keystones):** lower-tier (Tier 1) **Keystone** abilities inside caster trees serve as subclass equivalents—starting with [[Abilities#Evocation Specialist|Evocation Specialist]], [[Abilities#Abjuration Specialist|Abjuration Specialist]], and [[Abilities#Conjuration Specialist|Conjuration Specialist]]—gating deeper specialist features at higher tiers.
 - **Pre-casting sustained wards:** entering combat with a sustained ward (such as [[Spells#Mage Ward|Mage Ward]], [[Spells#Warding Shell|Warding Shell]], or [[Spells#Bless|Bless]]) already active is allowed for now—its Sustain cost immediately reduces your starting ready stamina ceiling and stays at risk of breaking on HP damage, and Sustain costs may be tuned if pre-casting proves too free (see [[Open Questions]]).
 
 **TODO:**
-- Finalize Tier 1–2 Keystone school specializations and remaining Tier 4–6 spells/modifiers (including whether multi-turn channeled casting or further variant spells are added).
+- Add Conjuration spells, Cleric specializations, and remaining Tier 4–6 spells/modifiers (including whether multi-turn channeled casting or further variant spells are added).
 - Decide how non-combat and strategic magic is limited across fights or outside combat now that strain is shelved (see [[Not in This Version]]).
 - There are no HP-restoring spells (see [[Rest and Healing]]).
 

@@ -27,14 +27,14 @@ Spells follow the generalized combat procedures in [[Attack Procedure]], [[Range
 | [[#Lightning Line]] | Evocation · Focused Rays (T2) | 2H | 2 actions (3 base/act; 7 at esc 0) | Line 6 | Ranged | `2d8 + STAT`; Piercing 1 (hits allies) |
 | [[#Fireball]] | Evocation · Area Blasts (T3) | 2H | 3 actions (3 base/act; 12 at esc 0) | Ranged, band 4, 3×3 | Ranged | `3d6 + 2 + STAT` (hits allies) |
 | [[#Shatterburst]] | Evocation · Area Blasts (T3) | 2H | 3 actions (3 base/act; 12 at esc 0) | Ranged, band 3, 3×3 | Ranged | `2d8 + STAT`, Piercing 1, push 1 on HP loss (hits allies) |
+| [[#Flashfire]] | Evocation · Quickened Blasts (T4) | 2H | 1 action (16 base) | Ranged, band 4, 3×3 | Ranged | `3d6 + 2 + STAT` (hits allies; single-action Fireball) |
 | [[#Arcane Shield]] | Abjuration · Basic Wards (T1) | 1H | 1 action (Step-4 reaction; 2 base) | Self | — | `+2` Melee or Ranged Def vs. that attack |
 | [[#Mage Ward]] | Abjuration · Basic Wards (T1) | 1H | 1 action (1 base, Sustain 3) | Self or adjacent | — | Physical Armor is at least 1 |
-| [[#Warding Shell]] | Abjuration · Aegis (T2) | 1H | 1 action (2 base, Sustain 4) | Range 4 | — | `+1` Melee & Ranged Def (`+1` Mental at STAT 3+) |
+| [[#Warding Shell]] | Abjuration (T2) / Benediction (T2) | 1H | 1 action (2 base, Sustain 4) | Range 4 | — | `+1` Melee & Ranged Def (`+1` Mental at STAT 3+) |
 | [[#Spellbreak]] | Abjuration · Aegis (T2) | 1H | 1 action (Reaction; 4 base) | Range 6 | — | `+2` Def to all targets of a declared spell |
 | [[#Force Wall]] | Abjuration · Barriers (T3) | 2H | 2 actions (1 base/act, Sustain 6) | Range 5, 3-sq line | — | Blocks movement & gives full cover (12 HP, Armor 1) |
 | [[#Bless]] | Benediction · Basic Blessings (T1) | 1H | 1 action (2 base, Sustain 3+) | Range 4 (allies) | — | `+2` dmg once/attack & `+1` Mental Def |
 | [[#Guiding Ward]] | Benediction · Basic Blessings (T1) | 1H | 1 action (3 base) | Range 4 (ally) | — | `+2` Def vs. next attack before end of target's next turn |
-| [[#Shield of Faith]] | Benediction · Aegis Prayers (T2) | 1H | 1 action (2 base, Sustain 4) | Range 4 | — | `+1` Melee & Ranged Def |
 | [[#Bolster Resolve]] | Benediction · Aegis Prayers (T2) | 1H | 1 action (4 base) | Range 4 (ally) | — | `−2` current escalation & `+1` Mental Def |
 | [[#Aura of Protection]] | Benediction · Consecration (T3) | 1H | 2 actions (1 base/act, Sustain 6) | Aura 2 | — | `+1` Mental Def, `+1` hold resilience, `−2` first dmg/round |
 | [[#Sacred Flame]] | Judgment · Radiant Strikes (T1) | 1H | 1 action (3 base) | Ranged, band 3 | Ranged | `1d8 + 1 + STAT`; ignores Cover |
@@ -139,6 +139,17 @@ Roll **2d8 + STAT** thunder damage once against every creature (including allies
 > [!note] Intent
 > `1 SP` anti-armor formation-breaker sidegrade to [[#Fireball]]: lower raw damage and shorter band width in exchange for `Piercing 1` and radial forced movement that breaks shield-wall adjacency.
 
+### Flashfire
+
+*Status: Exploratory (Tier 4 action-compressed Fireball variant); Numbers placeholder (1 action, 16 base, 3d6 + 2 + STAT, band 4, 3×3 area)*
+
+*Evocation ([[Abilities#Quickened Blasts|Quickened Blasts]], Tier 4) · **2H** · **1 action** · **16 base** · **Ranged, band 4, 3×3 area** · **Ranged Defense***
+
+Roll **3d6 + 2 + STAT** fire damage once against every creature (including allies) in a 3×3-square area centered on a target square. Measure cover from the center square.
+
+> [!note] Intent
+> Tier 4 action-efficient variant of [[#Fireball]] trading raw stamina efficiency for action and escalation economy: more expensive than Fireball at starting escalation `0` (`16` vs `12`) and `1` (`17` vs `15`), breaking even cleanly at starting escalation **`2`** (`18` vs `18`, while ending at escalation `3` instead of `5`), saving stamina at escalation `3+` and on combo turns or in armor, and naturally uncastable until mid/late levels (`16` upfront). Kept as its own spell entry so its numbers can be tuned precisely alongside Fireball.
+
 ### Evocation Utility Spells
 
 *Status: Exploratory (1 SP each with any Evocation category); some spells may later move or cross-list into Transmutation or Conjuration*
@@ -175,16 +186,16 @@ While sustained, the target's physical **Armor is at least 1** (does not stack w
 
 ### Warding Shell
 
-*Status: Exploratory (sustained ranged defense ward); Numbers placeholder (1 action, 2 base, Sustain 4, Range 4)*
+*Status: Exploratory (shared Wizard/Cleric sustained defense ward); Numbers placeholder (1 action, 2 base, Sustain 4, Range 4)*
 
-*Abjuration ([[Abilities#Aegis|Aegis]], Tier 2) · **1H** · **1 action** · **2 base** · **Sustain 4** · **Range 4***
+*Abjuration ([[Abilities#Aegis|Aegis]], Tier 2) · Benediction ([[Abilities#Aegis Prayers|Aegis Prayers]], Tier 2) · **1H** · **1 action** · **2 base** · **Sustain 4** · **Range 4***
 
-While sustained, the target gains **+1 Melee Defense** and **+1 Ranged Defense** (and **+1 Mental Defense** if your STAT is 3 or more). Does not stack with [[#Shield of Faith]].
+While sustained, the target (yourself or an ally within Range 4) gains **+1 Melee Defense** and **+1 Ranged Defense** (and **+1 Mental Defense** if your STAT is 3 or more). Does not stack with itself.
 
 > [!note] Intent
-> Mid-tier sustained defense buff castable at range on self or an ally at a meaningful `4`-stamina held cap cost.
+> Shared Tier 2 sustained defense ward available to both Wizard Abjuration and Cleric Benediction at the same `4`-stamina sustain ceiling (merging the earlier separate *Shield of Faith* entry while both do the same core job).
 >
-> **Open:** Overlaps closely with Cleric's [[#Shield of Faith]]—decide whether to merge them into one shared spell or differentiate them further.
+> **Open:** Watch whether pre-casting sustained wards before combat feels healthy under a `4`-stamina hold cost or calls for higher Sustain costs (see [[Magic]] and [[Open Questions]]).
 
 ### Spellbreak
 
@@ -242,18 +253,7 @@ Choose yourself or an ally within Range 4. Until the end of that target's next t
 > [!note] Intent
 > `1 SP` tempo sidegrade to [[#Bless]] for protecting a dogpiled ally immediately without tying up ongoing Sustain holds.
 
-### Shield of Faith
-
-*Status: Exploratory (sustained defense prayer); Numbers placeholder (1 action, 2 base, Sustain 4, Range 4)*
-
-*Benediction ([[Abilities#Aegis Prayers|Aegis Prayers]], Tier 2) · **1H** · **1 action** · **2 base** · **Sustain 4** · **Range 4***
-
-While sustained, the target (yourself or an ally within Range 4) gains **+1 Melee Defense** and **+1 Ranged Defense**. Does not stack with [[#Warding Shell]].
-
-> [!note] Intent
-> Iconic defensive Cleric prayer mirroring Wizard's [[#Warding Shell]] at the same `4`-stamina sustain ceiling so defenses can't stack across casters.
->
-> **Open:** Decide whether to merge with [[#Warding Shell]] into a single shared spell or differentiate them.
+*(Benediction's Tier 2 [[Abilities#Aegis Prayers|Aegis Prayers]] also grants access to the shared spell [[#Warding Shell]].)*
 
 ### Bolster Resolve
 

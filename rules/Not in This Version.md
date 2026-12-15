@@ -159,3 +159,7 @@ Shelved alongside the second melee weapon's +1 Melee Defense (see above):
 ### Shelved 0.13.5 Candidates
 
 - **Face Me** (candidate Barbarian Tier 2): when an enemy you hold within your melee reach makes a melee attack against an ally (not including you), after that attack resolves you may make a 1-step opportunity attack against it paid entirely from stamina you hold on it (shrinking the hold as usual). Shelved for now until "sentinel"-style abilities have a settled tree home.
+
+### Possible Future Candidates (0.14.0)
+
+- **Field Medic** (candidate classless ability, `1 AP`, prerequisite [[Intelligence]] 2 or 3): [[Dying and Death#Helping the Dying|helping a dying creature]] costs base **3 stamina** instead of 5 (still an action) and adds **+2** to the `2d12 + INT` roll. Noted as a possible non-magical cross-class support ability, not yet added while watching how situational dying-only features feel.

@@ -69,6 +69,7 @@ Abilities purchasable through class trees (organized into up to 6 tiers; see [[C
 | [[#Aegis]] | | | | | Tier 2 | |
 | [[#Area Blasts]] | | | | | Tier 3 | |
 | [[#Barriers]] | | | | | Tier 3 | |
+| [[#Quickened Blasts]] | | | | | Tier 4 | |
 | [[#Basic Blessings]] | | | | | | Tier 1 |
 | [[#Radiant Strikes]] | | | | | | Tier 1 |
 | [[#Words of Command]] | | | | | | Tier 1 |
@@ -78,7 +79,7 @@ Abilities purchasable through class trees (organized into up to 6 tiers; see [[C
 | [[#Consecration]] | | | | | | Tier 3 |
 | [[#Wrath]] | | | | | | Tier 3 |
 
-Each class's **Tier 2 ability** ([[#Battle-Ready]], [[#Quick Hands]], [[#Brawler]], [[#Martial Artist]]; Wizard and Cleric **TBD**), **Tier 3 ability** ([[#Stand Your Ground]], [[#Duck and Roll]], [[#Tear Free]], [[#Ready Poise]]; Wizard and Cleric **TBD**), and **Tier 4 ability** (Fighter **TBD**, Rogue **TBD**, [[#Cornered]], [[#Release the Breath]]; Wizard and Cleric **TBD**) are the 1-AP unlock abilities you buy to reach those tiers, not standalone tier features. **Tier 5** and **Tier 6** unlock abilities and features are **TBD** across all classes. Spell cards for the caster categories below live in [[Spells]].
+Each class's **Tier 2 ability** ([[#Battle-Ready]], [[#Quick Hands]], [[#Brawler]], [[#Martial Artist]]; Wizard and Cleric Tier 2 unlocks grant 1 free Tier-2 spell category), **Tier 3 ability** ([[#Stand Your Ground]], [[#Duck and Roll]], [[#Tear Free]], [[#Ready Poise]]; Wizard and Cleric Tier 3 unlocks grant 1 free Tier-3 spell category), and **Tier 4 ability** (Fighter **TBD**, Rogue **TBD**, [[#Cornered]], [[#Release the Breath]]; Wizard and Cleric Tier 4 unlocks grant 1 free Tier-4 spell category) are the 1-AP unlock abilities you buy to reach those tiers, not standalone tier features. **Tier 5** and **Tier 6** unlock abilities and features are **TBD** across martial classes (Wizard and Cleric Tier 2–6 unlocks each grant 1 free spell category of that tier whose prerequisites you meet; see [[Magic]]). Spell cards for the caster categories below live in [[Spells]].
 
 **Classless abilities** (no class tree required; 1 AP each):
 - [[#Iron Mind]] (prerequisite: [[Will]] 3)
@@ -250,20 +251,20 @@ When you make a melee attack with a heavy melee weapon (base cost 3) that commit
 
 ## War Caster
 
-*Status: Exploratory (name, idea, mechanism, and placement at Fighter, Rogue, and Monk Tier 2); Numbers placeholder (Finesse 2 prerequisite)*
+*Status: Exploratory (name, idea, mechanism, FIN 3 two-handed rider, and placement at Fighter, Rogue, and Monk Tier 2); Numbers placeholder (Finesse 2 prerequisite, Finesse 3 rider)*
 
 **Where:** Fighter Tier 2, Rogue Tier 2, and Monk Tier 2. **Prerequisite:** [[Finesse]] 2.
 
 **One** hand you use to wield a **melee weapon** counts as a **free hand** for casting spells (see [[Magic]]).
 - While wielding a one-handed melee weapon and a shield, you count as having **1 free hand** (allowing one-handed spells, but not two-handed spells).
 - While wielding a one-handed melee weapon with your other hand empty, you count as having **2 free hands** (allowing both one-handed and two-handed spells).
-- While wielding a two-handed melee weapon in both hands, you count as having **1 free hand** (allowing one-handed spells without changing grip).
+- While wielding a two-handed melee weapon in both hands, you count as having **1 free hand** (allowing one-handed spells without changing grip)—or **2 free hands** if your **[[Finesse]] is 3 or more** (allowing two-handed spells without changing grip).
 - Shields and ranged weapons do not count as melee weapons for War Caster.
 
 > [!note] Intent
-> Hybrid gish bridge inside Fighter, Rogue, and Monk so martial-caster multiclasses (sword-and-shield, spellswords, shadow-mages, weapon-monk casters, and two-handed battlemages) can weave spells alongside melee weapons without dropping weapons or letting single-class casters grab free melee-weapon defense via a classless feat. Requiring `Finesse 2` asks for real weapon dexterity while keeping two-handed spells incompatible with shields to preserve the shield-vs.-two-handed hand economy.
+> Hybrid gish bridge inside Fighter, Rogue, and Monk so martial-caster multiclasses (sword-and-shield, spellswords, shadow-mages, weapon-monk casters, and two-handed battlemages) can weave spells alongside melee weapons without dropping weapons or letting single-class casters grab free melee-weapon defense via a classless feat. Requiring `Finesse 2` asks for real weapon dexterity, adding `Finesse 3` for two-handed melee weapons rewards nimble glaive/greatsword spellswords without breaking defense (they carry no shield), and keeping two-handed spells incompatible with shields preserves the shield-vs.-two-handed hand economy.
 >
-> **Open:** Whether a higher [[Finesse]] breakpoint (such as `Finesse 3`) should also let a two-handed melee weapon count both hands as free for two-handed spells, and whether Cleric should also carry a parallel weapon-hand ability.
+> **Open:** Whether Cleric should also carry a parallel weapon-hand ability later.
 
 ## Armored Casting
 
@@ -831,6 +832,14 @@ Choose **1** spell from this category; any other spell in this category costs **
 
 Unlocks [[Spells#Force Wall|Force Wall]] (additional Barrier spells added later will cost **1 SP**; see [[Magic]] and [[Spells]]).
 
+## Quickened Blasts
+
+*Status: Exploratory (Wizard Evocation Tier 4 category)*
+
+**Where:** Wizard Tier 4. **School:** Evocation. **Prerequisite:** any Tier 3 Evocation category ([[#Area Blasts]]).
+
+Unlocks [[Spells#Flashfire|Flashfire]] (additional Quickened Blast spells added later will cost **1 SP**; see [[Magic]] and [[Spells]]).
+
 ## Basic Blessings
 
 *Status: Exploratory (Cleric Benediction Tier 1 category)*
@@ -885,7 +894,7 @@ Reduce the **armor casting surcharge** on spells you cast by **1 stamina per spe
 **Where:** Cleric Tier 2. **School:** Benediction. **Prerequisite:** any Tier 1 Benediction category ([[#Basic Blessings]]).
 
 Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
-- [[Spells#Shield of Faith|Shield of Faith]]
+- [[Spells#Warding Shell|Warding Shell]]
 - [[Spells#Bolster Resolve|Bolster Resolve]]
 
 ## Radiant Judgment

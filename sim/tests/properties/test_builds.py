@@ -10,17 +10,34 @@ from stamina_engine.core.errors import BudgetError, ConfigError
 from stamina_engine.core.mathx import round_half_up
 from stamina_engine.data import list_names
 from stamina_engine.model.build import Attributes, Build, Loadout, load_build, validate
-from stamina_engine.model.derive import derive
+from stamina_engine.model.derive import derive, equipment_for
 from stamina_engine.model.equipment import DamageExpr, load_table
-from stamina_engine.rules.ruleset import v0_9
+from stamina_engine.rules.ruleset import v0_9, v0_14_0
 
 RULES = v0_9()
+RULES_14 = v0_14_0()
 TABLE = load_table()
+TABLE_14 = load_table(equipment_for(RULES_14))
+
+
+def _needs_v0_14(name: str) -> bool:
+    b = load_build(name)
+    return bool(
+        b.spells
+        or b.utility_spells
+        or any(v > 0 for v in b.sp_attributes.as_dict().values())
+        or set(b.cores) & {"wizard", "cleric"}
+        or set(b.abilities) & {"iron_mind", "clear_mind", "guarded_mind", "war_caster", "interpose"}
+    )
 
 
 @pytest.mark.parametrize("name", list_names("builds"))
 def test_library_builds_validate(name: str) -> None:
-    validate(load_build(name), RULES, TABLE)
+    b = load_build(name)
+    if _needs_v0_14(name):
+        validate(b, RULES_14, TABLE_14)
+    else:
+        validate(b, RULES, TABLE)
 
 
 def test_budgets() -> None:

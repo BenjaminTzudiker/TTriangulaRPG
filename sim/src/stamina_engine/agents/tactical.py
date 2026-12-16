@@ -37,9 +37,11 @@ from stamina_engine.agents.decisions import (
     AbilityRequest,
     AimRequest,
     Attack,
+    AttackBarrier,
     Avoid,
     AvoidOA,
     BlocksRequest,
+    CastSpell,
     CombatantView,
     Commitment,
     DiveRequest,
@@ -63,6 +65,8 @@ from stamina_engine.agents.decisions import (
     Shoot,
     StandUp,
     Surrender,
+    SustainKeep,
+    SustainKeepRequest,
     TakeOA,
     TurnAnswer,
     TurnCommand,
@@ -73,6 +77,7 @@ from stamina_engine.agents.grid_view import (
     Board,
     attack_squares,
     block_score,
+    is_melee_threat,
     is_shooter,
     ranged_loadout,
     shot_value,
@@ -85,6 +90,13 @@ from stamina_engine.agents.objective_play import (
     in_goal,
 )
 from stamina_engine.agents.scripted import CommitPolicy, avoid_worth_it, sized_oa
+from stamina_engine.agents.spell_ai import (
+    choose_spell_reaction,
+    choose_spell_turn,
+    choose_sustain_keep,
+    is_caster,
+    is_frontline_caster,
+)
 from stamina_engine.core.errors import ConfigError
 from stamina_engine.grid.battlefield import Cell
 from stamina_engine.grid.geometry import distance, reach_cells
@@ -93,6 +105,7 @@ from stamina_engine.grid.threat import melee_weapons, primary_melee_weapon
 from stamina_engine.rules.exchange import Blocks
 from stamina_engine.rules.pricing import Pricing
 from stamina_engine.rules.ruleset import RuleSet
+from stamina_engine.spells.catalog import COMBAT_SPELLS
 
 cites = (
     "Packet: Positioning",
@@ -126,6 +139,7 @@ class TacticalAgent:
     _pending: int = field(default=0, init=False)
     _plan: tuple[int, str] = field(default=(-1, ""), init=False)  # (round, stage) this turn
     _acted_round: int = field(default=-1, init=False)  # round it already attacked or shot in
+    _spell_draw_round: int = field(default=-1, init=False)  # <=1 free caster draw/sheathe/turn
     _ended_state: tuple[int, Cell | None, tuple[tuple[str, Cell | None], ...]] = field(
         default=(0, None, ()), init=False, repr=False
     )
@@ -452,6 +466,23 @@ class TacticalAgent:
         g = goal(obs) if self.objective == "first" else None
         if g is not None and g.pursue and g.counts:
             return self._pursue(board, request, g, stage)
+        if is_caster(me):
+            spell_cmd = choose_spell_turn(
+                board,
+                request,
+                self.rules,
+                self.w,
+                self._acted_round == obs.round,
+                allow_free_draw=self._spell_draw_round != obs.round,
+            )
+            if spell_cmd is not None:
+                if isinstance(spell_cmd, Draw):
+                    self._spell_draw_round = obs.round
+                elif isinstance(spell_cmd, CastSpell):
+                    sp = COMBAT_SPELLS[spell_cmd.spell]
+                    if sp.defense != "none" or me.stamina < 8:
+                        self._acted_round = obs.round
+                return spell_cmd
         if is_shooter(me):
             return self._archer_turn(board, request, stage)
         if self._acted_round == obs.round:
@@ -477,6 +508,19 @@ class TacticalAgent:
             return self._attack(obs, tid, request)
         if request.targets:  # the chosen target is out of reach but another isn't
             return self._attack(obs, request.targets[0], request)
+        if request.barrier_targets:
+            mw = primary_melee_weapon(me.gear)
+            if mw is not None and not mw.ranged:
+                kmax = self.pricing.max_steps(
+                    mw.base,
+                    me.stamina,
+                    me.trackers,
+                    light=mw.light,
+                    extra=me.gear.armor_action_extra,
+                )
+                if kmax >= 1:
+                    self._acted_round = obs.round
+                    return AttackBarrier(request.barrier_targets[0], steps=min(2, kmax))
         if stage != "after" and request.moves is not None:
             self._plan = (obs.round, "after")
             step = self._contest(board, request.moves, g)
@@ -648,7 +692,11 @@ class TacticalAgent:
         threatened_now = bool(board.threatening(me.pos))
         smart = self.target_mode == "smart"
         melee_foes = (
-            [e.pos for e in board.enemies() if e.pos is not None and not is_shooter(e)]
+            [
+                e.pos
+                for e in board.enemies()
+                if e.pos is not None and not is_shooter(e) and is_melee_threat(e)
+            ]
             if smart
             else []
         )
@@ -720,6 +768,23 @@ class TacticalAgent:
     def _attack_in_place(self, request: TurnCommand) -> TurnAnswer:
         obs = request.observation
         assert obs.me.trackers is not None
+        if is_caster(obs.me):
+            spell_cmd = choose_spell_turn(
+                None,
+                request,
+                self.rules,
+                self.w,
+                self._acted_round == obs.round,
+                allow_free_draw=self._spell_draw_round != obs.round,
+            )
+            if spell_cmd is not None:
+                if isinstance(spell_cmd, Draw):
+                    self._spell_draw_round = obs.round
+                elif isinstance(spell_cmd, CastSpell):
+                    sp = COMBAT_SPELLS[spell_cmd.spell]
+                    if sp.defense != "none" or obs.me.stamina < 8:
+                        self._acted_round = obs.round
+                return spell_cmd
         if self._acted_round == obs.round or not request.targets:
             return EndTurn()
         return self._attack(
@@ -765,7 +830,11 @@ class TacticalAgent:
         now_thr = bool(board.threatening(me.pos))
         now_e = board.engagers(me.pos)
         now_se = board.shot_exposure(me.pos)
-        melee_foes = [e.pos for e in board.enemies() if e.pos is not None and not is_shooter(e)]
+        melee_foes = [
+            e.pos
+            for e in board.enemies()
+            if e.pos is not None and not is_shooter(e) and is_melee_threat(e)
+        ]
         now_dist = min((distance(me.pos, p, self.rules.grid) for p in melee_foes), default=99)
         routes = board.routes(moves, free, include_holds=True)
         best: tuple[tuple[bool, int, int, int, int], tuple[Cell, ...]] | None = None
@@ -1110,6 +1179,7 @@ class TacticalAgent:
         weapon = primary_melee_weapon(me.gear)
         if (
             is_shooter(me)
+            or (is_caster(me) and not is_frontline_caster(me))
             or weapon is None
             or weapon.ranged
             or engaged > 0
@@ -1188,6 +1258,8 @@ class TacticalAgent:
             if poised is not None:
                 return poised
         if self.hold_mode == "none" or not request.targets:
+            return Holds()
+        if is_caster(request.observation.me) and not is_frontline_caster(request.observation.me):
             return Holds()
         if self.hold_mode == "smart":
             return self._smart_holds(request)
@@ -1425,7 +1497,8 @@ class TacticalAgent:
         foes = [
             e
             for e in board.enemies()
-            if e.gear.weapon is not None
+            if is_melee_threat(e)
+            and e.gear.weapon is not None
             and not e.gear.weapon.ranged
             and board.free_reach(e).steps.keys() & board.attack_squares_of(e, me.pos)
         ]
@@ -1490,12 +1563,14 @@ class TacticalAgent:
         return Pass()
 
     def forced_move(self, request: ForcedMoveRequest) -> ForcedMoveAnswer:
-        """Shove (Barbarian T1 / Monk T2) or Duelist Fencing Footwork (Fighter/Rogue T1)."""
-        if self.abilities is None or not request.destinations:
+        """Shove, Duelist Footwork, Thunderwave/Shatterburst push, or Compel Step."""
+        if not request.destinations:
+            return Pass()
+        if self.abilities is None and request.allow_pass:
             return Pass()
         obs = request.observation
         if obs.field is None or obs.me.pos is None:
-            return Pass()
+            return Pass() if request.allow_pass else ForceMove(request.destinations[0])
         me_pos = obs.me.pos
         if request.ability == "duelist_footwork":
             board = Board(obs, self.rules)
@@ -1508,6 +1583,22 @@ class TacticalAgent:
             if not better:
                 return Pass()
             return ForceMove(min(better, key=lambda d: board.engagers(d, moved=True)))
+        if request.ability == "compel_step":
+            # Pull enemy toward our melee allies (or closest to our frontline).
+            allies = [
+                o.pos
+                for o in obs.others
+                if o.team == obs.me.team and o.status == "active" and o.pos is not None
+            ]
+            if allies:
+                dest = min(
+                    request.destinations,
+                    key=lambda d: min(distance(d, a, self.rules.grid) for a in allies),
+                )
+                return ForceMove(dest)
+            return ForceMove(
+                max(request.destinations, key=lambda d: distance(d, me_pos, self.rules.grid))
+            )
         # Push away from any objective zone the enemy might contest, else farthest from us.
         zone_cells = [c for o in obs.objectives for c in o.cells]
         if zone_cells:
@@ -1523,9 +1614,14 @@ class TacticalAgent:
         return ForceMove(dest)
 
     def ability(self, request: AbilityRequest) -> UseAbility | Pass:
+        if request.window in ("arcane_shield", "spellbreak"):
+            return choose_spell_reaction(request, self.rules, self.w)
         if self.abilities is None:
             return Pass()
         return self.abilities.at_window(request, self._pending)
+
+    def sustain_keep(self, request: SustainKeepRequest) -> SustainKeep:
+        return choose_sustain_keep(request)
 
     def dive(self, request: DiveRequest) -> MoveAnswer:
         """React to a shot if blocking its roll from the best reachable square saves more
@@ -1698,7 +1794,18 @@ class TacticalAgent:
         attacker = obs.view(request.attacker)
         atk_weapon = attacker.gear.weapon
         pierce = atk_weapon.piercing if atk_weapon is not None else 0
-        armor = max(0, me.gear.armor - pierce)
+        all_views = (me, *obs.others)
+        eff_arm = me.gear.armor
+        if eff_arm < 1 and any(
+            v.status == "active"
+            and any(
+                s.spell_id == "mage_ward" and not s.suppressed and me.id in s.targets
+                for s in v.sustained
+            )
+            for v in all_views
+        ):
+            eff_arm = 1
+        armor = max(0, eff_arm - pierce)
         cover_bonus = 0
         in_melee_fn: Callable[[object], bool] | None = None
         if request.ranged:
@@ -1733,6 +1840,7 @@ class TacticalAgent:
             me.hp,
             self.rules,
             self.w,
+            ranged=request.ranged,
         )
         best: tuple[Fraction, str] | None = None
         for d in request.draws:
@@ -1755,8 +1863,9 @@ class TacticalAgent:
                 me.hp,
                 self.rules,
                 self.w,
+                ranged=request.ranged,
             )
-            gain = stay - after - Fraction(d.quote.total + d.quote.advances)
+            gain = stay - after - Fraction(d.quote.total) - Fraction(d.quote.advances, 2)
             if gain > 0 and (best is None or gain > best[0]):
                 best = (gain, d.loadout)
         return Draw(best[1]) if best is not None else Pass()

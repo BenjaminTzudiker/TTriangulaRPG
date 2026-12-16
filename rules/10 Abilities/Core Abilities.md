@@ -74,8 +74,8 @@ When an enemy you hold makes a melee attack on you (including an opportunity att
 
 ## Spellcasting
 
-*Status: Exploratory (Core grants 1 free Tier-1 spell category and sets casting STAT)*
+*Status: Exploratory (Core grants 2 free Tier-1 spell categories and sets casting STAT)*
 
 **Classes:** Wizard (`STAT` = [[Intelligence]]) and Cleric (`STAT` = [[Will]]).
 
-Each caster class's Core ability (a [[Class Trees|Keystone]]) opens its class tree, sets your casting attribute (`STAT`) for spells cast from that tree, and grants **1 free Tier-1 spell category** that has that Core as its prerequisite (including 1 spell from that category; see [[Magic]], [[Abilities]], and [[Spells]]). Each caster Tier 2–6 unlock ability likewise grants 1 free spell category of that tier whose prerequisites you meet. Wizard's initial Tier 1 Keystone school specializations live in [[Abilities]] (Cleric specializations are **TODO**).
+Each caster class's Core ability (a [[Class Trees|Keystone]]) opens its class tree, sets your casting attribute (`STAT`) for spells cast from that tree, and grants **2 free Tier-1 spell categories** that have that Core as their prerequisite (including 1 spell from each category; see [[Magic]], [[Abilities]], and [[Spells]]). Caster Tier 2–6 unlock abilities open higher tiers on the shared trunk without granting free spell categories (their tier-unlock mini-benefits are **TBD**; see [[Magic]] and [[Abilities]]). Wizard's initial Tier 1 Keystone school specializations live in [[Abilities]] (Cleric specializations are **TODO**).

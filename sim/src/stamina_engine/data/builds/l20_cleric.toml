@@ -1,0 +1,18 @@
+# Packet v0.14.0 L20 Frontline Cleric (12 EP, 7 AP): WIL 3, STR 2, AGI 2, Shield + Light Armor + Frontline Casting, Bless, Compel Step, Spirit Guardians.
+level = 20
+attributes = { WIL = 3, STR = 2, AGI = 2 }
+cores = ["cleric"]
+abilities = [
+  "basic_blessings",
+  "words_of_command",
+  "cleric_tier2_unlock",
+  "frontline_casting",
+  "cleric_tier3_unlock",
+  "wrath",
+]
+spells = [
+  "bless",
+  "compel_step",
+  "spirit_guardians",
+]
+loadouts.main = { off_hand = "shield", armor = "light" }

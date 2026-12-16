@@ -44,6 +44,7 @@ class SuiteRow:
     builds: Mapping[str, str] | None = None  # combatant id -> library build
     side: str = ""  # the team whose result the row reports
     equipment: str | None = None  # an equipment table instead of the scenario's
+    precast: Mapping[str, tuple[str, ...]] | None = None  # combatant id -> precast spells
 
 
 # The baseline and the review's candidate fix (+2 surcharge per prior action) on top of it.
@@ -178,6 +179,14 @@ def build_scenario(row: SuiteRow) -> Scenario:
             s,
             combatants=tuple(
                 replace(c, build=load_build(row.builds[c.id])) if c.id in row.builds else c
+                for c in s.combatants
+            ),
+        )
+    if row.precast:
+        s = replace(
+            s,
+            combatants=tuple(
+                replace(c, precast_spells=row.precast[c.id]) if c.id in row.precast else c
                 for c in s.combatants
             ),
         )

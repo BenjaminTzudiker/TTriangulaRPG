@@ -716,6 +716,41 @@ def v0_13_5() -> RuleSet:
     )
 
 
+def v0_14_0() -> RuleSet:
+    """Packet 0.14.0: 0.13.5 with 6-tier class trees, Keystones, Wizard & Cleric spellcasting
+    (25 combat spells, Sustain, armor spellcasting tax, Mental Defense 3 + even WIL, Mental Armor
+    classless trio, War Caster / Armored Casting / Frontline Casting), Will odd hold resilience,
+    reworked Unshaken (keep up to WIL held stamina), Intelligence 0/30/60/90 AP schedule & odd
+    non-core Keystone exemption, 1/2/4/8 SP attributes, and Martial Artist / Brawler T2 shifts."""
+    base = v0_13_5()
+    assert isinstance(base.defenses, V09Defenses)
+    assert isinstance(base.opportunity, V09Opportunity)
+    assert isinstance(base.resources, V09Resources)
+    return base.with_(
+        name="v0.14.0",
+        defenses=dataclasses.replace(
+            base.defenses,
+            mental_base=3,
+            armor_spell_tax=True,
+            martial_artist_mode="v0_14_0",
+        ),
+        opportunity=dataclasses.replace(
+            base.opportunity,
+            will_hold_resilience=True,
+        ),
+        resources=dataclasses.replace(
+            base.resources,
+            bonus_ap="even_intelligence_v0_14",
+            core_discount="odd_int_non_core_keystones",
+            abilities_version="v0_14_0",
+            spells_enabled=True,
+            spell_catalog="v0_14_0",
+            unshaken_mode="keep_will",
+            sp_attr_curve="doubling_1_2_4_8",
+        ),
+    )
+
+
 BASELINE = "v0.13.5"
 """The preset the engine's scenarios, suites and defaults use: the current packet. Moving the
 baseline to a new packet version is this one line (and the pinned hashes it moves)."""
@@ -748,6 +783,7 @@ PRESETS: dict[str, Callable[[], RuleSet]] = {
     "v0.13.3": v0_13_3,
     "v0.13.4": v0_13_4,
     "v0.13.5": v0_13_5,
+    "v0.14.0": v0_14_0,
     "review-candidate": review_candidate,
     "review-sim": review_sim,
     "exp-0.11.0": exp_0_11_0,

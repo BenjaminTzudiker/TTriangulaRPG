@@ -23,6 +23,7 @@ from stamina_engine.agents.decisions import (
     EndTurn,
     ForcedMoveAnswer,
     ForcedMoveRequest,
+    ForceMove,
     HoldRequest,
     Holds,
     MoveAnswer,
@@ -30,9 +31,13 @@ from stamina_engine.agents.decisions import (
     OffTurnMove,
     Pass,
     ReactDrawRequest,
+    SustainKeep,
+    SustainKeepRequest,
     TakeOA,
     TurnAnswer,
     TurnCommand,
+    UnshakenKeep,
+    UnshakenRequest,
     UseAbility,
 )
 from stamina_engine.rules.exchange import Blocks
@@ -54,6 +59,8 @@ class Listed:
     uses: list[UseAbility | Pass] = field(default_factory=list)  # ability windows
     hold_answers: list[Holds] = field(default_factory=list)
     force_moves: list[ForcedMoveAnswer] = field(default_factory=list)
+    sustain_keeps: list[SustainKeep] = field(default_factory=list)
+    unshaken_keeps: list[UnshakenKeep] = field(default_factory=list)
     seen: list[str] = field(default_factory=list)  # each request's context, for tests
     requests: list[object] = field(default_factory=list)  # every request, for tests
 
@@ -111,4 +118,20 @@ class Listed:
     def forced_move(self, request: ForcedMoveRequest) -> ForcedMoveAnswer:
         self.requests.append(request)
         self.seen.append(" > ".join(request.context))
-        return self.force_moves.pop(0) if self.force_moves else Pass()
+        if self.force_moves:
+            return self.force_moves.pop(0)
+        if not request.allow_pass and request.destinations:
+            return ForceMove(request.destinations[0])
+        return Pass()
+
+    def sustain_keep(self, request: SustainKeepRequest) -> SustainKeep:
+        self.requests.append(request)
+        self.seen.append(" > ".join(request.context))
+        return self.sustain_keeps.pop(0) if self.sustain_keeps else SustainKeep()
+
+    def unshaken(self, request: UnshakenRequest) -> UnshakenKeep:
+        self.requests.append(request)
+        self.seen.append(" > ".join(request.context))
+        if self.unshaken_keeps:
+            return self.unshaken_keeps.pop(0)
+        return UnshakenKeep()

@@ -70,10 +70,11 @@ class Board:
         self._reach: dict[tuple[str, Cell | None], Reach] = {}
         self._engagers: dict[tuple[Cell, bool, frozenset[str] | None], int] = {}
         self._routes: dict[tuple[Cell, int, Fraction | int, bool], dict[Cell, Route]] = {}
+        barriers = self.obs.barrier_cells()
         threats: dict[Cell, list[str]] = {}
         for b in self.bodies:  # initiative order, so each list is too
             if b.team != self.me.team:
-                for cell in threatened_by(self.field, self.rules.grid, b):
+                for cell in threatened_by(self.field, self.rules.grid, b, barriers=barriers):
                     threats.setdefault(cell, []).append(b.id)
         self._threats = {c: tuple(ids) for c, ids in threats.items()}
 
@@ -97,7 +98,9 @@ class Board:
             bodies = self.bodies
             if me_at is not None:
                 bodies = tuple(replace(b, pos=me_at) if b.id == self.me.id else b for b in bodies)
-            passage = Passage.for_mover(self.rules.grid, v.id, v.team, bodies)
+            passage = Passage.for_mover(
+                self.rules.grid, v.id, v.team, bodies, barriers=self.obs.barrier_cells()
+            )
             self._reach[key] = reachable(
                 self.field, self.rules.grid, v.pos, passage, v.gear.movement
             )
@@ -117,6 +120,8 @@ class Board:
         count = 0
         for e in self.enemies():
             if only is not None and e.id not in only:
+                continue
+            if not is_melee_threat(e):
                 continue
             weapon = primary_melee_weapon(e.gear)
             if weapon is None or weapon.ranged:
@@ -201,7 +206,14 @@ class Board:
     def cover_at(self, shooter: Cell, target: Cell, skip: tuple[str, ...] = ()) -> Cover:
         """Cover a creature at target would have from shooter, other creatures counting."""
         others = [b.pos for b in self.bodies if b.id not in skip and b.pos not in (shooter, target)]
-        return cover(self.field, self.rules.grid, shooter, target, others)
+        return cover(
+            self.field,
+            self.rules.grid,
+            shooter,
+            target,
+            others,
+            barriers=self.obs.barrier_cells(),
+        )
 
     def shot_exposure(self, cell: Cell) -> int:
         """How exposed the observer would be at cell to enemy shooters holding a bow: 2 per
@@ -355,6 +367,8 @@ def block_score(
     w: Fraction,
     limit: int | None = None,
     block_extra: int = 0,
+    *,
+    ranged: bool = True,
 ) -> Fraction:
     """What blocking a known roll costs: stamina + w x injury, with a big penalty for going
     down (the block solver never takes an avoidable incapacitation)."""
@@ -367,11 +381,23 @@ def block_score(
         hp,
         rules,
         w,
-        ranged=True,
+        ranged=ranged,
         limit=limit,
         block_extra=block_extra,
     )
     return choice.score + (100 * w if choice.incapacitated else 0)
+
+
+def is_melee_threat(view: CombatantView) -> bool:
+    """True if `view` is expected to engage in melee next turn (for engagers / archer kiting).
+    Pure backline casters holding only a defensive dagger (or unarmed) aren't melee rushers;
+    non-casters are unchanged for exact pre-0.14.0 parity."""
+    if not view.profile.spells:
+        return True
+    if set(view.profile.abilities) & {"fighter_core", "rogue_core", "barbarian_core", "monk_core"}:
+        return True
+    w = view.gear.weapon
+    return w is not None and not w.ranged and w.name not in ("unarmed", "dagger")
 
 
 def is_shooter(view: CombatantView) -> bool:

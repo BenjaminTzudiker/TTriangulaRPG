@@ -86,6 +86,69 @@ def best_block(
     return best
 
 
+def best_mental_block(
+    total: int,
+    defense: int,
+    mental_armor: int,
+    stamina: int,
+    rules: RuleSet,
+    spell: str | None = None,
+    *,
+    has_holds: bool = False,
+    prior_perfect: int = 0,
+    block_extra: int = 0,
+) -> BlockChoice:
+    """Optimal Mental Defense block choice minimizing `tier_penalty(unblocked) + cost`
+    (Packet 0.14.0: Mental Defense progressive thresholds 1-2, 3-4, 5+)."""
+    pricing = Pricing(rules)
+    graze = rules.blocks.graze_cost + block_extra
+    needed = _needed(total, defense)
+    hold_tax = Fraction(3) if has_holds else Fraction(0)
+
+    def _mental_penalty(unblocked: int) -> Fraction:
+        if unblocked <= 0:
+            return Fraction(0)
+        if spell == "dazzling_rebuke":
+            if unblocked <= 2:
+                return Fraction(1, 2) + hold_tax
+            if unblocked <= 4:
+                return Fraction(5) + hold_tax
+            return Fraction(8) + hold_tax
+        if spell == "compel_step":
+            if unblocked <= 2:
+                return Fraction(2)
+            if unblocked <= 4:
+                return Fraction(4)
+            return Fraction(9)
+        # Rebuke (and default progressive mental spell)
+        if unblocked <= 2:
+            return Fraction(3, 2)
+        if unblocked <= 4:
+            return Fraction(5) + hold_tax
+        return Fraction(9) + hold_tax
+
+    best: BlockChoice | None = None
+    p = 0
+    perfect_cost = 0
+    while perfect_cost <= stamina:
+        g = 0
+        while perfect_cost + g * graze <= stamina:
+            blocks = Blocks(p, g)
+            out = resolve(total, 0, defense, mental_armor, blocks, rules, None)
+            cost = perfect_cost + g * graze
+            score = _mental_penalty(out.injury) + cost
+            choice = BlockChoice(blocks, cost, out.injury, False, score)
+            if best is None or choice.key() < best.key():
+                best = choice
+            if needed is not None and p + g >= needed and out.after_armor == 0:
+                break
+            g += 1
+        p += 1
+        perfect_cost += pricing.perfect_block(prior_perfect + p, False, False, block_extra)
+    assert best is not None
+    return best
+
+
 def cheapest_zero_injury(
     damage: int,
     crit_dice: int,

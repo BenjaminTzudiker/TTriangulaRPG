@@ -30,11 +30,15 @@ from stamina_engine.agents.decisions import (
     Avoid,
     AvoidOA,
     BlocksRequest,
+    CastSpell,
     CombatantView,
     Commitment,
     DiveRequest,
     EndTurn,
     Flee,
+    ForcedMoveAnswer,
+    ForcedMoveRequest,
+    ForceMove,
     HoldRequest,
     Holds,
     Move,
@@ -47,6 +51,8 @@ from stamina_engine.agents.decisions import (
     Pass,
     Shoot,
     StandUp,
+    SustainKeep,
+    SustainKeepRequest,
     TakeOA,
     TurnAnswer,
     TurnCommand,
@@ -62,6 +68,12 @@ from stamina_engine.agents.objective_play import (
     goal,
     in_goal,
 )
+from stamina_engine.agents.spell_ai import (
+    choose_spell_reaction,
+    choose_spell_turn,
+    choose_sustain_keep,
+    is_caster,
+)
 from stamina_engine.core.dice import DiceSource
 from stamina_engine.core.errors import ConfigError
 from stamina_engine.grid.geometry import distance
@@ -70,6 +82,7 @@ from stamina_engine.rules.block_solver import DEFAULT_W
 from stamina_engine.rules.exchange import Blocks
 from stamina_engine.rules.pricing import Pricing, Trackers
 from stamina_engine.rules.ruleset import RuleSet
+from stamina_engine.spells.catalog import COMBAT_SPELLS
 
 if TYPE_CHECKING:
     from stamina_engine.agents.tactical import TacticalAgent
@@ -401,6 +414,7 @@ class ScriptedAgent:
     objective: str = "kill"  # or "first" (agents/objective_play.py)
     _pending: int = field(default=0, init=False)
     _acted_round: int = field(default=-1, init=False)
+    _spell_draw_round: int = field(default=-1, init=False)
 
     def turn_command(self, request: TurnCommand) -> TurnAnswer:
         """The policy is consulted every turn, even when no step is affordable, as the
@@ -418,6 +432,26 @@ class ScriptedAgent:
         g = goal(obs) if self.objective == "first" else None
         if g is not None and g.pursue and g.counts:
             return self._pursue(request, g)
+        if is_caster(obs.me):
+            from stamina_engine.agents.decisions import Draw
+
+            board = Board(obs, self.rules) if obs.field is not None else None
+            spell_cmd = choose_spell_turn(
+                board,
+                request,
+                self.rules,
+                self.w,
+                self._acted_round == obs.round,
+                allow_free_draw=self._spell_draw_round != obs.round,
+            )
+            if spell_cmd is not None:
+                if isinstance(spell_cmd, Draw):
+                    self._spell_draw_round = obs.round
+                elif isinstance(spell_cmd, CastSpell):
+                    sp = COMBAT_SPELLS[spell_cmd.spell]
+                    if sp.defense != "none" or obs.me.stamina < 8:
+                        self._acted_round = obs.round
+                return spell_cmd
         if request.shots and obs.me.gear.weapon is not None and obs.me.gear.weapon.ranged:
             shots = request.shots
             if g is not None and not g.pursue:
@@ -522,9 +556,19 @@ class ScriptedAgent:
         return Pass()
 
     def ability(self, request: AbilityRequest) -> UseAbility | Pass:
+        if request.window in ("arcane_shield", "spellbreak"):
+            return choose_spell_reaction(request, self.rules, self.w)
         if self.abilities is None:
             return Pass()
         return self.abilities.at_window(request, self._pending)
+
+    def sustain_keep(self, request: SustainKeepRequest) -> SustainKeep:
+        return choose_sustain_keep(request)
+
+    def forced_move(self, request: ForcedMoveRequest) -> ForcedMoveAnswer:
+        if not request.allow_pass and request.destinations:
+            return ForceMove(request.destinations[0])
+        return Pass()
 
 
 # --- specs ---------------------------------------------------------------------------

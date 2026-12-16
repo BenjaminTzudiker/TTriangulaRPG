@@ -442,6 +442,133 @@ class LockedDown(Event):
 
 
 @dataclass(frozen=True)
+class SpellDeclared(Event):
+    """Packet 0.14.0: a creature declared a combat spell."""
+
+    caster: str
+    spell: str
+    targets: tuple[str, ...]
+    actions: int
+    cost: int
+    sustain: int = 0
+    center: tuple[int, int] | None = None
+
+
+@dataclass(frozen=True)
+class SpellCancelled(Event):
+    """Packet 0.14.0: a declared spell was cancelled by point-blank OAs before payment."""
+
+    caster: str
+    spell: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class SpellSustained(Event):
+    """Packet 0.14.0: held stamina moved into an ongoing sustained spell."""
+
+    caster: str
+    sustain_id: str
+    spell: str
+    cost: int
+    targets: tuple[str, ...]
+    stamina_after: int
+
+
+@dataclass(frozen=True)
+class SpellSustainEnded(Event):
+    """Packet 0.14.0: a sustained spell ended (dropped, injured, shattered, or caster down)."""
+
+    caster: str
+    sustain_id: str
+    spell: str
+    reason: str
+    returned_to_ready: bool
+    stamina_after: int
+
+
+@dataclass(frozen=True)
+class SpellSustainSuppressed(Event):
+    """Abjuration Specialist: ally self-ward toggled suppressed/active by INT-square leash."""
+
+    caster: str
+    sustain_id: str
+    spell: str
+    suppressed: bool
+
+
+@dataclass(frozen=True)
+class SpellBuffApplied(Event):
+    """Packet 0.14.0: non-damage spell effect applied to a target."""
+
+    caster: str
+    spell: str
+    target: str
+    detail: str
+
+
+@dataclass(frozen=True)
+class MentalRolled(Event):
+    """Packet 0.14.0: mental force roll for a Mental Defense spell (no crits)."""
+
+    caster: str
+    spell: str
+    target: str
+    faces: tuple[int, ...]
+    total: int
+
+
+@dataclass(frozen=True)
+class MentalResolved(Event):
+    """Packet 0.14.0: Mental Defense resolution after blocks and Mental Armor."""
+
+    caster: str
+    spell: str
+    target: str
+    unblocked: int
+    threshold: int  # 0, 1, 3, or 5
+    effect: str
+
+
+@dataclass(frozen=True)
+class BarrierCreated(Event):
+    """Force Wall (Wizard T3, Packet 0.14.0): 3-square barrier placed on the grid."""
+
+    caster: str
+    barrier_id: str
+    sustain_id: str
+    cells: tuple[tuple[int, int], ...]
+    hp: int
+
+
+@dataclass(frozen=True)
+class BarrierDamaged(Event):
+    """Force Wall barrier took HP damage from an attack or spell."""
+
+    attacker: str
+    barrier_id: str
+    damage: int
+    hp_after: int
+
+
+@dataclass(frozen=True)
+class BarrierDestroyed(Event):
+    """Force Wall barrier shattered at 0 HP."""
+
+    barrier_id: str
+    caster: str
+
+
+@dataclass(frozen=True)
+class UnshakenPreserved(Event):
+    """Reworked Unshaken (Fighter T3, Packet 0.14.0): kept up to WIL held stamina on injury."""
+
+    who: str
+    kept: int
+    dropped: int
+
+
+@dataclass(frozen=True)
 class BattleEnded(Event):
     reason: str  # side_out, round_cap, objective:<id>, objective_failed:<id>
     winner: str | None  # winning team, or None for a draw

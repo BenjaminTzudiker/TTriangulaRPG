@@ -6,18 +6,33 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from stamina_engine.abilities.tree import tree_ability_cost, validate_tree_abilities
+from stamina_engine.abilities.tree import (
+    CASTER_TREES,
+    TREE_ABILITIES,
+    non_core_keystone_count,
+    tree_ability_cost,
+    validate_tree_abilities,
+)
 from stamina_engine.core.errors import BudgetError, ConfigError
 from stamina_engine.core.mathx import tri
 from stamina_engine.data import load_toml
 from stamina_engine.model.equipment import ATTRIBUTES, EquipmentTable
 from stamina_engine.rules.ruleset import RuleSet
+from stamina_engine.spells.catalog import (
+    COMBAT_SPELLS,
+    UTILITY_SPELLS,
+    is_active_combat_spell,
+    is_known_combat_spell,
+    is_known_utility_spell,
+)
 
 cites = (
     "Packet: Character Creation",
     "Packet: Class Trees",
     "Packet: Abilities",
     "Packet: Costs",
+    "Packet: Magic",
+    "Packet: Spells",
     "Ledger CP-4",
     "Ledger CP-5",
 )
@@ -61,7 +76,10 @@ class Build:
     cores: tuple[str, ...] = ()
     proficiencies: frozenset[str] = field(default_factory=frozenset)
     budget: str = "check"  # "ignore" only for parity builds the review called illustrative
-    abilities: tuple[str, ...] = ()  # candidate abilities (cores bring their own); not costed yet
+    abilities: tuple[str, ...] = ()  # class-tree, classless, and legacy candidate abilities
+    spells: tuple[str, ...] = ()  # known combat spells (Packet 0.14.0+)
+    utility_spells: tuple[str, ...] = ()  # non-combat SP utility spells (Packet 0.14.0+)
+    sp_attributes: Attributes = field(default_factory=Attributes)  # SP attr ranks 0..4 (0.14.0+)
 
     @staticmethod
     def from_dict(name: str, data: dict[str, Any]) -> "Build":
@@ -76,6 +94,9 @@ class Build:
                 proficiencies=frozenset(data.get("proficiencies", ())),
                 budget=str(data.get("budget", "check")),
                 abilities=tuple(data.get("abilities", ())),
+                spells=tuple(data.get("spells", ())),
+                utility_spells=tuple(data.get("utility_spells", ())),
+                sp_attributes=Attributes(**data.get("sp_attributes", {})),
             )
         except (KeyError, TypeError) as exc:
             raise ConfigError(f"build {name}: {exc}") from exc
@@ -103,6 +124,13 @@ class Build:
         }
         if self.abilities:
             out["abilities"] = list(self.abilities)
+        if self.spells:
+            out["spells"] = list(self.spells)
+        if self.utility_spells:
+            out["utility_spells"] = list(self.utility_spells)
+        sp_non_zero = {k: v for k, v in self.sp_attributes.as_dict().items() if v != 0}
+        if sp_non_zero:
+            out["sp_attributes"] = self.sp_attributes.as_dict()
         if self.proficiencies:
             out["proficiencies"] = sorted(self.proficiencies)
         if self.budget != "check":
@@ -137,6 +165,13 @@ def build_to_toml(build: Build) -> str:
     lines.append(f"cores = {_toml_val(list(build.cores))}")
     if build.abilities:
         lines.append(f"abilities = {_toml_val(list(build.abilities))}")
+    if build.spells:
+        lines.append(f"spells = {_toml_val(list(build.spells))}")
+    if build.utility_spells:
+        lines.append(f"utility_spells = {_toml_val(list(build.utility_spells))}")
+    sp_attrs = {k: v for k, v in build.sp_attributes.as_dict().items() if v != 0}
+    if sp_attrs:
+        lines.append(f"sp_attributes = {_toml_val(sp_attrs)}")
     if build.proficiencies:
         lines.append(f"proficiencies = {_toml_val(sorted(build.proficiencies))}")
     if build.budget != "check":
@@ -179,26 +214,75 @@ def ability_cost(
     intelligence: int = 0,
     abilities: Sequence[str] = (),
 ) -> int:
-    """Each core ability costs 1, +1 per core ability already owned (less Intelligence's
-    discount from 0.9.1; Packet: Costs, Intelligence), plus 1 AP per Packet tree ability."""
+    """Total AP cost of Class Cores, non-core Keystones, and non-Keystone tree/classless abilities
+    (minus free Tier-1 spell-category grants from Wizard/Cleric cores; Packet: Costs, Magic)."""
     res = rules.resources
-    core_ap = sum(res.core_cost(owned, intelligence) for owned in range(len(cores)))
     in_fight = res.core_abilities_mode() == "in_fight"
-    return core_ap + tree_ability_cost(abilities, in_fight_cores=in_fight)
+    ver = res.ability_catalog_version()
+    non_core_ks = non_core_keystone_count(abilities, in_fight_cores=in_fight, version=ver)
+    keystone_ap = res.total_keystone_cost(len(cores), non_core_ks, intelligence)
+    other_ap = tree_ability_cost(
+        abilities,
+        in_fight_cores=in_fight,
+        cores=cores,
+        version=ver,
+        exclude_keystones=True,
+    )
+    return keystone_ap + other_ap
+
+
+def extra_spell_sp_cost(abilities: Sequence[str], spells: Sequence[str]) -> int:
+    """Skill Point cost of combat spells beyond 1 free spell per unlocked spell category."""
+    owned_cats = {
+        aid for aid in abilities if aid in TREE_ABILITIES and TREE_ABILITIES[aid].spell_category
+    }
+    covered: set[str] = set()
+    # Match spells belonging to a single owned category first, then multi-category (Warding Shell).
+    ordered = sorted(
+        (sid for sid in spells if sid in COMBAT_SPELLS),
+        key=lambda sid: sum(1 for cid in COMBAT_SPELLS[sid].category_ids if cid in owned_cats),
+    )
+    free = 0
+    for sid in ordered:
+        for cid in COMBAT_SPELLS[sid].category_ids:
+            if cid in owned_cats and cid not in covered:
+                covered.add(cid)
+                free += 1
+                break
+    return max(0, len(ordered) - free)
+
+
+def skill_point_cost(build: Build, rules: RuleSet) -> int:
+    """Total Skill Points spent on SP attribute bonuses, extra combat spells, and utility spells."""
+    res = rules.resources
+    attr_sp = sum(res.sp_attribute_cost(v) for v in build.sp_attributes.as_dict().values())
+    spell_sp = extra_spell_sp_cost(build.abilities, build.spells)
+    util_sp = len(build.utility_spells)
+    return attr_sp + spell_sp + util_sp
 
 
 def validate(build: Build, rules: RuleSet, table: EquipmentTable) -> None:
-    """Check budgets, class-tree prerequisites, and that each loadout is wieldable."""
+    """Check budgets, class-tree & spell prerequisites, and that each loadout is wieldable."""
     res = rules.resources
     for attr, value in build.attributes.as_dict().items():
         if not 0 <= value <= 6:
             raise BudgetError(f"{build.name}: {attr} {value} outside 0..6")
+    for attr, sp_val in build.sp_attributes.as_dict().items():
+        if not 0 <= sp_val <= 4:
+            raise BudgetError(f"{build.name}: SP {attr} {sp_val} outside 0..4")
+        if sp_val > 0 and res.skill_point_attr_curve() == "none":
+            raise ConfigError(f"{build.name}: SP attribute bonuses require v0.14.0+")
     if build.budget not in ("check", "ignore"):
         raise ConfigError(f"{build.name}: budget must be check or ignore")
     if len(set(build.cores)) != len(build.cores):
         raise ConfigError(f"{build.name}: a core ability is listed twice")
     core_proficiencies(build.cores)
+    if build.budget == "check" and not res.allows_spells():
+        for core in build.cores:
+            if core in CASTER_TREES:
+                raise ConfigError(f"{build.name}: {core} core requires v0.14.0+")
     in_fight = res.core_abilities_mode() == "in_fight"
+    spell_cat = res.spell_catalog_version()
     tree_errors = validate_tree_abilities(
         build.cores,
         build.abilities,
@@ -206,9 +290,44 @@ def validate(build: Build, rules: RuleSet, table: EquipmentTable) -> None:
         in_fight_cores=in_fight,
         attributes=build.attributes.as_dict(),
         version=res.ability_catalog_version(),
+        spell_catalog=spell_cat,
     )
     if tree_errors:
         raise ConfigError(f"{build.name}: {tree_errors[0]}")
+    if build.spells or build.utility_spells:
+        if not res.allows_spells():
+            raise ConfigError(f"{build.name}: spells require v0.14.0+")
+        if len(set(build.spells)) != len(build.spells):
+            raise ConfigError(f"{build.name}: a combat spell is listed twice")
+        if len(set(build.utility_spells)) != len(build.utility_spells):
+            raise ConfigError(f"{build.name}: a utility spell is listed twice")
+        owned_cats = {
+            aid
+            for aid in build.abilities
+            if aid in TREE_ABILITIES and TREE_ABILITIES[aid].spell_category
+        }
+        owned_schools = {
+            TREE_ABILITIES[aid].school
+            for aid in owned_cats
+            if TREE_ABILITIES[aid].school is not None
+        }
+        for sid in build.spells:
+            if not is_known_combat_spell(sid):
+                raise ConfigError(f"{build.name}: unknown spell {sid!r}")
+            sp = COMBAT_SPELLS[sid]
+            if not is_active_combat_spell(sid, spell_cat):
+                raise ConfigError(f"{build.name}: {sp.name} is shelved in {spell_cat}")
+            if build.budget == "check" and not any(cid in owned_cats for cid in sp.category_ids):
+                opts = " or ".join(TREE_ABILITIES[c].name for c in sp.category_ids)
+                raise ConfigError(f"{build.name}: {sp.name} requires {opts}")
+        for uid in build.utility_spells:
+            if not is_known_utility_spell(uid):
+                raise ConfigError(f"{build.name}: unknown utility spell {uid!r}")
+            usp = UTILITY_SPELLS[uid]
+            if build.budget == "check" and usp.school not in owned_schools:
+                raise ConfigError(
+                    f"{build.name}: {usp.name} requires any {usp.school.capitalize()} category"
+                )
     if build.budget == "check":
         spent, budget = expertise_cost(build.attributes), res.expertise_budget(build.level)
         if spent > budget:
@@ -218,6 +337,11 @@ def validate(build: Build, rules: RuleSet, table: EquipmentTable) -> None:
         budget = res.ability_budget(build.level, intelligence)
         if spent > budget:
             raise BudgetError(f"{build.name}: {spent} AP spent, {budget} available")
+        if res.skill_point_attr_curve() != "none":
+            sp_spent = skill_point_cost(build, rules)
+            sp_budget = res.skill_point_budget(build.level)
+            if sp_spent > sp_budget:
+                raise BudgetError(f"{build.name}: {sp_spent} SP spent, {sp_budget} available")
     if not build.loadouts:
         raise ConfigError(f"{build.name}: no loadouts")
     for name, lo in build.loadouts:

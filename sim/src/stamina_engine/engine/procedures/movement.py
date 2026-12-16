@@ -129,7 +129,9 @@ def move_options(
     most = len(prices) - 1
     if most == 0:
         return None
-    passage = Passage.for_mover(b.rules.grid, c.id, c.team, bodies(b.state))
+    passage = Passage.for_mover(
+        b.rules.grid, c.id, c.team, bodies(b.state), barriers=b.state.barrier_cells()
+    )
     reach = reachable(field, b.rules.grid, c.pos, passage, most)
     destinations = reach.destinations()
     if not destinations:
@@ -147,7 +149,9 @@ def free_move_options(b: Battle, c: CombatantState, limit: int) -> MoveOptions |
     most = limit // step_cost
     if most <= 0:
         return None
-    passage = Passage.for_mover(b.rules.grid, c.id, c.team, bodies(b.state))
+    passage = Passage.for_mover(
+        b.rules.grid, c.id, c.team, bodies(b.state), barriers=b.state.barrier_cells()
+    )
     reach = reachable(b.field, b.rules.grid, c.pos, passage, most)
     destinations = reach.destinations()
     if not destinations:
@@ -312,6 +316,13 @@ def move(
                 left_near |= _near_enemies(b, mover, mover.pos)
             b.ops.move_to(mover, nxt, how, squares=step_cost)
             moved_steps += 1
+            if on_turn and b.rules.resources.allows_spells() and mover.active and b.outcome is None:
+                from stamina_engine.engine.procedures.magic import trigger_spirit_guardians
+
+                trigger_spirit_guardians(b, mover)
+                if b.outcome is not None or not mover.active:
+                    stopped = True
+                    break
             if per_dash_pay and not on_turn:
                 off_turn_rem -= step_cost
             if not any(

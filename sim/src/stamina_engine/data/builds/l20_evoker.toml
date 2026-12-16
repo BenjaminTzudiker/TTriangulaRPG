@@ -1,0 +1,28 @@
+# Packet v0.14.0 L20 Evocation Wizard (12 EP, 9 AP): Evocation Specialist + active T1-T3 Evocation & Basic Wards.
+level = 20
+attributes = { INT = 4, AGI = 1, FIN = 1 }
+cores = ["wizard"]
+abilities = [
+  "evocation_specialist",
+  "basic_blasts",
+  "close_aoe",
+  "basic_wards",
+  "wizard_tier2_unlock",
+  "focused_rays",
+  "wizard_tier3_unlock",
+  "area_blasts",
+]
+spells = [
+  "fire_bolt",
+  "acid_bolt",
+  "burning_hands",
+  "thunderwave",
+  "arcane_shield",
+  "mage_ward",
+  "scorching_ray",
+  "lightning_line",
+  "fireball",
+  "shatterburst",
+]
+loadouts.main = { weapon = "dagger", grip = "one", armor = "none" }
+loadouts.hands = { armor = "none" }

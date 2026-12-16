@@ -32,6 +32,8 @@ KINDS = {
     "AbilityRequest": "ability",
     "HoldRequest": "holds",
     "ForcedMoveRequest": "force_move",
+    "SustainKeepRequest": "sustain_keep",
+    "UnshakenRequest": "unshaken",
 }
 
 
@@ -102,10 +104,26 @@ def view(v: CombatantView) -> dict[str, Any]:
         out["reach_hold"] = v.reach_hold
     if v.parked:
         out["returning"] = v.parked
+    if v.sustained:
+        out["sustained"] = to_wire(v.sustained)
+    if g.mental_defense:
+        out["mental_defense"] = g.mental_defense
+        out["mental_armor"] = g.mental_armor
+        out["hold_resilience"] = g.hold_resilience
     if v.off_balance:
         out["off_balance"] = True
     if v.sand_in_the_eyes_hit:
         out["sand_in_the_eyes_hit"] = True
+    if v.guiding_ward:
+        out["guiding_ward"] = True
+    if v.bolster_resolve:
+        out["bolster_resolve"] = True
+    if v.guiding_bolt_marked:
+        out["guiding_bolt_marked"] = True
+    if v.dazzling_rebuke:
+        out["dazzling_rebuke"] = True
+    if v.rebuke_no_free_move:
+        out["rebuke_no_free_move"] = True
     if v.trackers is not None:
         out["counters"] = to_wire(v.trackers)
         out["free_move_left"] = v.free_move_left

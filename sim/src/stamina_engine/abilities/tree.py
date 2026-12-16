@@ -8,8 +8,10 @@ validation and by `web/` for the Character Creator and live arena cards.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
+
+from stamina_engine.spells.catalog import SHELVED_CATEGORIES_V0_14_0
 
 if TYPE_CHECKING:
     from stamina_engine.rules.ruleset import RuleSet
@@ -20,14 +22,30 @@ cites = (
     "Packet: Abilities",
     "Packet: Earlier and Shelved Abilities",
     "Packet: Costs",
+    "Packet: Magic",
+    "Packet: Spells",
 )
 
 CORE_TREES: tuple[str, ...] = ("fighter", "rogue", "barbarian", "monk")
+CASTER_TREES: tuple[str, ...] = ("wizard", "cleric")
+ALL_CORE_TREES: tuple[str, ...] = CORE_TREES + CASTER_TREES
 
 # Legacy pre-0.11.2 exploratory abilities kept for M5 parity/oracle tests (not shown in trees).
 LEGACY_CANDIDATE_ABILITIES: frozenset[str] = frozenset(
     {"heavy_swing", "tactical_withdrawal", "riposte"}
 )
+
+
+def core_trees_for(version: str) -> tuple[str, ...]:
+    """Class trees available in `version` (4 martial through 0.13.5, +Wizard/Cleric in 0.14.0)."""
+    if _ABILITY_VERSIONS.get(version, 0) >= _ABILITY_VERSIONS["v0_14_0"]:
+        return ALL_CORE_TREES
+    return CORE_TREES
+
+
+def max_tier_for(version: str) -> int:
+    """Maximum class-tree tier in catalog `version` (3 through 0.13.5, 6 in 0.14.0)."""
+    return 6 if _ABILITY_VERSIONS.get(version, 0) >= _ABILITY_VERSIONS["v0_14_0"] else 3
 
 
 @dataclass(frozen=True)
@@ -234,22 +252,101 @@ def core_ability_spec(tree: str, rules: RuleSet) -> CoreAbilitySpec:
             ),
         )
 
+    if tree == "wizard":
+        if not rules.resources.allows_spells():
+            return CoreAbilitySpec(
+                id=tree,
+                ability_key=key,
+                name="Wizard Core",
+                short="Wizard Core",
+                title="Wizard Core (inactive)",
+                summary="Wizard casting requires Packet v0.14.0+.",
+                details=("Spellcasting is disabled under this ruleset preset.",),
+                active=False,
+            )
+        return CoreAbilitySpec(
+            id=tree,
+            ability_key=key,
+            name="Wizard — Arcane Casting",
+            short="Arcane Casting",
+            title="Arcane Casting (Wizard Core · Keystone)",
+            summary=(
+                "Cast Wizard spells using Intelligence (STAT = INT); grants 2 free Tier-1 "
+                "Wizard spell categories."
+            ),
+            details=(
+                "Casting attribute: Intelligence (STAT = INT).",
+                "Grants 2 free Tier-1 Wizard spell categories (Basic Blasts, Close AoE, or "
+                "Basic Wards) and 1 free spell from each category.",
+                "Spells pay spent stamina + escalation (+ armor casting surcharge) and use "
+                "held stamina for Sustain (see Magic & Spells).",
+            ),
+        )
+
+    if tree == "cleric":
+        if not rules.resources.allows_spells():
+            return CoreAbilitySpec(
+                id=tree,
+                ability_key=key,
+                name="Cleric Core",
+                short="Cleric Core",
+                title="Cleric Core (inactive)",
+                summary="Cleric casting requires Packet v0.14.0+.",
+                details=("Spellcasting is disabled under this ruleset preset.",),
+                active=False,
+            )
+        return CoreAbilitySpec(
+            id=tree,
+            ability_key=key,
+            name="Cleric — Divine Casting",
+            short="Divine Casting",
+            title="Divine Casting (Cleric Core · Keystone)",
+            summary=(
+                "Cast Cleric spells using Will (STAT = WIL); grants 2 free Tier-1 "
+                "Cleric spell categories."
+            ),
+            details=(
+                "Casting attribute: Will (STAT = WIL).",
+                "Grants 2 free Tier-1 Cleric spell categories (Basic Blessings, Words of Command, "
+                "or Radiant Strikes) and 1 free spell from each category.",
+                "Spells pay spent stamina + escalation (+ armor casting surcharge) and use "
+                "held stamina for Sustain (see Magic & Spells).",
+            ),
+        )
+
     raise KeyError(f"unknown core tree {tree!r}")
+
+
+@dataclass(frozen=True)
+class TreePlacementOverride:
+    """Per-version placement/text override for abilities shifted across tiers in v0.14.0."""
+
+    trees: tuple[tuple[str, int], ...]
+    unlocks_tier: int | None = None
+    summary: str | None = None
+    details: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
 class TreeAbilitySpec:
     id: str
     name: str
-    trees: tuple[tuple[str, int], ...]  # ((tree_name, tier), ...)
+    trees: tuple[tuple[str, int], ...]  # ((tree_name, tier), ...); empty when classless=True
     summary: str
     details: tuple[str, ...]
-    unlocks_tier: int | None = None  # 2 or 3 for a tree's Tier N unlock ability
-    prereqs: tuple[str, ...] = ()  # explicit ability prerequisites beyond tier unlock
+    unlocks_tier: int | None = None  # 2..6 for a tree's Tier N unlock ability
+    prereqs: tuple[str, ...] = ()  # AND-gated ability prerequisites beyond tier unlock
+    any_prereqs: tuple[str, ...] = ()  # OR-gated ability prerequisites (at least one required)
     attr_prereqs: tuple[tuple[str, int], ...] = ()  # OR-gated attr prereqs, e.g. INT 3 or WIL 3
     cost: int = 1
+    keystone: bool = False  # Packet 0.14.0: escalates with Class Cores (exemptible by odd INT)
+    classless: bool = False  # Packet 0.14.0: no class tree required (1 AP)
+    spell_category: bool = False  # Packet 0.14.0: unlocks spells in spells.catalog
+    school: str | None = None  # "evocation", "abjuration", "benediction", "judgment"
+    grants_free_category_tier: int | None = None  # Wizard/Cleric Tier 2..6 unlocks
     added_in: str = "v0_13_3"  # catalog version introduced
     shelved_in: str | None = None  # catalog version shelved, if any
+    v0_14_override: TreePlacementOverride | None = None
 
 
 _SPECS: tuple[TreeAbilitySpec, ...] = (
@@ -415,6 +512,7 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "whatever remains still covers your whole reach.",
             "Persists across leaving reach; ends when you lose HP (subject to Unshaken).",
         ),
+        v0_14_override=TreePlacementOverride(trees=(("fighter", 4),)),
     ),
     TreeAbilitySpec(
         id="unshaken",
@@ -428,6 +526,17 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "than your Will, all holds end as usual.",
             "Held stamina still counts toward maximum stamina: if a wound drops max stamina "
             "below ready + held + returning, excess stamina is still dropped regardless of Will.",
+        ),
+        v0_14_override=TreePlacementOverride(
+            trees=(("fighter", 3),),
+            summary="When attack HP loss breaks your holds, keep up to Will held stamina.",
+            details=(
+                "When HP loss from an attack exceeds your odd-Will hold resilience and would end "
+                "your active holds, keep up to your Will in held stamina total across active holds "
+                "and sustained spells (sustained spells must keep their full Sustain cost); the "
+                "rest becomes returning stamina.",
+                "Max-stamina clamping from HP loss still applies as usual.",
+            ),
         ),
     ),
     TreeAbilitySpec(
@@ -448,6 +557,7 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "Still triggers if spending held stamina on that OA empties the hold.",
         ),
         added_in="v0_13_5",
+        v0_14_override=TreePlacementOverride(trees=(("fighter", 4),)),
     ),
     TreeAbilitySpec(
         id="shield_wall",
@@ -470,6 +580,7 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "Shield Wall per attack.",
         ),
         added_in="v0_13_5",
+        v0_14_override=TreePlacementOverride(trees=(("fighter", 4),)),
     ),
     TreeAbilitySpec(
         id="bind_the_blade",
@@ -503,6 +614,7 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "Still pays current escalation and any armor STR shortfall as usual.",
         ),
         added_in="v0_13_5",
+        v0_14_override=TreePlacementOverride(trees=(("fighter", 4),)),
     ),
     # --- Rogue (Tier 1 -> Tier 3) ---
     TreeAbilitySpec(
@@ -630,6 +742,7 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "cover and Duck and Roll still stack).",
         ),
         added_in="v0_13_4",
+        v0_14_override=TreePlacementOverride(trees=(("rogue", 4),)),
     ),
     TreeAbilitySpec(
         id="hit_and_run",
@@ -687,8 +800,9 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "per Opportunist activation.",
         ),
         added_in="v0_13_5",
+        v0_14_override=TreePlacementOverride(trees=(("rogue", 4),)),
     ),
-    # --- Monk (Tier 1 -> Tier 3) ---
+    # --- Monk (Tier 1 -> Tier 6) ---
     TreeAbilitySpec(
         id="martial_artist",
         name="Martial Artist",
@@ -700,6 +814,21 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "Count as wielding a melee weapon for Melee Defense (+1 + even FIN).",
             "Unarmed OAs don't require held stamina and use an OA cap of 1 + FIN (every point) "
             "+ held stamina.",
+        ),
+        v0_14_override=TreePlacementOverride(
+            trees=(("monk", 2),),
+            unlocks_tier=2,
+            summary=(
+                "Monk Tier 2 unlock: both hands free -> 1d4+1+(STR/FIN) unarmed, "
+                "melee MD, normal OAs."
+            ),
+            details=(
+                "While both hands are free: unarmed strikes deal 1d4 + 1 + max(STR, FIN) "
+                "per step.",
+                "Count as wielding a melee weapon for Melee Defense (+1 + even FIN).",
+                "Unarmed OAs don't require held stamina (paid like a weapon's OA up to "
+                "your base cap).",
+            ),
         ),
     ),
     TreeAbilitySpec(
@@ -732,6 +861,11 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "Satisfies dash-phase priority commitment (if ≥1 stamina held) and bundles with "
             "dashes/draws.",
         ),
+        v0_14_override=TreePlacementOverride(
+            trees=(("monk", 3),),
+            unlocks_tier=3,
+            summary="Monk Tier 3 unlock: hold up to 1 + WIL stamina during the opening dash phase.",
+        ),
     ),
     TreeAbilitySpec(
         id="deflect_missiles",
@@ -763,6 +897,13 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         details=(
             "When an enemy you hold goes down (incapacitated or dead), stamina held on it "
             "returns directly to ready stamina instead of returning stamina.",
+        ),
+        v0_14_override=TreePlacementOverride(
+            trees=(("monk", 4),),
+            unlocks_tier=4,
+            summary=(
+                "Monk Tier 4 unlock: held stamina on a downed enemy returns to ready immediately."
+            ),
         ),
     ),
     TreeAbilitySpec(
@@ -810,8 +951,9 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "Resets normally when the target's turn ends; no per-turn or per-target cap.",
         ),
         added_in="v0_13_5",
+        v0_14_override=TreePlacementOverride(trees=(("monk", 4),)),
     ),
-    # --- Barbarian (Tier 1 -> Tier 3) ---
+    # --- Barbarian (Tier 1 -> Tier 6) ---
     TreeAbilitySpec(
         id="brawler",
         name="Brawler",
@@ -822,6 +964,14 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "Count as wielding a melee weapon for Melee Defense (+1 + even FIN).",
             "Unarmed OAs don't require held stamina (paid like a weapon's OA: choose held and/or "
             "ready stamina up to your base cap).",
+        ),
+        v0_14_override=TreePlacementOverride(
+            trees=(("barbarian", 2),),
+            unlocks_tier=2,
+            summary=(
+                "Barbarian Tier 2 unlock: both hands free -> 1d6+1+STR unarmed, "
+                "melee MD, normal OAs."
+            ),
         ),
     ),
     TreeAbilitySpec(
@@ -847,6 +997,14 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "Cannot take you below 1 HP; losing HP this way ends your holds and lowers max "
             "stamina (blocks/armor don't apply).",
         ),
+        v0_14_override=TreePlacementOverride(
+            trees=(("barbarian", 3),),
+            unlocks_tier=3,
+            summary=(
+                "Barbarian Tier 3 unlock: pay OA avoidance in HP "
+                "(1 HP covers up to STR stamina)."
+            ),
+        ),
     ),
     TreeAbilitySpec(
         id="closing_charge",
@@ -871,6 +1029,11 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "extra step to the end of the attack for 0 stamina.",
             "Still counts as an action (adds +1 escalation for anything done after the attack).",
         ),
+        v0_14_override=TreePlacementOverride(
+            trees=(("barbarian", 4),),
+            unlocks_tier=4,
+            summary="Barbarian Tier 4 unlock: once/turn, +1 free final step vs a holder.",
+        ),
     ),
     TreeAbilitySpec(
         id="drive_through",
@@ -894,16 +1057,584 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "Upgrades Press the Wound to recover stamina equal to the stamina cost of the most "
             "expensive step of the wounding attack (including escalation).",
         ),
+        v0_14_override=TreePlacementOverride(trees=(("barbarian", 4),)),
+    ),
+    # --- Packet v0.14.0: Martial Gish Bridges & Tier 4-6 Unlock Placeholders ---
+    TreeAbilitySpec(
+        id="war_caster",
+        name="War Caster",
+        trees=(("fighter", 2), ("rogue", 2), ("monk", 2)),
+        attr_prereqs=(("FIN", 2),),
+        summary=(
+            "Requires FIN 2: 1 melee-weapon hand counts as free for spells "
+            "(2H weapon = 2H at FIN 3+)."
+        ),
+        details=(
+            "Prerequisite: Finesse 2. One hand wielding a melee weapon counts as a free hand for "
+            "casting spells (1H melee + shield = 1 free hand; 1H melee + empty off-hand = 2 free "
+            "hands; 2H melee = 1 free hand, or 2 free hands at Finesse 3+).",
+            "Shields and ranged weapons do not count as melee weapons for War Caster.",
+        ),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="armored_casting",
+        name="Armored Casting",
+        trees=(("fighter", 2),),
+        summary=(
+            "Reduce armor casting surcharge by -1 stamina per spell action "
+            "(stacks with Frontline Casting)."
+        ),
+        details=(
+            "Reduce the armor casting surcharge on spells you cast by 1 stamina per spell action "
+            "(minimum 0: Light +0, Medium +1, Heavy +2).",
+            "Does not reduce armor Strength-shortfall penalties; "
+            "stacks with Cleric's Frontline Casting.",
+        ),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="fighter_tier4_unlock",
+        name="Fighter Tier 4 (TBD)",
+        trees=(("fighter", 4),),
+        unlocks_tier=4,
+        summary="Fighter Tier 4 unlock (placeholder).",
+        details=("Unlocks Fighter Tier 4 features (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="fighter_tier5_unlock",
+        name="Fighter Tier 5 (TBD)",
+        trees=(("fighter", 5),),
+        unlocks_tier=5,
+        summary="Fighter Tier 5 unlock (placeholder).",
+        details=("Unlocks Fighter Tier 5 features (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="fighter_tier6_unlock",
+        name="Fighter Tier 6 (TBD)",
+        trees=(("fighter", 6),),
+        unlocks_tier=6,
+        summary="Fighter Tier 6 unlock (placeholder).",
+        details=("Unlocks Fighter Tier 6 features (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="rogue_tier4_unlock",
+        name="Rogue Tier 4 (TBD)",
+        trees=(("rogue", 4),),
+        unlocks_tier=4,
+        summary="Rogue Tier 4 unlock (placeholder).",
+        details=("Unlocks Rogue Tier 4 features (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="rogue_tier5_unlock",
+        name="Rogue Tier 5 (TBD)",
+        trees=(("rogue", 5),),
+        unlocks_tier=5,
+        summary="Rogue Tier 5 unlock (placeholder).",
+        details=("Unlocks Rogue Tier 5 features (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="rogue_tier6_unlock",
+        name="Rogue Tier 6 (TBD)",
+        trees=(("rogue", 6),),
+        unlocks_tier=6,
+        summary="Rogue Tier 6 unlock (placeholder).",
+        details=("Unlocks Rogue Tier 6 features (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="barbarian_tier5_unlock",
+        name="Barbarian Tier 5 (TBD)",
+        trees=(("barbarian", 5),),
+        unlocks_tier=5,
+        summary="Barbarian Tier 5 unlock (placeholder).",
+        details=("Unlocks Barbarian Tier 5 features (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="barbarian_tier6_unlock",
+        name="Barbarian Tier 6 (TBD)",
+        trees=(("barbarian", 6),),
+        unlocks_tier=6,
+        summary="Barbarian Tier 6 unlock (placeholder).",
+        details=("Unlocks Barbarian Tier 6 features (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="monk_tier5_unlock",
+        name="Monk Tier 5 (TBD)",
+        trees=(("monk", 5),),
+        unlocks_tier=5,
+        summary="Monk Tier 5 unlock (placeholder).",
+        details=("Unlocks Monk Tier 5 features (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="monk_tier6_unlock",
+        name="Monk Tier 6 (TBD)",
+        trees=(("monk", 6),),
+        unlocks_tier=6,
+        summary="Monk Tier 6 unlock (placeholder).",
+        details=("Unlocks Monk Tier 6 features (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    # --- Packet v0.14.0: Wizard (Tier 1 -> Tier 6) ---
+    TreeAbilitySpec(
+        id="basic_blasts",
+        name="Basic Blasts",
+        trees=(("wizard", 1),),
+        summary="Evocation Tier 1 category: Fire Bolt, Acid Bolt (1 free; extra 1 SP).",
+        details=(
+            "Choose 1 spell from Fire Bolt or Acid Bolt; the other costs 1 SP.",
+            "Also unlocks Evocation utility spells (Light, Flare, Gust) for 1 SP each.",
+        ),
+        spell_category=True,
+        school="evocation",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="close_aoe",
+        name="Close AoE",
+        trees=(("wizard", 1),),
+        summary="Evocation Tier 1 category: Burning Hands, Thunderwave (1 free; extra 1 SP).",
+        details=(
+            "Choose 1 spell from Burning Hands or Thunderwave; the other costs 1 SP.",
+            "Also unlocks Evocation utility spells (Light, Flare, Gust) for 1 SP each.",
+        ),
+        spell_category=True,
+        school="evocation",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="basic_wards",
+        name="Basic Wards",
+        trees=(("wizard", 1),),
+        summary="Abjuration Tier 1 category: Arcane Shield, Mage Ward (1 free; extra 1 SP).",
+        details=(
+            "Choose 1 spell from Arcane Shield or Mage Ward; the other costs 1 SP.",
+            "Also unlocks Abjuration utility spells (Alarm, Arcane Lock, Detect Magic) "
+            "for 1 SP each.",
+        ),
+        spell_category=True,
+        school="abjuration",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="evocation_specialist",
+        name="Evocation Specialist",
+        trees=(("wizard", 1),),
+        any_prereqs=("basic_blasts", "close_aoe"),
+        keystone=True,
+        summary="Keystone: chosen creatures in your Evocation AoEs add +INT to Ranged Defense.",
+        details=(
+            "Prerequisite: Basic Blasts or Close AoE. Keystone ability (exemptible by odd INT).",
+            "Whenever you cast an AoE Evocation spell, choose any number of creatures in the area "
+            "to add your Intelligence to their Ranged Defense against that spell.",
+        ),
+        school="evocation",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="abjuration_specialist",
+        name="Abjuration Specialist",
+        trees=(("wizard", 1),),
+        prereqs=("basic_wards",),
+        keystone=True,
+        summary=(
+            "Keystone: cast and maintain Self / Self-or-adj Abjuration wards "
+            "on allies within INT sq."
+        ),
+        details=(
+            "Prerequisite: Basic Wards. Keystone ability (exemptible by odd INT).",
+            "Cast reactive (Arcane Shield) and sustained (Mage Ward) Self / Self-or-adjacent "
+            "Abjuration wards targeting an ally within your Intelligence in squares.",
+            "Sustained wards on allies are suppressed without breaking Sustain if the ally moves "
+            "beyond INT squares, resuming when back within range.",
+        ),
+        school="abjuration",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="conjuration_specialist",
+        name="Conjuration Specialist",
+        trees=(("wizard", 1),),
+        keystone=True,
+        summary=(
+            "Keystone: once between turns in a dash phase, cast a Conjuration spell "
+            "(cap 2 + INT)."
+        ),
+        details=(
+            "Keystone ability (exemptible by odd INT). Once between each of your turns during a "
+            "dash phase, cast a Conjuration spell spending up to 2 + INT stamina on its actions "
+            "(carries escalation until your next turn ends). Conjuration spell list TBD.",
+        ),
+        school="conjuration",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="wizard_tier2_unlock",
+        name="Wizard Tier 2 (TBD)",
+        trees=(("wizard", 2),),
+        unlocks_tier=2,
+        summary="Wizard Tier 2 unlock (placeholder).",
+        details=("Unlocks Wizard Tier 2 features and spell categories (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="focused_rays",
+        name="Focused Rays",
+        trees=(("wizard", 2),),
+        any_prereqs=("basic_blasts", "close_aoe"),
+        summary="Evocation Tier 2 category: Scorching Ray, Lightning Line (1 free; extra 1 SP).",
+        details=(
+            "Prerequisite: Basic Blasts or Close AoE. Choose 1 spell from Scorching Ray or "
+            "Lightning Line; the other costs 1 SP.",
+        ),
+        spell_category=True,
+        school="evocation",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="aegis",
+        name="Aegis",
+        trees=(("wizard", 2),),
+        prereqs=("basic_wards",),
+        summary="Abjuration Tier 2 category: Warding Shell, Spellbreak (1 free; extra 1 SP).",
+        details=(
+            "Prerequisite: Basic Wards. Choose 1 spell from Warding Shell or Spellbreak; the "
+            "other costs 1 SP.",
+        ),
+        spell_category=True,
+        school="abjuration",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="wizard_tier3_unlock",
+        name="Wizard Tier 3 (TBD)",
+        trees=(("wizard", 3),),
+        unlocks_tier=3,
+        summary="Wizard Tier 3 unlock (placeholder).",
+        details=("Unlocks Wizard Tier 3 features and spell categories (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="area_blasts",
+        name="Area Blasts",
+        trees=(("wizard", 3),),
+        prereqs=("focused_rays",),
+        summary="Evocation Tier 3 category: Fireball, Shatterburst (1 free; extra 1 SP).",
+        details=(
+            "Prerequisite: Focused Rays. Choose 1 spell from Fireball or Shatterburst; the "
+            "other costs 1 SP.",
+        ),
+        spell_category=True,
+        school="evocation",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="barriers",
+        name="Barriers",
+        trees=(("wizard", 3),),
+        prereqs=("aegis",),
+        summary="Abjuration Tier 3 category: Force Wall.",
+        details=("Prerequisite: Aegis. Unlocks Force Wall.",),
+        spell_category=True,
+        school="abjuration",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="wizard_tier4_unlock",
+        name="Wizard Tier 4 (TBD)",
+        trees=(("wizard", 4),),
+        unlocks_tier=4,
+        summary="Wizard Tier 4 unlock (placeholder).",
+        details=("Unlocks Wizard Tier 4 features and spell categories (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="quickened_blasts",
+        name="Quickened Blasts",
+        trees=(("wizard", 4),),
+        prereqs=("area_blasts",),
+        summary="Evocation Tier 4 category: Flashfire.",
+        details=("Prerequisite: Area Blasts. Unlocks Flashfire.",),
+        spell_category=True,
+        school="evocation",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="wizard_tier5_unlock",
+        name="Wizard Tier 5 (TBD)",
+        trees=(("wizard", 5),),
+        unlocks_tier=5,
+        summary="Wizard Tier 5 unlock (placeholder).",
+        details=("Unlocks Wizard Tier 5 features and spell categories (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="wizard_tier6_unlock",
+        name="Wizard Tier 6 (TBD)",
+        trees=(("wizard", 6),),
+        unlocks_tier=6,
+        summary="Wizard Tier 6 unlock (placeholder).",
+        details=("Unlocks Wizard Tier 6 features and spell categories (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    # --- Packet v0.14.0: Cleric (Tier 1 -> Tier 6) ---
+    TreeAbilitySpec(
+        id="basic_blessings",
+        name="Basic Blessings",
+        trees=(("cleric", 1),),
+        summary="Benediction Tier 1 category: Bless, Guiding Ward (1 free; extra 1 SP).",
+        details=(
+            "Choose 1 spell from Bless or Guiding Ward; the other costs 1 SP.",
+            "Also unlocks Benediction utility spells for 1 SP each.",
+        ),
+        spell_category=True,
+        school="benediction",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="radiant_strikes",
+        name="Radiant Strikes",
+        trees=(("cleric", 1),),
+        summary="Judgment Tier 1 category: Sacred Flame, Radiant Smite (1 free; extra 1 SP).",
+        details=(
+            "Choose 1 spell from Sacred Flame or Radiant Smite; the other costs 1 SP.",
+            "Also unlocks Judgment utility spells for 1 SP each.",
+        ),
+        spell_category=True,
+        school="judgment",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="words_of_command",
+        name="Words of Command",
+        trees=(("cleric", 1),),
+        summary="Judgment Tier 1 category: Rebuke, Compel Step (1 free; extra 1 SP).",
+        details=(
+            "Choose 1 spell from Rebuke or Compel Step; the other costs 1 SP.",
+            "Also unlocks Judgment utility spells for 1 SP each.",
+        ),
+        spell_category=True,
+        school="judgment",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="cleric_tier2_unlock",
+        name="Cleric Tier 2 (TBD)",
+        trees=(("cleric", 2),),
+        unlocks_tier=2,
+        summary="Cleric Tier 2 unlock (placeholder).",
+        details=("Unlocks Cleric Tier 2 features and spell categories (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="frontline_casting",
+        name="Frontline Casting",
+        trees=(("cleric", 2),),
+        summary=(
+            "Reduce armor casting surcharge by -1 stamina per spell action "
+            "(stacks with Armored Casting)."
+        ),
+        details=(
+            "Reduce the armor casting surcharge on spells you cast by 1 stamina per spell action "
+            "(minimum 0: Light +0, Medium +1, Heavy +2).",
+            "Does not reduce armor Strength-shortfall penalties; "
+            "stacks with Fighter's Armored Casting.",
+        ),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="aegis_prayers",
+        name="Aegis Prayers",
+        trees=(("cleric", 2),),
+        prereqs=("basic_blessings",),
+        summary="Benediction Tier 2 category: Warding Shell, Bolster Resolve (1 free; extra 1 SP).",
+        details=(
+            "Prerequisite: Basic Blessings. Choose 1 spell from Warding Shell or Bolster Resolve; "
+            "the other costs 1 SP.",
+        ),
+        spell_category=True,
+        school="benediction",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="radiant_judgment",
+        name="Radiant Judgment",
+        trees=(("cleric", 2),),
+        any_prereqs=("radiant_strikes", "words_of_command"),
+        summary="Judgment Tier 2 category: Guiding Bolt, Dazzling Rebuke (1 free; extra 1 SP).",
+        details=(
+            "Prerequisite: Radiant Strikes or Words of Command. Choose 1 spell from Guiding Bolt "
+            "or Dazzling Rebuke; the other costs 1 SP.",
+        ),
+        spell_category=True,
+        school="judgment",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="cleric_tier3_unlock",
+        name="Cleric Tier 3 (TBD)",
+        trees=(("cleric", 3),),
+        unlocks_tier=3,
+        summary="Cleric Tier 3 unlock (placeholder).",
+        details=("Unlocks Cleric Tier 3 features and spell categories (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="consecration",
+        name="Consecration",
+        trees=(("cleric", 3),),
+        prereqs=("aegis_prayers",),
+        summary="Benediction Tier 3 category: Aura of Protection.",
+        details=("Prerequisite: Aegis Prayers. Unlocks Aura of Protection.",),
+        spell_category=True,
+        school="benediction",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="wrath",
+        name="Wrath",
+        trees=(("cleric", 3),),
+        prereqs=("radiant_judgment",),
+        summary="Judgment Tier 3 category: Spirit Guardians.",
+        details=("Prerequisite: Radiant Judgment. Unlocks Spirit Guardians.",),
+        spell_category=True,
+        school="judgment",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="cleric_tier4_unlock",
+        name="Cleric Tier 4 (TBD)",
+        trees=(("cleric", 4),),
+        unlocks_tier=4,
+        summary="Cleric Tier 4 unlock (placeholder).",
+        details=("Unlocks Cleric Tier 4 features and spell categories (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="cleric_tier5_unlock",
+        name="Cleric Tier 5 (TBD)",
+        trees=(("cleric", 5),),
+        unlocks_tier=5,
+        summary="Cleric Tier 5 unlock (placeholder).",
+        details=("Unlocks Cleric Tier 5 features and spell categories (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="cleric_tier6_unlock",
+        name="Cleric Tier 6 (TBD)",
+        trees=(("cleric", 6),),
+        unlocks_tier=6,
+        summary="Cleric Tier 6 unlock (placeholder).",
+        details=("Unlocks Cleric Tier 6 features and spell categories (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    # --- Packet v0.14.0: Classless Abilities (1 AP, no tree required) ---
+    TreeAbilitySpec(
+        id="iron_mind",
+        name="Iron Mind",
+        trees=(),
+        attr_prereqs=(("WIL", 3),),
+        classless=True,
+        summary="Classless (WIL 3): +1 armor against Mental Defense effects (stacks up to 3).",
+        details=(
+            "Prerequisite: Will 3. Classless ability (1 AP, requires no class tree).",
+            "Grants +1 mental armor against attacks and effects using Mental Defense.",
+            "Stacks with Clear Mind and Guarded Mind (up to 3 total mental armor).",
+        ),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="clear_mind",
+        name="Clear Mind",
+        trees=(),
+        attr_prereqs=(("INT", 3),),
+        classless=True,
+        summary="Classless (INT 3): +1 armor against Mental Defense effects (stacks up to 3).",
+        details=(
+            "Prerequisite: Intelligence 3. Classless ability (1 AP, requires no class tree).",
+            "Grants +1 mental armor against attacks and effects using Mental Defense.",
+            "Stacks with Iron Mind and Guarded Mind (up to 3 total mental armor).",
+        ),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="guarded_mind",
+        name="Guarded Mind",
+        trees=(),
+        attr_prereqs=(("CUN", 3),),
+        classless=True,
+        summary="Classless (CUN 3): +1 armor against Mental Defense effects (stacks up to 3).",
+        details=(
+            "Prerequisite: Cunning 3. Classless ability (1 AP, requires no class tree).",
+            "Grants +1 mental armor against attacks and effects using Mental Defense.",
+            "Stacks with Iron Mind and Clear Mind (up to 3 total mental armor).",
+        ),
+        added_in="v0_14_0",
     ),
 )
 
 TREE_ABILITIES: dict[str, TreeAbilitySpec] = {spec.id: spec for spec in _SPECS}
 
-TIER_UNLOCKS: dict[tuple[str, int], str] = {
-    (spec.trees[0][0], spec.unlocks_tier): spec.id
-    for spec in _SPECS
-    if spec.unlocks_tier is not None
-}
+_ABILITY_VERSIONS: dict[str, int] = {"v0_13_3": 0, "v0_13_4": 1, "v0_13_5": 2, "v0_14_0": 3}
+
+
+def is_ability_in_version(spec: TreeAbilitySpec, version: str) -> bool:
+    """Whether `spec` is part of the class-tree catalog in `version`."""
+    ver = _ABILITY_VERSIONS.get(version, 0)
+    if _ABILITY_VERSIONS.get(spec.added_in, 0) > ver:
+        return False
+    return not (
+        spec.shelved_in is not None and _ABILITY_VERSIONS.get(spec.shelved_in, 999) <= ver
+    )
+
+
+def resolve_spec(
+    spec: TreeAbilitySpec, version: str = "v0_13_5", *, spell_catalog: str = "all"
+) -> TreeAbilitySpec:
+    """Return `spec` with any version-specific tier placement or text overrides applied."""
+    out = spec
+    if _ABILITY_VERSIONS.get(version, 0) >= _ABILITY_VERSIONS["v0_14_0"] and spec.v0_14_override:
+        ov = spec.v0_14_override
+        out = replace(
+            spec,
+            trees=ov.trees,
+            unlocks_tier=ov.unlocks_tier,
+            summary=ov.summary if ov.summary is not None else spec.summary,
+            details=ov.details if ov.details is not None else spec.details,
+        )
+    if spell_catalog == "v0_14_0" and out.id == "wrath":
+        out = replace(
+            out,
+            prereqs=("words_of_command",),
+            details=(
+                "Prerequisite: Words of Command (temporary while Tier 2 Judgment is shelved). "
+                "Unlocks Spirit Guardians.",
+            ),
+        )
+    return out
+
+
+def tier_unlocks_for(version: str = "v0_13_5") -> dict[tuple[str, int], str]:
+    """Map `(tree, tier) -> unlock_ability_id` for catalog `version`."""
+    out: dict[tuple[str, int], str] = {}
+    for raw in _SPECS:
+        if not is_ability_in_version(raw, version):
+            continue
+        spec = resolve_spec(raw, version)
+        if spec.unlocks_tier is not None and spec.trees:
+            out[(spec.trees[0][0], spec.unlocks_tier)] = spec.id
+    return out
+
+
+TIER_UNLOCKS: dict[tuple[str, int], str] = tier_unlocks_for("v0_13_5")
 
 
 def is_known_ability(ability_id: str) -> bool:
@@ -922,13 +1653,72 @@ def is_tree_ability_active(ability_id: str, *, in_fight_cores: bool) -> bool:
     return not (ability_id == "riposte" and not in_fight_cores)
 
 
-def tree_ability_cost(abilities: Sequence[str], *, in_fight_cores: bool = True) -> int:
-    """Total AP cost of Packet class-tree abilities (1 AP each; Packet: Costs)."""
-    return sum(
+def non_core_keystone_count(
+    abilities: Sequence[str], *, in_fight_cores: bool = True, version: str = "v0_13_5"
+) -> int:
+    """Number of non-core Keystone abilities in `abilities` for `version`."""
+    count = 0
+    for aid in abilities:
+        if not is_tree_ability_active(aid, in_fight_cores=in_fight_cores):
+            continue
+        spec = TREE_ABILITIES[aid]
+        if spec.keystone and is_ability_in_version(spec, version):
+            count += 1
+    return count
+
+
+def free_spell_category_credit(
+    cores: Sequence[str],
+    abilities: Sequence[str],
+    *,
+    version: str = "v0_13_5",
+) -> int:
+    """AP credit for free Tier-1 spell categories granted by Wizard/Cleric Core (2 free Tier-1
+    categories per caster core; Tier 2-6 unlock abilities do not grant free categories;
+    Packet: Core Abilities, Magic, Abilities)."""
+    if _ABILITY_VERSIONS.get(version, 0) < _ABILITY_VERSIONS["v0_14_0"]:
+        return 0
+    grants: dict[tuple[str, int], int] = {}
+    for c in cores:
+        if c in CASTER_TREES:
+            grants[(c, 1)] = grants.get((c, 1), 0) + 2
+    for aid in abilities:
+        raw = TREE_ABILITIES.get(aid)
+        if raw is None or not is_ability_in_version(raw, version):
+            continue
+        spec = resolve_spec(raw, version)
+        if spec.grants_free_category_tier is not None and spec.trees:
+            key = (spec.trees[0][0], spec.grants_free_category_tier)
+            grants[key] = grants.get(key, 0) + 1
+    owned_by_slot: dict[tuple[str, int], int] = {}
+    for aid in abilities:
+        raw = TREE_ABILITIES.get(aid)
+        if raw is None or not raw.spell_category or not is_ability_in_version(raw, version):
+            continue
+        spec = resolve_spec(raw, version)
+        for tree, tier in spec.trees:
+            owned_by_slot[(tree, tier)] = owned_by_slot.get((tree, tier), 0) + 1
+    return sum(min(grant_n, owned_by_slot.get(slot, 0)) for slot, grant_n in grants.items())
+
+
+def tree_ability_cost(
+    abilities: Sequence[str],
+    *,
+    in_fight_cores: bool = True,
+    cores: Sequence[str] = (),
+    version: str = "v0_13_5",
+    exclude_keystones: bool = False,
+) -> int:
+    """Total AP cost of non-Keystone Packet tree & classless abilities (1 AP each, minus free
+    Wizard/Cleric spell-category grants; Packet: Costs, Magic)."""
+    total = sum(
         TREE_ABILITIES[aid].cost
         for aid in abilities
         if is_tree_ability_active(aid, in_fight_cores=in_fight_cores)
+        and not (exclude_keystones and TREE_ABILITIES[aid].keystone)
     )
+    credit = free_spell_category_credit(cores, abilities, version=version) if cores else 0
+    return max(0, total - credit)
 
 
 def _tree_requirement_met(
@@ -937,41 +1727,31 @@ def _tree_requirement_met(
     unlocks_tier: int | None,
     cores: Collection[str],
     abilities: Collection[str],
+    unlocks: Mapping[tuple[str, int], str],
 ) -> bool:
-    if unlocks_tier == 2 or (unlocks_tier is None and tier == 1):
-        return tree in cores
-    if unlocks_tier == 3 or (unlocks_tier is None and tier == 2):
-        t2 = TIER_UNLOCKS[(tree, 2)]
-        return tree in cores and t2 in abilities
-    if unlocks_tier is None and tier == 3:
-        t2 = TIER_UNLOCKS[(tree, 2)]
-        t3 = TIER_UNLOCKS[(tree, 3)]
-        return tree in cores and t2 in abilities and t3 in abilities
-    return False
-
-
-def _requirement_label(tree: str, tier: int, unlocks_tier: int | None) -> str:
-    tname = tree.capitalize()
-    if unlocks_tier == 2 or (unlocks_tier is None and tier == 1):
-        return f"{tname} core"
-    if unlocks_tier == 3 or (unlocks_tier is None and tier == 2):
-        t2 = TREE_ABILITIES[TIER_UNLOCKS[(tree, 2)]].name
-        return f"{tname} Tier 2 ({t2})"
-    t3 = TREE_ABILITIES[TIER_UNLOCKS[(tree, 3)]].name
-    return f"{tname} Tier 3 ({t3})"
-
-
-_ABILITY_VERSIONS: dict[str, int] = {"v0_13_3": 0, "v0_13_4": 1, "v0_13_5": 2}
-
-
-def is_ability_in_version(spec: TreeAbilitySpec, version: str) -> bool:
-    """Whether `spec` is part of the class-tree catalog in `version`."""
-    ver = _ABILITY_VERSIONS.get(version, 0)
-    if _ABILITY_VERSIONS.get(spec.added_in, 0) > ver:
+    if tree not in cores:
         return False
-    return not (
-        spec.shelved_in is not None and _ABILITY_VERSIONS.get(spec.shelved_in, 999) <= ver
-    )
+    needed_max = (unlocks_tier - 1) if unlocks_tier is not None else tier
+    for req_t in range(2, needed_max + 1):
+        uid = unlocks.get((tree, req_t))
+        if uid is None or uid not in abilities:
+            return False
+    return True
+
+
+def _requirement_label(
+    tree: str,
+    tier: int,
+    unlocks_tier: int | None,
+    unlocks: Mapping[tuple[str, int], str],
+) -> str:
+    tname = tree.capitalize()
+    needed_max = (unlocks_tier - 1) if unlocks_tier is not None else tier
+    if needed_max < 2:
+        return f"{tname} core"
+    uid = unlocks.get((tree, needed_max))
+    uname = TREE_ABILITIES[uid].name if uid and uid in TREE_ABILITIES else f"Tier {needed_max}"
+    return f"{tname} Tier {needed_max} ({uname})"
 
 
 def heavy_impact_min_steps(strength: int) -> int:
@@ -989,16 +1769,25 @@ def missing_prereqs(
     abilities: Collection[str],
     *,
     attributes: Mapping[str, int] | None = None,
+    version: str = "v0_13_5",
+    spell_catalog: str = "all",
 ) -> list[str]:
-    """Return human-readable missing prerequisites for a tree ability, or [] if legal."""
-    spec = TREE_ABILITIES.get(ability_id)
-    if spec is None:
+    """Return human-readable missing prerequisites for a tree/classless ability, or [] if legal."""
+    raw = TREE_ABILITIES.get(ability_id)
+    if raw is None:
         return []
+    spec = resolve_spec(raw, version, spell_catalog=spell_catalog)
+    unlocks = tier_unlocks_for(version)
     problems: list[str] = []
     for req in spec.prereqs:
         if req not in abilities:
             req_name = TREE_ABILITIES[req].name if req in TREE_ABILITIES else req
             problems.append(f"{spec.name} requires {req_name}")
+    if spec.any_prereqs and not any(req in abilities for req in spec.any_prereqs):
+        opts = " or ".join(
+            TREE_ABILITIES[r].name if r in TREE_ABILITIES else r for r in spec.any_prereqs
+        )
+        problems.append(f"{spec.name} requires {opts}")
     if (
         spec.attr_prereqs
         and attributes is not None
@@ -1006,11 +1795,13 @@ def missing_prereqs(
     ):
         opts = " or ".join(f"{attr} {req}" for attr, req in spec.attr_prereqs)
         problems.append(f"{spec.name} requires {opts}")
-    if not any(
-        _tree_requirement_met(tree, tier, spec.unlocks_tier, cores, abilities)
+    if not spec.classless and not any(
+        _tree_requirement_met(tree, tier, spec.unlocks_tier, cores, abilities, unlocks)
         for tree, tier in spec.trees
     ):
-        opts = " or ".join(_requirement_label(t, r, spec.unlocks_tier) for t, r in spec.trees)
+        opts = " or ".join(
+            _requirement_label(t, r, spec.unlocks_tier, unlocks) for t, r in spec.trees
+        )
         problems.append(f"{spec.name} requires {opts}")
     return problems
 
@@ -1023,8 +1814,10 @@ def validate_tree_abilities(
     in_fight_cores: bool = True,
     attributes: Mapping[str, int] | None = None,
     version: str | None = None,
+    spell_catalog: str = "all",
 ) -> list[str]:
     """Validate ability names, duplicates, and (when check_prereqs=True) class tree prereqs."""
+    eff_ver = version or "v0_13_5"
     errors: list[str] = []
     seen: set[str] = set()
     for aid in abilities:
@@ -1035,53 +1828,86 @@ def validate_tree_abilities(
         if not is_known_ability(aid):
             errors.append(f"unknown ability {aid!r}")
             continue
+        if spell_catalog == "v0_14_0" and aid in SHELVED_CATEGORIES_V0_14_0:
+            errors.append(f"{TREE_ABILITIES[aid].name} is shelved in v0.14.0")
+            continue
         if check_prereqs and is_tree_ability_active(aid, in_fight_cores=in_fight_cores):
-            spec = TREE_ABILITIES[aid]
-            if version is not None and not is_ability_in_version(spec, version):
+            raw = TREE_ABILITIES[aid]
+            if version is not None and not is_ability_in_version(raw, version):
                 if (
-                    spec.shelved_in is not None
-                    and _ABILITY_VERSIONS.get(spec.shelved_in, 999)
+                    raw.shelved_in is not None
+                    and _ABILITY_VERSIONS.get(raw.shelved_in, 999)
                     <= _ABILITY_VERSIONS.get(version, 0)
                 ):
-                    errors.append(f"{spec.name} was shelved in {spec.shelved_in}")
+                    errors.append(f"{raw.name} was shelved in {raw.shelved_in}")
                 else:
-                    errors.append(f"{spec.name} is not available in {version}")
+                    errors.append(f"{raw.name} is not available in {version}")
                 continue
-            errors.extend(missing_prereqs(aid, cores, abilities, attributes=attributes))
+            errors.extend(
+                missing_prereqs(
+                    aid,
+                    cores,
+                    abilities,
+                    attributes=attributes,
+                    version=eff_ver,
+                    spell_catalog=spell_catalog,
+                )
+            )
     return errors
 
 
-def tree_schema(version: str = "v0_13_5") -> dict[str, object]:
+def tree_schema(version: str = "v0_13_5", *, spell_catalog: str = "all") -> dict[str, object]:
     """Structured class-tree catalog for UI / API consumers."""
-    by_tree: dict[str, dict[str, list[dict[str, object]]]] = {
-        t: {"tier1": [], "tier2_unlock": [], "tier2": [], "tier3_unlock": [], "tier3": []}
-        for t in CORE_TREES
-    }
+    trees = core_trees_for(version)
+    max_t = max_tier_for(version)
+
+    def _empty_tree() -> dict[str, list[dict[str, object]]]:
+        slots: dict[str, list[dict[str, object]]] = {"tier1": []}
+        for t in range(2, max_t + 1):
+            slots[f"tier{t}_unlock"] = []
+            slots[f"tier{t}"] = []
+        return slots
+
+    by_tree: dict[str, dict[str, list[dict[str, object]]]] = {t: _empty_tree() for t in trees}
+    classless_list: list[dict[str, object]] = []
     abilities_list: list[dict[str, object]] = []
-    for spec in _SPECS:
-        if not is_ability_in_version(spec, version):
+    for raw in _SPECS:
+        if not is_ability_in_version(raw, version):
             continue
+        if spell_catalog == "v0_14_0" and raw.id in SHELVED_CATEGORIES_V0_14_0:
+            continue
+        spec = resolve_spec(raw, version, spell_catalog=spell_catalog)
         row: dict[str, object] = {
             "id": spec.id,
             "name": spec.name,
             "trees": [{"tree": t, "tier": r} for t, r in spec.trees],
             "unlocks_tier": spec.unlocks_tier,
             "prereqs": list(spec.prereqs),
+            "any_prereqs": list(spec.any_prereqs),
             "attr_prereqs": [{"attr": a, "min": m} for a, m in spec.attr_prereqs],
             "cost": spec.cost,
+            "keystone": spec.keystone,
+            "classless": spec.classless,
+            "spell_category": spec.spell_category,
+            "school": spec.school,
+            "grants_free_category_tier": spec.grants_free_category_tier,
             "summary": spec.summary,
             "details": list(spec.details),
         }
         abilities_list.append(row)
+        if spec.classless:
+            classless_list.append(row)
         for tree, tier in spec.trees:
-            if spec.unlocks_tier == 2:
-                by_tree[tree]["tier2_unlock"].append(row)
-            elif spec.unlocks_tier == 3:
-                by_tree[tree]["tier3_unlock"].append(row)
+            if tree not in by_tree:
+                continue
+            if spec.unlocks_tier is not None:
+                by_tree[tree][f"tier{spec.unlocks_tier}_unlock"].append(row)
             else:
                 by_tree[tree][f"tier{tier}"].append(row)
     return {
-        "trees": list(CORE_TREES),
+        "trees": list(trees),
+        "max_tier": max_t,
         "by_tree": by_tree,
+        "classless": classless_list,
         "abilities": abilities_list,
     }

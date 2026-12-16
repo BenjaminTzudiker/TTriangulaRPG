@@ -30,6 +30,8 @@ cites = (
     "Packet: Drawing Weapons",
     "Packet: Not in This Version",
     "Packet: Stamina Costs",
+    "Packet: Magic",
+    "Packet: Spells",
     "Ledger CB-2",
     "Ledger CB-3",
     "Ledger CB-4",
@@ -213,6 +215,58 @@ class Pricing:
             + self.rules.surcharge.surcharge(trackers.actions_this_turn)
         )
         return _ensure(Quote((cost,), Track.ON_TURN), stamina)
+
+    def spell_cast(
+        self,
+        actions: int,
+        base_per_action: int,
+        trackers: Trackers = FRESH,
+        stamina: int | None = None,
+        *,
+        armor_shortfall: int = 0,
+        armor_spell_tax: int = 0,
+        sustain: int = 0,
+    ) -> Quote:
+        """Spell casting cost (Packet 0.14.0: Magic, Spells): `actions` actions each paying
+        base_per_action + current escalation + armor_shortfall + armor_spell_tax.
+        When `stamina` is given, ensures `quote.total + sustain <= stamina`."""
+        prior = trackers.actions_this_turn
+        extra = armor_shortfall + armor_spell_tax
+        parts = tuple(
+            base_per_action + extra + self.rules.surcharge.surcharge(prior + i)
+            for i in range(actions)
+        )
+        quote = Quote(parts, Track.ON_TURN)
+        if stamina is not None and quote.total + sustain > stamina:
+            raise Unaffordable(
+                f"spell costs {quote.total} spent + {sustain} sustain = "
+                f"{quote.total + sustain}, {stamina} stamina available"
+            )
+        return quote
+
+    def max_spell_steps(
+        self,
+        base_per_step: int,
+        stamina: int,
+        trackers: Trackers = FRESH,
+        *,
+        armor_shortfall: int = 0,
+        armor_spell_tax: int = 0,
+    ) -> int:
+        """Maximum affordable steps for a 1+ step spell (Fire Bolt, Acid Bolt)."""
+        k = 0
+        while (
+            self.spell_cast(
+                k + 1,
+                base_per_step,
+                trackers,
+                armor_shortfall=armor_shortfall,
+                armor_spell_tax=armor_spell_tax,
+            ).total
+            <= stamina
+        ):
+            k += 1
+        return k
 
     def aim_step(self, prior_actions: int, extra: int = 0) -> int:
         return self.rules.ranged.aim_base() + extra + self.rules.surcharge.surcharge(prior_actions)

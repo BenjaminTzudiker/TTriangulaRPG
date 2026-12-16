@@ -114,6 +114,10 @@ class RangedRule(Component):
         one-handed ranged attacks (also selects the v0_13_3 equipment table)."""
         return False
 
+    def aoe_dive_gives_reaction_bonus(self) -> bool:
+        """Packet 0.14.0: whether diving out of an AoE also grants the +1 reaction RD bonus."""
+        return True
+
     def band(self, distance: int, ranges: tuple[int, ...], band_width: int = 0) -> str:
         """short, medium, long or beyond, from the weapon's three ranges. With linear bands,
         "band N" (band 1 is short) from the wielder's band width, or beyond if it can't
@@ -243,6 +247,9 @@ class V09Ranged(RangedRule):
     prone_dive_stack: bool = True
     # Packet 0.13.3: thrown weapon attacks (dagger, javelin) and the v0_13_3 weapon table.
     thrown_weapons: bool = False
+    # Packet 0.14.0: whether diving out of an AoE also grants the +1 reaction Ranged Defense
+    # bonus on top of three-quarters cover (+2). Default True preserves current 0.14.0 ruling.
+    aoe_dive_reaction_bonus: bool = True
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -273,6 +280,9 @@ class V09Ranged(RangedRule):
 
     def allows_thrown(self) -> bool:
         return self.thrown_weapons
+
+    def aoe_dive_gives_reaction_bonus(self) -> bool:
+        return self.aoe_dive_reaction_bonus
 
     def aim_base(self) -> int:
         return self.aim_cost_base

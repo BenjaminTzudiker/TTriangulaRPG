@@ -75,20 +75,34 @@ def body(cid: str, team: str, pos: Cell, gear: LoadoutProfile, active: bool) -> 
     return Body(cid, team, pos, tuple(w.reach for w in melee_weapons(gear)), active)
 
 
-def threatened_by(field: Battlefield, rule: GridRule, b: Body) -> frozenset[Cell]:
+def threatened_by(
+    field: Battlefield,
+    rule: GridRule,
+    b: Body,
+    barriers: frozenset[Cell] = frozenset(),
+) -> frozenset[Cell]:
     if not b.active:
         return frozenset()
     out: frozenset[Cell] = frozenset()
     for reach in sorted(set(b.reaches)):
-        out |= reach_cells(field, b.pos, reach, rule)
+        out |= reach_cells(field, b.pos, reach, rule, barriers=barriers)
     return out
 
 
 def threatening(
-    field: Battlefield, rule: GridRule, bodies: Iterable[Body], team: str, cell: Cell
+    field: Battlefield,
+    rule: GridRule,
+    bodies: Iterable[Body],
+    team: str,
+    cell: Cell,
+    barriers: frozenset[Cell] = frozenset(),
 ) -> tuple[str, ...]:
     """Enemies of `team` that threaten `cell`, in the order given."""
-    return tuple(b.id for b in bodies if b.team != team and cell in threatened_by(field, rule, b))
+    return tuple(
+        b.id
+        for b in bodies
+        if b.team != team and cell in threatened_by(field, rule, b, barriers=barriers)
+    )
 
 
 def can_pass(rule: GridRule, mover_team: str, other: Body) -> bool:

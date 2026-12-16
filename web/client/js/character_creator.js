@@ -374,19 +374,247 @@ export class CharacterCreator {
       <div id="cc-import-modal" class="modal hidden"></div>
     `;
 
-    // Wire live sheet hover tooltips in the preview pane
-    const prevEl = this.root.querySelector("#cc-preview");
-    prevEl.addEventListener("mousemove", (e) => {
-      const target = e.target.closest?.("[data-cc-tip]");
-      const card = this.preview?.loadouts?.[this.previewLoadout];
-      if (target && card?.explanations?.[target.dataset.ccTip]) {
-        this.onShowTooltip(target, card.explanations[target.dataset.ccTip], "left");
-      } else {
+    // Wire live sheet & concept `?` hover tooltips across the whole Character Creator
+    const showTipForTarget = (target) => {
+      if (!target) {
         this.onHideTooltip();
+        return;
       }
+      if (target.dataset.ccHelp) {
+        const inPreview = Boolean(target.closest?.("#cc-preview"));
+        this.onShowTooltip(
+          target,
+          this._helpInfo(target.dataset.ccHelp),
+          inPreview ? "left" : "below"
+        );
+        return;
+      }
+      if (target.dataset.ccTip) {
+        const card = this.preview?.loadouts?.[this.previewLoadout];
+        if (card?.explanations?.[target.dataset.ccTip]) {
+          this.onShowTooltip(target, card.explanations[target.dataset.ccTip], "left");
+          return;
+        }
+      }
+      this.onHideTooltip();
+    };
+    this.root.addEventListener("mousemove", (e) => {
+      const target = e.target.closest?.("[data-cc-help], [data-cc-tip]");
+      showTipForTarget(target);
     });
-    prevEl.addEventListener("mouseleave", () => this.onHideTooltip());
-    prevEl.addEventListener("scroll", () => this.onHideTooltip());
+    this.root.addEventListener("focusin", (e) => {
+      const target = e.target.closest?.("[data-cc-help], [data-cc-tip]");
+      if (target) showTipForTarget(target);
+    });
+    this.root.addEventListener("focusout", (e) => {
+      if (e.target.closest?.("[data-cc-help], [data-cc-tip]")) this.onHideTooltip();
+    });
+    this.root.addEventListener("mouseleave", () => this.onHideTooltip());
+    this.root.querySelector("#cc-editor")?.addEventListener("scroll", () => this.onHideTooltip());
+    this.root.querySelector("#cc-preview")?.addEventListener("scroll", () => this.onHideTooltip());
+  }
+
+  _helpInfo(key) {
+    const b = this.preview?.budget || {};
+    const res = this.schema?.resources || {};
+    const attrs = this.draft.build.attributes || {};
+    const spAttrs = this.draft.build.sp_attributes || {};
+    const lvl = this.draft.build.level ?? 1;
+    const card = this.preview?.loadouts?.[this.previewLoadout];
+    const spEnabled = Boolean(b.sp_enabled ?? (res.sp_attr_curve && res.sp_attr_curve !== "none"));
+    const spellsOn = Boolean(res.allows_spells);
+    const maxTier = this.schema?.class_trees?.max_tier || 3;
+
+    if (key === "ep") {
+      return {
+        title: "Expertise Points (EP)",
+        summary: "Spent on combat attributes (STR, AGI, FIN, INT, WIL, CUN) from 0 to 6.",
+        lines: [
+          `Current: ${b.ep_spent ?? 0} / ${b.ep_budget ?? 0} EP (${b.ep_remaining ?? 0} left at Level ${lvl})`,
+          `Budget: ${res.base_ep_l0 ?? 4} at L0, +${res.ep_per_level ?? 1} per level`,
+          "Triangular cost: raising a stat to N costs N EP (totals: 1, 3, 6, 10, 15, 21)",
+          "Combat stats & prerequisites use EP attributes only; checks add EP + SP",
+        ],
+      };
+    }
+    if (key === "ap") {
+      const intOdd = Math.floor(((attrs.INT || 0) + 1) / 2);
+      const lines = [
+        `Current: ${b.ap_spent ?? 0} / ${b.ap_budget ?? 0} AP (${b.ap_remaining ?? 0} left at Level ${lvl})`,
+        spellsOn
+          ? "Bonus AP from even INT: +1 at L0/30/60/90 (INT 2), L10/40/70 (INT 4), L20/50/80 (INT 6)"
+          : "Bonus AP from even INT: +1 per schedule step at INT 2 / 4 / 6",
+        `Keystones (Class Cores & Keystone abilities) escalate together: 1, 2, 3… AP (next Core: ${b.next_core_cost ?? 1} AP)`,
+      ];
+      if (spellsOn) {
+        lines.push(
+          `Odd INT exempts first ${intOdd} non-core Keystone(s) from escalating (next non-core KS: ${b.next_keystone_cost ?? 1} AP)`
+        );
+        lines.push(
+          `Wizard/Cleric Cores each grant 2 free Tier-1 spell categories (${b.free_category_credit ?? 0} used)`
+        );
+      }
+      return {
+        title: "Ability Points (AP)",
+        summary: "Spent on Class Cores, Tier Unlocks, class abilities, and spell categories.",
+        lines,
+      };
+    }
+    if (key === "sp") {
+      const spSpells = (b.sp_extra_spell_cost || 0) + (b.sp_utility_cost || 0);
+      return {
+        title: "Skill Points (SP)",
+        summary: "Out-of-combat attribute bonuses and extra spell versatility.",
+        lines: [
+          `Current: ${b.sp_spent ?? 0} / ${b.sp_budget ?? 25} SP (${b.sp_remaining ?? 0} left at Level ${lvl})`,
+          `Spent breakdown: ${b.sp_attr_cost || 0} SP on attributes · ${spSpells} SP on spells`,
+          "Budget: 25 SP at Level 1, +1 SP every 2 levels (55 SP at Level 60+)",
+          "SP Attributes (+1 to +4): marginal cost 1 / 2 / 4 / 8 SP (totals 1, 3, 7, 15); adds to out-of-combat checks only",
+          "Spells: 1st combat spell in each category is free; extra spells & utility spells cost 1 SP each",
+        ],
+      };
+    }
+    if (key === "ruleset") {
+      return {
+        title: `RuleSet (${this.draft.ruleset})`,
+        summary: "Selects which Playtest Packet rules & equipment table validate and derive this build.",
+        lines: [
+          `Active preset: ${this.schema?.ruleset || this.draft.ruleset} (digest ${this.schema?.ruleset_digest || "—"})`,
+          `Equipment table: ${this.schema?.equipment_table || "—"}`,
+          "v0.14.0 (baseline) includes Magic, Mental Defense, 6-tier trees, Keystones, SP, and Last Stand / Unbroken",
+          "Earlier presets (v0.13.5, v0.9, etc.) preserve historical rules for parity and older saved builds",
+        ],
+      };
+    }
+    if (key === "sandbox") {
+      return {
+        title: "Ignore Budget (Sandbox / NPC)",
+        summary: "Bypass EP, AP, SP budgets and tree/attribute prerequisites.",
+        lines: [
+          "Still derives exact combat stats, defenses, weapons, and spells through sim/",
+          "Useful for custom NPCs, bosses, or testing high-tier ability combinations freely",
+        ],
+      };
+    }
+    if (key === "attributes") {
+      const lines = [
+        "EP (0–6): governs combat stats, gear requirements, and ability prerequisites (Nth point costs N EP)",
+        "Odd / even breakpoints matter: e.g. even STR (+2 HP), even AGI (+MD/RD), odd AGI (+Move/Dash), odd FIN (+crit/OA cap/band), even FIN (+MD)",
+      ];
+      if (spEnabled) {
+        lines.push(
+          "SP (+0–4): costs 1/2/4/8 SP per step and adds to out-of-combat checks (2d12 + EP + SP), not combat stats"
+        );
+        lines.push("At the table, EP and SP attribute points can be traded freely as long as you hold the points");
+      }
+      return {
+        title: "Attributes (EP & SP)",
+        summary: "Core character ratings split between combat Expertise (EP) and non-combat Skill (SP).",
+        lines,
+      };
+    }
+    if (key === "keystone") {
+      const intOdd = Math.floor(((attrs.INT || 0) + 1) / 2);
+      return {
+        title: "Keystone Ability",
+        summary: "Powerful defining abilities (including all Class Cores) that share an escalating AP cost.",
+        lines: [
+          `Keystones currently owned: ${b.keystones ?? 0} (${b.non_core_keystones ?? 0} non-core)`,
+          `Cost progression: 1st = 1 AP, 2nd = 2 AP, 3rd = 3 AP… (next Core: ${b.next_core_cost ?? 1} AP)`,
+          `Odd INT exemption: your first ${intOdd} non-core Keystone(s) cost 1 AP and don't raise future Keystone costs (next non-core: ${b.next_keystone_cost ?? 1} AP)`,
+        ],
+      };
+    }
+    if (key === "trees") {
+      return {
+        title: "Class Trees, Cores & Keystones",
+        summary: `Unlock class trees (Tiers 1–${maxTier}) by taking their Class Core.`,
+        lines: [
+          "Class Core (Keystone): grants the class signature ability and opens Tier 1 features",
+          "Tier Unlocks: taking a Tier N unlock ability opens Tier N features in that tree (in order)",
+          "Keystones share an escalating AP cost (1, 2, 3…); odd INT exempts your first odd(INT) non-core Keystones",
+          "Multi-tree abilities can be taken from any tree where you meet the tier and prerequisites",
+        ],
+      };
+    }
+    if (key === "spells") {
+      return {
+        title: "Spells & Magic",
+        summary: "Known combat and utility spells unlocked via Wizard & Cleric spell categories.",
+        lines: [
+          "1st combat spell in each unlocked category is free; additional spells in that category cost 1 SP",
+          "Utility spells cost 1 SP each and require any unlocked category in that school",
+          "Casting hands: 1H/2H spells need that many free hands (War Caster waives held weapons; FIN 3 covers 2H)",
+          "Armor spell tax: +1 / +2 / +3 stamina per spell action in light / medium / heavy armor",
+          "Sustain: held stamina maintaining ongoing spells; breaks on HP loss exceeding odd-WIL resilience",
+        ],
+      };
+    }
+    if (key === "loadouts") {
+      return {
+        title: "Loadouts & Equipment",
+        summary: "Named gear sets you can switch between during combat.",
+        lines: [
+          "First loadout is equipped when combat begins; click Preview to inspect each set's derived stats",
+          "Switching weapons: 1st draw on your turn is free (otherwise 1 stam); Quick Draw works in reactions",
+          "Armor below its STR requirement adds +1 stamina per action per point short",
+          "Two-handed weapons occupy the off-hand; leaving a hand free allows unarmed strikes and 1H casting",
+        ],
+      };
+    }
+    if (key === "sheet") {
+      return {
+        title: "Live Character Sheet",
+        summary: "Every stat is derived directly by the Python rules engine (sim/).",
+        lines: [
+          "Hover any stat pill, gear row, ability, or spell to inspect its exact rules formula",
+          "Live sheet updates even while temporarily over budget so you can plan builds freely",
+        ],
+      };
+    }
+    if (key === "init") {
+      return {
+        title: "Initiative Bonus",
+        summary: "Determines turn order and dash-phase priority.",
+        lines: [
+          `Roll: 2d12 + ${card?.initiative_bonus ?? 0} (even AGI + CUN)`,
+          "Higher initiative acts earlier and can preempt lower-initiative dash-phase actions",
+        ],
+      };
+    }
+    if (key === "oa_cap") {
+      return {
+        title: "Opportunity Attack Cap",
+        summary: "Maximum ready stamina you can spend on a single melee Opportunity Attack.",
+        lines: [
+          `Base cap: ${card?.oa_cap != null ? `${card.oa_cap} ready stamina (1 + odd FIN)` : "Uncapped"}`,
+          "Stamina held on the mover can be spent on top of (or instead of) ready stamina",
+        ],
+      };
+    }
+    if (key === "cast_hands") {
+      return {
+        title: "Casting Hands & Armor Tax",
+        summary: "Hand availability and armor surcharge for casting spells in this loadout.",
+        lines: [
+          `Free casting hands: ${card?.casting_free_hands ?? 0}H (1H spells need 1H; 2H spells need 2H)`,
+          `Armor spell surcharge: +${card?.spell_armor_tax ?? 0} stamina per spell action`,
+          "War Caster (FIN 2) frees weapon hands; Armored / Frontline Casting each reduce armor tax by 1",
+        ],
+      };
+    }
+    if (key === "sp_checks") {
+      return {
+        title: "Out-of-Combat Checks (EP + SP)",
+        summary: "Total attribute bonus added to 2d12 non-combat skill checks.",
+        lines: ["STR", "AGI", "FIN", "INT", "WIL", "CUN"].map((k) => {
+          const ep = attrs[k] || 0;
+          const sp = spAttrs[k] || 0;
+          return `${k}: +${ep + sp} (${ep} EP + ${sp} SP)`;
+        }),
+      };
+    }
+    return null;
   }
 
   _renderAll() {
@@ -552,9 +780,10 @@ export class CharacterCreator {
     el.innerHTML = `
       <div class="creator-card-head">
         <h2>Identity &amp; Ruleset ${statusPill}</h2>
-        <label class="sandbox-toggle" title="Bypass EP, AP, and prerequisite budgets (ideal for custom NPCs and bosses)">
+        <label class="sandbox-toggle">
           <input type="checkbox" id="cc-sandbox" ${sandbox ? "checked" : ""} />
           <span>Ignore Budget (Sandbox / NPC)</span>
+          <span class="info-dot" tabindex="0" data-cc-help="sandbox">?</span>
         </label>
       </div>
       <div class="creator-form-grid">
@@ -571,7 +800,7 @@ export class CharacterCreator {
           </div>
         </div>
         <div class="field">
-          <label for="cc-ruleset">RuleSet</label>
+          <label for="cc-ruleset">RuleSet <span class="info-dot" tabindex="0" data-cc-help="ruleset">?</span></label>
           <select id="cc-ruleset">${rsOpts}</select>
         </div>
       </div>
@@ -639,22 +868,26 @@ export class CharacterCreator {
     const spEnabled = Boolean(b.sp_enabled);
     const spPct = b.sp_budget > 0 ? Math.min(100, Math.round((b.sp_spent / b.sp_budget) * 100)) : 100;
     const spOver = spEnabled && !sandbox && b.sp_spent > b.sp_budget;
-    const apNote = [
-      `next Core ${b.next_core_cost} AP`,
+    const fmtDelta = (spent, budget, remaining, over) =>
+      sandbox ? "sandbox" : over ? `+${spent - budget} over` : `${remaining} left`;
+    const apSub = [
+      `Core ${b.next_core_cost}`,
       b.next_keystone_cost != null && b.next_keystone_cost !== b.next_core_cost
-        ? `next Keystone ${b.next_keystone_cost} AP`
+        ? `KS ${b.next_keystone_cost}`
         : null,
-      b.free_category_credit > 0 ? `${b.free_category_credit} free T1 cat` : null,
+      b.free_category_credit > 0 ? `${b.free_category_credit} free T1` : null,
     ]
       .filter(Boolean)
       .join(" · ");
+    const spSpells = (b.sp_extra_spell_cost || 0) + (b.sp_utility_cost || 0);
     const spMeter = spEnabled
       ? `<div class="budget-meter ${spOver ? "is-over" : ""}">
           <div class="budget-row">
-            <span><strong>Skill Points (SP)</strong> · attrs ${b.sp_attr_cost || 0}, spells ${(b.sp_extra_spell_cost || 0) + (b.sp_utility_cost || 0)}</span>
-            <span class="mono"><strong>${b.sp_spent}</strong> / ${b.sp_budget}${sandbox ? " (sandbox)" : spOver ? ` (+${b.sp_spent - b.sp_budget} over)` : ` (${b.sp_remaining} left)`}</span>
+            <span class="budget-label"><strong>SP</strong><span class="info-dot" tabindex="0" data-cc-help="sp">?</span></span>
+            <span class="budget-nums mono"><span><strong>${b.sp_spent}</strong>/${b.sp_budget}</span><span class="budget-delta">(${fmtDelta(b.sp_spent, b.sp_budget, b.sp_remaining, spOver)})</span></span>
           </div>
           <div class="meter-track"><div class="meter-fill ${spOver ? "fill-danger" : "fill-spell"}" style="width:${spPct}%"></div></div>
+          <div class="budget-sub">Attrs ${b.sp_attr_cost || 0} · Spells ${spSpells}</div>
         </div>`
       : "";
 
@@ -662,17 +895,19 @@ export class CharacterCreator {
       <div class="budget-grid ${spEnabled ? "budget-grid-3" : ""}">
         <div class="budget-meter ${epOver ? "is-over" : ""}">
           <div class="budget-row">
-            <span><strong>Expertise Points (EP)</strong> · triangular attribute costs</span>
-            <span class="mono"><strong>${b.ep_spent}</strong> / ${b.ep_budget}${sandbox ? " (sandbox)" : epOver ? ` (+${b.ep_spent - b.ep_budget} over)` : ` (${b.ep_remaining} left)`}</span>
+            <span class="budget-label"><strong>EP</strong><span class="info-dot" tabindex="0" data-cc-help="ep">?</span></span>
+            <span class="budget-nums mono"><span><strong>${b.ep_spent}</strong>/${b.ep_budget}</span><span class="budget-delta">(${fmtDelta(b.ep_spent, b.ep_budget, b.ep_remaining, epOver)})</span></span>
           </div>
           <div class="meter-track"><div class="meter-fill ${epOver ? "fill-danger" : "fill-accent"}" style="width:${epPct}%"></div></div>
+          <div class="budget-sub">Attributes 0–6</div>
         </div>
         <div class="budget-meter ${apOver ? "is-over" : ""}">
           <div class="budget-row">
-            <span><strong>Ability Points (AP)</strong> · ${esc(apNote)}</span>
-            <span class="mono"><strong>${b.ap_spent}</strong> / ${b.ap_budget}${sandbox ? " (sandbox)" : apOver ? ` (+${b.ap_spent - b.ap_budget} over)` : ` (${b.ap_remaining} left)`}</span>
+            <span class="budget-label"><strong>AP</strong><span class="info-dot" tabindex="0" data-cc-help="ap">?</span></span>
+            <span class="budget-nums mono"><span><strong>${b.ap_spent}</strong>/${b.ap_budget}</span><span class="budget-delta">(${fmtDelta(b.ap_spent, b.ap_budget, b.ap_remaining, apOver)})</span></span>
           </div>
           <div class="meter-track"><div class="meter-fill ${apOver ? "fill-danger" : "fill-teal"}" style="width:${apPct}%"></div></div>
+          <div class="budget-sub">Next: ${esc(apSub)}</div>
         </div>
         ${spMeter}
       </div>
@@ -737,7 +972,7 @@ export class CharacterCreator {
 
     el.innerHTML = `
       <div class="creator-card-head">
-        <h2>Attributes <span class="head-sub">0–6 EP (Nth costs N)${spEnabled ? " · +0–4 SP (1/2/4/8)" : ""}</span></h2>
+        <h2>Attributes <span class="info-dot" tabindex="0" data-cc-help="attributes">?</span> <span class="head-sub">0–6 EP${spEnabled ? " · +0–4 SP" : ""}</span></h2>
       </div>
       <div class="attrs-grid">${cards}</div>
     `;
@@ -852,7 +1087,9 @@ export class CharacterCreator {
       const unlockTag = ab.unlocks_tier
         ? `<span class="badge badge-accent">Unlocks Tier ${ab.unlocks_tier}</span>`
         : "";
-      const ksTag = ab.keystone ? `<span class="badge badge-spell">Keystone</span>` : "";
+      const ksTag = ab.keystone
+        ? `<span class="badge badge-spell has-tip" data-cc-help="keystone">Keystone</span>`
+        : "";
       const spellCatTag = ab.spell_category ? `<span class="badge badge-teal">Spell Category</span>` : "";
       const crossTag = crossTrees.length
         ? `<span class="badge">Also ${esc(crossTrees.join(", "))}</span>`
@@ -916,7 +1153,7 @@ export class CharacterCreator {
 
     el.innerHTML = `
       <div class="creator-card-head">
-        <h2>Class Trees &amp; Abilities <span class="head-sub">${cores.length} Cores · ${(this.schema.class_trees?.abilities || []).length} Abilities</span></h2>
+        <h2>Class Trees &amp; Abilities <span class="info-dot" tabindex="0" data-cc-help="trees">?</span> <span class="head-sub">${cores.length} Cores · ${(this.schema.class_trees?.abilities || []).length} Abilities</span></h2>
         <div class="tree-tabs">${tabsHtml}</div>
       </div>
       ${coreCardHtml}
@@ -1033,7 +1270,7 @@ export class CharacterCreator {
 
     el.innerHTML = `
       <div class="creator-card-head">
-        <h2>Spells <span class="head-sub">${ownedSp.size} combat · ${ownedUt.size} utility · 1st spell per category free, extras 1 SP</span></h2>
+        <h2>Spells <span class="info-dot" tabindex="0" data-cc-help="spells">?</span> <span class="head-sub">${ownedSp.size} combat · ${ownedUt.size} utility</span></h2>
       </div>
       <div class="tiers-stack">
         ${combatHtml}
@@ -1171,7 +1408,7 @@ export class CharacterCreator {
 
     el.innerHTML = `
       <div class="creator-card-head">
-        <h2>Loadouts <span class="head-sub">First loadout is equipped at battle start</span></h2>
+        <h2>Loadouts <span class="info-dot" tabindex="0" data-cc-help="loadouts">?</span> <span class="head-sub">First loadout starts equipped</span></h2>
         <button type="button" class="btn btn-sm btn-teal" id="cc-add-loadout">+ Add Loadout</button>
       </div>
       <div class="loadouts-stack">${rowsHtml}</div>
@@ -1326,7 +1563,7 @@ export class CharacterCreator {
       const attrs = this.draft.build.attributes || {};
       const spEnabled = Boolean(this.preview?.budget?.sp_enabled);
       const spStrip = spEnabled
-        ? `<div class="sheet-sp-strip" title="Total out-of-combat check bonus (EP + SP)">
+        ? `<div class="sheet-sp-strip has-tip" data-cc-help="sp_checks">
             ${["STR", "AGI", "FIN", "INT", "WIL", "CUN"]
               .map((k) => {
                 const ep = attrs[k] || 0;
@@ -1359,11 +1596,11 @@ export class CharacterCreator {
             }
             <div class="stat-pill has-tip" data-cc-tip="armor"><span>Armor</span><strong>${card.armor} (${esc(card.armor_name)})</strong></div>
             <div class="stat-pill has-tip" data-cc-tip="movement"><span>Move</span><strong>${card.movement} sq</strong></div>
-            <div class="stat-pill"><span>Init</span><strong>${card.initiative_bonus >= 0 ? "+" : ""}${card.initiative_bonus}</strong></div>
-            <div class="stat-pill"><span>OA Cap</span><strong>${card.oa_cap != null ? card.oa_cap : "∞"}</strong></div>
+            <div class="stat-pill has-tip" data-cc-help="init"><span>Init</span><strong>${card.initiative_bonus >= 0 ? "+" : ""}${card.initiative_bonus}</strong></div>
+            <div class="stat-pill has-tip" data-cc-help="oa_cap"><span>OA Cap</span><strong>${card.oa_cap != null ? card.oa_cap : "∞"}</strong></div>
             ${
               card.spells?.length
-                ? `<div class="stat-pill"><span>Cast Hands</span><strong>${card.casting_free_hands}H${card.spell_armor_tax ? ` (+${card.spell_armor_tax}s)` : ""}</strong></div>`
+                ? `<div class="stat-pill has-tip" data-cc-help="cast_hands"><span>Cast Hands</span><strong>${card.casting_free_hands}H${card.spell_armor_tax ? ` (+${card.spell_armor_tax}s)` : ""}</strong></div>`
                 : ""
             }
           </div>
@@ -1434,7 +1671,7 @@ export class CharacterCreator {
     el.innerHTML = `
       <div class="preview-sticky">
         <div class="creator-card-head">
-          <h3>Live Character Sheet</h3>
+          <h3>Live Character Sheet <span class="info-dot" tabindex="0" data-cc-help="sheet">?</span></h3>
           ${loTabs}
         </div>
         ${statusHtml}

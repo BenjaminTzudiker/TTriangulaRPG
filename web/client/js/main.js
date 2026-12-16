@@ -1445,14 +1445,28 @@ function showTooltipForInfo(targetEl, info, anchorSide = "right") {
   const rect = targetEl.getBoundingClientRect();
   const tipRect = els.sheetTooltip.getBoundingClientRect();
   let left;
-  if (anchorSide === "left") {
-    left = Math.max(10, rect.left - tipRect.width - 12);
+  let top;
+  if (anchorSide === "below") {
+    left = Math.max(
+      10,
+      Math.min(window.innerWidth - tipRect.width - 10, rect.left + rect.width / 2 - tipRect.width / 2)
+    );
+    const belowTop = rect.bottom + 8;
+    if (belowTop + tipRect.height <= window.innerHeight - 10) {
+      top = belowTop;
+    } else {
+      top = Math.max(10, rect.top - tipRect.height - 8);
+    }
   } else {
-    const sidebarRect = els.rosterList?.getBoundingClientRect();
-    const baseRight = sidebarRect && sidebarRect.width > 0 ? sidebarRect.right : rect.right;
-    left = Math.min(window.innerWidth - tipRect.width - 10, baseRight + 10);
+    if (anchorSide === "left") {
+      left = Math.max(10, rect.left - tipRect.width - 12);
+    } else {
+      const sidebarRect = els.rosterList?.getBoundingClientRect();
+      const baseRight = sidebarRect && sidebarRect.width > 0 ? sidebarRect.right : rect.right;
+      left = Math.min(window.innerWidth - tipRect.width - 10, baseRight + 10);
+    }
+    top = Math.max(10, Math.min(window.innerHeight - tipRect.height - 10, rect.top - 4));
   }
-  const top = Math.max(10, Math.min(window.innerHeight - tipRect.height - 10, rect.top - 4));
   els.sheetTooltip.style.left = `${left}px`;
   els.sheetTooltip.style.top = `${top}px`;
 }

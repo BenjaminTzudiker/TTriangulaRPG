@@ -408,15 +408,16 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
 
       const hpLoss = preview && preview.who === u.id ? preview.hpLoss || 0 : 0;
       const stamSpend = preview && preview.who === u.id ? preview.stamCost || 0 : 0;
+      const heldSpend = preview && preview.who === u.id ? preview.heldCost || 0 : 0;
 
       const hpMax = Math.max(1, u.hp_max);
       const hpNeg = u.hp <= 0;
       const deathAbs = Math.max(1, Math.abs(u.hp_death ?? -hpMax));
-      let hpTrackCls = "bar-track";
+      let hpTrackCls = hpLoss > 0 ? "bar-track is-previewing" : "bar-track";
       let hpFillHtml = "";
       let hpText = "";
       if (hpNeg) {
-        hpTrackCls = "bar-track is-negative";
+        hpTrackCls = hpLoss > 0 ? "bar-track is-negative is-previewing" : "bar-track is-negative";
         const negNow = Math.max(0, -u.hp);
         const negPct = Math.max(0, Math.min(100, (negNow / deathAbs) * 100));
         const negLossPct =
@@ -458,24 +459,38 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
 
       const readyRem = downByHp ? 0 : Math.max(0, u.stamina - stamSpend);
       const spendShown = downByHp ? 0 : Math.min(Math.max(0, u.stamina), stamSpend);
+      const heldRem = downByHp ? 0 : Math.max(0, heldTotal - heldSpend);
+      const heldSpendShown = downByHp ? 0 : Math.min(Math.max(0, heldTotal), heldSpend);
       const readyPct = downByHp ? 0 : Math.max(0, Math.min(100, (readyRem / sFull) * 100));
       const spendPct = downByHp ? 0 : Math.max(0, Math.min(100 - readyPct, (spendShown / sFull) * 100));
-      const heldPct = downByHp ? 0 : Math.max(0, Math.min(100 - readyPct - spendPct, (heldTotal / sFull) * 100));
+      const heldPct = downByHp
+        ? 0
+        : Math.max(0, Math.min(100 - readyPct - spendPct, (heldRem / sFull) * 100));
+      const heldSpendPct = downByHp
+        ? 0
+        : Math.max(0, Math.min(100 - readyPct - spendPct - heldPct, (heldSpendShown / sFull) * 100));
       const retPct = downByHp
         ? 0
-        : Math.max(0, Math.min(100 - readyPct - spendPct - heldPct, (retTotal / sFull) * 100));
+        : Math.max(0, Math.min(100 - readyPct - spendPct - heldPct - heldSpendPct, (retTotal / sFull) * 100));
       const lostCapPct = downByHp ? 100 : Math.max(0, Math.min(100, (lostCap / sFull) * 100));
+      const stamPreviewActive = stamSpend > 0 || heldSpend > 0;
+      const stamTrackCls = stamPreviewActive ? "bar-track is-previewing" : "bar-track";
 
       const stamText =
-        stamSpend > 0
+        stamSpend > 0 && heldSpend > 0
+          ? `${u.stamina}→${Math.max(0, u.stamina - stamSpend)} (-${heldSpend}h)`
+          : stamSpend > 0
           ? `${u.stamina}→${Math.max(0, u.stamina - stamSpend)}`
+          : heldSpend > 0
+          ? `${u.stamina} (-${heldSpend}h)`
           : `${u.stamina_exact ? "" : "~"}${u.stamina}/${u.stamina_max}`;
       const stamTitle = [
         `Ready ${u.stamina}/${u.stamina_max}`,
         lostCap > 0 ? `Injured cap: -${lostCap} (full max ${sFull})` : null,
         heldTotal ? `Held ${heldTotal}` : null,
         retTotal ? `Returning ${retTotal}` : null,
-        stamSpend ? `Preview spend: -${stamSpend}` : null,
+        stamSpend ? `Preview spend: -${stamSpend} ready` : null,
+        heldSpend ? `Preview held spend: -${heldSpend} held` : null,
       ]
         .filter(Boolean)
         .join(" · ");
@@ -708,16 +723,17 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
               </div>
               <span class="bar-val ${hpLoss > 0 ? "bar-val-warn" : hpNeg ? "bar-val-neg" : ""}">${esc(hpText)}</span>
             </div>
-            <div class="bar-row has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="stamina">
+            <div class="bar-row has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="stamina" title="${esc(stamTitle)}">
               <span class="bar-label">STAM</span>
-              <div class="bar-track">
+              <div class="${stamTrackCls}">
                 <div class="bar-fill-ready" style="width:${readyPct}%"></div>
                 ${spendPct > 0 ? `<div class="bar-fill-spend" style="width:${spendPct}%"></div>` : ""}
                 <div class="bar-fill-held" style="width:${heldPct}%"></div>
+                ${heldSpendPct > 0 ? `<div class="bar-fill-held-spend" style="width:${heldSpendPct}%"></div>` : ""}
                 <div class="bar-fill-ret" style="width:${retPct}%"></div>
                 ${lostCapPct > 0 ? `<div class="bar-fill-injured-cap" style="width:${lostCapPct}%"></div>` : ""}
               </div>
-              <span class="bar-val ${stamSpend > 0 ? "bar-val-warn" : ""}">${esc(stamText)}</span>
+              <span class="bar-val ${stamPreviewActive ? "bar-val-warn" : ""}">${esc(stamText)}</span>
             </div>
           </div>
           ${statusMarkers.length ? `<div class="status-markers">${statusMarkers.join("")}</div>` : ""}
@@ -801,16 +817,34 @@ export function renderCombatLog(snap, compact, logEl) {
 }
 
 function _wirePreviewHovers(deck, who, actions) {
-  deck.querySelectorAll("[data-preview-stam], [data-preview-hp]").forEach((el) => {
+  const applyEl = (el) => {
+    if (el.disabled) {
+      actions.setHoverPreview(null, "deck");
+      return;
+    }
     const stamCost = Number(el.dataset.previewStam || 0);
+    const heldCost = Number(el.dataset.previewHeld || 0);
     const hpLoss = Number(el.dataset.previewHp || 0);
-    el.addEventListener("mouseenter", () => {
-      actions.setHoverPreview({ who, stamCost, hpLoss });
-    });
-    el.addEventListener("mouseleave", () => {
-      actions.setHoverPreview(null);
-    });
+    const targetWho = el.dataset.previewWho || who;
+    if (stamCost > 0 || heldCost > 0 || hpLoss > 0) {
+      actions.setHoverPreview({ who: targetWho, stamCost, heldCost, hpLoss }, "deck");
+    } else {
+      actions.setHoverPreview(null, "deck");
+    }
+  };
+  deck.onmouseleave = () => actions.setHoverPreview(null, "deck");
+  const selector = "[data-preview-stam], [data-preview-held], [data-preview-hp]";
+  deck.querySelectorAll(selector).forEach((el) => {
+    el.addEventListener("mouseenter", () => applyEl(el));
+    el.addEventListener("focus", () => applyEl(el));
+    el.addEventListener("mouseleave", () => actions.setHoverPreview(null, "deck"));
+    el.addEventListener("blur", () => actions.setHoverPreview(null, "deck"));
   });
+  const hovered = deck.querySelector(
+    "[data-preview-stam]:hover, [data-preview-held]:hover, [data-preview-hp]:hover"
+  );
+  if (hovered) applyEl(hovered);
+  else actions.setHoverPreview(null, "deck");
 }
 
 export function renderCommandDeck(snap, ui, els, actions) {
@@ -818,6 +852,7 @@ export function renderCommandDeck(snap, ui, els, actions) {
   const phase = snap.room.phase;
 
   if (phase === "lobby") {
+    actions.setHoverPreview?.(null, "deck");
     deck.innerHTML = `
       <div class="deck-header">
         <div class="deck-title">Match Lobby · ${esc(snap.room.scenario)}</div>
@@ -827,6 +862,7 @@ export function renderCommandDeck(snap, ui, els, actions) {
   }
 
   if (phase === "over") {
+    actions.setHoverPreview?.(null, "deck");
     const res = snap.result || {};
     deck.innerHTML = `
       <div class="deck-header">
@@ -838,6 +874,7 @@ export function renderCommandDeck(snap, ui, els, actions) {
 
   const pending = snap.pending;
   if (!pending) {
+    actions.setHoverPreview?.(null, "deck");
     deck.innerHTML = `<div class="deck-sub">Resolving...</div>`;
     return;
   }
@@ -847,11 +884,14 @@ export function renderCommandDeck(snap, ui, els, actions) {
     _renderDashPhaseDeck(deck, snap, pending.dash_phase, ui, actions);
     if (pending.dash_phase.active_request) {
       _wirePreviewHovers(deck, pending.dash_phase.active_request.who, actions);
+    } else {
+      actions.setHoverPreview?.(null, "deck");
     }
     return;
   }
 
   if (!pending.can_act) {
+    actions.setHoverPreview?.(null, "deck");
     const who = pending.request?.who || pending.who;
     const kind = pending.request?.kind || pending.kind;
     const ownerName = pending.owner ? formatPlayerLabel(pending.owner, snap.room.players) : null;
@@ -979,13 +1019,13 @@ function _renderSpellDraftBar(req, f, hints, me, ui, snap) {
     const stepBtns = sp.step_quotes
       .map(
         (q) =>
-          `<button class="btn btn-sm ${q.steps === curSteps ? "btn-teal" : "btn-ghost"}" data-sp-steps="${q.steps}" data-preview-stam="${q.total}" title="${esc(q.formula)}">${q.steps}s · ${q.total} stam (${esc(q.formula)})</button>`
+          `<button class="btn btn-sm ${q.steps === curSteps ? "btn-teal" : "btn-ghost"}" data-sp-steps="${q.steps}" data-preview-stam="${q.total + (opt.sustain || 0)}" title="${esc(q.formula)}">${q.steps}s · ${q.total} stam (${esc(q.formula)})</button>`
       )
       .join("");
     const tgtBtns = (opt.targets || [])
       .map(
         (tid) =>
-          `<button class="btn btn-sm btn-primary" data-sp-cast-tgt="${esc(tid)}" data-preview-stam="${curQ.total}">→ ${esc(tid)}</button>`
+          `<button class="btn btn-sm btn-primary" data-sp-cast-tgt="${esc(tid)}" data-preview-stam="${curQ.total + (opt.sustain || 0)}">→ ${esc(tid)}</button>`
       )
       .join("");
     bodyHtml = `
@@ -994,8 +1034,8 @@ function _renderSpellDraftBar(req, f, hints, me, ui, snap) {
   } else if (sp.split_rays > 0 && (opt.targets || []).length) {
     const isSplit = Boolean(ds.splitMode);
     const modeBtns = `
-      <button class="btn btn-sm ${!isSplit ? "btn-teal" : "btn-ghost"}" data-sp-split="0">Concentrated (${esc(sp.formula || "3d6+2+STAT")})</button>
-      <button class="btn btn-sm ${isSplit ? "btn-teal" : "btn-ghost"}" data-sp-split="1">Split 3 Rays (${esc(sp.split_formula || "3×1d6+1")})</button>`;
+      <button class="btn btn-sm ${!isSplit ? "btn-teal" : "btn-ghost"}" data-sp-split="0" data-preview-stam="${baseCost + (opt.sustain || 0)}">Concentrated (${esc(sp.formula || "3d6+2+STAT")})</button>
+      <button class="btn btn-sm ${isSplit ? "btn-teal" : "btn-ghost"}" data-sp-split="1" data-preview-stam="${baseCost + (opt.sustain || 0)}">Split 3 Rays (${esc(sp.split_formula || "3×1d6+1")})</button>`;
     if (!isSplit) {
       const tgtBtns = (opt.targets || [])
         .map(
@@ -1018,7 +1058,7 @@ function _renderSpellDraftBar(req, f, hints, me, ui, snap) {
       const addBtns = (opt.targets || [])
         .map(
           (tid) =>
-            `<button class="btn btn-sm" data-sp-add-ray="${esc(tid)}" ${rays.length >= 3 ? "disabled" : ""}>+ ${esc(tid)}</button>`
+            `<button class="btn btn-sm" data-sp-add-ray="${esc(tid)}" data-preview-stam="${baseCost}" ${rays.length >= 3 ? "disabled" : ""}>+ ${esc(tid)}</button>`
         )
         .join("");
       bodyHtml = `
@@ -1039,7 +1079,10 @@ function _renderSpellDraftBar(req, f, hints, me, ui, snap) {
       .map((tid) => {
         const on = chosen.includes(tid);
         const disableAdd = !on && chosen.length >= opt.max_targets;
-        return `<button class="btn btn-sm ${on ? "btn-teal" : "btn-ghost"}" data-sp-multi="${esc(tid)}" ${disableAdd ? "disabled" : ""}>${on ? "✓ " : ""}${esc(tid)}</button>`;
+        const nextCount = on ? Math.max(0, chosen.length - 1) : chosen.length + 1;
+        const nextSus = nextCount > 0 ? (opt.sustain || 0) + extraPer * Math.max(0, nextCount - 1) : 0;
+        const nextPreview = nextCount > 0 ? baseCost + nextSus : 0;
+        return `<button class="btn btn-sm ${on ? "btn-teal" : "btn-ghost"}" data-sp-multi="${esc(tid)}" data-preview-stam="${nextPreview}" ${disableAdd ? "disabled" : ""}>${on ? "✓ " : ""}${esc(tid)}</button>`;
       })
       .join("");
     bodyHtml = `
@@ -1063,7 +1106,7 @@ function _renderSpellDraftBar(req, f, hints, me, ui, snap) {
       .map((d) => {
         const dk = `${d[0]},${d[1]}`;
         const lbl = DIR_LABELS[dk] || dk;
-        return `<button class="btn btn-sm btn-primary" data-sp-dir="${esc(dk)}" data-preview-stam="${baseCost}">${esc(lbl)}</button>`;
+        return `<button class="btn btn-sm btn-primary" data-sp-dir="${esc(dk)}" data-preview-stam="${baseCost + (opt.sustain || 0)}">${esc(lbl)}</button>`;
       })
       .join("");
     bodyHtml = `<div class="spell-subrow"><span class="preblock-label">Cone 3 direction (hover to preview):</span>${dirBtns}</div>`;
@@ -1501,12 +1544,13 @@ function _renderStepsDeck(deck, req, f, hints, ui, actions, mustCommit = false) 
 
   let sweepHtml = "";
   if (sweepArcs.length) {
+    const baseStep1 = quotes[0]?.total || 0;
     const pills = [
-      `<button class="btn btn-sm ${activeArc ? "btn-ghost" : "btn-teal"}" data-sweep-idx="-1">Single Target</button>`,
+      `<button class="btn btn-sm ${activeArc ? "btn-ghost" : "btn-teal"}" data-sweep-idx="-1" data-preview-stam="${baseStep1}">Single Target</button>`,
       ...sweepArcs.map((arc, idx) => {
         const hitList = arc.targets?.length ? `hits ${arc.targets.join(", ")}` : "empty sq";
         const sel = idx === selSweepIdx;
-        return `<button class="btn btn-sm ${sel ? "btn-teal" : "btn-ghost"}" data-sweep-idx="${idx}" title="Sweep ${arc.cells.map((c) => `(${c[0]},${c[1]})`).join(" -> ")}">Sweep +${arc.cells.length}sq (${hitList} · +${arc.extra_cost}s)</button>`;
+        return `<button class="btn btn-sm ${sel ? "btn-teal" : "btn-ghost"}" data-sweep-idx="${idx}" data-preview-stam="${baseStep1 + arc.extra_cost}" title="Sweep ${arc.cells.map((c) => `(${c[0]},${c[1]})`).join(" -> ")}">Sweep +${arc.cells.length}sq (${hitList} · +${arc.extra_cost}s)</button>`;
       }),
     ];
     sweepHtml = `<div class="preblock-strip"><span class="preblock-label">Sweep step 1:</span>${pills.join("")}</div>`;
@@ -1574,7 +1618,7 @@ function _renderAimDeck(deck, req, f, hints, ui, actions) {
     const dmg = aimDmg[k];
     const hs = heldSpent[k] || 0;
     const costLabel = hs > 0 ? `${q.total} ready + ${hs} held` : `${q.total} stam (${q.parts.join(" + ")})`;
-    return `<button class="option-card ${miss ? "danger" : ""}" data-aims="${k}" data-preview-stam="${q.total}">
+    return `<button class="option-card ${miss ? "danger" : ""}" data-aims="${k}" data-preview-stam="${q.total}" data-preview-held="${hs}">
       <span class="opt-main">${k} aim${k === 1 ? "" : "s"} <kbd>${k}</kbd>${miss ? " (MISS)" : ""}</span>
       <span class="opt-sub">${esc(costLabel)}</span>
       ${dmg ? `<span class="opt-dmg">${esc(fmtDmg(dmg))}</span>` : ""}
@@ -1647,8 +1691,9 @@ function _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions, consolida
           const baseName = o.name.split(":")[0];
           const note = ABILITY_NOTES[o.name] || ABILITY_NOTES[baseName] ? ` · ${ABILITY_NOTES[o.name] || ABILITY_NOTES[baseName]}` : "";
           const costLbl = _abilityCostLabel(o, rxFacts);
+          const heldCost = _abilityHeldCost(o, rxFacts);
           btns.push(
-            `<button class="btn btn-sm btn-teal" data-pre-rx="${rIdx}" data-pre-abil="${esc(o.name)}" data-preview-stam="${o.quote.total}" title="Trigger before blocking (recalculates your stamina & block options)">${esc(abilLabel(baseName))} (${esc(costLbl)}${esc(note)}) <kbd>U</kbd></button>`
+            `<button class="btn btn-sm btn-teal" data-pre-rx="${rIdx}" data-pre-abil="${esc(o.name)}" data-preview-stam="${o.quote.total}" data-preview-held="${heldCost}" title="Trigger before blocking (recalculates your stamina & block options)">${esc(abilLabel(baseName))} (${esc(costLbl)}${esc(note)}) <kbd>U</kbd></button>`
           );
         });
       }
@@ -1661,6 +1706,12 @@ function _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions, consolida
     }
   }
 
+  const manualPreviewAttrs = (p, g) => {
+    if (!tactical) return "";
+    const m = frontier.find((x) => x.perfect === p && x.grazing === g);
+    return m ? ` data-preview-stam="${m.cost}" data-preview-hp="${isMental ? 0 : m.injury}"` : "";
+  };
+  const minP = f.free_perfect || 0;
   const frontierHtml =
     tactical && !ui.showManualBlocks
       ? `<div class="deck-row">
@@ -1682,17 +1733,17 @@ function _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions, consolida
       : `<div class="deck-row">
           <div class="stepper-box">
             <span>Perfect:</span>
-            <button class="btn btn-sm" id="blk-p-minus">−</button>
+            <button class="btn btn-sm" id="blk-p-minus"${manualPreviewAttrs(Math.max(minP, manual.perfect - 1), manual.grazing)}>−</button>
             <strong>${manual.perfect}</strong>
-            <button class="btn btn-sm" id="blk-p-plus">+</button>
+            <button class="btn btn-sm" id="blk-p-plus"${manualPreviewAttrs(manual.perfect + 1, manual.grazing)}>+</button>
           </div>
           <div class="stepper-box">
             <span>Grazing:</span>
-            <button class="btn btn-sm" id="blk-g-minus">−</button>
+            <button class="btn btn-sm" id="blk-g-minus"${manualPreviewAttrs(manual.perfect, Math.max(0, manual.grazing - 1))}>−</button>
             <strong>${manual.grazing}</strong>
-            <button class="btn btn-sm" id="blk-g-plus">+</button>
+            <button class="btn btn-sm" id="blk-g-plus"${manualPreviewAttrs(manual.perfect, manual.grazing + 1)}>+</button>
           </div>
-          <button class="btn btn-primary btn-sm" id="blk-confirm">Confirm Blocks <kbd>Space</kbd></button>
+          <button class="btn btn-primary btn-sm" id="blk-confirm"${manualPreviewAttrs(manual.perfect, manual.grazing)}>Confirm Blocks <kbd>Space</kbd></button>
           ${
             tactical
               ? `<button class="btn btn-sm btn-ghost" id="toggle-manual-blk">Show Frontier</button>`
@@ -1770,20 +1821,22 @@ function _buildDashHoldControls(f, ui) {
     parts.push(
       `<div class="stepper-box">
         <span>Reach:</span>
-        <button class="btn btn-sm" id="dash-hold-reach-dec" ${reachVal <= 0 ? "disabled" : ""}>−</button>
+        <button class="btn btn-sm" id="dash-hold-reach-dec" data-preview-stam="${Math.max(0, reachVal - 1)}" ${reachVal <= 0 ? "disabled" : ""}>−</button>
         <strong>${reachVal}</strong>
-        <button class="btn btn-sm" id="dash-hold-reach-inc" ${reachVal >= limit ? "disabled" : ""}>+</button>
+        <button class="btn btn-sm" id="dash-hold-reach-inc" data-preview-stam="${Math.min(limit, reachVal + 1)}" ${reachVal >= limit ? "disabled" : ""}>+</button>
       </div>`
     );
   }
   for (const tid of targets) {
     const n = reachVal > 0 ? 0 : draft[tid] || 0;
+    const decPreview = Math.max(0, indivUsed - 1);
+    const incPreview = Math.min(limit, (reachVal > 0 ? 0 : indivUsed) + 1);
     parts.push(
       `<div class="stepper-box">
         <span>${esc(tid)}:</span>
-        <button class="btn btn-sm" data-dh-dec="${esc(tid)}" ${n <= 0 ? "disabled" : ""}>−</button>
+        <button class="btn btn-sm" data-dh-dec="${esc(tid)}" data-preview-stam="${decPreview}" ${n <= 0 ? "disabled" : ""}>−</button>
         <strong>${n}</strong>
-        <button class="btn btn-sm" data-dh-inc="${esc(tid)}" ${rem <= 0 && reachVal === 0 ? "disabled" : ""}>+</button>
+        <button class="btn btn-sm" data-dh-inc="${esc(tid)}" data-preview-stam="${incPreview}" ${rem <= 0 && reachVal === 0 ? "disabled" : ""}>+</button>
       </div>`
     );
   }
@@ -1844,13 +1897,19 @@ function _wireDashHoldControls(deck, f, ui, actions, submitHold) {
   });
 }
 
+function _abilityHeldCost(opt, facts = {}) {
+  if (opt.name === "bind_the_blade") return 1;
+  if (opt.name === "shield_wall_1") return facts.cost_1 ?? 1;
+  if (opt.name === "shield_wall_2") return facts.cost_2 ?? 3;
+  if (opt.name === "poised_guard_1" && opt.quote.total === 0) return facts.unit_cost ?? 1;
+  if (opt.name === "poised_guard_2" && opt.quote.total === 0) return (facts.unit_cost ?? 1) * 2;
+  if (opt.name === "poised_guard_3" && opt.quote.total === 0) return (facts.unit_cost ?? 1) * 3;
+  return 0;
+}
+
 function _abilityCostLabel(opt, facts = {}) {
-  if (opt.name === "bind_the_blade") return "1 held";
-  if (opt.name === "shield_wall_1") return `${facts.cost_1 ?? 1} held`;
-  if (opt.name === "shield_wall_2") return `${facts.cost_2 ?? 3} held`;
-  if (opt.name === "poised_guard_1" && opt.quote.total === 0) return `${facts.unit_cost ?? 1} held`;
-  if (opt.name === "poised_guard_2" && opt.quote.total === 0) return `${(facts.unit_cost ?? 1) * 2} held`;
-  if (opt.name === "poised_guard_3" && opt.quote.total === 0) return `${(facts.unit_cost ?? 1) * 3} held`;
+  const held = _abilityHeldCost(opt, facts);
+  if (held > 0) return `${held} held`;
   return `${opt.quote.total}s${opt.strain ? `, +${opt.strain} strain` : ""}`;
 }
 
@@ -1886,7 +1945,7 @@ function _buildFluidReserveControls(f, ui) {
         <span>→ ${esc(tid)}:</span>
         <button class="btn btn-sm" data-fluid-dec="${esc(tid)}" ${n <= 0 ? "disabled" : ""}>−</button>
         <strong>${n}</strong>
-        <button class="btn btn-sm" data-fluid-inc="${esc(tid)}" ${rem <= 0 ? "disabled" : ""}>+</button>
+        <button class="btn btn-sm" data-fluid-inc="${esc(tid)}" data-preview-held="1" ${rem <= 0 ? "disabled" : ""}>+</button>
       </div>`;
     })
     .join("");
@@ -1894,7 +1953,7 @@ function _buildFluidReserveControls(f, ui) {
     <span class="preblock-label">Fluid Reserve (spend 1 held on source):</span>
     ${srcBtns}
     ${steppers}
-    <button class="btn btn-sm btn-teal" id="fluid-shift-commit" ${shifted <= 0 ? "disabled" : ""} title="Spend 1 held stamina on ${esc(activeSrc)} to shift ${shifted} held stamina onto selected enemies (leaves ${maxShift - shifted} on ${esc(activeSrc)})">Shift ${shifted} (-1 held)</button>
+    <button class="btn btn-sm btn-teal" id="fluid-shift-commit" data-preview-held="1" ${shifted <= 0 ? "disabled" : ""} title="Spend 1 held stamina on ${esc(activeSrc)} to shift ${shifted} held stamina onto selected enemies (leaves ${maxShift - shifted} on ${esc(activeSrc)})">Shift ${shifted} (-1 held)</button>
   </div>`;
 }
 
@@ -1979,15 +2038,25 @@ function _buildOpportunistSlipControls(f, hints, ui) {
       const isSel = ui.draftSlipTarget === tid && activeAct === sp.act;
       const btnCls = isSel ? "btn-teal" : sp.cls;
       const hintTxt = cells.length === 1 ? ` (${cells[0][0]},${cells[0][1]})` : ` (${cells.length} sq)`;
+      let previewCost = 0;
+      if (sp.act === "attack") {
+        previewCost = hints?.attack_quotes?.[tid]?.[0]?.total || 0;
+      } else if (sp.act === "shoot") {
+        const shp = hints?.shot_previews?.[tid];
+        const firstValid = shp?.quotes?.find((x) => x.aims >= (shp.required || 0)) || shp?.quotes?.[0];
+        previewCost = firstValid?.total || 0;
+      } else if (sp.act === "sand") {
+        previewCost = f.sand_cost ?? 1;
+      }
       buttons.push(
-        `<button class="btn btn-sm ${btnCls}" data-opp-slip-act="${sp.act}" data-opp-slip-target="${esc(tid)}" title="Opportunist free slip (up to ${maxSq} sq, no dash cost/escalation; normal OAs apply) + ${sp.label} ${esc(tid)}">Slip → ${sp.label} ${esc(tid)}${esc(hintTxt)}</button>`
+        `<button class="btn btn-sm ${btnCls}" data-opp-slip-act="${sp.act}" data-opp-slip-target="${esc(tid)}" data-preview-stam="${previewCost}" title="Opportunist free slip (up to ${maxSq} sq, no dash cost/escalation; normal OAs apply) + ${sp.label} ${esc(tid)}${previewCost ? ` (${previewCost}s+)` : ""}">Slip → ${sp.label} ${esc(tid)}${esc(hintTxt)}</button>`
       );
       if (isSel) {
         const pills = cells
           .slice(0, 12)
           .map(
             (c) =>
-              `<button class="btn btn-sm ${sp.cls}" data-opp-slip-dest="${c[0]},${c[1]}">(${c[0]}, ${c[1]})</button>`
+              `<button class="btn btn-sm ${sp.cls}" data-opp-slip-dest="${c[0]},${c[1]}" data-preview-stam="${previewCost}">(${c[0]}, ${c[1]})</button>`
           )
           .join("");
         strip = `<div class="preblock-strip">
@@ -2125,18 +2194,19 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
       const costTxt = a.name === "second_wind" ? `${a.quote.total}s · +1 esc` : `${a.quote.total}s`;
       return `<button class="btn btn-sm btn-teal" data-dash-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${costTxt}) <kbd>U</kbd></button>`;
     });
-    const atks = (f.targets || []).map(
-      (t) =>
-        `<button class="btn btn-sm btn-danger" data-dash-act="attack" data-target="${esc(t)}">Opportunist Attack ${esc(t)}</button>`
-    );
     const dashHints = req.hints || {};
+    const atks = (f.targets || []).map((t) => {
+      const minCost = dashHints.attack_quotes?.[t]?.[0]?.total || 0;
+      return `<button class="btn btn-sm btn-danger" data-dash-act="attack" data-target="${esc(t)}" data-preview-stam="${minCost}">Opportunist Attack ${esc(t)}</button>`;
+    });
     const slipUi = _buildOpportunistSlipControls(f, dashHints, ui);
     const shots = (f.shots || []).map((t) => {
       const sp = dashHints.shot_previews?.[t];
+      const firstValid = sp?.quotes?.find((x) => x.aims >= (sp.required || 0)) || sp?.quotes?.[0];
       const lbl = sp?.is_thrown
         ? `Opportunist Throw ${sp.weapon_name || "weapon"} → ${t}`
         : `Opportunist Shoot ${t}`;
-      return `<button class="btn btn-sm btn-primary" data-dash-act="shoot" data-target="${esc(t)}">${esc(lbl)}</button>`;
+      return `<button class="btn btn-sm btn-primary" data-dash-act="shoot" data-target="${esc(t)}" data-preview-stam="${firstValid?.total || 0}">${esc(lbl)}</button>`;
     });
     const sands = (f.sand_targets || []).map((t) => {
       const cost = f.sand_cost ?? 1;
@@ -2408,16 +2478,18 @@ function _renderOffTurnDeck(deck, req, f, hints, ui, squad, actions) {
     const costTxt = a.name === "second_wind" ? `${a.quote.total}s · +1 esc` : `${a.quote.total}s`;
     return `<button class="btn btn-sm btn-teal" data-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${costTxt}) <kbd>U</kbd></button>`;
   });
-  const atks = (f.targets || []).map(
-    (t) => `<button class="btn btn-sm btn-danger" data-act="attack" data-target="${esc(t)}">Opportunist Attack ${esc(t)}</button>`
-  );
+  const atks = (f.targets || []).map((t) => {
+    const minCost = hints.attack_quotes?.[t]?.[0]?.total || 0;
+    return `<button class="btn btn-sm btn-danger" data-act="attack" data-target="${esc(t)}" data-preview-stam="${minCost}">Opportunist Attack ${esc(t)}</button>`;
+  });
   const slipUi = _buildOpportunistSlipControls(f, hints, ui);
   const shots = (f.shots || []).map((t) => {
     const sp = hints.shot_previews?.[t];
+    const firstValid = sp?.quotes?.find((x) => x.aims >= (sp.required || 0)) || sp?.quotes?.[0];
     const lbl = sp?.is_thrown
       ? `Opportunist Throw ${sp.weapon_name || "weapon"} → ${t}`
       : `Opportunist Shoot ${t}`;
-    return `<button class="btn btn-sm btn-primary" data-act="shoot" data-target="${esc(t)}">${esc(lbl)}</button>`;
+    return `<button class="btn btn-sm btn-primary" data-act="shoot" data-target="${esc(t)}" data-preview-stam="${firstValid?.total || 0}">${esc(lbl)}</button>`;
   });
   const sands = (f.sand_targets || []).map((t) => {
     const cost = f.sand_cost ?? 1;
@@ -2513,20 +2585,22 @@ function _renderHoldsDeck(deck, req, f, hints, ui, tactical, actions) {
   const reachStepper = f.allow_reach_hold
     ? `<div class="stepper-box" title="Hold the Line: cover every enemy in your entire reach instead of individual targets">
         <span><strong>Entire Reach</strong>:</span>
-        <button class="btn btn-sm" id="hold-reach-dec" ${reachVal <= 0 ? "disabled" : ""}>−</button>
+        <button class="btn btn-sm" id="hold-reach-dec" data-preview-stam="${Math.max(0, reachVal - 1)}" ${reachVal <= 0 ? "disabled" : ""}>−</button>
         <strong>${reachVal}</strong>
-        <button class="btn btn-sm" id="hold-reach-inc" ${reachVal >= maxStam ? "disabled" : ""}>+</button>
+        <button class="btn btn-sm" id="hold-reach-inc" data-preview-stam="${Math.min(maxStam, reachVal + 1)}" ${reachVal >= maxStam ? "disabled" : ""}>+</button>
       </div>`
     : "";
   const steppers = (f.targets || []).map((tid) => {
     const n = reachVal > 0 ? 0 : draft[tid] || 0;
     const isAlly = allySet.has(tid);
     const lbl = isAlly ? `${esc(tid)} <small>(Ally · Shield Wall)</small>` : esc(tid);
+    const decPreview = Math.max(0, indivUsed - 1);
+    const incPreview = Math.min(maxStam, (reachVal > 0 ? 0 : indivUsed) + 1);
     return `<div class="stepper-box" ${isAlly ? 'title="Shield Wall: hold stamina on an ally to lend 1–2 Step-4 shield blocks"' : ""}>
       <span>${lbl}:</span>
-      <button class="btn btn-sm" data-hold-dec="${esc(tid)}" ${n <= 0 ? "disabled" : ""}>−</button>
+      <button class="btn btn-sm" data-hold-dec="${esc(tid)}" data-preview-stam="${decPreview}" ${n <= 0 ? "disabled" : ""}>−</button>
       <strong>${n}</strong>
-      <button class="btn btn-sm" data-hold-inc="${esc(tid)}" ${rem <= 0 && reachVal === 0 ? "disabled" : ""}>+</button>
+      <button class="btn btn-sm" data-hold-inc="${esc(tid)}" data-preview-stam="${incPreview}" ${rem <= 0 && reachVal === 0 ? "disabled" : ""}>+</button>
     </div>`;
   });
 
@@ -2599,19 +2673,27 @@ function _renderAvoidDeck(deck, req, f, hints, ui, actions) {
         : `${info.total}s`
       : "";
     const sel = chosen.has(eid);
-    return `<button class="option-card ${sel ? "selected" : ""}" data-avoid-toggle="${esc(eid)}" data-preview-stam="${info?.total || 0}">
+    const nextSelCost = Math.max(0, sel ? selectedCost - (info?.total || 0) : selectedCost + (info?.total || 0));
+    const nextMaxHp = tfStr > 0 && nextSelCost > 0 ? Math.min(maxHp, Math.ceil(nextSelCost / tfStr)) : 0;
+    const nextHp = Math.min(nextMaxHp, hpPay);
+    const nextStam = Math.max(0, nextSelCost - nextHp * tfStr);
+    return `<button class="option-card ${sel ? "selected" : ""}" data-avoid-toggle="${esc(eid)}" data-preview-stam="${nextStam}" data-preview-hp="${nextHp}">
       <span class="opt-main">${sel ? "✓ " : ""}${esc(eid)}</span>
       <span class="opt-sub">${esc(costTxt)}</span>
     </button>`;
   });
 
+  const decHp = Math.max(0, hpPay - 1);
+  const decStam = Math.max(0, selectedCost - decHp * tfStr);
+  const incHp = Math.min(maxUsefulHp, hpPay + 1);
+  const incStam = Math.max(0, selectedCost - incHp * tfStr);
   const tfHtml =
     tfStr > 0 && maxHp > 0
       ? `<div class="stepper-box" title="Tear Free: each 1 HP covers up to ${tfStr} stamina (ends your holds; min 1 HP)">
           <span>Tear Free HP (1HP=${tfStr}s):</span>
-          <button class="btn btn-sm" id="tf-hp-dec" ${hpPay <= 0 ? "disabled" : ""}>−</button>
+          <button class="btn btn-sm" id="tf-hp-dec" data-preview-stam="${decStam}" data-preview-hp="${decHp}" ${hpPay <= 0 ? "disabled" : ""}>−</button>
           <strong>${hpPay}</strong>
-          <button class="btn btn-sm" id="tf-hp-inc" ${hpPay >= maxUsefulHp ? "disabled" : ""}>+</button>
+          <button class="btn btn-sm" id="tf-hp-inc" data-preview-stam="${incStam}" data-preview-hp="${incHp}" ${hpPay >= maxUsefulHp ? "disabled" : ""}>+</button>
         </div>`
       : "";
 
@@ -2632,7 +2714,7 @@ function _renderAvoidDeck(deck, req, f, hints, ui, actions) {
     <div class="deck-row">
       ${chips.join("")}
       ${tfHtml}
-      <button class="btn btn-sm btn-primary" id="avoid-confirm" data-preview-stam="${stamDue}">${primaryLabel} <kbd>Space</kbd></button>
+      <button class="btn btn-sm btn-primary" id="avoid-confirm" data-preview-stam="${stamDue}" data-preview-hp="${hpPay}">${primaryLabel} <kbd>Space</kbd></button>
       <button class="btn btn-sm" id="avoid-all" data-preview-stam="${hints.avoid_costs?.all_total ?? 0}">Pay All (${hints.avoid_costs?.all_total ?? "?"}s) <kbd>A</kbd></button>
     </div>`;
 
@@ -2726,7 +2808,7 @@ function _renderTakeOADeck(deck, req, f, hints, ui, actions) {
       const dmg = dmgs[idx];
       const useHeldAttr = canChooseHold ? ` data-oa-use-held="${split.useHeld}"` : "";
       cards.push(
-        `<button class="option-card" data-oa-w="${esc(opt.weapon)}" data-oa-k="${k}"${useHeldAttr} data-preview-stam="${split.readySpend}">
+        `<button class="option-card" data-oa-w="${esc(opt.weapon)}" data-oa-k="${k}"${useHeldAttr} data-preview-stam="${split.readySpend}" data-preview-held="${split.useHeld}">
           <span class="opt-main">${esc(opt.name)} · ${k} step${k > 1 ? "s" : ""} ${keyBadge}</span>
           <span class="opt-sub">${q.total} stam (${q.parts.join("+")})${splitTxt}</span>
           ${dmg ? `<span class="opt-dmg">${esc(fmtDmg(dmg))}</span>` : ""}
@@ -2903,7 +2985,8 @@ function _renderAbilityDeck(deck, req, f, hints, actions) {
     const baseName = o.name.split(":")[0];
     const note = ABILITY_NOTES[o.name] || ABILITY_NOTES[baseName] ? ` · ${ABILITY_NOTES[o.name] || ABILITY_NOTES[baseName]}` : "";
     const costLbl = _abilityCostLabel(o, fMap);
-    return `<button class="option-card" data-abil="${esc(o.name)}" data-preview-stam="${o.quote.total}">
+    const heldCost = _abilityHeldCost(o, fMap);
+    return `<button class="option-card" data-abil="${esc(o.name)}" data-preview-stam="${o.quote.total}" data-preview-held="${heldCost}">
       <span class="opt-main">${esc(abilLabel(baseName))} <kbd>${i + 1}</kbd></span>
       <span class="opt-sub">${esc(costLbl)}${esc(note)}</span>
     </button>`;

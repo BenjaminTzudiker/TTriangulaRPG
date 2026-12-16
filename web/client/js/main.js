@@ -42,7 +42,9 @@ const ui = {
   coverData: null,
   altHeld: false,
   hoveredRosterUnit: null,
-  hoverPreview: null, // { who, stamCost, hpLoss }
+  hoverPreview: null, // { who, stamCost, heldCost, hpLoss }
+  _deckHoverPreview: null,
+  _boardHoverPreview: null,
   draftPath: [],
   draftSlipTarget: null,
   draftSlipAction: "attack",
@@ -181,6 +183,8 @@ function resetDraftsForPrompt(snap) {
   lastPromptKey = key;
   promptStartedAt = performance.now();
   ui.hoverPreview = null;
+  ui._deckHoverPreview = null;
+  ui._boardHoverPreview = null;
   ui.draftPath = [];
   ui.draftSlipTarget = null;
   ui.draftSlipAction = "attack";
@@ -462,17 +466,33 @@ const actions = {
     redraw();
   },
 
-  setHoverPreview(next) {
+  setHoverPreview(next, source = "deck") {
+    const clean =
+      next && (next.stamCost || next.heldCost || next.hpLoss)
+        ? {
+            who: next.who,
+            stamCost: Number(next.stamCost || 0),
+            heldCost: Number(next.heldCost || 0),
+            hpLoss: Number(next.hpLoss || 0),
+          }
+        : null;
+    if (source === "board") {
+      ui._boardHoverPreview = clean;
+    } else {
+      ui._deckHoverPreview = clean;
+    }
+    const effective = ui._deckHoverPreview || ui._boardHoverPreview || null;
     const prev = ui.hoverPreview;
     const same =
-      prev === next ||
+      prev === effective ||
       (prev &&
-        next &&
-        prev.who === next.who &&
-        prev.stamCost === next.stamCost &&
-        prev.hpLoss === next.hpLoss);
+        effective &&
+        prev.who === effective.who &&
+        prev.stamCost === effective.stamCost &&
+        prev.heldCost === effective.heldCost &&
+        prev.hpLoss === effective.hpLoss);
     if (same) return;
-    ui.hoverPreview = next;
+    ui.hoverPreview = effective;
     // Update only the Canvas + Roster bars so Command Deck buttons never flicker on hover!
     if (snapshot) {
       board.setState(snapshot, ui);
@@ -636,7 +656,7 @@ async function refreshCoverOverlay(hoverCell = null) {
 }
 
 const board = new TacticalBoard(els.canvas, els.canvasTooltip, {
-  onHoverPreview: (preview) => actions.setHoverPreview(preview),
+  onHoverPreview: (preview) => actions.setHoverPreview(preview, "board"),
   onHoverCell: (cell) => {
     if (ui.showCover) refreshCoverOverlay(cell);
   },
@@ -818,6 +838,8 @@ function applySnapshot(next) {
   }
   snapshot = next;
   ui.hoverPreview = null;
+  ui._deckHoverPreview = null;
+  ui._boardHoverPreview = null;
   resetDraftsForPrompt(next);
   playEventAudio(next);
   syncAiWatchdog(next);

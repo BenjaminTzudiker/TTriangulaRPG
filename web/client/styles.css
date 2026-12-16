@@ -953,7 +953,7 @@ kbd {
 
 .bar-row {
   display: grid;
-  grid-template-columns: 36px 1fr 48px;
+  grid-template-columns: 34px 1fr auto;
   align-items: center;
   gap: 6px;
   font-family: var(--mono);
@@ -978,6 +978,11 @@ kbd {
 .bar-track.is-negative {
   background: #1b0a10;
   border-color: rgba(232, 42, 108, 0.45);
+}
+
+.bar-track.is-previewing {
+  border-color: rgba(255, 177, 66, 0.92);
+  box-shadow: 0 0 6px rgba(255, 177, 66, 0.45);
 }
 
 .bar-fill-hp {
@@ -1045,6 +1050,18 @@ kbd {
   height: 100%;
 }
 
+.bar-fill-held-spend {
+  background: repeating-linear-gradient(
+    -45deg,
+    #ff7979,
+    #ff7979 3px,
+    #d63031 3px,
+    #d63031 6px
+  );
+  height: 100%;
+  animation: pulsePreview 0.85s ease-in-out infinite alternate;
+}
+
 .bar-fill-ret {
   background: linear-gradient(90deg, #6d5bb8, #9c88ee);
   height: 100%;
@@ -1071,6 +1088,7 @@ kbd {
 }
 
 .bar-val {
+  min-width: 48px;
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

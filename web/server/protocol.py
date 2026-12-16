@@ -2015,20 +2015,24 @@ def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
                 for tid in tgts:
                     sand_by_target.setdefault(tid, []).append([cell[0], cell[1]])
             hints["opportunist_sand_slip_by_target"] = sand_by_target
+        shot_slip_targets_all: list[str] = []
         if req.opportunist_shot_slip_targets:
             shot_by_target: dict[str, list[list[int]]] = {}
             for cell, tgts in sorted(req.opportunist_shot_slip_targets.items()):
                 for tid in tgts:
                     shot_by_target.setdefault(tid, []).append([cell[0], cell[1]])
+                    if tid not in shot_slip_targets_all:
+                        shot_slip_targets_all.append(tid)
             hints["opportunist_shot_slip_by_target"] = shot_by_target
         all_melee_targets = tuple(dict.fromkeys([*req.targets, *slip_targets_all]))
         if all_melee_targets:
             hints["attack_quotes"] = _attack_quotes_hint(
                 obs, all_melee_targets, rules, max_spend=req.opportunist_budget
             )
-        if req.shots:
+        all_shot_targets = tuple(dict.fromkeys([*req.shots, *shot_slip_targets_all]))
+        if all_shot_targets:
             hints["shot_previews"] = _shot_previews_hint(
-                obs, req.shots, rules, max_spend=req.opportunist_budget
+                obs, all_shot_targets, rules, max_spend=req.opportunist_budget
             )
     elif isinstance(req, HoldRequest):
         hints["ally_targets"] = [t for t in req.targets if obs.view(t).team == obs.me.team]

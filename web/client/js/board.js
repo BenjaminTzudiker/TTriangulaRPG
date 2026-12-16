@@ -68,6 +68,7 @@ export class TacticalBoard {
     this.floatNextAt = new Map(); // unitId -> timestamp (ms)
     this.lastEventCount = 0;
     this._lastHoverCellKey = null;
+    this._wasInCanvas = false;
 
     this._bindEvents();
     this._resizeObserver = new ResizeObserver(() => this._resize());
@@ -544,16 +545,20 @@ export class TacticalBoard {
       }
       const inCanvas = pos.x >= 0 && pos.y >= 0 && pos.x <= this.cssW && pos.y <= this.cssH;
       if (!inCanvas) {
-        this.hoverCell = null;
-        this.hoverUnitId = null;
-        if (this._lastHoverCellKey !== null) {
-          this._lastHoverCellKey = null;
-          this.cb.onHoverCell?.(null);
+        if (this._wasInCanvas) {
+          this._wasInCanvas = false;
+          this.hoverCell = null;
+          this.hoverUnitId = null;
+          if (this._lastHoverCellKey !== null) {
+            this._lastHoverCellKey = null;
+            this.cb.onHoverCell?.(null);
+          }
+          this.cb.onHoverPreview?.(null);
+          this._hideTooltip();
         }
-        this.cb.onHoverPreview?.(null);
-        this._hideTooltip();
         return;
       }
+      this._wasInCanvas = true;
       this.hoverCell = this._pxToCell(pos.x, pos.y);
       const cellKey = this.hoverCell ? keyOf(this.hoverCell[0], this.hoverCell[1]) : null;
       if (cellKey !== this._lastHoverCellKey) {
@@ -774,11 +779,96 @@ export class TacticalBoard {
       lines.push("Drag chip onto an enemy token to set a Hold");
     }
 
-    if (req && this.hoverUnitId) {
+    if (req && req.kind === "turn" && ui.draftSpell) {
+      const ds = ui.draftSpell;
+      const opt = (req.fields?.spells || []).find((o) => o.spell === ds.spell);
+      const sp = req.hints?.spell_previews?.[ds.spell] || {};
+      if (opt) {
+        let baseCost = opt.quote?.total ?? 0;
+        if (sp.variable_steps && (sp.step_quotes || []).length) {
+          const curSteps = Math.max(1, Math.min(opt.max_steps || 1, ds.steps || 1));
+          const curQ = sp.step_quotes.find((q) => q.steps === curSteps) || sp.step_quotes[0];
+          baseCost = curQ?.total ?? baseCost;
+        }
+        let spellCost = baseCost + (opt.sustain || 0);
+        let spellHoverMatch = false;
+        if (this.hoverUnitId && (opt.targets || []).includes(this.hoverUnitId)) {
+          spellHoverMatch = true;
+          if ((opt.max_targets || 1) > 1 && !sp.split_rays) {
+            const chosen = ds.multiTargets || [];
+            const on = chosen.includes(this.hoverUnitId);
+            const nextCount = on ? Math.max(0, chosen.length - 1) : Math.min(opt.max_targets, chosen.length + 1);
+            const extraPer = sp.sustain_extra_per_target || 0;
+            const nextSus = nextCount > 0 ? (opt.sustain || 0) + extraPer * Math.max(0, nextCount - 1) : 0;
+            spellCost = nextCount > 0 ? baseCost + nextSus : 0;
+          }
+          lines.push(`Cast ${opt.name} → ${this.hoverUnitId} (${spellCost} stam)`);
+        } else if (this.hoverCell) {
+          const ck = keyOf(this.hoverCell[0], this.hoverCell[1]);
+          if (sp.center_cells && ck in sp.center_cells) {
+            spellHoverMatch = true;
+            lines.push(`Cast ${opt.name} at (${this.hoverCell[0]},${this.hoverCell[1]}) · ${spellCost} stam`);
+          } else if (sp.line_cells && ck in sp.line_cells) {
+            spellHoverMatch = true;
+            lines.push(`Fire ${opt.name} toward (${this.hoverCell[0]},${this.hoverCell[1]}) · ${spellCost} stam`);
+          } else if (sp.cone_cells && (opt.directions || []).length) {
+            const meU = (this.snapshot?.combatants || []).find((u) => u.id === req.who);
+            const mp = meU?.pos;
+            if (mp) {
+              const dx = Math.sign(this.hoverCell[0] - mp[0]);
+              const dy = Math.sign(this.hoverCell[1] - mp[1]);
+              if (`${dx},${dy}` in sp.cone_cells) {
+                spellHoverMatch = true;
+                lines.push(`Cast ${opt.name} cone · ${spellCost} stam`);
+              }
+            }
+          } else if (
+            opt.wall_valid &&
+            (sp.wall_eligible_cells || []).some((c) => c[0] === this.hoverCell[0] && c[1] === this.hoverCell[1])
+          ) {
+            spellHoverMatch = true;
+            lines.push(`Place ${opt.name} square (${this.hoverCell[0]},${this.hoverCell[1]}) · ${spellCost} stam`);
+          }
+        }
+        if (spellHoverMatch) {
+          interactive = true;
+          moveHoverPreview = { who: req.who, stamCost: spellCost, heldCost: 0, hpLoss: 0 };
+        }
+      }
+    }
+
+    if (!moveHoverPreview && req && req.kind === "turn" && this.hoverCell && (this.snapshot?.barriers || []).length) {
+      const bar = (this.snapshot.barriers || []).find(
+        (b) => b.hp > 0 && (b.cells || []).some((c) => c[0] === this.hoverCell[0] && c[1] === this.hoverCell[1])
+      );
+      if (bar) {
+        const meleeOk = (req.fields?.barrier_targets || []).includes(bar.id);
+        const rangedOk = (req.fields?.ranged_barrier_targets || []).includes(bar.id);
+        if (meleeOk || rangedOk) {
+          const bq = req.hints?.barrier_quotes?.[bar.id];
+          const q0 = meleeOk ? bq?.melee?.[0] : bq?.ranged?.[0];
+          interactive = true;
+          lines.push(
+            `Attack Wall ${bar.id} (${bar.hp}/${bar.hp_max} HP${q0 ? ` · ${q0.total} stam` : ""})`
+          );
+          if (q0) {
+            moveHoverPreview = { who: req.who, stamCost: q0.total, heldCost: 0, hpLoss: 0 };
+          }
+        }
+      }
+    }
+
+    if (!moveHoverPreview && req && this.hoverUnitId) {
       const f = req.fields || {};
       if (req.kind === "holds" && (f.targets || []).includes(this.hoverUnitId)) {
         interactive = true;
+        const maxStam = f.stamina || 0;
+        const used = Object.values(ui.draftHolds || {}).reduce((a, b) => a + b, 0);
+        const nextUsed = Math.min(maxStam, used + 1);
         lines.push(`Click to Hold +1 on ${this.hoverUnitId} (right-click -1)`);
+        if (nextUsed > 0) {
+          moveHoverPreview = { who: req.who, stamCost: nextUsed, heldCost: 0, hpLoss: 0 };
+        }
       } else if ((f.targets || []).includes(this.hoverUnitId)) {
         interactive = true;
         const q = req.hints?.attack_quotes?.[this.hoverUnitId];
@@ -786,9 +876,17 @@ export class TacticalBoard {
           const d0 = q[0].damage;
           const dmgTxt = d0 ? ` · avg ${d0.avg} (${d0.min}–${d0.max})` : "";
           lines.push(`Attack ${this.hoverUnitId} (1 step: ${q[0].total} stam${dmgTxt})`);
-          moveHoverPreview = { who: req.who, stamCost: q[0].total, hpLoss: 0 };
+          moveHoverPreview = { who: req.who, stamCost: q[0].total, heldCost: 0, hpLoss: 0 };
         } else {
           lines.push(`Attack ${this.hoverUnitId}`);
+        }
+      } else if (req.kind === "off_turn" && req.hints?.opportunist_slip_by_target?.[this.hoverUnitId]?.length) {
+        interactive = true;
+        const q = req.hints?.attack_quotes?.[this.hoverUnitId];
+        const q0 = q?.[0];
+        lines.push(`Slip → Attack ${this.hoverUnitId}${q0 ? ` (1 step: ${q0.total} stam)` : ""}`);
+        if (q0) {
+          moveHoverPreview = { who: req.who, stamCost: q0.total, heldCost: 0, hpLoss: 0 };
         }
       } else if ((f.shots || []).includes(this.hoverUnitId)) {
         interactive = true;
@@ -801,10 +899,45 @@ export class TacticalBoard {
           if (q0) {
             const dmgTxt = q0.damage ? ` · avg ${q0.damage.avg} (${q0.damage.min}–${q0.damage.max})` : "";
             lines.push(`${q0.aims} aim: ${q0.total} stam${dmgTxt}`);
-            moveHoverPreview = { who: req.who, stamCost: q0.total, hpLoss: 0 };
+            moveHoverPreview = { who: req.who, stamCost: q0.total, heldCost: 0, hpLoss: 0 };
           }
         } else {
           lines.push(`Shoot ${this.hoverUnitId}`);
+        }
+      } else if ((f.help_targets || []).includes(this.hoverUnitId)) {
+        interactive = true;
+        const helpCost = req.hints?.help_cost ?? 2;
+        lines.push(`Help ${this.hoverUnitId} (${helpCost} stam)`);
+        moveHoverPreview = { who: req.who, stamCost: helpCost, heldCost: 0, hpLoss: 0 };
+      }
+    }
+
+    if (!moveHoverPreview && req && this.hoverCell && req.kind === "off_turn" && ui.draftSlipTarget) {
+      const slipAct = ui.draftSlipAction || "attack";
+      const slipMap =
+        slipAct === "shoot"
+          ? req.hints?.opportunist_shot_slip_by_target
+          : slipAct === "sand"
+          ? req.hints?.opportunist_sand_slip_by_target
+          : req.hints?.opportunist_slip_by_target;
+      const slipCells = slipMap?.[ui.draftSlipTarget] || [];
+      if (slipCells.some((d) => d[0] === this.hoverCell[0] && d[1] === this.hoverCell[1])) {
+        interactive = true;
+        let cost = 0;
+        if (slipAct === "attack") {
+          cost = req.hints?.attack_quotes?.[ui.draftSlipTarget]?.[0]?.total || 0;
+        } else if (slipAct === "shoot") {
+          const sp = req.hints?.shot_previews?.[ui.draftSlipTarget];
+          const q0 = sp?.quotes?.find((x) => x.aims >= (sp.required || 0)) || sp?.quotes?.[0];
+          cost = q0?.total || 0;
+        } else if (slipAct === "sand") {
+          cost = req.fields?.sand_cost ?? 1;
+        }
+        lines.push(
+          `Slip to (${this.hoverCell[0]},${this.hoverCell[1]}) & ${slipAct} ${ui.draftSlipTarget}${cost ? ` (${cost} stam)` : ""}`
+        );
+        if (cost > 0) {
+          moveHoverPreview = { who: req.who, stamCost: cost, heldCost: 0, hpLoss: 0 };
         }
       }
     }
@@ -817,7 +950,7 @@ export class TacticalBoard {
       }
     }
 
-    if (req && this.hoverCell && req.fields?.moves) {
+    if (!moveHoverPreview && req && this.hoverCell && req.fields?.moves) {
       const moves = req.fields.moves;
       const k = keyOf(this.hoverCell[0], this.hoverCell[1]);
       if (moves.destinations && k in moves.destinations) {
@@ -826,7 +959,7 @@ export class TacticalBoard {
         if (path && path.length) {
           const steps = path.length;
           const cost = moves.price_by_length?.[steps] ?? 0;
-          moveHoverPreview = { who: req.who, stamCost: cost, hpLoss: 0 };
+          moveHoverPreview = { who: req.who, stamCost: cost, heldCost: 0, hpLoss: 0 };
           const oas = tactical ? this._countPathOAs(moves.start, path, req.hints?.threat_map) : 0;
           const oaStr = oas > 0 ? ` · ⚠ ${oas} OA trigger${oas > 1 ? "s" : ""}` : "";
           lines.push(`Move (${this.hoverCell[0]},${this.hoverCell[1]}): ${steps} sq · ${cost} stam${oaStr}`);
@@ -2431,12 +2564,14 @@ export class TacticalBoard {
       }
 
       // Miniature HP + 3-state Stamina bars directly below active or incapacitated tokens
-      if ((active || u.status === "incapacitated") && this.tile >= 24) {
-        const bw = Math.max(24, this.tile * 0.8);
+      if ((active || u.status === "incapacitated") && this.tile >= 16) {
+        const barH = this.tile >= 24 ? 4 : 3;
+        const bw = Math.max(22, this.tile * 0.84);
         const bx = c.x - bw / 2;
         const by = c.y + r + 3;
         const hpLoss = preview && preview.who === u.id ? preview.hpLoss || 0 : 0;
         const stamSpend = preview && preview.who === u.id ? preview.stamCost || 0 : 0;
+        const heldSpend = preview && preview.who === u.id ? preview.heldCost || 0 : 0;
         const pulse = 0.68 + 0.32 * Math.sin(now / 180);
 
         // HP bar with hover injury preview; below 0 HP climbs back up toward -Max HP (death)
@@ -2448,47 +2583,59 @@ export class TacticalBoard {
           const negLossW =
             hpLoss > 0 ? bw * Math.max(0, Math.min(1 - negNow / deathAbs, hpLoss / deathAbs)) : 0;
           ctx.fillStyle = "rgba(44, 10, 20, 0.9)";
-          ctx.fillRect(bx, by, bw, 4);
+          ctx.fillRect(bx, by, bw, barH);
           if (negW > 0) {
             ctx.fillStyle = u.dying
               ? `rgba(232, 42, 108, ${0.72 + 0.28 * pulse})`
               : "#c9854a";
-            ctx.fillRect(bx, by, negW, 4);
+            ctx.fillRect(bx, by, negW, barH);
           }
           if (negLossW > 0) {
-            ctx.fillStyle = `rgba(255, 177, 66, ${pulse})`;
-            ctx.fillRect(bx + negW, by, negLossW, 4);
+            ctx.fillStyle = `rgba(255, 185, 66, ${pulse})`;
+            ctx.fillRect(bx + negW, by, negLossW, barH);
           }
-          ctx.strokeStyle = u.dying ? "rgba(255, 82, 130, 0.7)" : "rgba(201, 133, 74, 0.55)";
-          ctx.lineWidth = 0.8;
-          ctx.strokeRect(bx, by, bw, 4);
+          ctx.strokeStyle =
+            hpLoss > 0
+              ? `rgba(255, 185, 66, ${0.68 + 0.32 * pulse})`
+              : u.dying
+              ? "rgba(255, 82, 130, 0.7)"
+              : "rgba(201, 133, 74, 0.55)";
+          ctx.lineWidth = hpLoss > 0 ? 1.2 : 0.8;
+          ctx.strokeRect(bx - (hpLoss > 0 ? 0.5 : 0), by - (hpLoss > 0 ? 0.5 : 0), bw + (hpLoss > 0 ? 1 : 0), barH + (hpLoss > 0 ? 1 : 0));
         } else {
           ctx.fillStyle = "rgba(0,0,0,0.8)";
-          ctx.fillRect(bx, by, bw, 4);
+          ctx.fillRect(bx, by, bw, barH);
           const hpRem = Math.max(0, u.hp - hpLoss);
           const hpRemW = bw * Math.max(0, Math.min(1, hpRem / hpMax));
           const hpLossW = bw * Math.max(0, Math.min(1 - hpRem / hpMax, Math.min(Math.max(0, u.hp), hpLoss) / hpMax));
           ctx.fillStyle = "#e85454";
-          ctx.fillRect(bx, by, hpRemW, 4);
+          ctx.fillRect(bx, by, hpRemW, barH);
           if (hpLossW > 0) {
-            ctx.fillStyle = `rgba(255, 177, 66, ${pulse})`;
-            ctx.fillRect(bx + hpRemW, by, hpLossW, 4);
+            ctx.fillStyle = `rgba(255, 185, 66, ${pulse})`;
+            ctx.fillRect(bx + hpRemW, by, hpLossW, barH);
+            ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+            ctx.fillRect(bx + hpRemW, by, 1, barH);
+          }
+          if (hpLoss > 0) {
+            ctx.strokeStyle = `rgba(255, 185, 66, ${0.68 + 0.32 * pulse})`;
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, barH + 1);
           }
         }
 
         // Stamina bar scaled to full-HP max stamina, with spend preview & injured-cap zone.
         // At 0 HP or lower, mark the entire stamina bar as injured capacity.
-        const sy = by + 5;
+        const sy = by + barH + 1;
         ctx.fillStyle = "rgba(0,0,0,0.8)";
-        ctx.fillRect(bx, sy, bw, 4);
+        ctx.fillRect(bx, sy, bw, barH);
         const sFull = Math.max(1, u.stamina_max_full || u.stamina_max);
         const sCurMax = Math.max(0, Math.min(sFull, u.stamina_max));
         const downByHp = u.hp <= 0;
         if (downByHp) {
           ctx.fillStyle = "#7a1f2b";
-          ctx.fillRect(bx, sy, bw, 4);
+          ctx.fillRect(bx, sy, bw, barH);
           ctx.fillStyle = "rgba(255, 110, 110, 0.72)";
-          ctx.fillRect(bx, sy, 1, 4);
+          ctx.fillRect(bx, sy, 1, barH);
         } else {
           const sustainTotal =
             u.sustain_total || (u.sustained || []).reduce((a, s) => a + (s.sustain_cost || 0), 0);
@@ -2498,31 +2645,53 @@ export class TacticalBoard {
             sustainTotal;
           const retTotal = u.returning || 0;
           const readyRem = Math.max(0, u.stamina - stamSpend);
-          const spendShown = Math.min(u.stamina, stamSpend);
+          const spendShown = Math.min(Math.max(0, u.stamina), stamSpend);
+          const heldRem = Math.max(0, heldTotal - heldSpend);
+          const heldSpendShown = Math.min(Math.max(0, heldTotal), heldSpend);
           const wReady = bw * Math.max(0, Math.min(1, readyRem / sFull));
           const wSpend = bw * Math.max(0, Math.min(1 - readyRem / sFull, spendShown / sFull));
-          const wHeld = bw * Math.max(0, Math.min(1 - u.stamina / sFull, heldTotal / sFull));
-          const wRet = bw * Math.max(0, Math.min(1 - (u.stamina + heldTotal) / sFull, retTotal / sFull));
+          const wHeldRem = bw * Math.max(0, Math.min(1 - (readyRem + spendShown) / sFull, heldRem / sFull));
+          const wHeldSpend =
+            bw * Math.max(0, Math.min(1 - (readyRem + spendShown + heldRem) / sFull, heldSpendShown / sFull));
+          const wRet = bw * Math.max(0, Math.min(1 - (readyRem + spendShown + heldTotal) / sFull, retTotal / sFull));
 
           ctx.fillStyle = "#38d9c0";
-          ctx.fillRect(bx, sy, wReady, 4);
+          ctx.fillRect(bx, sy, wReady, barH);
           if (wSpend > 0) {
-            ctx.fillStyle = `rgba(255, 159, 67, ${pulse})`;
-            ctx.fillRect(bx + wReady, sy, wSpend, 4);
+            ctx.fillStyle = `rgba(255, 177, 66, ${pulse})`;
+            ctx.fillRect(bx + wReady, sy, wSpend, barH);
+            ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+            ctx.fillRect(bx + wReady, sy, 1, barH);
           }
-          ctx.fillStyle = "#f0b443";
-          ctx.fillRect(bx + wReady + wSpend, sy, wHeld, 4);
-          ctx.fillStyle = "#9580e8";
-          ctx.fillRect(bx + wReady + wSpend + wHeld, sy, wRet, 4);
+          if (wHeldRem > 0) {
+            ctx.fillStyle = "#f0b443";
+            ctx.fillRect(bx + wReady + wSpend, sy, wHeldRem, barH);
+          }
+          if (wHeldSpend > 0) {
+            ctx.fillStyle = `rgba(255, 107, 107, ${pulse})`;
+            ctx.fillRect(bx + wReady + wSpend + wHeldRem, sy, wHeldSpend, barH);
+            ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+            ctx.fillRect(bx + wReady + wSpend + wHeldRem, sy, 1, barH);
+          }
+          if (wRet > 0) {
+            ctx.fillStyle = "#9580e8";
+            ctx.fillRect(bx + wReady + wSpend + wHeldRem + wHeldSpend, sy, wRet, barH);
+          }
 
           // Injured lost max-stamina capacity at the right end of the bar
           const lostCap = Math.max(0, sFull - sCurMax);
           if (lostCap > 0) {
             const wLost = bw * (lostCap / sFull);
             ctx.fillStyle = "#6c1f29";
-            ctx.fillRect(bx + bw - wLost, sy, wLost, 4);
+            ctx.fillRect(bx + bw - wLost, sy, wLost, barH);
             ctx.fillStyle = "rgba(255, 110, 110, 0.7)";
-            ctx.fillRect(bx + bw - wLost, sy, 1, 4);
+            ctx.fillRect(bx + bw - wLost, sy, 1, barH);
+          }
+
+          if (stamSpend > 0 || heldSpend > 0) {
+            ctx.strokeStyle = `rgba(255, 177, 66, ${0.68 + 0.32 * pulse})`;
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(bx - 0.5, sy - 0.5, bw + 1, barH + 1);
           }
         }
       }

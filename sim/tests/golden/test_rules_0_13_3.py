@@ -87,7 +87,7 @@ def _archer() -> Build:
 
 
 def test_v0_13_3_hold_spend_choice_preset() -> None:
-    assert BASELINE == "v0.13.5"
+    assert BASELINE == "v0.14.0"
     v132 = preset("v0.13.2")
     v133 = preset("v0.13.3")
     assert not v132.opportunity.allows_hold_spend_choice()

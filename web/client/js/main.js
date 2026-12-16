@@ -11,7 +11,7 @@ import { TabletopView } from "./tabletop_view.js";
 
 const DEFAULT_MATCH_SPEC = {
   name: "custom-chokepoint-clash",
-  ruleset: "v0.13.5",
+  ruleset: "v0.14.0",
   map: "chokepoint",
   seed: 42,
   combatants: [
@@ -58,6 +58,9 @@ const ui = {
   draftAvoid: [],
   draftOaHeldCap: null,
   draftTearFreeHp: 0,
+  draftSpell: null,
+  draftDropSustains: [],
+  draftUnshaken: null,
   draftBlock: null,
   showManualBlocks: false,
   helpOpen: false,
@@ -193,6 +196,9 @@ function resetDraftsForPrompt(snap) {
   ui.draftAvoid = [];
   ui.draftOaHeldCap = null;
   ui.draftTearFreeHp = 0;
+  ui.draftSpell = null;
+  ui.draftDropSustains = [];
+  ui.draftUnshaken = null;
   ui.showManualBlocks = false;
   ui.draftBlock =
     effReq?.kind === "blocks" ? { perfect: effReq.fields.free_perfect || 0, grazing: 0 } : null;
@@ -256,7 +262,11 @@ function playEventAudio(snap) {
       sfx.blockParry();
       return;
     }
-    if (e.event === "AttackRolled") {
+    if (e.event === "SpellDeclared" || e.event === "BarrierCreated") {
+      sfx.spellCast();
+      return;
+    }
+    if (e.event === "AttackRolled" || e.event === "MentalRolled") {
       sfx.diceRoll();
       return;
     }
@@ -565,6 +575,10 @@ const actions = {
     els.helpModal.classList.toggle("hidden", !ui.helpOpen);
   },
 
+  syncBoardOnly() {
+    if (snapshot) board.setState(snapshot, ui);
+  },
+
   rerender() {
     redraw();
   },
@@ -661,6 +675,92 @@ const board = new TacticalBoard(els.canvas, els.canvasTooltip, {
     );
   },
   onClickShootTarget: (tid) => actions.submit({ action: "shoot", target: tid }),
+  onClickSpellTarget: (tid) => {
+    const ds = ui.draftSpell;
+    if (!ds) return;
+    const req = getActiveRequest(snapshot);
+    const opt = (req?.fields?.spells || []).find((o) => o.spell === ds.spell);
+    const sp = req?.hints?.spell_previews?.[ds.spell] || {};
+    if (!opt) return;
+    if (sp.split_rays > 0 && ds.splitMode) {
+      const arr = [...(ds.splitTargets || [])];
+      if (arr.length < 3) {
+        arr.push(tid);
+        ds.splitTargets = arr;
+        redraw();
+      }
+      return;
+    }
+    if ((opt.max_targets || 1) > 1) {
+      const arr = [...(ds.multiTargets || [])];
+      const idx = arr.indexOf(tid);
+      if (idx >= 0) arr.splice(idx, 1);
+      else if (arr.length < opt.max_targets) arr.push(tid);
+      ds.multiTargets = arr;
+      redraw();
+      return;
+    }
+    const payload = { action: "cast_spell", spell: ds.spell, targets: [tid] };
+    if (ds.steps && ds.steps > 1) payload.steps = ds.steps;
+    actions.submit(payload);
+  },
+  onClickSpellCenter: (cell) => {
+    const ds = ui.draftSpell;
+    if (!ds) return;
+    const payload = { action: "cast_spell", spell: ds.spell, center: cell };
+    if (ds.evokerProtect?.length) payload.evoker_protect = ds.evokerProtect;
+    actions.submit(payload);
+  },
+  onClickSpellLine: (cell) => {
+    const ds = ui.draftSpell;
+    if (!ds) return;
+    const payload = { action: "cast_spell", spell: ds.spell, line_target: cell };
+    if (ds.evokerProtect?.length) payload.evoker_protect = ds.evokerProtect;
+    actions.submit(payload);
+  },
+  onClickSpellCone: (dir) => {
+    const ds = ui.draftSpell;
+    if (!ds) return;
+    const payload = { action: "cast_spell", spell: ds.spell, direction: dir };
+    if (ds.evokerProtect?.length) payload.evoker_protect = ds.evokerProtect;
+    actions.submit(payload);
+  },
+  onClickSpellWallCell: (cell) => {
+    const ds = ui.draftSpell;
+    if (!ds) return;
+    const arr = [...(ds.wallCells || [])];
+    const idx = arr.findIndex((c) => c[0] === cell[0] && c[1] === cell[1]);
+    if (idx >= 0) {
+      arr.splice(idx, 1);
+      ds.wallCells = arr;
+      sfx.stepClick();
+      redraw();
+      return;
+    }
+    if (arr.length >= 3) {
+      showToast("Force Wall is 3 squares — click a selected square to remove or click Raise", "info");
+      return;
+    }
+    arr.push(cell);
+    ds.wallCells = arr;
+    sfx.stepClick();
+    redraw();
+  },
+  onClickBarrier: (bid, meleeOk) => {
+    const req = getActiveRequest(snapshot);
+    const bq = req?.hints?.barrier_quotes?.[bid];
+    if (meleeOk) {
+      actions.submit({ action: "attack_barrier", barrier_id: bid, steps: 1, ranged: false });
+    } else {
+      actions.submit({
+        action: "attack_barrier",
+        barrier_id: bid,
+        ranged: true,
+        aims: 0,
+        hand: bq?.ranged_hand || "",
+      });
+    }
+  },
   onClickHelpTarget: (tid) => actions.submit({ action: "help", target: tid }),
   onClickForceMoveDest: (dest) => actions.submit({ action: "force_move", dest }),
   onClickHoldTarget: (tid) => actions.adjustHold(tid, 1),

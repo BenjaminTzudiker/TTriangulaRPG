@@ -44,6 +44,19 @@ const ABILITY_NOTES = {
   rogue_core: "act between turns",
   barbarian_core: "refund largest step",
   monk_core: "no perfect-block escalation",
+  wizard_core: "INT casting STAT; 2 free Tier-1 spell categories",
+  cleric_core: "WIL casting STAT; 2 free Tier-1 spell categories",
+  war_caster: "cast 1H spells with weapons in hand (2H at FIN 3)",
+  armored_casting: "reduce armor spellcasting tax by 1 per action",
+  frontline_casting: "reduce armor spellcasting tax by 1 per action (stacks)",
+  evocation_specialist: "Keystone: grant +INT RD vs your AoE spells to chosen creatures",
+  abjuration_specialist: "Keystone: cast & maintain self-wards on allies within INT squares",
+  conjuration_specialist: "Keystone: cast conjuration spells during dash phases (2 + INT cap)",
+  iron_mind: "+1 Mental Armor (WIL 3)",
+  clear_mind: "+1 Mental Armor (INT 3)",
+  guarded_mind: "+1 Mental Armor (CUN 3)",
+  arcane_shield: "+2 MD/RD vs this attack",
+  spellbreak: "+2 Def to all targets (Range 6)",
 };
 
 function esc(s) {
@@ -438,8 +451,9 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
       const sCurMax = Math.max(0, Math.min(sFull, u.stamina_max));
       const downByHp = u.hp <= 0;
       const lostCap = downByHp ? sFull : Math.max(0, sFull - sCurMax);
+      const sustainTotal = u.sustain_total || (u.sustained || []).reduce((a, s) => a + (s.sustain_cost || 0), 0);
       const heldTotal =
-        Object.values(u.holds || {}).reduce((a, b) => a + b, 0) + (u.reach_hold || 0);
+        Object.values(u.holds || {}).reduce((a, b) => a + b, 0) + (u.reach_hold || 0) + sustainTotal;
       const retTotal = u.returning || 0;
 
       const readyRem = downByHp ? 0 : Math.max(0, u.stamina - stamSpend);
@@ -469,6 +483,14 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
       const tags = [
         { text: `MD ${u.melee_defense}`, tip: "melee_defense" },
         { text: `RD ${u.ranged_defense}${u.prone ? "+1" : ""}`, tip: "ranged_defense" },
+        ...(u.mental_defense > 0
+          ? [
+              {
+                text: `MDef ${u.mental_defense}${u.mental_armor ? `/${u.mental_armor}A` : ""}`,
+                tip: "mental_defense",
+              },
+            ]
+          : []),
         { text: `ARM ${u.armor}`, tip: "armor" },
         { text: `MOV ${u.movement}`, tip: "movement" },
         { text: `REC +${u.recovery}`, tip: "recovery" },
@@ -544,6 +566,11 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
           `<span class="status-pill status-off-balance has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="sand_in_the_eyes">🏜 SANDED</span>`
         );
       }
+      if (u.status === "active" && u.rebuke_no_free_move) {
+        statusMarkers.push(
+          `<span class="status-pill status-off-balance has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="rebuke_no_free_move">⛔ NO FREE MOVE</span>`
+        );
+      }
       if (u.dying) {
         statusMarkers.push(
           `<span class="status-pill status-dying has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="hp">⚠ DYING (dead at ${esc(u.hp_death)})</span>`
@@ -571,11 +598,25 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
         })
         .join("");
 
+      const sustainTags = (u.sustained || [])
+        .map((s) => {
+          const spLabel = abilLabel(s.spell_id);
+          const sup = s.suppressed ? " [SUP]" : "";
+          return `<span class="stat-tag sustain-tag has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="sustain:${esc(s.id)}">✦ ${esc(spLabel)}:${s.sustain_cost}s${sup}</span>`;
+        })
+        .join("");
+      const spellTags = (u.spells || [])
+        .map(
+          (sp) =>
+            `<span class="stat-tag spell-tag has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="spell:${esc(sp.id)}">✧ ${esc(sp.name)}</span>`
+        )
+        .join("");
       const reachHoldTag =
         (u.reach_hold || 0) > 0
           ? `<span class="stat-tag hold-tag has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="holds">Hold Reach:${u.reach_hold}</span>`
           : "";
       const holdTags =
+        sustainTags +
         reachHoldTag +
         Object.entries(u.holds || {})
           .filter(([, n]) => n > 0)
@@ -583,7 +624,8 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
             ([tid, n]) =>
               `<span class="stat-tag hold-tag has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="holds">Hold ${esc(tid)}:${n}</span>`
           )
-          .join("");
+          .join("") +
+        spellTags;
       const retTag = retTotal
         ? `<span class="stat-tag has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="stamina">Ret:${retTotal}</span>`
         : "";
@@ -735,9 +777,10 @@ export function renderCombatLog(snap, compact, logEl) {
       let cls = "log-line";
       if (e.event === "RoundStarted") cls += " round";
       else if (e.event === "TurnStarted") cls += " turn";
-      else if (e.event === "Injured" || (e.event === "AttackResolved" && e.injury > 0)) cls += " injury";
-      else if (e.event === "AttackRolled") cls += " roll";
-      else if (e.event.startsWith("Hold")) cls += " hold";
+      else if (e.event === "Injured" || (e.event === "AttackResolved" && e.injury > 0) || e.event === "BarrierDestroyed") cls += " injury";
+      else if (e.event === "AttackRolled" || e.event === "MentalRolled") cls += " roll";
+      else if (e.event.startsWith("Hold") || e.event === "UnshakenPreserved") cls += " hold";
+      else if (e.event.startsWith("Spell") || e.event === "MentalResolved" || e.event.startsWith("Barrier")) cls += " spell";
       else if (e.event === "OpportunityDeclined" || e.event === "OpportunityUnavailable") {
         cls += " oa oa-muted";
       } else if (
@@ -860,7 +903,7 @@ export function renderCommandDeck(snap, ui, els, actions) {
   }
 
   if (kind === "turn") {
-    _renderTurnDeck(deck, req, f, hints, me, ui, actions);
+    _renderTurnDeck(deck, req, f, hints, me, ui, actions, snap);
   } else if (kind === "steps") {
     _renderStepsDeck(deck, req, f, hints, ui, actions, Boolean(pending.must_commit));
   } else if (kind === "aim") {
@@ -880,9 +923,13 @@ export function renderCommandDeck(snap, ui, els, actions) {
   } else if (kind === "react_draw") {
     _renderReactDrawDeck(deck, req, f, actions);
   } else if (kind === "ability") {
-    _renderAbilityDeck(deck, req, f, actions);
+    _renderAbilityDeck(deck, req, f, hints, actions);
   } else if (kind === "force_move") {
     _renderForceMoveDeck(deck, req, f, actions);
+  } else if (kind === "sustain_keep") {
+    _renderSustainKeepDeck(deck, req, f, hints, ui, actions);
+  } else if (kind === "unshaken") {
+    _renderUnshakenDeck(deck, req, f, hints, ui, actions);
   } else {
     deck.innerHTML = `<div class="deck-sub">Unsupported prompt kind: ${esc(kind)}</div>`;
   }
@@ -890,7 +937,165 @@ export function renderCommandDeck(snap, ui, els, actions) {
   _wirePreviewHovers(deck, req.who, actions);
 }
 
-function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
+const DIR_LABELS = {
+  "0,-1": "N",
+  "1,-1": "NE",
+  "1,0": "E",
+  "1,1": "SE",
+  "0,1": "S",
+  "-1,1": "SW",
+  "-1,0": "W",
+  "-1,-1": "NW",
+};
+
+function _renderSpellDraftBar(req, f, hints, me, ui, snap) {
+  const ds = ui.draftSpell;
+  if (!ds) return "";
+  const opt = (f.spells || []).find((o) => o.spell === ds.spell);
+  if (!opt) return "";
+  const sp = hints.spell_previews?.[opt.spell] || {};
+  const units = snap?.combatants || [];
+  const allies = units.filter((u) => u.status === "active" && u.team === me.team);
+
+  const evokerHtml = sp.evoker_specialist
+    ? `<div class="spell-subrow">
+        <span class="preblock-label">Evoker Protect (+${sp.evoker_int || 0} RD):</span>
+        ${allies
+          .map((a) => {
+            const on = (ds.evokerProtect || []).includes(a.id);
+            return `<button class="btn btn-sm ${on ? "btn-teal" : "btn-ghost"}" data-sp-evoker="${esc(a.id)}">${on ? "✓ " : ""}${esc(a.id)}</button>`;
+          })
+          .join("")}
+      </div>`
+    : "";
+
+  let bodyHtml = "";
+  const baseCost = opt.quote?.total ?? 0;
+  const sustainTxt = opt.sustain ? ` + ${opt.sustain} sus` : "";
+
+  if (sp.variable_steps && (sp.step_quotes || []).length) {
+    const curSteps = Math.max(1, Math.min(opt.max_steps || 1, ds.steps || 1));
+    const curQ = sp.step_quotes.find((q) => q.steps === curSteps) || sp.step_quotes[0];
+    const stepBtns = sp.step_quotes
+      .map(
+        (q) =>
+          `<button class="btn btn-sm ${q.steps === curSteps ? "btn-teal" : "btn-ghost"}" data-sp-steps="${q.steps}" data-preview-stam="${q.total}" title="${esc(q.formula)}">${q.steps}s · ${q.total} stam (${esc(q.formula)})</button>`
+      )
+      .join("");
+    const tgtBtns = (opt.targets || [])
+      .map(
+        (tid) =>
+          `<button class="btn btn-sm btn-primary" data-sp-cast-tgt="${esc(tid)}" data-preview-stam="${curQ.total}">→ ${esc(tid)}</button>`
+      )
+      .join("");
+    bodyHtml = `
+      <div class="spell-subrow"><span class="preblock-label">Steps:</span>${stepBtns}</div>
+      <div class="spell-subrow"><span class="preblock-label">Target (or click board):</span>${tgtBtns}</div>`;
+  } else if (sp.split_rays > 0 && (opt.targets || []).length) {
+    const isSplit = Boolean(ds.splitMode);
+    const modeBtns = `
+      <button class="btn btn-sm ${!isSplit ? "btn-teal" : "btn-ghost"}" data-sp-split="0">Concentrated (${esc(sp.formula || "3d6+2+STAT")})</button>
+      <button class="btn btn-sm ${isSplit ? "btn-teal" : "btn-ghost"}" data-sp-split="1">Split 3 Rays (${esc(sp.split_formula || "3×1d6+1")})</button>`;
+    if (!isSplit) {
+      const tgtBtns = (opt.targets || [])
+        .map(
+          (tid) =>
+            `<button class="btn btn-sm btn-primary" data-sp-cast-tgt="${esc(tid)}" data-preview-stam="${baseCost}">→ ${esc(tid)}</button>`
+        )
+        .join("");
+      bodyHtml = `
+        <div class="spell-subrow">${modeBtns}</div>
+        <div class="spell-subrow"><span class="preblock-label">Target (or click board):</span>${tgtBtns}</div>`;
+    } else {
+      const rays = ds.splitTargets || [];
+      const statRay = ds.statRay || 0;
+      const slots = [0, 1, 2]
+        .map(
+          (i) =>
+            `<button class="btn btn-sm ${statRay === i ? "btn-teal" : "btn-ghost"}" data-sp-stat-ray="${i}" title="Click to put +STAT bonus on Ray ${i + 1}">Ray ${i + 1}: <strong>${esc(rays[i] || "—")}</strong>${statRay === i ? " ★+STAT" : ""}</button>`
+        )
+        .join("");
+      const addBtns = (opt.targets || [])
+        .map(
+          (tid) =>
+            `<button class="btn btn-sm" data-sp-add-ray="${esc(tid)}" ${rays.length >= 3 ? "disabled" : ""}>+ ${esc(tid)}</button>`
+        )
+        .join("");
+      bodyHtml = `
+        <div class="spell-subrow">${modeBtns}</div>
+        <div class="spell-subrow">${slots}
+          <button class="btn btn-sm btn-ghost" id="sp-clear-rays">Clear Rays</button>
+        </div>
+        <div class="spell-subrow"><span class="preblock-label">Pick 3 rays:</span>${addBtns}
+          <button class="btn btn-sm btn-primary" id="sp-confirm-split" ${rays.length !== 3 ? "disabled" : ""} data-preview-stam="${baseCost}">Cast 3 Rays (${baseCost}s)</button>
+        </div>`;
+    }
+  } else if ((opt.max_targets || 1) > 1 && (opt.targets || []).length) {
+    const chosen = ds.multiTargets || [];
+    const extraPer = sp.sustain_extra_per_target || 0;
+    const totalSus = (opt.sustain || 0) + extraPer * Math.max(0, chosen.length - 1);
+    const totalPreview = baseCost + totalSus;
+    const tgtBtns = (opt.targets || [])
+      .map((tid) => {
+        const on = chosen.includes(tid);
+        const disableAdd = !on && chosen.length >= opt.max_targets;
+        return `<button class="btn btn-sm ${on ? "btn-teal" : "btn-ghost"}" data-sp-multi="${esc(tid)}" ${disableAdd ? "disabled" : ""}>${on ? "✓ " : ""}${esc(tid)}</button>`;
+      })
+      .join("");
+    bodyHtml = `
+      <div class="spell-subrow">
+        <span class="preblock-label">Targets (${chosen.length}/${opt.max_targets}):</span>
+        ${tgtBtns}
+        <button class="btn btn-sm btn-primary" id="sp-confirm-multi" ${chosen.length === 0 ? "disabled" : ""} data-preview-stam="${totalPreview}">Cast ${esc(opt.name)} (${baseCost}s${totalSus ? ` + ${totalSus} sus` : ""})</button>
+      </div>`;
+  } else if ((opt.targets || []).length) {
+    const tgtBtns = (opt.targets || [])
+      .map(
+        (tid) =>
+          `<button class="btn btn-sm btn-primary" data-sp-cast-tgt="${esc(tid)}" data-preview-stam="${baseCost + (opt.sustain || 0)}">→ ${esc(tid)}</button>`
+      )
+      .join("");
+    bodyHtml = `<div class="spell-subrow"><span class="preblock-label">Target (or click board):</span>${tgtBtns}</div>`;
+  } else if ((opt.centers || []).length) {
+    bodyHtml = `<div class="spell-subrow"><span class="preblock-label">Click any highlighted square on the map to place 3×3 ${esc(opt.name)} (${baseCost}s${sustainTxt}).</span></div>`;
+  } else if ((opt.directions || []).length) {
+    const dirBtns = (opt.directions || [])
+      .map((d) => {
+        const dk = `${d[0]},${d[1]}`;
+        const lbl = DIR_LABELS[dk] || dk;
+        return `<button class="btn btn-sm btn-primary" data-sp-dir="${esc(dk)}" data-preview-stam="${baseCost}">${esc(lbl)}</button>`;
+      })
+      .join("");
+    bodyHtml = `<div class="spell-subrow"><span class="preblock-label">Cone 3 direction (hover to preview):</span>${dirBtns}</div>`;
+  } else if ((opt.line_targets || []).length) {
+    bodyHtml = `<div class="spell-subrow"><span class="preblock-label">Hover &amp; click a highlighted square on the map to fire Line 6 ${esc(opt.name)} (${baseCost}s).</span></div>`;
+  } else if (opt.wall_valid) {
+    const cells = ds.wallCells || [];
+    bodyHtml = `
+      <div class="spell-subrow">
+        <span class="preblock-label">Click 3 contiguous empty squares within Range 5 (${cells.length}/3):</span>
+        <button class="btn btn-sm btn-ghost" id="sp-clear-wall" ${cells.length === 0 ? "disabled" : ""}>Clear</button>
+        <button class="btn btn-sm btn-primary" id="sp-confirm-wall" ${cells.length !== 3 ? "disabled" : ""} data-preview-stam="${baseCost + (opt.sustain || 0)}">Raise Force Wall (${baseCost}s + ${opt.sustain} sus)</button>
+      </div>`;
+  } else {
+    bodyHtml = `
+      <div class="spell-subrow">
+        <button class="btn btn-sm btn-primary" id="sp-confirm-instant" data-preview-stam="${baseCost + (opt.sustain || 0)}">Cast ${esc(opt.name)} (${baseCost}s${sustainTxt}) <kbd>Space</kbd></button>
+      </div>`;
+  }
+
+  return `<div class="preblock-strip spell-draft-box">
+    <div class="spell-draft-head">
+      <strong>✧ Casting ${esc(opt.name)}</strong>
+      <span class="deck-sub">${esc(sp.summary || "")}</span>
+      <button class="btn btn-sm btn-ghost" id="sp-cancel">Cancel <kbd>Esc</kbd></button>
+    </div>
+    ${evokerHtml}
+    ${bodyHtml}
+  </div>`;
+}
+
+function _renderTurnDeck(deck, req, f, hints, me, ui, actions, snap) {
   const freeLeft = me.free_move_left ?? 0;
   const movesInfo = f.moves
     ? `Move up to ${f.moves.max_squares} sq (${freeLeft} free)`
@@ -930,6 +1135,48 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
       ${pills ? `<div class="step-strip">${pills}</div>` : ""}
     </div>`;
   });
+
+  const spellButtons = (f.spells || []).map((opt) => {
+    const sp = hints.spell_previews?.[opt.spell] || {};
+    const selected = ui.draftSpell?.spell === opt.spell;
+    const cost = opt.quote?.total ?? 0;
+    const susTxt = opt.sustain ? `+${opt.sustain}sus` : "";
+    return `<button class="btn btn-sm ${selected ? "btn-primary" : "btn-spell"}" data-spell-pick="${esc(opt.spell)}" data-preview-stam="${cost + (opt.sustain || 0)}" title="${esc(sp.summary || opt.name)}">✧ ${esc(opt.name)} (${cost}s${susTxt ? ` ${susTxt}` : ""})</button>`;
+  });
+
+  const dropSustainButtons = (f.sustained_ids || []).map((sid) => {
+    const info = hints.sustained_info?.[sid];
+    const lbl = info ? `${info.name} (${info.cost}s)` : sid;
+    return `<button class="btn btn-sm btn-ghost" data-drop-sustain="${esc(sid)}" title="End sustained spell for free (stamina becomes returning)">Drop ${esc(lbl)}</button>`;
+  });
+
+  const barrierButtons = [];
+  const barQuotes = hints.barrier_quotes || {};
+  for (const bid of [...new Set([...(f.barrier_targets || []), ...(f.ranged_barrier_targets || [])])]) {
+    const bq = barQuotes[bid];
+    if (!bq) continue;
+    const meleePills = (bq.melee || [])
+      .slice(0, 4)
+      .map(
+        (q) =>
+          `<button class="step-pill" data-atk-barrier="${esc(bid)}" data-b-steps="${q.steps}" data-preview-stam="${q.total}" title="Melee ${bid} (${bq.hp}/${bq.hp_max} HP, Arm ${bq.armor}): ${q.steps} step(s), ${q.total} stam">${q.steps}s·${q.total}</button>`
+      )
+      .join("");
+    const rangedPills = (bq.ranged || [])
+      .slice(0, 4)
+      .map(
+        (q) =>
+          `<button class="step-pill" data-shoot-barrier="${esc(bid)}" data-b-aims="${q.aims}" data-b-hand="${esc(bq.ranged_hand || "")}" data-preview-stam="${q.total}" title="Shoot ${bid} (${bq.hp}/${bq.hp_max} HP, Arm ${bq.armor}): ${q.aims} aim(s), ${q.total} stam">${q.aims}a·${q.total}</button>`
+      )
+      .join("");
+    barrierButtons.push(
+      `<div class="deck-group">
+        <span class="deck-group-label">Wall ${esc(bid)} (${bq.hp}/${bq.hp_max} HP)</span>
+        ${meleePills ? `<div class="step-strip">${meleePills}</div>` : ""}
+        ${rangedPills ? `<div class="step-strip">${rangedPills}</div>` : ""}
+      </div>`
+    );
+  }
 
   const sandButtons = (f.sand_targets || []).map((tid) => {
     const cost = f.sand_cost ?? 1;
@@ -982,6 +1229,8 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
         </div>`
       : "";
 
+  const spellDraftHtml = _renderSpellDraftBar(req, f, hints, me, ui, snap);
+
   deck.innerHTML = `
     <div class="deck-header">
       <div class="deck-title">
@@ -992,13 +1241,17 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
       </div>
       <div class="deck-sub">${esc(movesInfo)} · Click tile to move, Shift+Click for waypoints</div>
     </div>
+    ${spellDraftHtml}
     <div class="deck-row">
       ${pathBar}
       ${attackButtons.join("")}
       ${shootButtons.join("")}
+      ${spellButtons.join("")}
+      ${barrierButtons.join("")}
       ${sandButtons.join("")}
       ${drawButtons.join("")}
       ${abilButtons.join("")}
+      ${dropSustainButtons.join("")}
       ${helpButtons.join("")}
       ${stanceButtons.join("")}
       ${f.can_flee ? `<button class="btn btn-sm btn-teal" data-act="flee">Flee Map</button>` : ""}
@@ -1012,6 +1265,195 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions) {
   deck
     .querySelector("#deck-toggle-move-prone")
     ?.addEventListener("click", () => actions.toggleDropProneAfterMove());
+
+  // Spell picker & draft controls
+  deck.querySelectorAll("[data-spell-pick]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const sid = btn.dataset.spellPick;
+      if (ui.draftSpell?.spell === sid) {
+        ui.draftSpell = null;
+      } else {
+        ui.draftSpell = {
+          spell: sid,
+          steps: 1,
+          splitMode: false,
+          splitTargets: [],
+          statRay: 0,
+          multiTargets: [],
+          wallCells: [],
+          evokerProtect: [],
+          hoverDir: null,
+        };
+      }
+      actions.rerender?.();
+    });
+  });
+  deck.querySelector("#sp-cancel")?.addEventListener("click", () => {
+    ui.draftSpell = null;
+    actions.rerender?.();
+  });
+  deck.querySelectorAll("[data-sp-evoker]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!ui.draftSpell) return;
+      const aid = btn.dataset.spEvoker;
+      const set = new Set(ui.draftSpell.evokerProtect || []);
+      if (set.has(aid)) set.delete(aid);
+      else set.add(aid);
+      ui.draftSpell.evokerProtect = [...set];
+      actions.rerender?.();
+    });
+  });
+  deck.querySelectorAll("[data-sp-steps]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!ui.draftSpell) return;
+      ui.draftSpell.steps = Number(btn.dataset.spSteps);
+      actions.rerender?.();
+    });
+  });
+  deck.querySelectorAll("[data-sp-split]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!ui.draftSpell) return;
+      ui.draftSpell.splitMode = btn.dataset.spSplit === "1";
+      ui.draftSpell.splitTargets = [];
+      ui.draftSpell.statRay = 0;
+      actions.rerender?.();
+    });
+  });
+  deck.querySelectorAll("[data-sp-stat-ray]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!ui.draftSpell) return;
+      ui.draftSpell.statRay = Number(btn.dataset.spStatRay);
+      actions.rerender?.();
+    });
+  });
+  deck.querySelectorAll("[data-sp-add-ray]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!ui.draftSpell) return;
+      const arr = [...(ui.draftSpell.splitTargets || [])];
+      if (arr.length < 3) {
+        arr.push(btn.dataset.spAddRay);
+        ui.draftSpell.splitTargets = arr;
+        actions.rerender?.();
+      }
+    });
+  });
+  deck.querySelector("#sp-clear-rays")?.addEventListener("click", () => {
+    if (!ui.draftSpell) return;
+    ui.draftSpell.splitTargets = [];
+    actions.rerender?.();
+  });
+  deck.querySelector("#sp-confirm-split")?.addEventListener("click", () => {
+    if (!ui.draftSpell || (ui.draftSpell.splitTargets || []).length !== 3) return;
+    actions.submit({
+      action: "cast_spell",
+      spell: ui.draftSpell.spell,
+      split_targets: ui.draftSpell.splitTargets,
+      stat_ray: ui.draftSpell.statRay || 0,
+    });
+  });
+  deck.querySelectorAll("[data-sp-multi]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!ui.draftSpell) return;
+      const tid = btn.dataset.spMulti;
+      const arr = [...(ui.draftSpell.multiTargets || [])];
+      const idx = arr.indexOf(tid);
+      if (idx >= 0) arr.splice(idx, 1);
+      else arr.push(tid);
+      ui.draftSpell.multiTargets = arr;
+      actions.rerender?.();
+    });
+  });
+  deck.querySelector("#sp-confirm-multi")?.addEventListener("click", () => {
+    if (!ui.draftSpell || !(ui.draftSpell.multiTargets || []).length) return;
+    actions.submit({
+      action: "cast_spell",
+      spell: ui.draftSpell.spell,
+      targets: ui.draftSpell.multiTargets,
+    });
+  });
+  deck.querySelectorAll("[data-sp-cast-tgt]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!ui.draftSpell) return;
+      const payload = {
+        action: "cast_spell",
+        spell: ui.draftSpell.spell,
+        targets: [btn.dataset.spCastTgt],
+      };
+      if (ui.draftSpell.steps && ui.draftSpell.steps > 1) payload.steps = ui.draftSpell.steps;
+      actions.submit(payload);
+    });
+  });
+  deck.querySelectorAll("[data-sp-dir]").forEach((btn) => {
+    btn.addEventListener("mouseenter", () => {
+      if (!ui.draftSpell) return;
+      ui.draftSpell.hoverDir = btn.dataset.spDir;
+      actions.syncBoardOnly?.();
+    });
+    btn.addEventListener("mouseleave", () => {
+      if (!ui.draftSpell) return;
+      ui.draftSpell.hoverDir = null;
+      actions.syncBoardOnly?.();
+    });
+    btn.addEventListener("click", () => {
+      if (!ui.draftSpell) return;
+      const dir = btn.dataset.spDir.split(",").map(Number);
+      const payload = { action: "cast_spell", spell: ui.draftSpell.spell, direction: dir };
+      if (ui.draftSpell.evokerProtect?.length) {
+        payload.evoker_protect = ui.draftSpell.evokerProtect;
+      }
+      actions.submit(payload);
+    });
+  });
+  deck.querySelector("#sp-clear-wall")?.addEventListener("click", () => {
+    if (!ui.draftSpell) return;
+    ui.draftSpell.wallCells = [];
+    actions.rerender?.();
+  });
+  deck.querySelector("#sp-confirm-wall")?.addEventListener("click", () => {
+    if (!ui.draftSpell || (ui.draftSpell.wallCells || []).length !== 3) return;
+    actions.submit({
+      action: "cast_spell",
+      spell: ui.draftSpell.spell,
+      wall_cells: ui.draftSpell.wallCells,
+    });
+  });
+  deck.querySelector("#sp-confirm-instant")?.addEventListener("click", () => {
+    if (!ui.draftSpell) return;
+    const payload = { action: "cast_spell", spell: ui.draftSpell.spell };
+    if (ui.draftSpell.evokerProtect?.length) {
+      payload.evoker_protect = ui.draftSpell.evokerProtect;
+    }
+    actions.submit(payload);
+  });
+
+  // Drop sustain & Attack barrier controls
+  deck.querySelectorAll("[data-drop-sustain]").forEach((btn) => {
+    btn.addEventListener("click", () =>
+      actions.submit({ action: "drop_sustain", sustain_id: btn.dataset.dropSustain })
+    );
+  });
+  deck.querySelectorAll("[data-atk-barrier]").forEach((btn) => {
+    btn.addEventListener("click", () =>
+      actions.submit({
+        action: "attack_barrier",
+        barrier_id: btn.dataset.atkBarrier,
+        steps: Number(btn.dataset.bSteps || 1),
+        ranged: false,
+      })
+    );
+  });
+  deck.querySelectorAll("[data-shoot-barrier]").forEach((btn) => {
+    btn.addEventListener("click", () =>
+      actions.submit({
+        action: "attack_barrier",
+        barrier_id: btn.dataset.shootBarrier,
+        ranged: true,
+        aims: Number(btn.dataset.bAims || 0),
+        hand: btn.dataset.bHand || "",
+      })
+    );
+  });
+
   deck.querySelectorAll("[data-act]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const act = btn.dataset.act;
@@ -1171,10 +1613,11 @@ function _renderAimDeck(deck, req, f, hints, ui, actions) {
 
 function _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions, consolidated) {
   const frontier = hints.block_frontier || [];
+  const isMental = f.defense_kind === "mental" || Boolean(hints.mental);
   const manual = ui.draftBlock || { perfect: f.free_perfect || 0, grazing: 0 };
   const limitTxt = f.limit != null ? ` · Aim limit ${f.limit} HP` : "";
   const freeTxt = f.free_perfect ? ` · ${f.free_perfect} free perfect` : "";
-  const critTxt = f.crit_dice ? ` · ${f.crit_dice} CRIT DICE!` : "";
+  const critTxt = !isMental && f.crit_dice ? ` · ${f.crit_dice} CRIT DICE!` : "";
 
   const submitBlock = (perfect, grazing) => {
     if (consolidated) {
@@ -1187,7 +1630,7 @@ function _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions, consolida
     }
   };
 
-  // Optional pre-block reactions bar (e.g. Draw Blade, Second Wind) consolidated right here!
+  // Optional pre-block reactions bar (e.g. Draw Blade, Second Wind, Arcane Shield) consolidated right here!
   let preBlockHtml = "";
   if (consolidated && consolidated.reactions?.length) {
     const btns = [];
@@ -1201,10 +1644,11 @@ function _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions, consolida
       } else if (rx.kind === "ability") {
         const rxFacts = rx.facts || {};
         (rx.options || []).forEach((o) => {
-          const note = ABILITY_NOTES[o.name] ? ` · ${ABILITY_NOTES[o.name]}` : "";
+          const baseName = o.name.split(":")[0];
+          const note = ABILITY_NOTES[o.name] || ABILITY_NOTES[baseName] ? ` · ${ABILITY_NOTES[o.name] || ABILITY_NOTES[baseName]}` : "";
           const costLbl = _abilityCostLabel(o, rxFacts);
           btns.push(
-            `<button class="btn btn-sm btn-teal" data-pre-rx="${rIdx}" data-pre-abil="${esc(o.name)}" data-preview-stam="${o.quote.total}" title="Trigger before blocking (recalculates your stamina & block options)">${esc(abilLabel(o.name))} (${esc(costLbl)}${esc(note)}) <kbd>U</kbd></button>`
+            `<button class="btn btn-sm btn-teal" data-pre-rx="${rIdx}" data-pre-abil="${esc(o.name)}" data-preview-stam="${o.quote.total}" title="Trigger before blocking (recalculates your stamina & block options)">${esc(abilLabel(baseName))} (${esc(costLbl)}${esc(note)}) <kbd>U</kbd></button>`
           );
         });
       }
@@ -1221,11 +1665,16 @@ function _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions, consolida
     tactical && !ui.showManualBlocks
       ? `<div class="deck-row">
           ${frontier
-            .map(
-              (o, i) => `<button class="option-card ${o.down ? "danger" : ""}" data-blk-p="${o.perfect}" data-blk-g="${o.grazing}" data-preview-stam="${o.cost}" data-preview-hp="${o.injury}">
-                <span class="opt-main">${o.perfect}P ${o.grazing}G <kbd>${i + 1}</kbd></span>
-                <span class="opt-sub">${o.cost} stam → ${o.injury} HP${o.down ? " (DOWN!)" : ""}</span>
-              </button>`
+            .map((o, i) =>
+              isMental
+                ? `<button class="option-card ${o.threshold >= 5 ? "danger" : ""}" data-blk-p="${o.perfect}" data-blk-g="${o.grazing}" data-preview-stam="${o.cost}" data-preview-hp="0">
+                    <span class="opt-main">${o.perfect}P ${o.grazing}G <kbd>${i + 1}</kbd></span>
+                    <span class="opt-sub">${o.cost} stam → ${o.unblocked ?? o.injury} force · ${esc(o.effect || "Resisted")}</span>
+                  </button>`
+                : `<button class="option-card ${o.down ? "danger" : ""}" data-blk-p="${o.perfect}" data-blk-g="${o.grazing}" data-preview-stam="${o.cost}" data-preview-hp="${o.injury}">
+                    <span class="opt-main">${o.perfect}P ${o.grazing}G <kbd>${i + 1}</kbd></span>
+                    <span class="opt-sub">${o.cost} stam → ${o.injury} HP${o.down ? " (DOWN!)" : ""}</span>
+                  </button>`
             )
             .join("")}
           <button class="btn btn-sm btn-ghost" id="toggle-manual-blk">Manual...</button>
@@ -1251,12 +1700,22 @@ function _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions, consolida
           }
         </div>`;
 
+  const defTitle = isMental
+    ? `Mental Defense (${req.who}) · ${f.attacker}'s ${hints.spell_name || abilLabel(f.spell || "mental_spell")}`
+    : `Defend (${req.who}) · ${f.attacker}'s ${f.spell ? abilLabel(f.spell) : f.ranged ? "Shot" : "Attack"}`;
+  const dmgBadge = isMental
+    ? `<span class="badge badge-spell">${f.damage} MENTAL FORCE</span>`
+    : `<span class="badge badge-danger">${f.damage} DMG${esc(critTxt)}</span>`;
+  const statBadge = isMental
+    ? `MDef ${f.defense} · MArm ${f.armor} · Stam ${f.stamina}`
+    : `Def ${f.defense} · Arm ${f.armor} · Stam ${f.stamina}${limitTxt}${freeTxt}`;
+
   deck.innerHTML = `
     <div class="deck-header">
       <div class="deck-title">
-        <span>Defend (${esc(req.who)}) · ${esc(f.attacker)}'s ${f.ranged ? "Shot" : "Attack"}</span>
-        <span class="badge badge-danger">${f.damage} DMG${esc(critTxt)}</span>
-        <span class="badge">Def ${f.defense} · Arm ${f.armor} · Stam ${f.stamina}${esc(limitTxt)}${esc(freeTxt)}</span>
+        <span>${esc(defTitle)}</span>
+        ${dmgBadge}
+        <span class="badge">${esc(statBadge)}</span>
       </div>
       <div class="deck-sub">${tactical ? "Pick block directly (1–9) or trigger a pre-block reaction above" : "Tabletop Mode: manual perfect / grazing allocation"}</div>
     </div>
@@ -2425,7 +2884,7 @@ function _renderReactDrawDeck(deck, req, f, actions) {
   deck.querySelector("#rdraw-pass")?.addEventListener("click", () => actions.submit({ action: "pass" }));
 }
 
-function _renderAbilityDeck(deck, req, f, actions) {
+function _renderAbilityDeck(deck, req, f, hints, actions) {
   const fMap = f.facts || {};
   const facts = Object.entries(fMap)
     .map(([k, v]) => `${k}: ${v}`)
@@ -2435,12 +2894,17 @@ function _renderAbilityDeck(deck, req, f, actions) {
       ? `Shield Wall · ${req.who} protecting ${fMap.ally || "ally"} (Def ${fMap.defense ?? "?"}, ${fMap.damage ?? "?"} dmg)`
       : f.window === "bind_the_blade"
       ? `Bind the Blade · ${req.who} vs ${fMap.attacker || "attacker"} (+1 MD)`
+      : f.window === "arcane_shield"
+      ? `Arcane Shield · ${req.who} shielding ${fMap.target || req.who} (+2 ${fMap.use_melee ? "MD" : "RD"} vs ${fMap.damage ?? "?"} dmg)`
+      : f.window === "spellbreak"
+      ? `Spellbreak · ${req.who} countering ${fMap.caster || "caster"}'s ${hints?.spell_name || abilLabel(fMap.spell || "spell")} (+2 Def to ${fMap.target_count ?? "?"})`
       : `Ability Window (${f.window}) · ${req.who}`;
   const btns = (f.options || []).map((o, i) => {
-    const note = ABILITY_NOTES[o.name] ? ` · ${ABILITY_NOTES[o.name]}` : "";
+    const baseName = o.name.split(":")[0];
+    const note = ABILITY_NOTES[o.name] || ABILITY_NOTES[baseName] ? ` · ${ABILITY_NOTES[o.name] || ABILITY_NOTES[baseName]}` : "";
     const costLbl = _abilityCostLabel(o, fMap);
     return `<button class="option-card" data-abil="${esc(o.name)}" data-preview-stam="${o.quote.total}">
-      <span class="opt-main">${esc(abilLabel(o.name))} <kbd>${i + 1}</kbd></span>
+      <span class="opt-main">${esc(abilLabel(baseName))} <kbd>${i + 1}</kbd></span>
       <span class="opt-sub">${esc(costLbl)}${esc(note)}</span>
     </button>`;
   });
@@ -2462,21 +2926,25 @@ function _renderAbilityDeck(deck, req, f, actions) {
 function _renderForceMoveDeck(deck, req, f, actions) {
   const dests = f.destinations || [];
   const isFootwork = f.ability === "duelist_footwork";
+  const allowPass = f.allow_pass !== false;
+  const provokesOa = Boolean(f.provokes_oa);
   const label = isFootwork ? "Duelist Footwork" : abilLabel(f.ability || "shove");
-  const verb = isFootwork ? "Step to" : "Push to";
+  const verb = isFootwork ? "Step to" : "Move to";
   const btns = dests.map(
     (d, i) =>
       `<button class="option-card" data-fm-x="${d[0]}" data-fm-y="${d[1]}">
         <span class="opt-main">${verb} (${d[0]}, ${d[1]}) ${i < 9 ? `<kbd>${i + 1}</kbd>` : ""}</span>
-        <span class="opt-sub">${isFootwork ? "spends remaining free move" : "1 square"}</span>
+        <span class="opt-sub">${isFootwork ? "spends remaining free move" : provokesOa ? "1 sq · provokes OAs!" : "1 square"}</span>
       </button>`
   );
   const title = isFootwork
     ? `${label} · ${req.who}`
-    : `${label} · ${req.who} → push ${f.target}`;
+    : `${label} · ${req.who} → move ${f.target}`;
   const sub = isFootwork
     ? "Step 1 square (spends all remaining free movement; no OA from target unless held), or Space to decline"
-    : "Choose a destination square (click on board or below), or Space to decline";
+    : allowPass
+    ? `Choose a destination square (click on board or below)${provokesOa ? " — provokes OAs!" : ""}, or Space to decline`
+    : `Mandatory forced movement — choose a destination square${provokesOa ? " (provokes OAs!)" : ""}`;
   deck.innerHTML = `
     <div class="deck-header">
       <div class="deck-title">${esc(title)}</div>
@@ -2484,7 +2952,7 @@ function _renderForceMoveDeck(deck, req, f, actions) {
     </div>
     <div class="deck-row">
       ${btns.join("")}
-      <button class="btn btn-sm btn-primary" id="fm-pass">Decline <kbd>Space</kbd></button>
+      ${allowPass ? `<button class="btn btn-sm btn-primary" id="fm-pass">Decline <kbd>Space</kbd></button>` : ""}
     </div>`;
   deck.querySelectorAll("[data-fm-x]").forEach((b) =>
     b.addEventListener("click", () =>
@@ -2495,4 +2963,155 @@ function _renderForceMoveDeck(deck, req, f, actions) {
     )
   );
   deck.querySelector("#fm-pass")?.addEventListener("click", () => actions.submit({ action: "pass" }));
+}
+
+function _renderSustainKeepDeck(deck, req, f, hints, ui, actions) {
+  const list = hints.sustained_info || (f.sustained || []).map((s) => ({
+    id: s.id,
+    spell_id: s.spell_id,
+    name: abilLabel(s.spell_id),
+    cost: s.sustain_cost,
+    targets: s.targets || [],
+    suppressed: s.suppressed,
+  }));
+  const dropSet = new Set(ui.draftDropSustains || []);
+  const chips = list.map((s) => {
+    const dropping = dropSet.has(s.id);
+    const tgtTxt = s.targets?.length ? ` (${s.targets.join(", ")})` : "";
+    return `<button class="btn btn-sm ${dropping ? "btn-danger" : "btn-teal"}" data-sus-toggle="${esc(s.id)}" title="Click to toggle Keep vs Drop (dropping returns ${s.cost}s to ready before recovery)">
+      ${dropping ? "✕ DROP" : "✓ KEEP"} ${esc(s.name)}${esc(tgtTxt)} · ${s.cost}s
+    </button>`;
+  });
+  const dropCount = dropSet.size;
+  const confirmLbl = dropCount === 0 ? "Keep All" : `Drop ${dropCount} & Continue`;
+  deck.innerHTML = `
+    <div class="deck-header">
+      <div class="deck-title">End of Turn · Sustained Spells (${esc(req.who)})</div>
+      <div class="deck-sub">Toggle spells to drop (returns held stamina to ready before recovery), then press Space</div>
+    </div>
+    <div class="deck-row">
+      ${chips.join("")}
+      <button class="btn btn-sm btn-primary" id="sus-confirm">${esc(confirmLbl)} <kbd>Space</kbd></button>
+    </div>`;
+  deck.querySelectorAll("[data-sus-toggle]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const sid = b.dataset.susToggle;
+      const next = new Set(ui.draftDropSustains || []);
+      if (next.has(sid)) next.delete(sid);
+      else next.add(sid);
+      ui.draftDropSustains = [...next];
+      actions.rerender?.();
+    })
+  );
+  deck.querySelector("#sus-confirm")?.addEventListener("click", () =>
+    actions.submit({ drop: [...(ui.draftDropSustains || [])] })
+  );
+}
+
+function _renderUnshakenDeck(deck, req, f, hints, ui, actions) {
+  const budget = f.budget || 0;
+  const draft = ui.draftUnshaken || { holds: {}, reach: 0, sustains: [] };
+  const susInfo = hints.sustained_info || {};
+  const susList = f.sustained || [];
+  const susKept = new Set(draft.sustains || []);
+  const susCost = susList.reduce((acc, s) => acc + (susKept.has(s.id) ? s.sustain_cost : 0), 0);
+  const reachKept = Math.min(f.reach_hold || 0, draft.reach || 0);
+  const holdsKept = Object.values(draft.holds || {}).reduce((a, b) => a + b, 0);
+  const used = susCost + reachKept + holdsKept;
+  const rem = Math.max(0, budget - used);
+
+  const controls = [];
+  for (const s of susList) {
+    const info = susInfo[s.id];
+    const name = info ? info.name : abilLabel(s.spell_id);
+    const on = susKept.has(s.id);
+    const cantAfford = !on && s.sustain_cost > rem;
+    controls.push(
+      `<button class="btn btn-sm ${on ? "btn-teal" : "btn-ghost"}" data-unsh-sus="${esc(s.id)}" ${cantAfford ? "disabled" : ""}>${on ? "✓ Keep" : "Keep"} ${esc(name)} (${s.sustain_cost}s)</button>`
+    );
+  }
+  if ((f.reach_hold || 0) > 0) {
+    controls.push(
+      `<div class="stepper-box">
+        <span>Reach (max ${f.reach_hold}):</span>
+        <button class="btn btn-sm" id="unsh-reach-dec" ${reachKept <= 0 ? "disabled" : ""}>−</button>
+        <strong>${reachKept}</strong>
+        <button class="btn btn-sm" id="unsh-reach-inc" ${reachKept >= f.reach_hold || rem <= 0 ? "disabled" : ""}>+</button>
+      </div>`
+    );
+  }
+  for (const [tid, maxAmt] of Object.entries(f.holds || {})) {
+    const cur = draft.holds?.[tid] || 0;
+    controls.push(
+      `<div class="stepper-box">
+        <span>Hold ${esc(tid)} (max ${maxAmt}):</span>
+        <button class="btn btn-sm" data-unsh-h-dec="${esc(tid)}" ${cur <= 0 ? "disabled" : ""}>−</button>
+        <strong>${cur}</strong>
+        <button class="btn btn-sm" data-unsh-h-inc="${esc(tid)}" ${cur >= maxAmt || rem <= 0 ? "disabled" : ""}>+</button>
+      </div>`
+    );
+  }
+
+  deck.innerHTML = `
+    <div class="deck-header">
+      <div class="deck-title">
+        <span>Unshaken · ${esc(req.who)}</span>
+        <span class="badge badge-teal">Keep ${used}/${budget} stam</span>
+      </div>
+      <div class="deck-sub">Injury exceeded hold resilience — preserve up to ${budget} (WIL) held stamina across sustained spells &amp; holds</div>
+    </div>
+    <div class="deck-row">
+      ${controls.join("")}
+      <button class="btn btn-sm btn-primary" id="unsh-confirm">Preserve ${used}s <kbd>Space</kbd></button>
+    </div>`;
+
+  const ensureDraft = () => {
+    if (!ui.draftUnshaken) ui.draftUnshaken = { holds: {}, reach: 0, sustains: [] };
+    return ui.draftUnshaken;
+  };
+  deck.querySelectorAll("[data-unsh-sus]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const d = ensureDraft();
+      const sid = b.dataset.unshSus;
+      const set = new Set(d.sustains || []);
+      if (set.has(sid)) set.delete(sid);
+      else set.add(sid);
+      d.sustains = [...set];
+      actions.rerender?.();
+    })
+  );
+  deck.querySelector("#unsh-reach-inc")?.addEventListener("click", () => {
+    const d = ensureDraft();
+    d.reach = Math.min(f.reach_hold || 0, (d.reach || 0) + 1);
+    actions.rerender?.();
+  });
+  deck.querySelector("#unsh-reach-dec")?.addEventListener("click", () => {
+    const d = ensureDraft();
+    d.reach = Math.max(0, (d.reach || 0) - 1);
+    actions.rerender?.();
+  });
+  deck.querySelectorAll("[data-unsh-h-inc]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const d = ensureDraft();
+      const tid = b.dataset.unshHInc;
+      d.holds = { ...(d.holds || {}), [tid]: (d.holds?.[tid] || 0) + 1 };
+      actions.rerender?.();
+    })
+  );
+  deck.querySelectorAll("[data-unsh-h-dec]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const d = ensureDraft();
+      const tid = b.dataset.unshHDec;
+      const next = Math.max(0, (d.holds?.[tid] || 0) - 1);
+      const h = { ...(d.holds || {}) };
+      if (next === 0) delete h[tid];
+      else h[tid] = next;
+      d.holds = h;
+      actions.rerender?.();
+    })
+  );
+  deck.querySelector("#unsh-confirm")?.addEventListener("click", () => {
+    const d = ensureDraft();
+    actions.submit({ holds: d.holds || {}, reach: d.reach || 0, sustains: d.sustains || [] });
+  });
 }

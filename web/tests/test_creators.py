@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from stamina_engine.abilities.tree import TREE_ABILITIES
+from stamina_engine.abilities.tree import TREE_ABILITIES, is_ability_in_version
 from stamina_engine.core.errors import ConfigError
 from stamina_engine.experiments.scenario import load_scenario
 from stamina_engine.model.build import Build
@@ -133,7 +133,35 @@ def test_builder_schema_and_builtin_cloning() -> None:
         "closing_charge",
     } <= ids_135
     assert "patient_opportunist" not in ids_135
-    assert ids_135 | {"patient_opportunist"} == set(TREE_ABILITIES.keys())
+    expected_135 = {
+        aid for aid, spec in TREE_ABILITIES.items() if is_ability_in_version(spec, "v0_13_5")
+    }
+    assert ids_135 == expected_135
+
+    # v0.14.0 baseline schema: 6 cores, 6 tiers, classless Mental Armor trio, 15 active spells
+    schema_140 = builder_schema("v0.14.0")
+    assert schema_140["ruleset"] == "v0.14.0"
+    assert len(schema_140["cores"]) == 6
+    assert {c["id"] for c in schema_140["cores"]} == {
+        "fighter",
+        "rogue",
+        "barbarian",
+        "monk",
+        "wizard",
+        "cleric",
+    }
+    assert schema_140["class_trees"]["max_tier"] == 6
+    classless_ids = {a["id"] for a in schema_140["class_trees"]["classless"]}
+    assert classless_ids == {"iron_mind", "clear_mind", "guarded_mind"}
+    assert schema_140["spells"]["enabled"] is True
+    assert schema_140["spells"]["catalog"] == "v0_14_0"
+    assert len(schema_140["spells"]["combat"]) == 15
+    assert len(schema_140["spells"]["utility"]) == 11
+    assert schema_140["resources"]["sp_attr_costs"] == [0, 1, 3, 7, 15]
+    arm_by_name = {a["name"]: a for a in schema_140["armors"]}
+    assert arm_by_name["light"]["spell_tax"] == 1
+    assert arm_by_name["medium"]["spell_tax"] == 2
+    assert arm_by_name["heavy"]["spell_tax"] == 3
     weapons_by_name = {w["name"]: w for w in schema["weapons"]}
     assert "greatsword" in weapons_by_name and weapons_by_name["greatsword"]["two_hand_ok"]
     assert "rapier" in weapons_by_name and weapons_by_name["rapier"]["one_hand_ok"]
@@ -259,6 +287,39 @@ def test_preview_character_budgets_prereqs_warnings_and_sandbox() -> None:
     assert any("Heavy Impact" in line for line in wpn_lines)
     mov_pot = p_135["loadouts"]["main"]["explanations"]["movement"]["potential"]
     assert any("Swift Step" in line for line in mov_pot)
+
+    # v0.14.0 Wizard: 2 free T1 categories, 1st spell/category free, extra combat/utility & SP attrs
+    wiz_draft = {
+        "level": 1,
+        "attributes": {"STR": 0, "AGI": 1, "FIN": 1, "INT": 2, "WIL": 0, "CUN": 0},
+        "sp_attributes": {"STR": 0, "AGI": 0, "FIN": 0, "INT": 2, "WIL": 0, "CUN": 0},
+        "cores": ["wizard"],
+        "abilities": ["basic_blasts", "basic_wards"],
+        "spells": ["fire_bolt", "acid_bolt", "arcane_shield"],
+        "utility_spells": ["detect_magic"],
+        "loadouts": {"main": {"armor": "none", "weapon": "dagger", "grip": "one"}},
+    }
+    p_140 = preview_character({"name": "Apprentice", "ruleset": "v0.14.0", "build": wiz_draft})
+    assert p_140["valid"] is True, p_140["errors"]
+    assert p_140["budget"]["ap_spent"] == 1  # Wizard Core (1 AP) + 2 free T1 categories (0 AP)
+    assert p_140["budget"]["free_category_credit"] == 2
+    assert p_140["budget"]["sp_enabled"] is True
+    assert p_140["budget"]["sp_attr_cost"] == 3  # INT SP +2 = 1 + 2 = 3 SP
+    assert p_140["budget"]["sp_extra_spell_cost"] == 1  # acid_bolt is 2nd in basic_blasts
+    assert p_140["budget"]["sp_utility_cost"] == 1  # detect_magic
+    assert p_140["budget"]["sp_spent"] == 5
+    assert p_140["spell_states"]["fire_bolt"]["status"] == "selected"
+    assert p_140["spell_states"]["mage_ward"]["status"] == "available"
+    assert p_140["spell_states"]["mage_ward"]["sp_cost"] == 1
+    assert p_140["spell_states"]["fireball"]["status"] == "locked"
+    assert p_140["utility_spell_states"]["detect_magic"]["status"] == "selected"
+    assert p_140["utility_spell_states"]["mending"]["status"] == "locked"
+    lo_card = p_140["loadouts"]["main"]
+    assert lo_card["mental_defense"] == 3
+    assert lo_card["casting_free_hands"] == 1
+    assert "mental_defense" in lo_card["explanations"]
+    assert "spell:fire_bolt" in lo_card["explanations"]
+    assert "Hold Resilience" in p_140["attr_hints"]["WIL"]["next_note"]
 
 
 def test_library_persistence_slugs_and_character_import_export(tmp_path: Path) -> None:

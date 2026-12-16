@@ -718,10 +718,11 @@ def v0_13_5() -> RuleSet:
 
 def v0_14_0() -> RuleSet:
     """Packet 0.14.0: 0.13.5 with 6-tier class trees, Keystones, Wizard & Cleric spellcasting
-    (25 combat spells, Sustain, armor spellcasting tax, Mental Defense 3 + even WIL, Mental Armor
-    classless trio, War Caster / Armored Casting / Frontline Casting), Will odd hold resilience,
-    reworked Unshaken (keep up to WIL held stamina), Intelligence 0/30/60/90 AP schedule & odd
-    non-core Keystone exemption, 1/2/4/8 SP attributes, and Martial Artist / Brawler T2 shifts."""
+    (15 active combat spells under v0_14_0, Sustain, armor spellcasting tax, Mental Defense
+    3 + even WIL, Mental Armor classless trio, War Caster / Armored Casting / Frontline Casting),
+    Will odd hold resilience, reworked Unshaken (keep up to WIL held stamina), Intelligence
+    0/30/60/90 AP schedule & odd non-core Keystone exemption, 1/2/4/8 SP attributes, and
+    Martial Artist / Brawler T2 shifts."""
     base = v0_13_5()
     assert isinstance(base.defenses, V09Defenses)
     assert isinstance(base.opportunity, V09Opportunity)
@@ -751,7 +752,7 @@ def v0_14_0() -> RuleSet:
     )
 
 
-BASELINE = "v0.13.5"
+BASELINE = "v0.14.0"
 """The preset the engine's scenarios, suites and defaults use: the current packet. Moving the
 baseline to a new packet version is this one line (and the pinned hashes it moves)."""
 

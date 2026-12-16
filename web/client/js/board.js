@@ -422,6 +422,27 @@ export class TacticalBoard {
             "#e4b8ff"
           );
         }
+      } else if (k === "SpellDeclared") {
+        const u = byId.get(ev.caster);
+        if (u) {
+          const spLabel = String(ev.spell || "spell").replace(/_/g, " ").toUpperCase();
+          this._enqueueFloat(ev.caster, this._unitPos(u), `✧ ${spLabel}`, "#c696ff");
+        }
+      } else if (k === "MentalResolved") {
+        const u = byId.get(ev.target);
+        if (u) {
+          const txt = ev.threshold > 0 ? `MIND ${ev.threshold}+` : "RESISTED";
+          this._enqueueFloat(ev.target, this._unitPos(u), txt, ev.threshold > 0 ? "#d28bff" : "#5ad47b");
+        }
+      } else if (k === "BarrierCreated" && ev.cells?.length) {
+        const mid = ev.cells[Math.floor(ev.cells.length / 2)];
+        this._enqueueFloat(ev.barrier_id, { x: mid[0], y: mid[1] }, `WALL ${ev.hp}HP`, "#79d8ff");
+      } else if (k === "BarrierDestroyed") {
+        const u = byId.get(ev.caster);
+        if (u) this._enqueueFloat(ev.caster, this._unitPos(u), "WALL SHATTERED!", "#ff8a65");
+      } else if (k === "UnshakenPreserved" && ev.kept > 0) {
+        const u = byId.get(ev.who);
+        if (u) this._enqueueFloat(ev.who, this._unitPos(u), `UNSHAKEN (${ev.kept}s)`, "#f5c35e");
       } else if (k === "ProneChanged") {
         const u = byId.get(ev.who);
         if (u) {
@@ -618,6 +639,62 @@ export class TacticalBoard {
       if (mine) {
         this.cb.onClickDashUnit?.(unit.id);
         return;
+      }
+    }
+
+    // Spell targeting click interception when a spell draft is active on your turn
+    if (req && req.kind === "turn" && this.uiState?.draftSpell) {
+      const ds = this.uiState.draftSpell;
+      const opt = (req.fields?.spells || []).find((o) => o.spell === ds.spell);
+      const sp = req.hints?.spell_previews?.[ds.spell] || {};
+      if (opt) {
+        if (unit && (opt.targets || []).includes(unit.id)) {
+          this.cb.onClickSpellTarget?.(unit.id);
+          return;
+        }
+        if (cell) {
+          const ck = keyOf(cell[0], cell[1]);
+          if (sp.center_cells && ck in sp.center_cells) {
+            this.cb.onClickSpellCenter?.(cell);
+            return;
+          }
+          if (sp.line_cells && ck in sp.line_cells) {
+            this.cb.onClickSpellLine?.(cell);
+            return;
+          }
+          if (sp.cone_cells && (opt.directions || []).length) {
+            const meU = (this.snapshot?.combatants || []).find((u) => u.id === req.who);
+            const mp = meU?.pos;
+            if (mp) {
+              const dx = Math.sign(cell[0] - mp[0]);
+              const dy = Math.sign(cell[1] - mp[1]);
+              const dk = `${dx},${dy}`;
+              if (dk in sp.cone_cells) {
+                this.cb.onClickSpellCone?.([dx, dy]);
+                return;
+              }
+            }
+          }
+          if (opt.wall_valid && (sp.wall_eligible_cells || []).some((c) => c[0] === cell[0] && c[1] === cell[1])) {
+            this.cb.onClickSpellWallCell?.(cell);
+            return;
+          }
+        }
+      }
+    }
+
+    // Clicking a Force Wall barrier cell when it is melee- or ranged-targetable
+    if (req && req.kind === "turn" && cell && (this.snapshot?.barriers || []).length) {
+      const bar = (this.snapshot.barriers || []).find(
+        (b) => b.hp > 0 && (b.cells || []).some((c) => c[0] === cell[0] && c[1] === cell[1])
+      );
+      if (bar) {
+        const meleeOk = (req.fields?.barrier_targets || []).includes(bar.id);
+        const rangedOk = (req.fields?.ranged_barrier_targets || []).includes(bar.id);
+        if (meleeOk || rangedOk) {
+          this.cb.onClickBarrier?.(bar.id, meleeOk);
+          return;
+        }
       }
     }
 
@@ -911,7 +988,9 @@ export class TacticalBoard {
       this._drawCoverOverlay(ctx, snap.map, ui);
       this._drawRangeBands(ctx, snap, req, ui);
       this._drawThreats(ctx, snap, req, ui, tactical);
+      this._drawBarriers(ctx, snap, req, now);
       this._drawMoveOverlay(ctx, req, ui, tactical);
+      this._drawSpellOverlay(ctx, snap, req, ui, now);
       this._drawDraftAndHoverPath(ctx, req, ui, tactical);
     } else {
       this._drawDuelRing(ctx);
@@ -1316,6 +1395,163 @@ export class TacticalBoard {
     ctx.strokeStyle = stroke;
     ctx.lineWidth = 1;
     ctx.strokeRect(px + 2.5, py + 2.5, t - 5, t - 5);
+  }
+
+  _drawBarriers(ctx, snap, req, now) {
+    const barriers = snap?.barriers || [];
+    if (!barriers.length) return;
+    const t = this.tile;
+    const ox = this.offsetX;
+    const oy = this.offsetY;
+    const pulse = 0.72 + 0.28 * Math.sin(now / 320);
+    const meleeSet = new Set(req?.fields?.barrier_targets || []);
+    const rangedSet = new Set(req?.fields?.ranged_barrier_targets || []);
+
+    ctx.save();
+    for (const b of barriers) {
+      if (b.hp <= 0 || !b.cells?.length) continue;
+      const targetable = meleeSet.has(b.id) || rangedSet.has(b.id);
+      for (const [x, y] of b.cells) {
+        const px = ox + x * t;
+        const py = oy + y * t;
+        ctx.fillStyle = targetable
+          ? `rgba(125, 210, 255, ${0.34 + 0.16 * pulse})`
+          : "rgba(116, 178, 255, 0.30)";
+        ctx.fillRect(px + 2, py + 2, t - 4, t - 4);
+        ctx.strokeStyle = targetable ? "#ffd56b" : "#7ad4ff";
+        ctx.lineWidth = targetable ? 2.2 : 1.8;
+        ctx.strokeRect(px + 2.5, py + 2.5, t - 5, t - 5);
+        ctx.beginPath();
+        ctx.moveTo(px + 5, py + t - 5);
+        ctx.lineTo(px + t - 5, py + 5);
+        ctx.strokeStyle = "rgba(214, 240, 255, 0.42)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+      const mid = b.cells[Math.floor(b.cells.length / 2)];
+      const c = this._cellCenterPx(mid[0], mid[1]);
+      if (t >= 24) {
+        const lbl = `${b.hp}/${b.hp_max || 24}`;
+        ctx.font = "700 9px monospace";
+        const bw = Math.max(28, ctx.measureText(lbl).width + 8);
+        ctx.fillStyle = "rgba(10, 20, 34, 0.9)";
+        ctx.strokeStyle = "#7ad4ff";
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.roundRect(c.x - bw / 2, c.y - 7, bw, 14, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#d8f3ff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(lbl, c.x, c.y + 0.5);
+      }
+    }
+    ctx.restore();
+  }
+
+  _drawSpellOverlay(ctx, snap, req, ui, now) {
+    if (!req || req.kind !== "turn" || !ui?.draftSpell) return;
+    const ds = ui.draftSpell;
+    const opt = (req.fields?.spells || []).find((o) => o.spell === ds.spell);
+    const sp = req.hints?.spell_previews?.[ds.spell];
+    if (!opt || !sp) return;
+    const t = this.tile;
+    const ox = this.offsetX;
+    const oy = this.offsetY;
+    const pulse = 0.65 + 0.35 * Math.sin(now / 220);
+
+    const fillCells = (cells, fill, stroke, lw = 1.6) => {
+      for (const [x, y] of cells || []) {
+        const px = ox + x * t;
+        const py = oy + y * t;
+        ctx.fillStyle = fill;
+        ctx.fillRect(px + 2, py + 2, t - 4, t - 4);
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = lw;
+          ctx.strokeRect(px + 2.5, py + 2.5, t - 5, t - 5);
+        }
+      }
+    };
+
+    ctx.save();
+    if (sp.center_cells) {
+      fillCells(opt.centers, "rgba(198, 150, 255, 0.08)", "rgba(198, 150, 255, 0.25)", 1);
+      if (this.hoverCell) {
+        const hk = keyOf(this.hoverCell[0], this.hoverCell[1]);
+        if (hk in sp.center_cells) {
+          fillCells(
+            sp.center_cells[hk],
+            `rgba(255, 118, 84, ${0.28 + 0.14 * pulse})`,
+            "#ff9f59",
+            2
+          );
+        }
+      }
+    } else if (sp.cone_cells) {
+      let dirKey = ds.hoverDir;
+      if (!dirKey && this.hoverCell) {
+        const meU = (snap.combatants || []).find((u) => u.id === req.who);
+        if (meU?.pos) {
+          const dx = Math.sign(this.hoverCell[0] - meU.pos[0]);
+          const dy = Math.sign(this.hoverCell[1] - meU.pos[1]);
+          const cand = `${dx},${dy}`;
+          if (cand in sp.cone_cells) dirKey = cand;
+        }
+      }
+      if (dirKey && sp.cone_cells[dirKey]) {
+        fillCells(
+          sp.cone_cells[dirKey],
+          `rgba(255, 130, 68, ${0.30 + 0.14 * pulse})`,
+          "#ffb36b",
+          2
+        );
+      }
+    } else if (sp.burst_cells) {
+      fillCells(sp.burst_cells, `rgba(176, 132, 255, ${0.26 + 0.14 * pulse})`, "#c696ff", 2);
+    } else if (sp.line_cells) {
+      fillCells(opt.line_targets, "rgba(116, 200, 255, 0.07)", "rgba(116, 200, 255, 0.22)", 1);
+      if (this.hoverCell) {
+        const hk = keyOf(this.hoverCell[0], this.hoverCell[1]);
+        if (hk in sp.line_cells) {
+          fillCells(
+            sp.line_cells[hk],
+            `rgba(104, 212, 255, ${0.32 + 0.15 * pulse})`,
+            "#7be3ff",
+            2
+          );
+        }
+      }
+    } else if (sp.aura_cells) {
+      fillCells(sp.aura_cells, `rgba(245, 205, 94, ${0.20 + 0.12 * pulse})`, "#f5cd5e", 1.8);
+    } else if (opt.wall_valid && sp.wall_eligible_cells) {
+      fillCells(sp.wall_eligible_cells, "rgba(110, 205, 255, 0.10)", "rgba(110, 205, 255, 0.32)", 1);
+      fillCells(ds.wallCells || [], "rgba(110, 215, 255, 0.48)", "#ffffff", 2.2);
+      (ds.wallCells || []).forEach(([x, y], idx) => {
+        const c = this._cellCenterPx(x, y);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "700 11px monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(idx + 1), c.x, c.y);
+      });
+    } else if ((opt.targets || []).length) {
+      const byId = new Map((snap.combatants || []).map((u) => [u.id, u]));
+      const r = Math.max(14, Math.min(26, t * 0.38));
+      for (const tid of opt.targets) {
+        const tu = byId.get(tid);
+        if (!tu) continue;
+        const p = this.visualPos.get(tid) || this._unitPos(tu);
+        const c = this._cellCenterPx(p.x, p.y);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(198, 150, 255, ${0.6 + 0.4 * pulse})`;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   _drawMoveOverlay(ctx, req, ui, tactical) {
@@ -2254,8 +2490,12 @@ export class TacticalBoard {
           ctx.fillStyle = "rgba(255, 110, 110, 0.72)";
           ctx.fillRect(bx, sy, 1, 4);
         } else {
+          const sustainTotal =
+            u.sustain_total || (u.sustained || []).reduce((a, s) => a + (s.sustain_cost || 0), 0);
           const heldTotal =
-            Object.values(u.holds || {}).reduce((a, b) => a + b, 0) + (u.reach_hold || 0);
+            Object.values(u.holds || {}).reduce((a, b) => a + b, 0) +
+            (u.reach_hold || 0) +
+            sustainTotal;
           const retTotal = u.returning || 0;
           const readyRem = Math.max(0, u.stamina - stamSpend);
           const spendShown = Math.min(u.stamina, stamSpend);

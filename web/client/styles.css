@@ -5142,3 +5142,87 @@ kbd {
   color: #2f281e;
   background: rgba(250, 245, 234, 0.88);
 }
+
+/* --- Packet v0.14.0 Magic, Spells, Sustain & SP Attributes --- */
+
+.btn-spell {
+  background: rgba(164, 118, 255, 0.16);
+  border-color: rgba(176, 134, 255, 0.48);
+  color: #e2d0ff;
+}
+.btn-spell:hover:not(:disabled) {
+  background: rgba(164, 118, 255, 0.28);
+  border-color: #c696ff;
+}
+
+.badge-spell {
+  background: rgba(164, 118, 255, 0.2);
+  color: #dec7ff;
+  border: 1px solid rgba(176, 134, 255, 0.45);
+}
+
+.fill-spell {
+  background: linear-gradient(90deg, #9b6bff, #c696ff);
+}
+
+.stat-tag.sustain-tag {
+  background: rgba(154, 108, 255, 0.2);
+  border-color: rgba(186, 148, 255, 0.55);
+  color: #e4d2ff;
+}
+
+.stat-tag.spell-tag,
+.ab-pill.spell-pill {
+  background: rgba(126, 98, 214, 0.14);
+  border-color: rgba(168, 134, 255, 0.36);
+  color: #d6c3ff;
+}
+
+.log-line.spell {
+  color: #cfb6ff;
+}
+
+.spell-draft-box {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  border-color: rgba(176, 134, 255, 0.52);
+  background: rgba(34, 24, 58, 0.65);
+}
+
+.spell-draft-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.spell-draft-head .deck-sub {
+  flex: 1;
+}
+
+.spell-subrow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.budget-grid.budget-grid-3 {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.sp-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  color: #cbb4ff;
+}
+.sp-stepper .sp-btns {
+  display: inline-flex;
+  gap: 4px;
+}

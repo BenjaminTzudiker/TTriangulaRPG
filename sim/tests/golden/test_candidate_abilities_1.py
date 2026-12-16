@@ -155,8 +155,8 @@ def test_tree_prerequisites_and_ap_costs() -> None:
     # Multi-tree feature (Sweep: Fighter T2 OR Barbarian T1) works via Barbarian core alone.
     validate(_make_build(level=10, cores=("barbarian",), abilities=("sweep",)), RULES, TABLE)
 
-    # Tier 3 feature requires Tier 2 unlock + Tier 3 unlock + explicit prereq.
-    with pytest.raises(ConfigError, match="Stand Your Ground"):
+    # Tier 4 feature (Hold the Line in v0.14.0) needs T2 + T3 + T4 unlocks + explicit prereq.
+    with pytest.raises(ConfigError, match="Fighter Tier 4"):
         validate(
             _make_build(
                 level=20,
@@ -166,11 +166,32 @@ def test_tree_prerequisites_and_ap_costs() -> None:
             RULES,
             TABLE,
         )
+    with pytest.raises(ConfigError, match="Stand Your Ground"):
+        validate(
+            _make_build(
+                level=20,
+                cores=("fighter",),
+                abilities=(
+                    "battle_ready",
+                    "hard_to_shake",
+                    "fighter_tier4_unlock",
+                    "hold_the_line",
+                ),
+            ),
+            RULES,
+            TABLE,
+        )
     validate(
         _make_build(
             level=20,
             cores=("fighter",),
-            abilities=("battle_ready", "hard_to_shake", "stand_your_ground", "hold_the_line"),
+            abilities=(
+                "battle_ready",
+                "hard_to_shake",
+                "fighter_tier4_unlock",
+                "stand_your_ground",
+                "hold_the_line",
+            ),
         ),
         RULES,
         TABLE,
@@ -249,6 +270,9 @@ def test_long_stride_increases_movement_even_past_8() -> None:
 
 
 def test_martial_artist_unarmed_stats_and_oa_without_hold() -> None:
+    # Pre-0.14.0 Martial Artist (1d4 + 1 + max(STR, AGI, FIN), OA cap 1 + FIN); v0.14.0's
+    # T2-unlock Martial Artist (1d4 + 1 + max(STR, FIN), standard cap) is in v0.14.0 tests.
+    rules_135 = preset("v0.13.5")
     # Both hands free: 1d4 + 1 + max(STR, AGI, FIN) = 1d4 + 5; MD gets weapon + even FIN.
     ma = derive(
         _make_build(
@@ -258,7 +282,7 @@ def test_martial_artist_unarmed_stats_and_oa_without_hold() -> None:
             abilities=("martial_artist",),
             loadout=Loadout(armor="none"),
         ),
-        RULES,
+        rules_135,
         TABLE,
     )
     assert ma.main.unarmed is not None
@@ -279,7 +303,7 @@ def test_martial_artist_unarmed_stats_and_oa_without_hold() -> None:
             abilities=("martial_artist",),
             loadout=Loadout(armor="none", off_hand="shield"),
         ),
-        RULES,
+        rules_135,
         TABLE,
     )
     assert with_shield.main.unarmed is not None
@@ -298,16 +322,16 @@ def test_martial_artist_unarmed_stats_and_oa_without_hold() -> None:
             abilities=("martial_artist",),
             loadout=Loadout(armor="none"),
         ),
-        RULES,
+        rules_135,
         TABLE,
     )
     assert ma_fin2.main.unarmed_oa_cap == 3  # 1 + 2 = 3, fits 2 steps (1 + 2 = 3)
     field = parse_map(".....\n.....\n.....")
-    mover = derive(_make_build(level=1, attrs=Attributes(STR=2, AGI=1, FIN=1)), RULES, TABLE)
+    mover = derive(_make_build(level=1, attrs=Attributes(STR=2, AGI=1, FIN=1)), rules_135, TABLE)
     a = Listed(turns=[Move(((3, 1),))], avoids=[Avoid(())])
     m = Listed(oas=[OATake("unarmed", 2)])
     res = Battle(
-        RULES,
+        rules_135,
         [
             Entrant("A", "A", mover, a, "", (2, 1)),
             Entrant("M", "B", ma_fin2, m, "", (1, 1)),

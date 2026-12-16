@@ -11,7 +11,7 @@ function esc(s) {
   }[c]));
 }
 
-function defaultDraft(ruleset = "v0.13.5") {
+function defaultDraft(ruleset = "v0.14.0") {
   return {
     id: null,
     name: "New Hero",
@@ -20,8 +20,11 @@ function defaultDraft(ruleset = "v0.13.5") {
     build: {
       level: 1,
       attributes: { STR: 0, AGI: 0, FIN: 0, INT: 0, WIL: 0, CUN: 0 },
+      sp_attributes: { STR: 0, AGI: 0, FIN: 0, INT: 0, WIL: 0, CUN: 0 },
       cores: ["fighter"],
       abilities: [],
+      spells: [],
+      utility_spells: [],
       budget: "check",
       loadouts: {
         main: { weapon: "longsword", grip: "one", off_hand: "shield", armor: "light" },
@@ -78,7 +81,7 @@ export class CharacterCreator {
     } else if (opts.cloneBuiltin) {
       await this.cloneBuiltin(opts.cloneBuiltin);
     } else if (!this._mounted) {
-      this.draft = defaultDraft(cat.baseline_ruleset || "v0.13.5");
+      this.draft = defaultDraft(cat.baseline_ruleset || "v0.14.0");
       this.dirty = false;
     }
 
@@ -102,8 +105,13 @@ export class CharacterCreator {
         id: rec.id,
         name: rec.name || rec.id,
         notes: rec.notes || "",
-        ruleset: rec.ruleset || this.catalog?.baseline_ruleset || "v0.13.5",
-        build: deepClone(rec.build),
+        ruleset: rec.ruleset || this.catalog?.baseline_ruleset || "v0.14.0",
+        build: {
+          spells: [],
+          utility_spells: [],
+          sp_attributes: { STR: 0, AGI: 0, FIN: 0, INT: 0, WIL: 0, CUN: 0 },
+          ...deepClone(rec.build),
+        },
       };
       this.dirty = false;
       this.previewLoadout = Object.keys(this.draft.build.loadouts || {})[0] || "main";
@@ -126,8 +134,13 @@ export class CharacterCreator {
         id: null,
         name: `${rec.name} (Copy)`,
         notes: `Cloned from built-in build ${name}`,
-        ruleset: this.catalog?.baseline_ruleset || "v0.13.5",
-        build: deepClone(rec.build),
+        ruleset: this.catalog?.baseline_ruleset || "v0.14.0",
+        build: {
+          spells: [],
+          utility_spells: [],
+          sp_attributes: { STR: 0, AGI: 0, FIN: 0, INT: 0, WIL: 0, CUN: 0 },
+          ...deepClone(rec.build),
+        },
       };
       this.dirty = true;
       this.previewLoadout = Object.keys(this.draft.build.loadouts || {})[0] || "main";
@@ -145,7 +158,7 @@ export class CharacterCreator {
   }
 
   startNew() {
-    this.draft = defaultDraft(this.catalog?.baseline_ruleset || "v0.13.5");
+    this.draft = defaultDraft(this.catalog?.baseline_ruleset || "v0.14.0");
     this.dirty = false;
     this.previewLoadout = "main";
     this._renderAll();
@@ -179,6 +192,7 @@ export class CharacterCreator {
       this._renderBudgets();
       this._renderAttributes();
       this._renderTrees();
+      this._renderSpells();
       this._renderPreviewPanel();
     } catch (err) {
       if (seq !== this.previewSeq) return;
@@ -344,6 +358,7 @@ export class CharacterCreator {
           <section class="creator-card" id="cc-budgets"></section>
           <section class="creator-card" id="cc-attrs"></section>
           <section class="creator-card" id="cc-trees"></section>
+          <section class="creator-card" id="cc-spells"></section>
           <section class="creator-card" id="cc-loadouts"></section>
         </main>
         <aside class="creator-preview" id="cc-preview"></aside>
@@ -373,6 +388,7 @@ export class CharacterCreator {
     this._renderBudgets();
     this._renderAttributes();
     this._renderTrees();
+    this._renderSpells();
     this._renderLoadouts();
     this._renderPreviewPanel();
     this._renderImportModal();
@@ -575,8 +591,10 @@ export class CharacterCreator {
       this.draft.ruleset = e.target.value;
       try {
         this.schema = await api.builderSchema(this.draft.ruleset);
+        this._renderAttributes();
         this._renderLoadouts();
         this._renderTrees();
+        this._renderSpells();
       } catch (err) {
         this.onToast(err.message);
       }
@@ -597,9 +615,30 @@ export class CharacterCreator {
     const apPct = b.ap_budget > 0 ? Math.min(100, Math.round((b.ap_spent / b.ap_budget) * 100)) : 100;
     const epOver = !sandbox && b.ep_spent > b.ep_budget;
     const apOver = !sandbox && b.ap_spent > b.ap_budget;
+    const spEnabled = Boolean(b.sp_enabled);
+    const spPct = b.sp_budget > 0 ? Math.min(100, Math.round((b.sp_spent / b.sp_budget) * 100)) : 100;
+    const spOver = spEnabled && !sandbox && b.sp_spent > b.sp_budget;
+    const apNote = [
+      `next Core ${b.next_core_cost} AP`,
+      b.next_keystone_cost != null && b.next_keystone_cost !== b.next_core_cost
+        ? `next Keystone ${b.next_keystone_cost} AP`
+        : null,
+      b.free_category_credit > 0 ? `${b.free_category_credit} free T1 cat` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const spMeter = spEnabled
+      ? `<div class="budget-meter ${spOver ? "is-over" : ""}">
+          <div class="budget-row">
+            <span><strong>Skill Points (SP)</strong> · attrs ${b.sp_attr_cost || 0}, spells ${(b.sp_extra_spell_cost || 0) + (b.sp_utility_cost || 0)}</span>
+            <span class="mono"><strong>${b.sp_spent}</strong> / ${b.sp_budget}${sandbox ? " (sandbox)" : spOver ? ` (+${b.sp_spent - b.sp_budget} over)` : ` (${b.sp_remaining} left)`}</span>
+          </div>
+          <div class="meter-track"><div class="meter-fill ${spOver ? "fill-danger" : "fill-spell"}" style="width:${spPct}%"></div></div>
+        </div>`
+      : "";
 
     el.innerHTML = `
-      <div class="budget-grid">
+      <div class="budget-grid ${spEnabled ? "budget-grid-3" : ""}">
         <div class="budget-meter ${epOver ? "is-over" : ""}">
           <div class="budget-row">
             <span><strong>Expertise Points (EP)</strong> · triangular attribute costs</span>
@@ -609,11 +648,12 @@ export class CharacterCreator {
         </div>
         <div class="budget-meter ${apOver ? "is-over" : ""}">
           <div class="budget-row">
-            <span><strong>Ability Points (AP)</strong> · next Core costs ${b.next_core_cost} AP, features 1 AP</span>
+            <span><strong>Ability Points (AP)</strong> · ${esc(apNote)}</span>
             <span class="mono"><strong>${b.ap_spent}</strong> / ${b.ap_budget}${sandbox ? " (sandbox)" : apOver ? ` (+${b.ap_spent - b.ap_budget} over)` : ` (${b.ap_remaining} left)`}</span>
           </div>
           <div class="meter-track"><div class="meter-fill ${apOver ? "fill-danger" : "fill-teal"}" style="width:${apPct}%"></div></div>
         </div>
+        ${spMeter}
       </div>
     `;
   }
@@ -622,6 +662,9 @@ export class CharacterCreator {
     const el = this.root.querySelector("#cc-attrs");
     if (!el) return;
     const attrs = this.draft.build.attributes;
+    const spAttrs = (this.draft.build.sp_attributes ||= { STR: 0, AGI: 0, FIN: 0, INT: 0, WIL: 0, CUN: 0 });
+    const spEnabled = Boolean(this.schema?.resources?.sp_attr_curve && this.schema.resources.sp_attr_curve !== "none");
+    const spCosts = this.schema?.resources?.sp_attr_costs || [0, 1, 3, 7, 15];
     const hints = this.preview?.attr_hints || {};
     const names = {
       STR: "Strength",
@@ -635,6 +678,8 @@ export class CharacterCreator {
     const cards = ["STR", "AGI", "FIN", "INT", "WIL", "CUN"]
       .map((k) => {
         const val = attrs[k] ?? 0;
+        const spVal = spAttrs[k] ?? 0;
+        const spSpent = spCosts[spVal] ?? 0;
         const h = hints[k];
         const spent = h ? h.ep_spent : (val * (val + 1)) / 2;
         const nextTxt =
@@ -643,6 +688,15 @@ export class CharacterCreator {
             : val >= 6
             ? "Max (6)"
             : `+${val + 1} EP`;
+        const spRow = spEnabled
+          ? `<div class="sp-stepper" title="Out-of-combat SP attribute bonus (1/2/4/8 SP; total check bonus = ${val + spVal})">
+              <span class="sp-label">SP +${spVal} (${spSpent} SP)</span>
+              <div class="sp-btns">
+                <button type="button" class="btn btn-xs" data-sp-dec="${k}" ${spVal <= 0 ? "disabled" : ""}>−</button>
+                <button type="button" class="btn btn-xs" data-sp-inc="${k}" ${spVal >= 4 ? "disabled" : ""}>+</button>
+              </div>
+            </div>`
+          : "";
         return `<div class="attr-card">
           <div class="attr-card-top">
             <span class="attr-code">${k}</span>
@@ -654,6 +708,7 @@ export class CharacterCreator {
             <span class="attr-val">${val}</span>
             <button type="button" class="btn btn-sm" data-attr-inc="${k}" ${val >= 6 ? "disabled" : ""}>+</button>
           </div>
+          ${spRow}
           <div class="attr-hint" title="${esc(nextTxt)}">${esc(nextTxt)}</div>
         </div>`;
       })
@@ -661,7 +716,7 @@ export class CharacterCreator {
 
     el.innerHTML = `
       <div class="creator-card-head">
-        <h2>Attributes <span class="head-sub">0–6 · Nth point costs N EP</span></h2>
+        <h2>Attributes <span class="head-sub">0–6 EP (Nth costs N)${spEnabled ? " · +0–4 SP (1/2/4/8)" : ""}</span></h2>
       </div>
       <div class="attrs-grid">${cards}</div>
     `;
@@ -682,6 +737,22 @@ export class CharacterCreator {
         this.markDirty();
       })
     );
+    el.querySelectorAll("[data-sp-dec]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const k = b.dataset.spDec;
+        this.draft.build.sp_attributes[k] = Math.max(0, (this.draft.build.sp_attributes[k] || 0) - 1);
+        this._renderAttributes();
+        this.markDirty();
+      })
+    );
+    el.querySelectorAll("[data-sp-inc]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const k = b.dataset.spInc;
+        this.draft.build.sp_attributes[k] = Math.min(4, (this.draft.build.sp_attributes[k] || 0) + 1);
+        this._renderAttributes();
+        this.markDirty();
+      })
+    );
   }
 
   _renderTrees() {
@@ -689,20 +760,25 @@ export class CharacterCreator {
     if (!el || !this.schema) return;
     const cores = this.schema.cores || [];
     const byTree = this.schema.class_trees?.by_tree || {};
+    const classless = this.schema.class_trees?.classless || [];
+    const maxTier = this.schema.class_trees?.max_tier || 3;
     const states = this.preview?.ability_states || {};
     const ownedCores = new Set(this.draft.build.cores || []);
     const ownedAbils = new Set(this.draft.build.abilities || []);
 
-    const tabsHtml = cores
-      .map((c) => {
+    const validTabs = [...cores.map((c) => c.id), ...(classless.length ? ["classless"] : [])];
+    if (!validTabs.includes(this.activeTree)) {
+      this.activeTree = cores[0]?.id || "fighter";
+    }
+
+    const tabsHtml = [
+      ...cores.map((c) => {
         const treeData = byTree[c.id] || {};
-        const allInTree = [
-          ...(treeData.tier1 || []),
-          ...(treeData.tier2_unlock || []),
-          ...(treeData.tier2 || []),
-          ...(treeData.tier3_unlock || []),
-          ...(treeData.tier3 || []),
-        ];
+        const allInTree = [];
+        for (let t = 1; t <= maxTier; t++) {
+          if (t > 1) allInTree.push(...(treeData[`tier${t}_unlock`] || []));
+          allInTree.push(...(treeData[`tier${t}`] || []));
+        }
         const pickedCount =
           (ownedCores.has(c.id) ? 1 : 0) + allInTree.filter((a) => ownedAbils.has(a.id)).length;
         const active = this.activeTree === c.id ? "active" : "";
@@ -710,10 +786,23 @@ export class CharacterCreator {
           <span>${esc(c.id[0].toUpperCase() + c.id.slice(1))}</span>
           ${pickedCount > 0 ? `<span class="tree-count">${pickedCount}</span>` : ""}
         </button>`;
-      })
-      .join("");
+      }),
+      ...(classless.length
+        ? [
+            (() => {
+              const pickedCount = classless.filter((a) => ownedAbils.has(a.id)).length;
+              const active = this.activeTree === "classless" ? "active" : "";
+              return `<button type="button" class="tree-tab ${active}" data-tree-tab="classless">
+                <span>Classless</span>
+                ${pickedCount > 0 ? `<span class="tree-count">${pickedCount}</span>` : ""}
+              </button>`;
+            })(),
+          ]
+        : []),
+    ].join("");
 
-    const activeCore = cores.find((c) => c.id === this.activeTree) || cores[0];
+    const activeCore =
+      this.activeTree === "classless" ? null : cores.find((c) => c.id === this.activeTree) || cores[0];
     const hasCore = activeCore && ownedCores.has(activeCore.id);
     const coreCostNext = this.preview?.budget?.next_core_cost ?? ownedCores.size + 1;
     const coreCardHtml = activeCore
@@ -722,7 +811,7 @@ export class CharacterCreator {
             <div class="core-banner-title">
               <span class="core-check">${hasCore ? "✓" : "+"}</span>
               <strong>${esc(activeCore.name)}</strong>
-              <span class="badge ${hasCore ? "badge-teal" : "badge-accent"}">${hasCore ? "Core Owned" : `Take Core (${coreCostNext} AP)`}</span>
+              <span class="badge ${hasCore ? "badge-teal" : "badge-accent"}">${hasCore ? "Core Owned" : `Take Core (${coreCostNext} AP · Keystone)`}</span>
             </div>
             <div class="core-banner-sum">${esc(activeCore.summary)}</div>
             <ul class="core-banner-details">
@@ -742,11 +831,14 @@ export class CharacterCreator {
       const unlockTag = ab.unlocks_tier
         ? `<span class="badge badge-accent">Unlocks Tier ${ab.unlocks_tier}</span>`
         : "";
+      const ksTag = ab.keystone ? `<span class="badge badge-spell">Keystone</span>` : "";
+      const spellCatTag = ab.spell_category ? `<span class="badge badge-teal">Spell Category</span>` : "";
       const crossTag = crossTrees.length
         ? `<span class="badge">Also ${esc(crossTrees.join(", "))}</span>`
         : "";
       const reqParts = [
         ...(ab.prereqs || []),
+        ...(ab.any_prereqs?.length ? [`any of: ${ab.any_prereqs.join(" / ")}`] : []),
         ...(ab.attr_prereqs?.length
           ? [ab.attr_prereqs.map((p) => `${p.attr} ${p.min}`).join(" or ")]
           : []),
@@ -754,39 +846,54 @@ export class CharacterCreator {
       const prereqTag = reqParts.length
         ? `<span class="ab-prereq">Req: ${esc(reqParts.join(", "))}</span>`
         : "";
+      const costTxt = ab.keystone
+        ? `${this.preview?.budget?.next_keystone_cost ?? ab.cost} AP`
+        : `${ab.cost} AP`;
       return `<div class="ab-card ${isSel ? "is-selected" : ""} ${isLocked ? "is-locked" : ""}" data-toggle-ab="${esc(ab.id)}" title="${esc((ab.details || []).join("\n"))}">
         <div class="ab-card-head">
           <span class="ab-card-name">${isSel ? "✓ " : isLocked ? "🔒 " : ""}${esc(ab.name)}</span>
-          <span class="ab-card-cost">${ab.cost} AP</span>
+          <span class="ab-card-cost">${esc(costTxt)}</span>
         </div>
-        <div class="ab-card-tags">${unlockTag}${crossTag}${prereqTag}</div>
+        <div class="ab-card-tags">${unlockTag}${ksTag}${spellCatTag}${crossTag}${prereqTag}</div>
         <div class="ab-card-sum">${esc(ab.summary)}</div>
         ${isLocked && st.reason ? `<div class="ab-lock-reason">${esc(st.reason)}</div>` : ""}
       </div>`;
     };
 
-    const td = byTree[this.activeTree] || {};
-    const tierSection = (title, unlockList, list) => `
-      <div class="tier-block">
-        <div class="tier-label">${esc(title)}</div>
-        <div class="ab-grid">
-          ${(unlockList || []).map(renderAbilityCard).join("")}
-          ${(list || []).map(renderAbilityCard).join("")}
+    const tierSection = (title, unlockList, list) => {
+      if (!(unlockList?.length || list?.length)) return "";
+      return `
+        <div class="tier-block">
+          <div class="tier-label">${esc(title)}</div>
+          <div class="ab-grid">
+            ${(unlockList || []).map(renderAbilityCard).join("")}
+            ${(list || []).map(renderAbilityCard).join("")}
+          </div>
         </div>
-      </div>
-    `;
+      `;
+    };
+
+    let tiersHtml = "";
+    if (this.activeTree === "classless") {
+      tiersHtml = tierSection("Classless Abilities (attribute prerequisite only)", [], classless);
+    } else {
+      const td = byTree[this.activeTree] || {};
+      const blocks = [tierSection("Tier 1 (requires Core)", [], td.tier1)];
+      for (let t = 2; t <= maxTier; t++) {
+        blocks.push(
+          tierSection(`Tier ${t} (requires Tier ${t} Unlock)`, td[`tier${t}_unlock`], td[`tier${t}`])
+        );
+      }
+      tiersHtml = blocks.filter(Boolean).join("");
+    }
 
     el.innerHTML = `
       <div class="creator-card-head">
-        <h2>Class Trees &amp; Abilities <span class="head-sub">Cores + ${(this.schema.class_trees?.abilities || []).length} Abilities</span></h2>
+        <h2>Class Trees &amp; Abilities <span class="head-sub">${cores.length} Cores · ${(this.schema.class_trees?.abilities || []).length} Abilities</span></h2>
         <div class="tree-tabs">${tabsHtml}</div>
       </div>
       ${coreCardHtml}
-      <div class="tiers-stack">
-        ${tierSection("Tier 1 (requires Core)", [], td.tier1)}
-        ${tierSection("Tier 2 (requires Tier 2 Unlock)", td.tier2_unlock, td.tier2)}
-        ${tierSection("Tier 3 (requires Tier 3 Unlock)", td.tier3_unlock, td.tier3)}
-      </div>
+      <div class="tiers-stack">${tiersHtml}</div>
     `;
 
     el.querySelectorAll("[data-tree-tab]").forEach((btn) => {
@@ -796,6 +903,7 @@ export class CharacterCreator {
       });
     });
     el.querySelector("[data-toggle-core]")?.addEventListener("click", () => {
+      if (!activeCore) return;
       const cid = activeCore.id;
       const cur = new Set(this.draft.build.cores || []);
       if (cur.has(cid)) cur.delete(cid);
@@ -825,6 +933,130 @@ export class CharacterCreator {
     });
   }
 
+  _renderSpells() {
+    const el = this.root.querySelector("#cc-spells");
+    if (!el || !this.schema) return;
+    if (!this.schema.spells?.enabled) {
+      el.classList.add("hidden");
+      el.innerHTML = "";
+      return;
+    }
+    el.classList.remove("hidden");
+    const combatSpells = this.schema.spells.combat || [];
+    const utilSpells = this.schema.spells.utility || [];
+    const spStates = this.preview?.spell_states || {};
+    const utStates = this.preview?.utility_spell_states || {};
+    const ownedSp = new Set(this.draft.build.spells || []);
+    const ownedUt = new Set(this.draft.build.utility_spells || []);
+
+    const bySchool = {};
+    for (const sp of combatSpells) {
+      (bySchool[sp.school] ||= []).push(sp);
+    }
+
+    const combatHtml = Object.entries(bySchool)
+      .map(([school, list]) => {
+        const cards = list
+          .map((sp) => {
+            const st = spStates[sp.id] || { status: ownedSp.has(sp.id) ? "selected" : "locked", sp_cost: 1 };
+            const isSel = st.status === "selected";
+            const isLocked = st.status === "locked";
+            const costLbl = isSel ? "Known" : st.sp_cost === 0 ? "Free (1st in cat)" : `${st.sp_cost} SP`;
+            const meta = [
+              `${sp.hands}H`,
+              sp.sustain ? `Sustain ${sp.sustain}` : null,
+              sp.timing !== "turn" ? "Reaction" : null,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            return `<div class="ab-card ${isSel ? "is-selected" : ""} ${isLocked ? "is-locked" : ""}" data-toggle-spell="${esc(sp.id)}">
+              <div class="ab-card-head">
+                <span class="ab-card-name">${isSel ? "✓ " : isLocked ? "🔒 " : "✧ "}${esc(sp.name)}</span>
+                <span class="ab-card-cost">${esc(costLbl)}</span>
+              </div>
+              <div class="ab-card-tags"><span class="badge">${esc(meta)}</span></div>
+              <div class="ab-card-sum">${esc(sp.summary)}</div>
+              ${isLocked && st.reason ? `<div class="ab-lock-reason">${esc(st.reason)}</div>` : ""}
+            </div>`;
+          })
+          .join("");
+        return `<div class="tier-block">
+          <div class="tier-label">${esc(school[0].toUpperCase() + school.slice(1))} Combat Spells</div>
+          <div class="ab-grid">${cards}</div>
+        </div>`;
+      })
+      .join("");
+
+    const utilCards = utilSpells
+      .map((u) => {
+        const st = utStates[u.id] || { status: ownedUt.has(u.id) ? "selected" : "locked", sp_cost: 1 };
+        const isSel = st.status === "selected";
+        const isLocked = st.status === "locked";
+        return `<div class="ab-card ${isSel ? "is-selected" : ""} ${isLocked ? "is-locked" : ""}" data-toggle-util="${esc(u.id)}">
+          <div class="ab-card-head">
+            <span class="ab-card-name">${isSel ? "✓ " : isLocked ? "🔒 " : ""}${esc(u.name)}</span>
+            <span class="ab-card-cost">${isSel ? "Known" : "1 SP"}</span>
+          </div>
+          <div class="ab-card-tags"><span class="badge">${esc(u.school)} · ${u.hands}H</span></div>
+          <div class="ab-card-sum">${esc(u.summary)}</div>
+          ${isLocked && st.reason ? `<div class="ab-lock-reason">${esc(st.reason)}</div>` : ""}
+        </div>`;
+      })
+      .join("");
+
+    el.innerHTML = `
+      <div class="creator-card-head">
+        <h2>Spells <span class="head-sub">${ownedSp.size} combat · ${ownedUt.size} utility · 1st spell per category free, extras 1 SP</span></h2>
+      </div>
+      <div class="tiers-stack">
+        ${combatHtml}
+        <div class="tier-block">
+          <div class="tier-label">Utility Spells (1 SP each · requires any category in that school)</div>
+          <div class="ab-grid">${utilCards}</div>
+        </div>
+      </div>
+    `;
+
+    el.querySelectorAll("[data-toggle-spell]").forEach((card) => {
+      card.addEventListener("click", () => {
+        const sid = card.dataset.toggleSpell;
+        const st = spStates[sid];
+        const cur = new Set(this.draft.build.spells || []);
+        if (cur.has(sid)) {
+          cur.delete(sid);
+        } else {
+          if (st?.status === "locked" && this.draft.build.budget !== "ignore") {
+            this.onToast(st.reason || "Unlock the spell category first", "info");
+            return;
+          }
+          cur.add(sid);
+        }
+        this.draft.build.spells = [...cur];
+        this._renderSpells();
+        this.markDirty();
+      });
+    });
+    el.querySelectorAll("[data-toggle-util]").forEach((card) => {
+      card.addEventListener("click", () => {
+        const uid = card.dataset.toggleUtil;
+        const st = utStates[uid];
+        const cur = new Set(this.draft.build.utility_spells || []);
+        if (cur.has(uid)) {
+          cur.delete(uid);
+        } else {
+          if (st?.status === "locked" && this.draft.build.budget !== "ignore") {
+            this.onToast(st.reason || "Unlock any category in that school first", "info");
+            return;
+          }
+          cur.add(uid);
+        }
+        this.draft.build.utility_spells = [...cur];
+        this._renderSpells();
+        this.markDirty();
+      });
+    });
+  }
+
   _renderLoadouts() {
     const el = this.root.querySelector("#cc-loadouts");
     if (!el || !this.schema) return;
@@ -847,7 +1079,7 @@ export class CharacterCreator {
         const armorOpts = armors
           .map(
             (a) =>
-              `<option value="${esc(a.name)}" ${lo.armor === a.name ? "selected" : ""}>${esc(a.name)} (Arm ${a.value}, STR ${a.strength_requirement}, Dash ${a.dash_cost}s)</option>`
+              `<option value="${esc(a.name)}" ${lo.armor === a.name ? "selected" : ""}>${esc(a.name)} (Arm ${a.value}, STR ${a.strength_requirement}, Dash ${a.dash_cost}s${a.spell_tax ? `, Spell +${a.spell_tax}s` : ""})</option>`
           )
           .join("");
         const weaponOpts = [
@@ -1057,6 +1289,12 @@ export class CharacterCreator {
             `<span class="ab-pill has-tip" data-cc-tip="ability:${esc(a.id)}">${esc(a.name)}</span>`
         )
         .join("");
+      const spellPills = (card.spells || [])
+        .map(
+          (sp) =>
+            `<span class="ab-pill spell-pill has-tip" data-cc-tip="spell:${esc(sp.id)}">✧ ${esc(sp.name)}</span>`
+        )
+        .join("");
       sheetHtml = `
         <div class="sheet-card">
           <div class="sheet-card-head">
@@ -1072,10 +1310,20 @@ export class CharacterCreator {
             <div class="stat-pill has-tip" data-cc-tip="recovery"><span>Recovery</span><strong>+${card.recovery}</strong></div>
             <div class="stat-pill has-tip" data-cc-tip="melee_defense"><span>Melee Def</span><strong>${card.melee_defense}</strong></div>
             <div class="stat-pill has-tip" data-cc-tip="ranged_defense"><span>Ranged Def</span><strong>${card.ranged_defense}</strong></div>
+            ${
+              card.mental_defense > 0
+                ? `<div class="stat-pill has-tip" data-cc-tip="mental_defense"><span>Mental Def</span><strong>${card.mental_defense}${card.mental_armor ? ` (${card.mental_armor}A)` : ""}</strong></div>`
+                : ""
+            }
             <div class="stat-pill has-tip" data-cc-tip="armor"><span>Armor</span><strong>${card.armor} (${esc(card.armor_name)})</strong></div>
             <div class="stat-pill has-tip" data-cc-tip="movement"><span>Move</span><strong>${card.movement} sq</strong></div>
             <div class="stat-pill"><span>Init</span><strong>${card.initiative_bonus >= 0 ? "+" : ""}${card.initiative_bonus}</strong></div>
             <div class="stat-pill"><span>OA Cap</span><strong>${card.oa_cap != null ? card.oa_cap : "∞"}</strong></div>
+            ${
+              card.spells?.length
+                ? `<div class="stat-pill"><span>Cast Hands</span><strong>${card.casting_free_hands}H${card.spell_armor_tax ? ` (+${card.spell_armor_tax}s)` : ""}</strong></div>`
+                : ""
+            }
           </div>
           <div class="sheet-gear">
             <div class="sheet-gear-row has-tip" data-cc-tip="weapon">
@@ -1095,6 +1343,7 @@ export class CharacterCreator {
             }
           </div>
           ${abPills ? `<div class="sheet-abils">${abPills}</div>` : ""}
+          ${spellPills ? `<div class="sheet-abils">${spellPills}</div>` : ""}
         </div>
       `;
     }

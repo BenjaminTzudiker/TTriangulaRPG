@@ -86,6 +86,7 @@ AI_PRESETS: list[dict[str, Any]] = [
 # Highlighted presets at the top of the selector; all PRESETS remain selectable.
 PREFERRED_RULESETS: tuple[str, ...] = (
     BASELINE,
+    "v0.13.5",
     "v0.13.4",
     "v0.13.3",
     "v0.13.2",
@@ -227,6 +228,9 @@ def list_scenarios() -> list[dict[str, Any]]:
         )
     # Put rich grid skirmishes near the top, all-adjacent duels after.
     priority = [
+        "magic_3v3_field",
+        "magic_3v3_choke",
+        "magic_2v2_open",
         "party_3v3",
         "hold_hill_3v3",
         "archer_cover",
@@ -235,6 +239,7 @@ def list_scenarios() -> list[dict[str, Any]]:
         "breakthrough_3v3",
         "extraction_3v3",
         "duel_open",
+        "magic_l1_duel",
     ]
     rank = {name: i for i, name in enumerate(priority)}
     out.sort(
@@ -322,6 +327,11 @@ def get_builtin_scenario_spec(scenario_id: str) -> dict[str, Any]:
                 "spawn": list(c.pos) if c.pos is not None else None,
                 "default_controller": "human" if c.team == first_team else "ai",
                 "agent": c.agent if isinstance(c.agent, str) else dict(c.agent),
+                **(
+                    {"precast_spells": list(c.precast_spells)}
+                    if c.precast_spells
+                    else {}
+                ),
             }
             for c in sc.combatants
         ],
@@ -684,7 +694,11 @@ def scenario_from_match_spec(
             if field is not None
             else None
         )
-        combatants.append(CombatantSpec(cid, team, build, agent, loadout, pos))
+        raw_precast = entry.get("precast_spells") or ()
+        if not isinstance(raw_precast, list | tuple):
+            raise ConfigError(f"{cid}: precast_spells must be a list")
+        precast = tuple(str(s) for s in raw_precast if str(s))
+        combatants.append(CombatantSpec(cid, team, build, agent, loadout, pos, precast))
 
     equipment = str(spec.get("equipment") or "")
     if equipment:

@@ -78,36 +78,36 @@ def test_pinned_log_hashes(
 
 
 GRID_PINNED = [
-    ("archer_wall.toml", 2, "cc17ad3a555adc5f8abedb778ea3ddb7696df8c98d1d7c15c7dd156ee5b83fed"),
+    ("archer_wall.toml", 2, "9320b0413f7331cba8cba233a59f9345e8a8d329ffab7b5ea9e93f624822f689"),
     (
         "one_v_three_corridor.toml",
         0,
-        "f7c1d13f3e7634bc19f1d4c74d097cefb192b6bbae267a53dc306b27b14b0f3d",
+        "5b0629c7de88b48e237c822d7fec185e2443fd4c8b65b433577919481065021f",
     ),
     (
         "reach_chokepoint.toml",
         3,
-        "7a349982eac9428ebf77fa603dc5c6803bcb199934160d0ba05fa7ce9b221299",
+        "7b5205bc85e119d4b7e4969e2ab6f07c065e370bbc0ea8f7209cee369ca7c388",
     ),
     (
         "extraction_3v3.toml",  # objectives (O1)
         0,
-        "7fe18473c0153290f9d9d293124f28a278d19ea58e3b95400cb64e2f23c49ac3",
+        "f643041bcec3b7a20ca96dded4a20d0b1b6470b30111fe039b1477eb66d27fd7",
     ),
     (
         "breakthrough_3v3.toml",  # objectives (O1)
         0,
-        "6e5c7b47b76ff1fe0d357333eb2a7b010ef9a408b1c1f8b9241daa14e9c33563",
+        "0624b565a1f60f4bf1ce3d337df736e423c9afbe73ce39693bf06f1295302e62",
     ),
     (
         "hold_hill_3v3.toml",  # objectives (O1)
         0,
-        "e4920f02290fd549b6c138267aa027f37790ad7af54585bb41238b1fdfbb5edd",
+        "e74f7d17a70272f29517ce50a510c5aae1c39c378d08131c8a1315f53919b506",
     ),
     (
         "hold_the_door_1v3.toml",  # objectives (O1)
         0,
-        "93179e0cae673831ef07f31d15ad9eb76774b43e593a2c6ed097a369ba7eadc8",
+        "a64d53f76b191f406720178ff2a47d14fecdb4db1ad0df7eef3c2a91866b0e76",
     ),
 ]
 
@@ -115,9 +115,9 @@ GRID_PINNED = [
 @pytest.mark.parametrize(("scenario", "trial", "expected"), GRID_PINNED)
 def test_pinned_grid_log_hashes(scenario: str, trial: int, expected: str) -> None:
     """Grid battles (tactical and scripted agents, OAs, holds and dash phases), under each
-    scenario's own ruleset: the baseline (now v0.13.5). The hashes moved with v0.13.5's
-    changes (BattleStarted ruleset digest for shelving Prone / dive-prone,
-    resources.steady_aim_turn_only = true, abilities_version = v0_13_5)."""
+    scenario's own ruleset: the baseline (now v0.14.0). The hashes moved with v0.14.0's
+    changes (BattleStarted ruleset digest for Magic, Mental Defense, odd-WIL hold resilience,
+    6-tier trees, Keystones, and SP attributes)."""
     from pathlib import Path
 
     from stamina_engine.experiments.runner import run_trial

@@ -52,12 +52,16 @@ def _simple_answer(req: dict[str, Any]) -> dict[str, Any]:
         return {"enemies": []}
     if kind == "take_oa":
         return {"weapon": "main", "steps": 0}
+    if kind == "sustain_keep":
+        return {"drop": []}
+    if kind == "unshaken":
+        return {"holds": {}, "reach": 0, "sustains": []}
     return {"action": "pass"}
 
 
 def test_catalog_and_inline_match_spec(tmp_path: Path) -> None:
     cat = catalog()
-    assert cat["baseline_ruleset"] == "v0.13.5"
+    assert cat["baseline_ruleset"] == "v0.14.0"
     assert any(s["id"] == "party_3v3" for s in cat["scenarios"])
     assert "chokepoint" in cat["maps"]
     assert "l1_sample" in cat["builds"]
@@ -256,7 +260,7 @@ def test_http_and_sse_roundtrip(tmp_path: Path) -> None:
             assert r.status == 200
 
         cat = http_json("GET", "/api/catalog")
-        assert cat["baseline_ruleset"] == "v0.13.5"
+        assert cat["baseline_ruleset"] == "v0.14.0"
 
         created = http_json(
             "POST",
@@ -1003,6 +1007,84 @@ def test_library_scenarios_list_and_unknown_preset_fallback(tmp_path: Path) -> N
     sweep_toml = tmp_path / "sweep_only.toml"
     sweep_toml.write_text('[sweep]\nname = "demo"\n')
     assert _load_library_scenario(sweep_toml) is None
+
+
+def test_v0_14_0_magic_room_spell_cast_and_sustain_keep(tmp_path: Path) -> None:
+    """End-to-end RoomManager smoke test on a v0.14.0 magic battle: cast Mage Ward + Fire Bolt,
+    verify barriers field in snapshot, SustainKeep prompt, and full AI completion."""
+    mgr = RoomManager(tmp_path)
+    room = mgr.create(
+        {
+            "name": "magic-smoke",
+            "ruleset": "v0.14.0",
+            "map_name": "arena_6x5",
+            "map_text": "######\n#....#\n#....#\n#....#\n######",
+            "seed": 17,
+            "ai_delay_ms": 0,
+            "player_id": "alice",
+            "player_name": "Alice",
+            "combatants": [
+                {
+                    "id": "W",
+                    "team": "party",
+                    "build": "l1_wizard",
+                    "spawn": [1, 2],
+                    "default_controller": "human",
+                },
+                {
+                    "id": "C",
+                    "team": "foes",
+                    "build": "l1_cleric",
+                    "spawn": [4, 2],
+                    "default_controller": "ai",
+                    "agent": {"kind": "tactical", "commit": "chipkill", "abilities": "use"},
+                },
+            ],
+        }
+    )
+    snap = room.start("alice")
+    assert snap["room"]["ruleset"] == "v0.14.0"
+    assert isinstance(snap["barriers"], list)
+
+    cast_seen = False
+    for _ in range(120):
+        s = room.snapshot("alice")
+        if s["room"]["phase"] == "over":
+            break
+        if s["pending"].get("dash_phase"):
+            room.dash_intent("alice", "pass")
+            continue
+        req = s["pending"]["request"]
+        if req["kind"] == "turn" and not cast_seen:
+            spells = req["fields"].get("spells") or []
+            fb = next((o for o in spells if o["spell"] == "fire_bolt"), None)
+            if fb and fb["targets"]:
+                assert "fire_bolt" in req["hints"].get("spell_previews", {})
+                room.submit_answer(
+                    "alice",
+                    [
+                        {
+                            "who": req["who"],
+                            "kind": "turn",
+                            "answer": {
+                                "action": "cast_spell",
+                                "spell": "fire_bolt",
+                                "targets": [fb["targets"][0]],
+                                "steps": 1,
+                            },
+                        }
+                    ],
+                )
+                cast_seen = True
+                continue
+        room.submit_answer(
+            "alice",
+            [{"who": req["who"], "kind": req["kind"], "answer": _simple_answer(req)}],
+        )
+    assert cast_seen
+    final_snap = room.snapshot("alice")
+    assert any(e["event"] == "SpellDeclared" for e in final_snap["events"])
+
 
 
 

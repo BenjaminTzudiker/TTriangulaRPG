@@ -13,11 +13,11 @@ Each level grants a benefit based on its last digit:
 
 | Last digit | Benefit |
 |---:|---|
-| 0 | Ability Point |
-| 1 | Expertise Point |
-| 2 | Ability Point |
+| 0 | Expertise Point |
+| 1 | Ability Point |
+| 2 | Expertise Point |
 | 3 | +1 maximum stamina, +1 Skill Point |
-| 4 | Expertise Point |
+| 4 | Ability Point |
 | 5 | +1 stamina recovery, +1 Skill Point |
 | 6 | Expertise Point |
 | 7 | Ability Point |

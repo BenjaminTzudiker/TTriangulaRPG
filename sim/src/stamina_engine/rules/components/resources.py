@@ -148,6 +148,14 @@ class ResourceRule(Component):
     def ability_budget(self, level: int, intelligence: int = 0) -> int:
         raise NotImplementedError
 
+    def expertise_digits_spec(self) -> str:
+        """Last-digit string of levels granting +1 Expertise Point."""
+        return "1469"
+
+    def ability_digits_spec(self) -> str:
+        """Last-digit string of levels granting +1 Ability Point."""
+        return "027"
+
     def core_cost(self, owned: int, intelligence: int = 0) -> int:
         """The AP price of a core ability when `owned` core abilities are already owned."""
         raise NotImplementedError
@@ -263,9 +271,15 @@ class V09Resources(ResourceRule):
     def skill_point_attr_curve(self) -> str:
         return self.sp_attr_curve
 
+    def expertise_digits_spec(self) -> str:
+        return self.expertise_digits
+
+    def ability_digits_spec(self) -> str:
+        return self.ability_digits
+
     def expertise_budget(self, level: int) -> int:
-        """4 + levels 1..L whose last digit grants Expertise (L1 gives 5)."""
-        gained = sum(1 for lv in range(1, level + 1) if str(lv % 10) in self.expertise_digits)
+        """4 + levels 0..L whose last digit grants Expertise (L1 gives 5 for both 1469 & 0269)."""
+        gained = sum(1 for lv in range(0, level + 1) if str(lv % 10) in self.expertise_digits)
         return self.expertise_base + gained
 
     def recovers_while_incapacitated(self) -> bool:

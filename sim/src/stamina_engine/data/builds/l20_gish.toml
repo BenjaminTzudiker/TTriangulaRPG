@@ -1,4 +1,4 @@
-# Packet v0.14.0 L20 Fighter/Wizard Gish (12 EP, 8 AP): War Caster (FIN 3 2H rider) + Armored Casting in Medium Armor.
+# Packet v0.14.0 L20 Fighter/Wizard Gish (12/13 EP, 6/7 AP): War Caster (FIN 3 2H rider) + Armored Casting in Medium Armor.
 level = 20
 attributes = { STR = 2, FIN = 3, INT = 2 }
 cores = ["fighter", "wizard"]

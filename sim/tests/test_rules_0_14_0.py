@@ -138,11 +138,33 @@ def _run_battle(
 
 def test_v0_14_0_progression_keystones_and_sp() -> None:
     res = RULES.resources
+    # v0.14.0 digit table: AP on 1/4/7 (gaps 3,3,4), EP on 0/2/6/9; L0 = 5 EP / 0 AP,
+    # L1 = 5 EP / 1 AP, L99 = 44 EP / 30 AP.
+    assert [res.expertise_budget(lv) for lv in (0, 1, 2, 6, 9, 10, 20, 99)] == [
+        5,
+        5,
+        6,
+        7,
+        8,
+        9,
+        13,
+        44,
+    ]
+    assert [res.ability_budget(lv, intelligence=0) for lv in (0, 1, 2, 4, 7, 10, 11, 20, 99)] == [
+        0,
+        1,
+        1,
+        2,
+        3,
+        3,
+        4,
+        6,
+        30,
+    ]
     # Even INT bonus AP: 0/30/60/90 (INT 2+), 10/40/70 (INT 4+), 20/50/80 (INT 6).
-    assert res.ability_budget(1, intelligence=0) == 1
-    assert res.ability_budget(1, intelligence=2) == 2  # level 0 grants +1 at INT 2
-    assert res.ability_budget(10, intelligence=4) == 4 + 2  # base(0,2,7,10)=4 + (0,10)=2
-    assert res.ability_budget(20, intelligence=6) == 7 + 3  # base 7 + (0,10,20)=3
+    assert res.ability_budget(1, intelligence=2) == 2  # level 0 INT + level 1 base
+    assert res.ability_budget(10, intelligence=4) == 3 + 2  # base(1,4,7)=3 + (0,10)=2
+    assert res.ability_budget(20, intelligence=6) == 6 + 3  # base 6 + (0,10,20)=3
 
     # Odd INT non-core Keystone exemption: cores never exempt; first odd(INT) non-core
     # Keystones cost 1 AP and don't escalate.

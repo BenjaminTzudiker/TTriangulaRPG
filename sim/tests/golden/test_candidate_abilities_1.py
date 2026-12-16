@@ -101,15 +101,15 @@ def test_tree_catalog_covers_all_packet_abilities() -> None:
 
 
 def test_tree_prerequisites_and_ap_costs() -> None:
-    # Level 2 has 2 AP (levels 0 and 2): fighter core (1) + Tier 1 feature (1) = 2 AP.
-    b = _make_build(level=2, cores=("fighter",), abilities=("great_weapon_training",))
+    # Level 4 has 2 AP (levels 1 and 4): fighter core (1) + Tier 1 feature (1) = 2 AP.
+    b = _make_build(level=4, cores=("fighter",), abilities=("great_weapon_training",))
     assert ability_cost(b.cores, RULES, b.attributes.INT, b.abilities) == 2
     validate(b, RULES, TABLE)
 
-    # Level 1 only has 1 AP: core + feature is over budget.
+    # Level 2 only has 1 AP under v0.14.0 (digits 1/4/7): core + feature is over budget.
     with pytest.raises(BudgetError):
         validate(
-            _make_build(level=1, cores=("fighter",), abilities=("great_weapon_training",)),
+            _make_build(level=2, cores=("fighter",), abilities=("great_weapon_training",)),
             RULES,
             TABLE,
         )
@@ -144,7 +144,7 @@ def test_tree_prerequisites_and_ap_costs() -> None:
         )
     validate(
         _make_build(
-            level=10,
+            level=11,
             cores=("fighter",),
             abilities=("interpose", "battle_ready", "intercept"),
         ),

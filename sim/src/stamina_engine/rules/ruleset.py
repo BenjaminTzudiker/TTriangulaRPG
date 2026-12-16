@@ -721,8 +721,9 @@ def v0_14_0() -> RuleSet:
     (15 active combat spells under v0_14_0, Sustain, armor spellcasting tax, Mental Defense
     3 + even WIL, Mental Armor classless trio, War Caster / Armored Casting / Frontline Casting),
     Will odd hold resilience, reworked Unshaken (keep up to WIL held stamina), Intelligence
-    0/30/60/90 AP schedule & odd non-core Keystone exemption, 1/2/4/8 SP attributes, and
-    Martial Artist / Brawler T2 shifts."""
+    0/30/60/90 AP schedule & odd non-core Keystone exemption, 1/2/4/8 SP attributes,
+    AP on digits 1/4/7 & EP on digits 0/2/6/9, unfloored negative-HP Max Stamina, Last Stand &
+    Unbroken (T4 unlocks, Cornered T5), and Martial Artist / Brawler T2 shifts."""
     base = v0_13_5()
     assert isinstance(base.defenses, V09Defenses)
     assert isinstance(base.opportunity, V09Opportunity)
@@ -742,6 +743,8 @@ def v0_14_0() -> RuleSet:
         resources=dataclasses.replace(
             base.resources,
             floor_hp_term=False,
+            expertise_digits="0269",
+            ability_digits="147",
             bonus_ap="even_intelligence_v0_14",
             core_discount="odd_int_non_core_keystones",
             abilities_version="v0_14_0",

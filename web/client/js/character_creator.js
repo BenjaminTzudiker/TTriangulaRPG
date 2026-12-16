@@ -426,12 +426,13 @@ export class CharacterCreator {
     const maxTier = this.schema?.class_trees?.max_tier || 3;
 
     if (key === "ep") {
+      const epDigs = (res.expertise_digits || "0269").split("").join(", ");
       return {
         title: "Expertise Points (EP)",
         summary: "Spent on combat attributes (STR, AGI, FIN, INT, WIL, CUN) from 0 to 6.",
         lines: [
           `Current: ${b.ep_spent ?? 0} / ${b.ep_budget ?? 0} EP (${b.ep_remaining ?? 0} left at Level ${lvl})`,
-          `Budget: ${res.base_ep_l0 ?? 4} at L0, +${res.ep_per_level ?? 1} per level`,
+          `Budget: ${res.base_ep_l1 ?? 5} at L1, +1 at levels ending in ${epDigs} (44 at L99)`,
           "Triangular cost: raising a stat to N costs N EP (totals: 1, 3, 6, 10, 15, 21)",
           "Combat stats & prerequisites use EP attributes only; checks add EP + SP",
         ],
@@ -439,8 +440,10 @@ export class CharacterCreator {
     }
     if (key === "ap") {
       const intOdd = Math.floor(((attrs.INT || 0) + 1) / 2);
+      const apDigs = (res.ability_digits || "147").split("").join(", ");
       const lines = [
         `Current: ${b.ap_spent ?? 0} / ${b.ap_budget ?? 0} AP (${b.ap_remaining ?? 0} left at Level ${lvl})`,
+        `Base progression: +1 AP at levels ending in ${apDigs} (30 base at L99)`,
         spellsOn
           ? "Bonus AP from even INT: +1 at L0/30/60/90 (INT 2), L10/40/70 (INT 4), L20/50/80 (INT 6)"
           : "Bonus AP from even INT: +1 per schedule step at INT 2 / 4 / 6",

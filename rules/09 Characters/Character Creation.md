@@ -16,7 +16,7 @@ next: "[[Core Abilities]]"
 
 **Starting point:** characters start at **level 1** with:
 - **25 Skill Points**;
-- **5 Expertise Points**, which already include the Expertise Point from the starting levels;
-- **1 Ability Point** (2 if you raise [[Intelligence]] to 2 at creation, from its level-0 bonus AP), normally spent first on the core ability (first Keystone) of your first class tree.
+- **5 Expertise Points**, which already include level 0's Expertise Point;
+- **1 Ability Point** from level 1 (2 if you raise [[Intelligence]] to 2 at creation, from its level-0 bonus AP), normally spent first on the core ability (first Keystone) of your first class tree.
 
 Attributes start at 0.

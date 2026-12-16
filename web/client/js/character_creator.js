@@ -70,9 +70,6 @@ export class CharacterCreator {
     this.returnBanner = opts.returnBanner || null;
     const cat = await api.catalog();
     this.catalog = cat;
-    if (!this.schema || this.schema.ruleset !== this.draft.ruleset) {
-      this.schema = await api.builderSchema(this.draft.ruleset || cat.baseline_ruleset);
-    }
     const { characters } = await api.listCharacters();
     this.characters = characters || [];
 
@@ -83,6 +80,10 @@ export class CharacterCreator {
     } else if (!this._mounted) {
       this.draft = defaultDraft(cat.baseline_ruleset || "v0.14.0");
       this.dirty = false;
+    }
+
+    if (!this.schema || this.schema.ruleset !== this.draft.ruleset) {
+      this.schema = await api.builderSchema(this.draft.ruleset || cat.baseline_ruleset);
     }
 
     this._mounted = true;
@@ -157,10 +158,17 @@ export class CharacterCreator {
     }
   }
 
-  startNew() {
+  async startNew() {
     this.draft = defaultDraft(this.catalog?.baseline_ruleset || "v0.14.0");
     this.dirty = false;
     this.previewLoadout = "main";
+    if (!this.schema || this.schema.ruleset !== this.draft.ruleset) {
+      try {
+        this.schema = await api.builderSchema(this.draft.ruleset);
+      } catch (err) {
+        this.onToast(err.message);
+      }
+    }
     this._renderAll();
     this.schedulePreview(0);
   }
@@ -533,6 +541,14 @@ export class CharacterCreator {
       ? `<span class="badge badge-teal">${esc(this.draft.id)}${this.dirty ? " · unsaved" : ""}</span>`
       : `<span class="badge">Unsaved Draft</span>`;
 
+    const baselineRs = this.catalog?.baseline_ruleset || "v0.14.0";
+    const olderRsBanner =
+      this.draft.ruleset && baselineRs && this.draft.ruleset !== baselineRs
+        ? `<div class="return-banner" style="margin-top:8px;">
+            <span>Viewing older ruleset <strong>${esc(this.draft.ruleset)}</strong> (newer classes, abilities, Spells &amp; SP live in ${esc(baselineRs)}).</span>
+            <button type="button" class="btn btn-sm btn-teal" id="cc-upgrade-rs">Switch to ${esc(baselineRs)}</button>
+          </div>`
+        : "";
     el.innerHTML = `
       <div class="creator-card-head">
         <h2>Identity &amp; Ruleset ${statusPill}</h2>
@@ -563,6 +579,7 @@ export class CharacterCreator {
         <label for="cc-notes">Notes (optional)</label>
         <input id="cc-notes" type="text" maxlength="200" value="${esc(this.draft.notes)}" placeholder="Role, tactics, or build concept..." />
       </div>
+      ${olderRsBanner}
     `;
 
     el.querySelector("#cc-name")?.addEventListener("input", (e) => {
@@ -587,10 +604,11 @@ export class CharacterCreator {
       this.draft.build.budget = e.target.checked ? "ignore" : "check";
       this.markDirty();
     });
-    el.querySelector("#cc-ruleset")?.addEventListener("change", async (e) => {
-      this.draft.ruleset = e.target.value;
+    const applyRuleset = async (nextRs) => {
+      this.draft.ruleset = nextRs;
       try {
         this.schema = await api.builderSchema(this.draft.ruleset);
+        this._renderIdentity();
         this._renderAttributes();
         this._renderLoadouts();
         this._renderTrees();
@@ -598,8 +616,11 @@ export class CharacterCreator {
       } catch (err) {
         this.onToast(err.message);
       }
-      this.markDirty();
-    });
+      this.dirty = true;
+      this.schedulePreview(0);
+    };
+    el.querySelector("#cc-ruleset")?.addEventListener("change", (e) => applyRuleset(e.target.value));
+    el.querySelector("#cc-upgrade-rs")?.addEventListener("click", () => applyRuleset(baselineRs));
   }
 
   _renderBudgets() {
@@ -846,9 +867,15 @@ export class CharacterCreator {
       const prereqTag = reqParts.length
         ? `<span class="ab-prereq">Req: ${esc(reqParts.join(", "))}</span>`
         : "";
-      const costTxt = ab.keystone
-        ? `${this.preview?.budget?.next_keystone_cost ?? ab.cost} AP`
-        : `${ab.cost} AP`;
+      const apCost = st.ap_cost;
+      const costTxt =
+        apCost === 0 && ab.spell_category
+          ? "Free (Core)"
+          : apCost != null
+          ? `${apCost} AP`
+          : ab.keystone
+          ? `${this.preview?.budget?.next_keystone_cost ?? ab.cost} AP`
+          : `${ab.cost} AP`;
       return `<div class="ab-card ${isSel ? "is-selected" : ""} ${isLocked ? "is-locked" : ""}" data-toggle-ab="${esc(ab.id)}" title="${esc((ab.details || []).join("\n"))}">
         <div class="ab-card-head">
           <span class="ab-card-name">${isSel ? "✓ " : isLocked ? "🔒 " : ""}${esc(ab.name)}</span>
@@ -1295,6 +1322,21 @@ export class CharacterCreator {
             `<span class="ab-pill spell-pill has-tip" data-cc-tip="spell:${esc(sp.id)}">✧ ${esc(sp.name)}</span>`
         )
         .join("");
+      const spAttrs = this.draft.build.sp_attributes || {};
+      const attrs = this.draft.build.attributes || {};
+      const spEnabled = Boolean(this.preview?.budget?.sp_enabled);
+      const spStrip = spEnabled
+        ? `<div class="sheet-sp-strip" title="Total out-of-combat check bonus (EP + SP)">
+            ${["STR", "AGI", "FIN", "INT", "WIL", "CUN"]
+              .map((k) => {
+                const ep = attrs[k] || 0;
+                const sp = spAttrs[k] || 0;
+                const tot = ep + sp;
+                return `<span class="sp-chip">${k} +${tot}${sp > 0 ? ` (${ep}+${sp})` : ""}</span>`;
+              })
+              .join("")}
+          </div>`
+        : "";
       sheetHtml = `
         <div class="sheet-card">
           <div class="sheet-card-head">
@@ -1342,6 +1384,7 @@ export class CharacterCreator {
                 : ""
             }
           </div>
+          ${spStrip}
           ${abPills ? `<div class="sheet-abils">${abPills}</div>` : ""}
           ${spellPills ? `<div class="sheet-abils">${spellPills}</div>` : ""}
         </div>

@@ -303,6 +303,16 @@ def test_preview_character_budgets_prereqs_warnings_and_sandbox() -> None:
     assert p_140["valid"] is True, p_140["errors"]
     assert p_140["budget"]["ap_spent"] == 1  # Wizard Core (1 AP) + 2 free T1 categories (0 AP)
     assert p_140["budget"]["free_category_credit"] == 2
+    assert p_140["ability_states"]["basic_blasts"]["ap_cost"] == 0
+    assert p_140["ability_states"]["close_aoe"]["ap_cost"] == 1  # 3rd T1 cat costs 1 AP
+    wiz_one_cat = preview_character(
+        {
+            "name": "App1",
+            "ruleset": "v0.14.0",
+            "build": {**wiz_draft, "abilities": ["basic_blasts"]},
+        }
+    )
+    assert wiz_one_cat["ability_states"]["close_aoe"]["ap_cost"] == 0  # 2nd free T1 cat is 0 AP
     assert p_140["budget"]["sp_enabled"] is True
     assert p_140["budget"]["sp_attr_cost"] == 3  # INT SP +2 = 1 + 2 = 3 SP
     assert p_140["budget"]["sp_extra_spell_cost"] == 1  # acid_bolt is 2nd in basic_blasts

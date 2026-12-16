@@ -355,6 +355,11 @@ def _attr_hints(build: Build, rules: RuleSet, table: EquipmentTable) -> dict[str
                     if nxt % 2 == 0
                     else "+1 Hold Resilience (HP before holds break), +1 Cleric STAT"
                 )
+                ls_cnt = sum(
+                    1 for a in ("last_stand", "unbroken") if a in build.abilities
+                )
+                if ls_cnt > 0:
+                    note += f", −{ls_cnt} incap HP"
                 if nxt == 3:
                     note += ", unlocks Iron Mind (+1 Mental Armor) & Trained Guard"
             else:
@@ -611,24 +616,52 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
         ):
             continue
         if ab_id in selected_set:
-            ability_states[ab_id] = {"status": "selected", "reason": None}
-        elif ignore_budget:
-            ability_states[ab_id] = {"status": "available", "reason": None}
-        else:
-            cand_errs = validate_tree_abilities(
+            rem_ap = ap_spent - ability_cost(
                 build.cores,
-                (*build.abilities, ab_id),
-                check_prereqs=True,
-                in_fight_cores=in_fight,
-                attributes=attrs_dict,
-                version=ab_version,
-                spell_catalog=spell_cat,
+                rules,
+                build.attributes.INT,
+                tuple(a for a in build.abilities if a != ab_id),
             )
-            new_errs = [e for e in cand_errs if e not in tree_errs]
-            if new_errs:
-                ability_states[ab_id] = {"status": "locked", "reason": new_errs[0]}
+            ability_states[ab_id] = {
+                "status": "selected",
+                "reason": None,
+                "ap_cost": max(0, rem_ap),
+            }
+        else:
+            marg_ap = max(
+                0,
+                ability_cost(build.cores, rules, build.attributes.INT, (*build.abilities, ab_id))
+                - ap_spent,
+            )
+            if ignore_budget:
+                ability_states[ab_id] = {
+                    "status": "available",
+                    "reason": None,
+                    "ap_cost": marg_ap,
+                }
             else:
-                ability_states[ab_id] = {"status": "available", "reason": None}
+                cand_errs = validate_tree_abilities(
+                    build.cores,
+                    (*build.abilities, ab_id),
+                    check_prereqs=True,
+                    in_fight_cores=in_fight,
+                    attributes=attrs_dict,
+                    version=ab_version,
+                    spell_catalog=spell_cat,
+                )
+                new_errs = [e for e in cand_errs if e not in tree_errs]
+                if new_errs:
+                    ability_states[ab_id] = {
+                        "status": "locked",
+                        "reason": new_errs[0],
+                        "ap_cost": marg_ap,
+                    }
+                else:
+                    ability_states[ab_id] = {
+                        "status": "available",
+                        "reason": None,
+                        "ap_cost": marg_ap,
+                    }
 
     # Per-spell live unlock/cost state when magic is enabled.
     spell_states: dict[str, dict[str, Any]] = {}

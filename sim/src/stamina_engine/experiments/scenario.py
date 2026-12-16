@@ -84,6 +84,7 @@ class CombatantSpec:
     agent: AgentSpec
     loadout: str = ""
     pos: Cell | None = None  # starting square, on a map
+    precast_spells: tuple[str, ...] = ()  # sustained wards active before round 1 (v0.14.0)
 
 
 @dataclass(frozen=True)
@@ -292,13 +293,22 @@ def scenario_from_toml(text: str, base_dir: Path = Path(".")) -> Scenario:
     for entry in data.get("combatant", []):
         entry = dict(entry)
         count = int(entry.pop("count", 1))
-        unknown = set(entry) - {"id", "team", "build", "agent", "loadout", "spawn"}
+        unknown = set(entry) - {
+            "id",
+            "team",
+            "build",
+            "agent",
+            "loadout",
+            "spawn",
+            "precast_spells",
+        }
         if unknown:
             raise ConfigError(f"unknown combatant fields {sorted(unknown)}")
         cid, team = str(entry["id"]), str(entry.get("team", entry["id"]))
         build = _build(str(entry["build"]), base_dir)
         agent: AgentSpec = entry.get("agent", "alpha")
         cells = spawns.group(entry.get("spawn"), cid, count)
+        precast = tuple(str(s) for s in entry.get("precast_spells", ()))
         for i in range(count):
             combatants.append(
                 CombatantSpec(
@@ -308,6 +318,7 @@ def scenario_from_toml(text: str, base_dir: Path = Path(".")) -> Scenario:
                     agent,
                     str(entry.get("loadout", "")),
                     cells[i],
+                    precast,
                 )
             )
     known = {"name", "round_cap", "trials", "seed", "dice", "arena", "equipment"}
@@ -483,6 +494,8 @@ def scenario_to_toml(s: Scenario) -> str:
             lines.append(f"loadout = {_toml(c.loadout)}")
         if c.pos is not None:
             lines.append(f"spawn = {_toml(list(c.pos))}")
+        if c.precast_spells:
+            lines.append(f"precast_spells = {_toml(list(c.precast_spells))}")
     for z in s.zones:
         lines += [
             "",

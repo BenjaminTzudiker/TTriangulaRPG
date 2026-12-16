@@ -10,6 +10,10 @@ from dataclasses import replace
 from stamina_engine.core.errors import EngineError, RulesError, Unaffordable
 from stamina_engine.engine.events import (
     AbilityUsed,
+    BarrierCreated,
+    BarrierDamaged,
+    BarrierDestroyed,
+    Collapsed,
     ControlChanged,
     DebtPaid,
     Drew,
@@ -35,10 +39,15 @@ from stamina_engine.engine.events import (
     ProneChanged,
     Recovered,
     RecoverySkipped,
+    SpellBuffApplied,
+    SpellSustained,
+    SpellSustainEnded,
+    SpellSustainSuppressed,
     Spent,
     Surrendered,
     TurnEnded,
     TurnStarted,
+    UnshakenPreserved,
     WeaponThrown,
 )
 from stamina_engine.grid.battlefield import Battlefield, Cell
@@ -48,15 +57,21 @@ from stamina_engine.model.state import (
     OBJECTIVE_DONE,
     OBJECTIVE_FAILED,
     OBJECTIVE_OPEN,
+    BarrierState,
     BattleState,
     CombatantState,
+    SustainedSpell,
 )
 from stamina_engine.rules.pricing import Quote, Trackers
 from stamina_engine.rules.ruleset import RuleSet
+from stamina_engine.spells.effects import effective_hold_resilience
 
 cites = (
     "Packet: Stamina",
     "Packet: Holds",
+    "Packet: Magic",
+    "Packet: Spells",
+    "Packet: Will",
     "Packet: Forced Movement",
     "Packet: Dying and Death",
     "Packet: Helping the Dying",
@@ -125,63 +140,50 @@ class StateOps:
         c.stamina += gained
         self._emit(Recovered(c.id, gained, amount - paid - gained, c.stamina))
 
-    def injure(self, c: CombatantState, damage: int, *, from_attack: bool = True) -> None:
-        """Lose HP through the dying rule, then clamp stamina to the new maximum."""
-        if damage <= 0:
-            return
-        was_active = c.active
-        c.dying = self.rules.dying.take_damage(c.dying, damage, hp_max=c.profile.hp_max)
-        c.damage_taken.append(damage)
-        # Packet 0.13.3 (Unshaken): when a single attack costs you HP no greater than your Will
-        # (with Will > 0), your active holds don't end. Max-stamina clamping still runs as usual.
-        wil = c.gear.attributes.WIL
-        has_active_holds = bool(c.holds) or c.reach_hold > 0
-        unshaken_kept = (
-            has_active_holds
-            and c.active
-            and self.rules.opportunity.holds_break_on_injury()
-            and from_attack
-            and "unshaken" in c.profile.abilities
-            and wil > 0
-            and damage <= wil
-        )
-        # Ready stamina and tokens together can't exceed the new maximum. By default the
-        # excess comes off ready stamina first, then ended holds, then live ones (exp/holds:
-        # an assumption); the tokens-first switch takes ended holds, live ones, then ready.
+    def _clamp_stamina_to_max(self, c: CombatantState) -> list[Event]:
+        """Clamp ready, parked, held, and sustained stamina to `self.max_stamina(c)`; returns
+        any deferred sustain-ended events (so callers emit them after clamping passes validate)."""
+        deferred: list[Event] = []
         over = c.stamina + c.set_aside - self.max_stamina(c)
-        if over > 0:
-            tokens_first = self.rules.opportunity.wound_clamps_tokens_first()
-            if not tokens_first:
-                cut = min(over, c.stamina)
-                c.stamina -= cut
-                over -= cut
+        if over <= 0:
+            return deferred
+        tokens_first = self.rules.opportunity.wound_clamps_tokens_first()
+        if not tokens_first:
+            cut = min(over, c.stamina)
+            c.stamina -= cut
+            over -= cut
+        cut = min(over, c.parked)
+        c.parked -= cut
+        over -= cut
+        for target in sorted(c.holds, key=lambda t: -c.holds[t]):
+            cut = min(over, c.holds[target])
+            c.holds[target] -= cut
+            over -= cut
+        c.holds = {t: n for t, n in c.holds.items() if n > 0}
+        if c.reach_hold > 0 and over > 0:
+            cut = min(over, c.reach_hold)
+            c.reach_hold -= cut
+            over -= cut
+        # Sustained spells: clamping below a spell's full Sustain cost breaks the spell
+        # into parked stamina, which absorbs the remaining excess.
+        while over > 0 and c.sustained:
+            victim = c.sustained[-1]
+            ev = self._drop_sustain_raw(c, victim.id, "clamped", to_ready=False)
+            if ev is not None:
+                deferred.append(ev)
             cut = min(over, c.parked)
             c.parked -= cut
             over -= cut
-            for target in sorted(c.holds, key=lambda t: -c.holds[t]):
-                cut = min(over, c.holds[target])
-                c.holds[target] -= cut
-                over -= cut
-            c.holds = {t: n for t, n in c.holds.items() if n > 0}
-            if c.reach_hold > 0 and over > 0:
-                cut = min(over, c.reach_hold)
-                c.reach_hold -= cut
-                over -= cut
-            if tokens_first:
-                cut = min(over, c.stamina)
-                c.stamina -= cut
-                over -= cut
-        if (
-            not unshaken_kept
-            and (c.holds or c.reach_hold > 0)
-            and c.active
-            and self.rules.opportunity.holds_break_on_injury()
-        ):
-            for target in list(c.holds):  # a wounded holder drops its holds; tokens stay out
-                self.end_hold(c, target, "injured")
-            if c.reach_hold > 0:
-                self.end_reach_hold(c, "injured")
-        if not c.active and (c.holds or c.reach_hold > 0):
+        if tokens_first:
+            cut = min(over, c.stamina)
+            c.stamina -= cut
+            over -= cut
+        return deferred
+
+    def _on_downed(self, c: CombatantState, *, was_active: bool) -> None:
+        """Drop a newly downed creature's holds/sustains and resolve Release the Breath /
+        ally Shield Wall holds pointing at it."""
+        if not c.active and (c.holds or c.reach_hold > 0 or c.sustained):
             for target in list(c.holds):
                 left = c.holds.pop(target)
                 c.parked += left
@@ -191,6 +193,8 @@ class StateOps:
                 c.reach_hold = 0
                 c.parked += left
                 self._emit(HoldEnded(c.id, "*", "holder_down", left))
+            for s in list(c.sustained):
+                self.end_sustain(c, s.id, "holder_down", to_ready=False)
         if was_active and not c.active:
             # Release the Breath returns enemy holds directly to ready stamina; ally holds
             # (Shield Wall) end into returning stamina when the held ally goes down.
@@ -207,10 +211,128 @@ class StateOps:
                         self._emit(HoldsReturned(holder.id, amt, holder.stamina))
                     elif holder.team == c.team:
                         self.end_hold(holder, c.id, "target_down")
+
+    def injure(
+        self,
+        c: CombatantState,
+        damage: int,
+        *,
+        from_attack: bool = True,
+        unshaken_keep: tuple[Mapping[str, int], int, tuple[str, ...]] | None = None,
+    ) -> None:
+        """Lose HP through the dying rule, handle hold resilience / Unshaken / Sustain breaking,
+        and clamp stamina to the new maximum."""
+        if damage <= 0:
+            return
+        was_active = c.active
+        resilience = effective_hold_resilience(self.state, self.field, self.rules.grid, c)
+        c.dying = self.rules.dying.take_damage(c.dying, damage, hp_max=c.profile.hp_max)
+        if c.dying.hp <= c.incap_threshold or self.max_stamina(c) <= 0:
+            c.incapacitated = True
+        c.damage_taken.append(damage)
+        wil = c.gear.attributes.WIL
+        has_active_holds = bool(c.holds) or c.reach_hold > 0 or bool(c.sustained)
+        # Hold preservation: either odd-Will (+Aura) hold resilience (0.14.0) or legacy
+        # threshold Unshaken (0.13.3: HP <= WIL).
+        unshaken_mode = self.rules.resources.unshaken_behavior()
+        resilience_kept = (
+            has_active_holds
+            and c.active
+            and self.rules.opportunity.holds_break_on_injury()
+            and from_attack
+            and (
+                (resilience > 0 and damage <= resilience)
+                or (
+                    unshaken_mode == "threshold"
+                    and "unshaken" in c.profile.abilities
+                    and wil > 0
+                    and damage <= wil
+                )
+            )
+        )
+        # Reworked Unshaken (0.14.0): erode unkept holds/sustains into returning stamina BEFORE
+        # max-stamina clamping so dropped holds absorb the cap reduction first. Defer emitting
+        # until after clamping so `validate()` never fires on transient pre-clamp stamina!
+        deferred: list[Event] = []
+        kept_by_unshaken = False
+        if (
+            not resilience_kept
+            and unshaken_keep is not None
+            and has_active_holds
+            and c.active
+            and self.rules.opportunity.holds_break_on_injury()
+        ):
+            keep_holds, keep_reach, keep_sustains = unshaken_keep
+            keep_set = set(keep_sustains)
+            kept_total = 0
+            dropped_total = 0
+            for target in list(c.holds):
+                orig = c.holds[target]
+                keep_n = min(orig, max(0, keep_holds.get(target, 0)))
+                drop_n = orig - keep_n
+                kept_total += keep_n
+                if drop_n > 0:
+                    dropped_total += drop_n
+                    c.parked += drop_n
+                    if keep_n == 0:
+                        del c.holds[target]
+                    else:
+                        c.holds[target] = keep_n
+                    deferred.append(HoldEnded(c.id, target, "injured", drop_n))
+            if c.reach_hold > 0:
+                keep_r = min(c.reach_hold, max(0, keep_reach))
+                drop_r = c.reach_hold - keep_r
+                kept_total += keep_r
+                if drop_r > 0:
+                    dropped_total += drop_r
+                    c.reach_hold = keep_r
+                    c.parked += drop_r
+                    deferred.append(HoldEnded(c.id, "*", "injured", drop_r))
+            for s in list(c.sustained):
+                if s.id in keep_set:
+                    kept_total += s.sustain_cost
+                else:
+                    dropped_total += s.sustain_cost
+                    ev = self._drop_sustain_raw(c, s.id, "injured", to_ready=False)
+                    if ev is not None:
+                        deferred.append(ev)
+            deferred.append(UnshakenPreserved(c.id, kept_total, dropped_total))
+            kept_by_unshaken = True
+        deferred.extend(self._clamp_stamina_to_max(c))
+        for dev in deferred:
+            self._emit(dev)
+        if (
+            not resilience_kept
+            and not kept_by_unshaken
+            and (c.holds or c.reach_hold > 0 or c.sustained)
+            and c.active
+            and self.rules.opportunity.holds_break_on_injury()
+        ):
+            for target in list(c.holds):  # a wounded holder drops its holds; tokens stay out
+                self.end_hold(c, target, "injured")
+            if c.reach_hold > 0:
+                self.end_reach_hold(c, "injured")
+            for s in list(c.sustained):
+                self.end_sustain(c, s.id, "injured", to_ready=False)
+        self._on_downed(c, was_active=was_active)
         self._emit(Injured(c.id, damage, c.hp, c.dying.shock, c.stamina, c.status.value))
 
+    def collapse(self, c: CombatantState, reason: str = "voluntary") -> None:
+        """Last Stand / Unbroken (Packet 0.14.0): voluntarily fall incapacitated while <= 0 HP."""
+        if not c.active or c.hp > 0:
+            raise RulesError(f"{c.id} can't voluntarily fall incapacitated at {c.hp} HP")
+        c.incapacitated = True
+        self._on_downed(c, was_active=True)
+        self._emit(Collapsed(c.id, c.hp, reason))
+
     def dying_roll(self, c: CombatantState, total: int) -> None:
+        was_active = c.active
         c.dying = self.rules.dying.dying_roll(c.dying, total, hp_max=c.profile.hp_max)
+        if c.dying.hp <= c.incap_threshold or self.max_stamina(c) <= 0:
+            c.incapacitated = True
+        for dev in self._clamp_stamina_to_max(c):
+            self._emit(dev)
+        self._on_downed(c, was_active=was_active)
         self._emit(DyingRolled(c.id, total, c.dying.shock, c.status.value))
 
     def tend(self, helper: CombatantState, target: CombatantState, total: int) -> bool:
@@ -240,7 +362,12 @@ class StateOps:
             c.trackers = Trackers(0, 0, c.trackers.strain)
         if not self.rules.opportunity.holds_return_at_turn_end():
             self.return_holds(c)  # the hold rule: tokens come back at the start of your turn
-        c.free_move_left = c.gear.movement
+        if c.rebuke_no_free_move:
+            c.free_move_left = 0
+            c.rebuke_no_free_move = False
+        else:
+            c.free_move_left = c.gear.movement
+        c.spirit_guardians_hit_turn = set()
         c.banked = 0
         c.used_weapon = False
         c.bow_hands = False
@@ -272,11 +399,23 @@ class StateOps:
         c.circled_enemies_turn = set()
         c.circled_enemies_opp = set()
         c.circle_guard_opp_used = False
+        c.conjuration_opp_used = False
+        if c.guiding_ward_turns > 0:
+            c.guiding_ward_turns -= 1
+        if c.bolster_resolve_turns > 0:
+            c.bolster_resolve_turns -= 1
+        if c.dazzling_rebuke_turns > 0:
+            c.dazzling_rebuke_turns -= 1
+        c.dazzling_rebuke_next = False
         for o in self.state.combatants:
             o.tumbled_past = set()
             o.no_oa_until_phase_end = False
             if o.off_balance_turns > 0:
                 o.off_balance_turns -= 1
+            if o.guiding_bolt_caster == c.id and o.guiding_bolt_turns > 0:
+                o.guiding_bolt_turns -= 1
+                if o.guiding_bolt_turns == 0:
+                    o.guiding_bolt_caster = None
         self.state.turn_of = None
         self._emit(TurnEnded(c.id))
 
@@ -326,15 +465,224 @@ class StateOps:
     # --- holds (packet 0.11.1+) ------------------------------------------------------
 
     def return_holds(self, c: CombatantState) -> None:
-        """All of a holder's tokens come back to its ready stamina; its holds end."""
-        if not c.set_aside:
+        """All of a holder's non-sustained tokens come back to ready stamina; those holds end.
+        Sustained spells remain held until dropped voluntarily or broken (Packet 0.14.0)."""
+        back = sum(c.holds.values()) + c.reach_hold + c.parked
+        if not back:
             return
-        back = c.set_aside
         c.holds = {}
         c.reach_hold = 0
         c.parked = 0
         c.stamina += back
         self._emit(HoldsReturned(c.id, back, c.stamina))
+
+    # --- spells, Sustain & barriers (Packet 0.14.0) ----------------------------------
+
+    def sustain_spell(
+        self,
+        c: CombatantState,
+        spell_id: str,
+        cost: int,
+        targets: tuple[str, ...],
+        stat_value: int,
+        *,
+        barrier_cells: tuple[Cell, ...] = (),
+        abjurer_ally_ward: bool = False,
+    ) -> SustainedSpell:
+        """Move `cost` ready stamina into held stamina sustaining `spell_id`."""
+        if not c.active:
+            raise RulesError(f"{c.id} is {c.status.value} and can't sustain {spell_id}")
+        if cost > c.stamina:
+            raise Unaffordable(f"{c.id}: sustain {spell_id} costs {cost}, has {c.stamina}")
+        c.stamina -= cost
+        self.state.spell_seq += 1
+        sid = f"{c.id}:{spell_id}:{self.state.spell_seq}"
+        bid: str | None = None
+        barrier_hp = 0
+        if barrier_cells:
+            bid = f"wall:{self.state.spell_seq}"
+            barrier = BarrierState(
+                id=bid,
+                caster_id=c.id,
+                sustain_id=sid,
+                cells=barrier_cells,
+            )
+            barrier_hp = barrier.hp
+            self.state.barriers.append(barrier)
+        entry = SustainedSpell(
+            id=sid,
+            spell_id=spell_id,
+            caster_id=c.id,
+            sustain_cost=cost,
+            targets=targets,
+            stat_value=stat_value,
+            barrier_id=bid,
+            abjurer_ally_ward=abjurer_ally_ward,
+        )
+        c.sustained.append(entry)
+        self._emit(SpellSustained(c.id, sid, spell_id, cost, targets, c.stamina))
+        if barrier_cells and bid is not None:
+            self._emit(BarrierCreated(c.id, bid, sid, barrier_cells, barrier_hp))
+        self.update_abjuration_suppression()
+        return entry
+
+    def _drop_sustain_raw(
+        self,
+        c: CombatantState,
+        sustain_id: str,
+        reason: str,
+        *,
+        to_ready: bool = False,
+    ) -> SpellSustainEnded | None:
+        idx = next((i for i, s in enumerate(c.sustained) if s.id == sustain_id), None)
+        if idx is None:
+            return None
+        entry = c.sustained.pop(idx)
+        if entry.barrier_id is not None:
+            self.state.barriers = [b for b in self.state.barriers if b.id != entry.barrier_id]
+        if to_ready:
+            c.stamina += entry.sustain_cost
+        else:
+            c.parked += entry.sustain_cost
+        return SpellSustainEnded(
+            c.id,
+            entry.id,
+            entry.spell_id,
+            reason,
+            to_ready,
+            c.stamina,
+        )
+
+    def end_sustain(
+        self,
+        c: CombatantState,
+        sustain_id: str,
+        reason: str,
+        *,
+        to_ready: bool = False,
+    ) -> None:
+        """End a sustained spell. Returns held stamina to ready (at end-of-turn drop) or to
+        returning stamina (`parked`, when dropped mid-turn or broken)."""
+        ev = self._drop_sustain_raw(c, sustain_id, reason, to_ready=to_ready)
+        if ev is not None:
+            self._emit(ev)
+
+    def damage_barrier(
+        self, attacker_id: str, barrier_id: str, raw_damage: int, *, piercing: int = 0
+    ) -> int:
+        """Apply damage to a Force Wall barrier (0 Def, Armor 3, 24 HP, immune to crits).
+        Returns HP lost."""
+        barrier = self.state.barrier_by_id(barrier_id)
+        if barrier is None or barrier.hp <= 0:
+            return 0
+        eff_armor = max(0, barrier.armor - piercing)
+        hp_loss = max(0, raw_damage - eff_armor)
+        if hp_loss <= 0:
+            self._emit(BarrierDamaged(attacker_id, barrier_id, 0, barrier.hp))
+            return 0
+        barrier.hp = max(0, barrier.hp - hp_loss)
+        self._emit(BarrierDamaged(attacker_id, barrier_id, hp_loss, barrier.hp))
+        if barrier.hp <= 0:
+            caster = self.state.get(barrier.caster_id)
+            sustain_id = barrier.sustain_id
+            self.state.barriers = [b for b in self.state.barriers if b.id != barrier_id]
+            self._emit(BarrierDestroyed(barrier_id, caster.id))
+            self.end_sustain(caster, sustain_id, "shattered", to_ready=False)
+        return hp_loss
+
+    def update_abjuration_suppression(self) -> None:
+        """Abjuration Specialist: suppress/resume ally self-wards when outside INT squares."""
+        if self.field is None:
+            return
+        for c in self.state.combatants:
+            if not c.active or not c.sustained or c.pos is None:
+                continue
+            max_r = c.gear.attributes.INT
+            for s in c.sustained:
+                if not s.abjurer_ally_ward or not s.targets:
+                    continue
+                target = self.state.get(s.targets[0])
+                in_range = (
+                    target.active
+                    and target.pos is not None
+                    and distance(c.pos, target.pos, self.rules.grid) <= max_r
+                )
+                want_suppressed = not in_range
+                if s.suppressed != want_suppressed:
+                    s.suppressed = want_suppressed
+                    self._emit(SpellSustainSuppressed(c.id, s.id, s.spell_id, want_suppressed))
+
+    def apply_guiding_ward(self, caster_id: str, target: CombatantState) -> None:
+        target.guiding_ward_turns = 2 if self.state.turn_of == target.id else 1
+        self._emit(SpellBuffApplied(caster_id, "guiding_ward", target.id, "+2 Def next attack"))
+
+    def consume_guiding_ward(self, target: CombatantState) -> None:
+        if target.guiding_ward_turns > 0:
+            target.guiding_ward_turns = 0
+            self._bump()
+
+    def apply_bolster_resolve(self, caster_id: str, target: CombatantState) -> None:
+        new_actions = max(0, target.trackers.actions_this_turn - 2)
+        target.trackers = replace(target.trackers, actions_this_turn=new_actions)
+        target.bolster_resolve_turns = 2 if self.state.turn_of == target.id else 1
+        self._emit(
+            SpellBuffApplied(
+                caster_id,
+                "bolster_resolve",
+                target.id,
+                f"escalation -> {new_actions}, +1 Mental Def",
+            )
+        )
+
+    def apply_guiding_bolt_mark(self, caster_id: str, target: CombatantState) -> None:
+        target.guiding_bolt_caster = caster_id
+        target.guiding_bolt_turns = 2 if self.state.turn_of == caster_id else 1
+        self._emit(SpellBuffApplied(caster_id, "guiding_bolt", target.id, "-1 Def next attack"))
+
+    def consume_guiding_bolt_mark(self, target: CombatantState) -> None:
+        if target.guiding_bolt_turns > 0:
+            target.guiding_bolt_turns = 0
+            target.guiding_bolt_caster = None
+            self._bump()
+
+    def apply_dazzling_rebuke(
+        self, caster_id: str, target: CombatantState, *, persistent: bool
+    ) -> None:
+        if persistent:
+            target.dazzling_rebuke_turns = 2 if self.state.turn_of == target.id else 1
+            detail = "-1 MD/RD until end of next turn"
+        else:
+            target.dazzling_rebuke_next = True
+            detail = "-1 MD/RD vs next attack"
+        self._emit(SpellBuffApplied(caster_id, "dazzling_rebuke", target.id, detail))
+
+    def consume_dazzling_rebuke_next(self, target: CombatantState) -> None:
+        if target.dazzling_rebuke_next:
+            target.dazzling_rebuke_next = False
+            self._bump()
+
+    def apply_rebuke_no_free_move(self, caster_id: str, target: CombatantState) -> None:
+        target.rebuke_no_free_move = True
+        self._emit(SpellBuffApplied(caster_id, "rebuke", target.id, "no Free Movement next turn"))
+
+    def break_holds_by_spell(self, target: CombatantState, reason: str) -> None:
+        """Mental control effect (Rebuke 3+, Dazzling Rebuke 1+): end active holds & sustains."""
+        for held_id in list(target.holds):
+            self.end_hold(target, held_id, reason)
+        if target.reach_hold > 0:
+            self.end_reach_hold(target, reason)
+        for s in list(target.sustained):
+            self.end_sustain(target, s.id, reason, to_ready=False)
+
+    def mark_aura_prot_used(self, target: CombatantState) -> None:
+        if not target.aura_prot_used_round:
+            target.aura_prot_used_round = True
+            self._bump()
+
+    def mark_spirit_guardians_hit(self, target: CombatantState, sustain_id: str) -> None:
+        if sustain_id not in target.spirit_guardians_hit_turn:
+            target.spirit_guardians_hit_turn.add(sustain_id)
+            self._bump()
 
     def set_reach_hold(self, c: CombatantState, tokens: int) -> None:
         """Hold the Line (Fighter T3): hold ready stamina across your entire melee reach."""
@@ -758,6 +1106,8 @@ class StateOps:
             raise RulesError(f"{c.id} is {c.status.value} and can't move")
         if not step_allowed(self.field, c.pos, cell, self.rules.grid.corner_mode()):
             raise RulesError(f"{c.id} can't step from {c.pos} to {cell}")
+        if cell in self.state.barrier_cells():
+            raise RulesError(f"{c.id} can't enter barrier square {cell}")
         for o in self.state.at(cell):
             if o is not c and not can_pass(self.rules.grid, c.team, self._body(o)):
                 raise RulesError(f"{c.id} can't move through {o.id} at {cell}")
@@ -780,6 +1130,7 @@ class StateOps:
         if self.state.turn_of == c.id:
             c.acted_or_moved_this_turn = True
         self._emit(Moved(c.id, frm, cell, how))
+        self.update_abjuration_suppression()
 
     def _note_duelist_extra(self, c: CombatantState, take_free: int) -> None:
         """Duelist (Packet 0.13.4): spending the last free Movement square while Duelist is
@@ -813,18 +1164,22 @@ class StateOps:
                 raise RulesError(f"{c.id} can't end its move on {blockers[0]}'s square {c.pos}")
         self._bump()
 
-    def force_move(self, target: CombatantState, dest: Cell, by: str) -> None:
+    def force_move(
+        self, target: CombatantState, dest: Cell, by: str, *, allow_closer: bool = False
+    ) -> None:
         """Forced Movement (packet 0.11.6): move target 1 adjacent unblocked square, respecting
-        wall corners and not closer to the mover. Doesn't use Movement, provoke OAs, or
-        trigger/end holds."""
+        wall corners and barriers (and not closer to mover unless `allow_closer=True`, e.g.
+        Compel Step / radial Shatterburst). Doesn't use Movement, provoke OAs, or trigger holds."""
         if self.field is None or target.pos is None:
             raise EngineError("the all-adjacent arena has no squares")
         if not step_allowed(self.field, target.pos, dest, self.rules.grid.corner_mode()):
             raise RulesError(f"{target.id} can't be forced from {target.pos} to {dest}")
+        if dest in self.state.barrier_cells():
+            raise RulesError(f"{target.id} can't be forced into barrier square {dest}")
         if any(o.active or self.rules.grid.bodies_block_stop() for o in self.state.at(dest)):
             raise RulesError(f"{target.id} can't be forced into occupied square {dest}")
         mover = self.state.get(by)
-        if mover.pos is not None:
+        if not allow_closer and mover.pos is not None:
             before = distance(mover.pos, target.pos, self.rules.grid)
             after = distance(mover.pos, dest, self.rules.grid)
             if after < before:
@@ -834,11 +1189,14 @@ class StateOps:
         frm = target.pos
         target.pos = dest
         self._emit(ForcedMoved(target.id, frm, dest, by))
+        self.update_abjuration_suppression()
 
     def set_round(self, round_: int) -> None:
         self.state.round = round_
         self.state.acted = frozenset()
         self.state.delayed = frozenset()
+        for c in self.state.combatants:
+            c.aura_prot_used_round = False
         self._bump()
 
     def set_order(self, order: tuple[str, ...]) -> None:

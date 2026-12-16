@@ -13,6 +13,7 @@ class OpportunityRule(Component):
         "Packet: Avoiding Opportunity Attacks",
         "Packet: Making Opportunity Attacks",
         "Packet: Holds",
+        "Packet: Will",
         "Ledger MV-3",
         "Ledger MV-5",
         "Review F9",
@@ -134,6 +135,15 @@ class OpportunityRule(Component):
         vs ready stamina (up to its base cap from ready stamina) instead of spending held first."""
         return False
 
+    def uses_will_hold_resilience(self) -> bool:
+        """Packet 0.14.0: odd Will (1/2/3 at WIL 1/3/5) prevents holds and sustained spells from
+        breaking on attack HP loss <= odd(WIL)."""
+        return False
+
+    def hold_resilience(self, will: int) -> int:
+        """HP loss threshold from a single attack that does not break active holds."""
+        return odd_count(will) if self.uses_will_hold_resilience() else 0
+
 
 @register("opportunity", "v0_9")
 @dataclass(frozen=True)
@@ -166,6 +176,8 @@ class V09Opportunity(OpportunityRule):
     hold_targets: str = "reach"
     avoid_skip_unable: bool = False  # packet 0.11.1: omit enemies unable to make 1 OA step
     hold_spend_order: str = "held_first"  # packet 0.13.3: "choice" lets attacker keep holds
+    # Packet 0.14.0: odd Will (1/2/3 at WIL 1/3/5) hold resilience against attack HP loss.
+    will_hold_resilience: bool = False
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -244,3 +256,6 @@ class V09Opportunity(OpportunityRule):
 
     def allows_hold_spend_choice(self) -> bool:
         return self.hold_spend_order == "choice"
+
+    def uses_will_hold_resilience(self) -> bool:
+        return self.will_hold_resilience

@@ -1,0 +1,13 @@
+; 3v3 chokepoint arena for magic testing: a 3-square central gap flanked by solid walls
+; so fighters clash in the doorway while casters backline behind them (AoE, Force Wall, wards).
+###############
+#......#......#
+#......#......#
+#P.....#.....N#
+#..P.......N..#
+#..P.......N..#
+#.............#
+#......#......#
+#......#......#
+#......#......#
+###############

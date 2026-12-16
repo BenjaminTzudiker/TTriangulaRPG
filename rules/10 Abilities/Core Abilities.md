@@ -10,7 +10,7 @@ next: "[[Abilities]]"
 > [!note] Status and tuning
 > All four martial cores below replaced the earlier strain-based cores and each carries its own status and intent notes. Don't micro-tune their numbers until playtesting tests the core combat loop.
 
-Each core ability is simple, defining and paid for inside the fight (through ready stamina, held stamina, escalation or timing).
+Each core ability is a [[Class Trees|Keystone]] that opens its class tree (costing `1, 2, 3…` AP alongside any other Keystone abilities you own; see [[Costs]]). Each martial core is simple, defining and paid for inside the fight (through ready stamina, held stamina, escalation or timing).
 
 | Class | Core ability |
 |---|---|
@@ -18,7 +18,8 @@ Each core ability is simple, defining and paid for inside the fight (through rea
 | **Rogue** | [[#Opportunist]] |
 | **Barbarian** | [[#Press the Wound]] |
 | **Monk** | [[#Poised Guard]] |
-| **Wizard** (and other casters) | [[#Spellcasting]] (**TODO**) |
+| **Wizard** | [[#Spellcasting|Wizard Core]] (Spellcasting; `STAT` = [[Intelligence]]) |
+| **Cleric** | [[#Spellcasting|Cleric Core]] (Spellcasting; `STAT` = [[Will]]) |
 
 ## Second Wind
 
@@ -73,8 +74,8 @@ When an enemy you hold makes a melee attack on you (including an opportunity att
 
 ## Spellcasting
 
-*Status: TODO*
+*Status: Exploratory (Core grants 2 free Tier-1 spell categories and sets casting STAT)*
 
-**Class:** Wizard (and other casters).
+**Classes:** Wizard (`STAT` = [[Intelligence]]) and Cleric (`STAT` = [[Will]]).
 
-Grants spellcasting (**TODO**; see [[Magic]]).
+Each caster class's Core ability (a [[Class Trees|Keystone]]) opens its class tree, sets your casting attribute (`STAT`) for spells cast from that tree, and grants **2 free Tier-1 spell categories** that have that Core as their prerequisite (including 1 spell from each category; see [[Magic]], [[Abilities]], and [[Spells]]). Caster Tier 2–6 unlock abilities open higher tiers on the shared trunk without granting free spell categories (their tier-unlock mini-benefits are **TBD**; see [[Magic]] and [[Abilities]]). Wizard's initial Tier 1 Keystone school specializations live in [[Abilities]] (Cleric specializations are **TODO**).

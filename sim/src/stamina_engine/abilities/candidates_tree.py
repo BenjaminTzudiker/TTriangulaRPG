@@ -258,3 +258,80 @@ BIND_THE_BLADE = register(
         cites=("Packet: Abilities", "Packet: Holds", "Packet: Defenses"),
     )
 )
+
+
+def _last_stand_usable(b: Battle, c: CombatantState, window: str, facts: Facts) -> bool:
+    """Fighter Tier 4 unlock (Last Stand): optional stay active at <= 0 HP above lowered
+    incapacitation threshold (and > 0 max stamina)."""
+    return c.active and c.hp <= 0
+
+
+def _unbroken_usable(b: Battle, c: CombatantState, window: str, facts: Facts) -> bool:
+    """Barbarian Tier 4 unlock (Unbroken): optional stay active at <= 0 HP; defers to
+    last_stand if the combatant owns both so only one stay-up button appears."""
+    return c.active and c.hp <= 0 and "last_stand" not in c.profile.abilities
+
+
+def _fall_incapacitated_apply(b: Battle, c: CombatantState, window: str, facts: Facts) -> None:
+    b.ops.collapse(c, "voluntary")
+    b.check_end()
+
+
+_STAY_UP_CITES = (
+    "Packet: Abilities",
+    "Packet: Dying and Death",
+    "Packet: Conditions and Control Effects",
+)
+
+LAST_STAND = register(
+    Ability(
+        "last_stand",
+        frozenset({"stay_up"}),
+        strain=0,
+        stamina=0,
+        usable=_last_stand_usable,
+        apply=_noop,
+        cites=_STAY_UP_CITES,
+    )
+)
+
+UNBROKEN = register(
+    Ability(
+        "unbroken",
+        frozenset({"stay_up"}),
+        strain=0,
+        stamina=0,
+        usable=_unbroken_usable,
+        apply=_noop,
+        cites=_STAY_UP_CITES,
+    )
+)
+
+FALL_INCAPACITATED = register(
+    Ability(
+        "fall_incapacitated",
+        frozenset({"turn", "off_turn"}),
+        strain=0,
+        stamina=0,
+        usable=_last_stand_usable,
+        apply=_fall_incapacitated_apply,
+        cites=_STAY_UP_CITES,
+    )
+)
+
+
+def offer_stay_up(b: Battle, c: CombatantState) -> None:
+    """Poll Last Stand / Unbroken when damage or bleeding leaves `c` active at <= 0 HP.
+    Passing voluntarily collapses `c` into Incapacitated."""
+    if not c.active or c.hp > 0:
+        return
+    from stamina_engine.abilities import framework as abilities
+
+    facts: dict[str, int | str] = {
+        "hp": c.hp,
+        "max_stamina": b.ops.max_stamina(c),
+        "threshold": c.incap_threshold,
+        "dying": int(c.dying.in_shock),
+    }
+    if abilities.window(b, c, "stay_up", facts) is None:
+        b.ops.collapse(c, "voluntary")

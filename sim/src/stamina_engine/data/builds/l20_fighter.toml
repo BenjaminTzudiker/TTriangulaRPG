@@ -1,0 +1,6 @@
+# Packet v0.14.0 L20 Fighter benchmark (12/13 EP, 6/6 AP): Longsword + Shield + Medium Armor.
+level = 20
+attributes = { STR = 3, AGI = 2, FIN = 2 }
+cores = ["fighter"]
+abilities = ["interpose", "battle_ready", "hard_to_shake", "intercept", "stand_your_ground"]
+loadouts.main = { weapon = "longsword", grip = "one", off_hand = "shield", armor = "medium" }

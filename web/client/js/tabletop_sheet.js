@@ -50,15 +50,21 @@ export class TabletopSheetView {
     const tabs = [
       { id: "blocks", label: "Blocks" },
       { id: "attacks", label: "Attacks (Esc 0)" },
+      ...((sheet.spells || []).length ? [{ id: "spells", label: `Spells (${sheet.spells.length})` }] : []),
       { id: "costs", label: "Costs & Stats" },
       { id: "abilities", label: `Abilities (${(sheet.abilities || []).length})` },
     ];
+    if (this.activeTab === "spells" && !(sheet.spells || []).length) {
+      this.activeTab = "blocks";
+    }
 
     let bodyHtml = "";
     if (this.activeTab === "blocks") {
       bodyHtml = this._renderBlocks(lo);
     } else if (this.activeTab === "attacks") {
       bodyHtml = this._renderAttacks(lo);
+    } else if (this.activeTab === "spells") {
+      bodyHtml = this._renderSpells(sheet);
     } else if (this.activeTab === "costs") {
       bodyHtml = this._renderCosts(sheet, lo);
     } else {
@@ -90,6 +96,7 @@ export class TabletopSheetView {
         <div class="sh-summary-strip">
           <span><strong>MD</strong> ${lo.melee_defense}</span>
           <span><strong>RD</strong> ${lo.ranged_defense}</span>
+          ${lo.mental_defense > 0 ? `<span><strong>MDef</strong> ${lo.mental_defense}${lo.mental_armor ? `/${lo.mental_armor}A` : ""}</span>` : ""}
           <span><strong>DR</strong> ${lo.armor_dr}</span>
           <span><strong>Move</strong> ${lo.movement_free} / Dash ${lo.dash_squares} (${lo.dash_cost}s)</span>
           <span class="sh-gear-note" title="${esc(gearLine + armorExtra)}">${esc(gearLine + armorExtra)}</span>
@@ -128,6 +135,7 @@ export class TabletopSheetView {
     const b = lo.blocks;
     if (!b) return "";
     const showProne = (b.prone_extra || 0) > 0;
+    const showMental = (b.mental_defense || 0) > 0;
     const rows = (b.perfect || [])
       .map(
         (r) => `<tr>
@@ -136,6 +144,7 @@ export class TabletopSheetView {
           <td class="sh-mono sh-center"><strong>${r.total_cost}s</strong></td>
           <td class="sh-mono sh-center sh-val-melee">${r.melee_blocked}</td>
           <td class="sh-mono sh-center sh-val-ranged">${r.ranged_blocked}</td>
+          ${showMental ? `<td class="sh-mono sh-center">${r.mental_blocked ?? 0}</td>` : ""}
           ${showProne ? `<td class="sh-mono sh-center sh-muted">${r.prone_total_cost}s</td>` : ""}
         </tr>`
       )
@@ -177,6 +186,7 @@ export class TabletopSheetView {
               <th>Total</th>
               <th>Melee</th>
               <th>Ranged</th>
+              ${showMental ? `<th>Mental</th>` : ""}
               ${showProne ? `<th>Prone</th>` : ""}
             </tr>
           </thead>
@@ -342,7 +352,7 @@ export class TabletopSheetView {
       ["Remove Shield", `${qa.remove_shield_cost}s`],
     ];
 
-    const attrOrder = ["STR", "FIN", "AGI", "INT", "CUN"];
+    const attrOrder = ["STR", "FIN", "AGI", "INT", "WIL", "CUN"];
     const attrRows = attrOrder
       .map((k) => {
         const a = sheet.attributes?.[k];
@@ -397,6 +407,35 @@ export class TabletopSheetView {
         </table>
       </div>
     `;
+  }
+
+  _renderSpells(sheet) {
+    const spells = sheet.spells || [];
+    if (!spells.length) {
+      return `<div class="empty-state">No combat spells on this build.</div>`;
+    }
+    return spells
+      .map((sp) => {
+        const diceBtn = (sp.dice_sides || []).length
+          ? `<button type="button" class="sh-dice-btn" data-stage-dice="${sp.dice_sides.join(",")}" data-stage-label="${esc(sp.name)}" title="Stage spell dice into Manual Dice Tray">🎲</button>`
+          : "";
+        const tags = [
+          sp.school,
+          `${sp.hands}H`,
+          sp.variable_steps ? "1+ steps" : `${sp.actions} act`,
+          `${sp.cost_esc0}s (esc 0)`,
+          sp.sustain ? `Sustain ${sp.sustain}` : null,
+        ].filter(Boolean);
+        return `<div class="sh-card sh-abil-card">
+          <div class="sh-card-head">
+            <strong>✧ ${esc(sp.name)}</strong>
+            <div class="sh-tags">${tags.map((t) => `<span class="sh-tag">${esc(t)}</span>`).join("")}${diceBtn}</div>
+          </div>
+          ${sp.formula && sp.formula !== "—" ? `<div class="sh-mono" style="margin-bottom:4px;">Roll: <strong>${esc(sp.formula)}</strong> · vs ${esc(sp.defense)}</div>` : ""}
+          <div class="sh-abil-sum">${esc(sp.summary)}</div>
+        </div>`;
+      })
+      .join("");
   }
 
   _renderAbilities(sheet) {

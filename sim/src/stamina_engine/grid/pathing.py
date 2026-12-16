@@ -31,8 +31,17 @@ class Passage:
     no_stop: frozenset[Cell] = frozenset()
 
     @staticmethod
-    def for_mover(rule: GridRule, mover: str, team: str, bodies: Sequence[Body]) -> "Passage":
+    def for_mover(
+        rule: GridRule,
+        mover: str,
+        team: str,
+        bodies: Sequence[Body],
+        barriers: frozenset[Cell] = frozenset(),
+    ) -> "Passage":
         no_entry, no_stop = blocked_squares(rule, mover, team, bodies)
+        if barriers:
+            no_entry = no_entry | barriers
+            no_stop = no_stop | barriers
         return Passage(no_entry, no_stop)
 
 

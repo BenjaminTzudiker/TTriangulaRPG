@@ -9,12 +9,12 @@ next: "[[Weapons]]"
 
 0 HP is meant to be deadly, dangerous and impactful: clearly worse than being knocked out.
 
-**At 0 HP or below,** you're **[[Conditions and Control Effects#Incapacitated|incapacitated]]**, and you stay that way until rest brings you back to 1 HP or more (see [[Rest and Healing]]). At exactly 0 HP you're incapacitated, not dying.
+**At 0 HP or below,** you're normally **[[Conditions and Control Effects#Incapacitated|incapacitated]]** (unless an ability such as [[Abilities#Last Stand|Last Stand]] or [[Abilities#Unbroken|Unbroken]] lowers your incapacitation threshold and your maximum stamina stays above 0), and once incapacitated you stay that way until rest brings you back to 1 HP or more (see [[Rest and Healing]]). At exactly 0 HP you're not dying.
 
-**Taking damage that puts you below 0 HP** gives you the **[[Conditions and Control Effects#Dying|dying]]** condition (which includes incapacitated).
+**Taking damage (or spending HP) that puts you below 0 HP** gives you the **[[Conditions and Control Effects#Dying|dying]]** condition (which normally includes incapacitated unless an ability lets you remain active at that HP).
 - **Death:** you die at **−your maximum HP** (for example, −12 HP if your maximum HP is 12).
 - **More damage:** taking damage while dying lowers your HP as normal; if it reaches −your maximum HP, you die immediately.
-- **Dying roll:** at the start of each of your turns while dying, roll **2d12 + Strength**.
+- **Dying roll:** at the start of each of your turns while dying, roll **2d12 + Strength** (even if an ability lets you remain active below 0 HP).
 
   | Roll | Result |
   |---|---|
@@ -23,7 +23,7 @@ next: "[[Weapons]]"
   | 17 + (−HP) or more | **Stabilized** (the dying condition ends). |
 
 - **Stabilized:** rolling 17 + (−HP) or more on your own, or succeeding with an ally's help (see [[#Helping the Dying|Helping the Dying]]), ends the dying condition.
-  - You stay at your current negative HP and stay incapacitated, but you stop rolling.
+  - You stay at your current negative HP (and stay incapacitated if you were incapacitated), and you stop rolling.
 - **Damaged while stabilized:** taking damage while stabilized below 0 HP lowers your HP as normal and makes you **dying** again (unless it reaches −your maximum HP and kills you).
 - **When the fight ends:** if anyone is still dying, keep taking turns in initiative order until everyone is stabilized or dead, so the dying rolls continue. Allies who aren't incapacitated can help them stabilize (see [[#Helping the Dying|Helping the Dying]]).
 

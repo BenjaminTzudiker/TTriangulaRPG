@@ -12,3 +12,9 @@ proficiencies = []
 
 [cores.monk]
 proficiencies = []
+
+[cores.wizard]
+proficiencies = []
+
+[cores.cleric]
+proficiencies = []

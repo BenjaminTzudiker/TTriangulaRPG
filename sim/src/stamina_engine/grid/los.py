@@ -105,15 +105,47 @@ def terrain_cover(field: Battlefield, shooter: Cell, target: Cell) -> tuple[Cove
     return tuple(out)
 
 
+def _terrain_cover_with_barriers(
+    field: Battlefield, shooter: Cell, target: Cell, barriers: frozenset[Cell]
+) -> tuple[Cover, ...]:
+    skip = frozenset({shooter, target})
+
+    def sight(c: Cell) -> bool:
+        return field.terrain(c).blocks_move or c in barriers
+
+    def tall(c: Cell) -> bool:
+        return field.tall(c) or c in barriers
+
+    out = []
+    for c in corners(shooter):
+        any_blocked = tall_blocked = 0
+        for t in corners(target):
+            if line_blocked(c, t, sight, skip):
+                any_blocked += 1
+                if line_blocked(c, t, tall, skip):
+                    tall_blocked += 1
+        if tall_blocked == 4:
+            out.append(Cover.TOTAL)
+        elif any_blocked >= 3:
+            out.append(Cover.THREE_QUARTERS)
+        elif any_blocked >= 1:
+            out.append(Cover.HALF)
+        else:
+            out.append(Cover.NONE)
+    return tuple(out)
+
+
 def cover(
     field: Battlefield,
     rule: GridRule,
     shooter: Cell,
     target: Cell,
     creatures: Iterable[Cell] = (),
+    barriers: frozenset[Cell] = frozenset(),
 ) -> Cover:
     """The cover target has from shooter: the best of the shooter's corners. Creatures are the
-    squares of every other creature (shooter and target are left out here)."""
+    squares of every other creature (shooter and target are left out here). Dynamic barriers
+    (Force Wall) act as tall cover blocking across them."""
     others = frozenset(creatures) - {shooter, target}
     best = Cover.TOTAL
     counts = bool(others) and rule.creature_cover_mode() == "half"
@@ -121,7 +153,12 @@ def cover(
     def creature(s: Cell) -> bool:
         return s in others
 
-    for c, level in zip(corners(shooter), terrain_cover(field, shooter, target), strict=True):
+    base_levels = (
+        _terrain_cover_with_barriers(field, shooter, target, barriers)
+        if barriers
+        else terrain_cover(field, shooter, target)
+    )
+    for c, level in zip(corners(shooter), base_levels, strict=True):
         behind = counts and level < Cover.HALF
         if behind and any(line_blocked(c, t, creature, frozenset()) for t in corners(target)):
             level = Cover.HALF
@@ -129,6 +166,12 @@ def cover(
     return best
 
 
-def can_see(field: Battlefield, rule: GridRule, shooter: Cell, target: Cell) -> bool:
+def can_see(
+    field: Battlefield,
+    rule: GridRule,
+    shooter: Cell,
+    target: Cell,
+    barriers: frozenset[Cell] = frozenset(),
+) -> bool:
     """A target in total cover can't be targeted."""
-    return cover(field, rule, shooter, target) < Cover.TOTAL
+    return cover(field, rule, shooter, target, barriers=barriers) < Cover.TOTAL

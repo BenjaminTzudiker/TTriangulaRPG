@@ -103,6 +103,7 @@ To read it all in one scroll, open [[Full Packet]]. To go note by note, use the 
 
 - [[Core Abilities]]
 - [[Abilities]]
+- [[Spells]]
 
 ### Outside Combat
 

@@ -12,10 +12,14 @@ from dataclasses import replace
 from typing import Any
 
 from stamina_engine.abilities.tree import (
-    CORE_TREES,
+    CASTER_TREES,
     TREE_ABILITIES,
     core_ability_spec,
+    core_trees_for,
+    free_spell_category_credit,
     is_ability_in_version,
+    max_tier_for,
+    non_core_keystone_count,
     tree_schema,
     validate_tree_abilities,
 )
@@ -28,11 +32,24 @@ from stamina_engine.model.build import (
     Build,
     ability_cost,
     expertise_cost,
+    extra_spell_sp_cost,
+    skill_point_cost,
     validate,
 )
-from stamina_engine.model.derive import derive, equipment_for
+from stamina_engine.model.derive import CombatProfile, derive, equipment_for
 from stamina_engine.model.equipment import ATTRIBUTES, EquipmentTable, load_table
 from stamina_engine.rules.ruleset import BASELINE, PRESETS, RuleSet, preset
+from stamina_engine.spells.catalog import (
+    COMBAT_SPELLS,
+    SHELVED_CATEGORIES_V0_14_0,
+    SPELL_CATEGORIES,
+    UTILITY_SPELLS,
+    active_combat_spells,
+    category_spells,
+    is_active_combat_spell,
+    is_known_combat_spell,
+    is_known_utility_spell,
+)
 
 from web.server.catalog import (
     AI_PRESETS,
@@ -102,6 +119,7 @@ def builder_schema(ruleset_name: str | None = None) -> dict[str, Any]:
                 "agility_step": a.agility_step,
                 "strength_requirement": a.strength_requirement,
                 "dash_cost": dash_cost,
+                "spell_tax": rules.defenses.armor_spell_tax_amount(a.name),
             }
         )
 
@@ -118,12 +136,21 @@ def builder_schema(ruleset_name: str | None = None) -> dict[str, Any]:
             }
         )
 
+    res = rules.resources
+    ab_ver = res.ability_catalog_version()
+    spell_cat = res.spell_catalog_version()
+    max_t = max_tier_for(ab_ver)
     cores: list[dict[str, Any]] = []
-    for cid in CORE_TREES:
+    for cid in core_trees_for(ab_ver):
         spec = core_ability_spec(cid, rules)
+        tier_desc = (
+            "Tier 1 features + Tier 2/3 progression"
+            if max_t <= 3
+            else f"Tiers 1–{max_t} progression"
+        )
         details = [
             *spec.details,
-            f"Unlocks the {cid.capitalize()} class tree (Tier 1 features + Tier 2/3 progression).",
+            f"Unlocks the {cid.capitalize()} class tree ({tier_desc}).",
         ]
         profs = list(cores_toml.get(cid, {}).get("proficiencies", []))
         cores.append(
@@ -134,6 +161,7 @@ def builder_schema(ruleset_name: str | None = None) -> dict[str, Any]:
                 "summary": spec.summary,
                 "details": details,
                 "proficiencies": profs,
+                "caster": cid in CASTER_TREES,
             }
         )
 
@@ -155,7 +183,54 @@ def builder_schema(ruleset_name: str | None = None) -> dict[str, Any]:
         except ConfigError:
             continue
 
-    res = rules.resources
+    combat_spells_out: list[dict[str, Any]] = []
+    utility_spells_out: list[dict[str, Any]] = []
+    spell_cats_out: dict[str, list[str]] = {}
+    if res.allows_spells():
+        for sp in active_combat_spells(spell_cat).values():
+            combat_spells_out.append(
+                {
+                    "id": sp.id,
+                    "name": sp.name,
+                    "school": sp.school,
+                    "trees": list(sp.trees),
+                    "categories": [
+                        {"tree": t, "category": c, "tier": r} for t, c, r in sp.categories
+                    ],
+                    "hands": sp.hands,
+                    "actions": sp.actions,
+                    "base_per_action": sp.base_per_action,
+                    "sustain": sp.sustain,
+                    "sustain_extra_per_target": sp.sustain_extra_per_target,
+                    "timing": sp.timing,
+                    "range_kind": sp.range_kind,
+                    "range_value": sp.range_value,
+                    "aoe_kind": sp.aoe_kind,
+                    "defense": sp.defense,
+                    "piercing": sp.piercing,
+                    "variable_steps": sp.variable_steps,
+                    "split_rays": sp.split_rays,
+                    "provokes_oa": sp.provokes_oa,
+                    "summary": sp.summary,
+                }
+            )
+        for usp in UTILITY_SPELLS.values():
+            utility_spells_out.append(
+                {
+                    "id": usp.id,
+                    "name": usp.name,
+                    "school": usp.school,
+                    "tree": usp.tree,
+                    "hands": usp.hands,
+                    "sustain": usp.sustain,
+                    "summary": usp.summary,
+                }
+            )
+        for cat_id in SPELL_CATEGORIES:
+            sids = category_spells(cat_id, spell_cat)
+            if sids:
+                spell_cats_out[cat_id] = list(sids)
+
     return {
         "ruleset": rules.name,
         "ruleset_digest": rules.short_digest(),
@@ -171,17 +246,33 @@ def builder_schema(ruleset_name: str | None = None) -> dict[str, Any]:
             "base_ep_l0": res.expertise_budget(0),
             "base_ep_l1": res.expertise_budget(1),
             "ep_per_level": res.expertise_budget(2) - res.expertise_budget(1),
+            "expertise_digits": res.expertise_digits_spec(),
             "base_ap_l0": res.ability_budget(0, 0),
             "base_ap_l1": res.ability_budget(1, 0),
             "ap_per_level": res.ability_budget(2, 0) - res.ability_budget(1, 0),
+            "ability_digits": res.ability_digits_spec(),
             "int_bonus_ap": res.ability_budget(1, 2) - res.ability_budget(1, 0),
             "int_core_discount": res.core_cost(1, 1) < res.core_cost(1, 0),
+            "allows_spells": res.allows_spells(),
+            "spell_catalog": spell_cat,
+            "sp_attr_curve": res.skill_point_attr_curve(),
+            "sp_attr_costs": [res.sp_attribute_cost(r) for r in range(5)],
+            "sp_attr_max": 4,
+            "mental_base": rules.defenses.mental_defense_base(),
+            "armor_spell_tax": rules.defenses.has_armor_spell_tax(),
         },
         "weapons": weapons,
         "armors": armors,
         "shields": shields,
         "cores": cores,
-        "class_trees": tree_schema(version=res.ability_catalog_version()),
+        "class_trees": tree_schema(version=ab_ver, spell_catalog=spell_cat),
+        "spells": {
+            "enabled": res.allows_spells(),
+            "catalog": spell_cat,
+            "combat": combat_spells_out,
+            "utility": utility_spells_out,
+            "categories": spell_cats_out,
+        },
         "maps": maps_out,
     }
 
@@ -206,7 +297,7 @@ def _attr_hints(build: Build, rules: RuleSet, table: EquipmentTable) -> dict[str
                 parts.append("Shield +1 RD")
             elif nxt == 2:
                 parts.append("Shield +1 MD")
-            if cat_ver == "v0_13_5":
+            if cat_ver in ("v0_13_5", "v0_14_0"):
                 if nxt == 3:
                     parts.append("Heavy Impact 2-step & unlocks Shield Wall (Fighter T3)")
                 elif nxt == 5:
@@ -233,32 +324,62 @@ def _attr_hints(build: Build, rules: RuleSet, table: EquipmentTable) -> dict[str
                 if nxt % 2 == 0
                 else "+1 crit range, +1 band width, +1 OA cap (odd FIN)"
             )
-            if cat_ver == "v0_13_5":
+            if cat_ver in ("v0_13_5", "v0_14_0"):
                 if nxt == 2:
                     note += ", unlocks Bind the Blade (Fighter T3)"
+                    if cat_ver == "v0_14_0":
+                        note += " & War Caster (T2)"
                 elif nxt == 3:
                     note += ", unlocks Measured Tempo (Fighter T3)"
+                    if cat_ver == "v0_14_0":
+                        note += " & War Caster 2H casting"
         elif attr == "INT":
-            note = (
-                "+1 AP on L10/40/70 schedule (even INT), +1 Help Dying"
-                if nxt % 2 == 0
-                else "+1 Help Dying rolls"
-            )
-            if nxt == 3 and cat_ver in ("v0_13_4", "v0_13_5"):
-                note += ", unlocks Trained Guard (Monk T3)"
+            if cat_ver == "v0_14_0":
+                if nxt % 2 == 0:
+                    sched = {2: "L0/30/60/90", 4: "L10/40/70", 6: "L20/50/80"}.get(nxt, "")
+                    note = f"+1 AP ({sched}), +1 Wizard STAT & Help Dying"
+                else:
+                    note = "+1 non-core Keystone exemption, +1 Wizard STAT & Help Dying"
+                if nxt == 3:
+                    note += ", unlocks Clear Mind (+1 Mental Armor) & Trained Guard"
+            else:
+                note = (
+                    "+1 AP on L10/40/70 schedule (even INT), +1 Help Dying"
+                    if nxt % 2 == 0
+                    else "+1 Help Dying rolls"
+                )
+                if nxt == 3 and cat_ver in ("v0_13_4", "v0_13_5"):
+                    note += ", unlocks Trained Guard (Monk T3)"
         elif attr == "WIL":
-            note = "+1 Ready Poise hold & Unshaken HP threshold"
-            if nxt == 3 and cat_ver in ("v0_13_4", "v0_13_5"):
-                note += ", unlocks Trained Guard (Monk T3)"
+            if cat_ver == "v0_14_0":
+                note = (
+                    "+1 Mental Defense, +1 Cleric STAT & Unshaken keep"
+                    if nxt % 2 == 0
+                    else "+1 Hold Resilience (HP before holds break), +1 Cleric STAT"
+                )
+                ls_cnt = sum(
+                    1 for a in ("last_stand", "unbroken") if a in build.abilities
+                )
+                if ls_cnt > 0:
+                    note += f", −{ls_cnt} incap HP"
+                if nxt == 3:
+                    note += ", unlocks Iron Mind (+1 Mental Armor) & Trained Guard"
+            else:
+                note = "+1 Ready Poise hold & Unshaken HP threshold"
+                if nxt == 3 and cat_ver in ("v0_13_4", "v0_13_5"):
+                    note += ", unlocks Trained Guard (Monk T3)"
         elif attr == "CUN":
             note = "+1 Initiative & Opportunist budget"
-            if cat_ver in ("v0_13_4", "v0_13_5"):
-                if nxt == 1 and cat_ver == "v0_13_5":
+            if cat_ver in ("v0_13_4", "v0_13_5", "v0_14_0"):
+                if nxt == 1 and cat_ver in ("v0_13_5", "v0_14_0"):
                     note += ", unlocks Sand in the Eyes (Rogue T1)"
                 elif nxt == 2:
                     note += ", unlocks Slip Away (Rogue T2)"
-                elif nxt == 3 and cat_ver == "v0_13_5":
-                    note += ", unlocks Circle the Guard (Rogue T3)"
+                elif nxt == 3 and cat_ver in ("v0_13_5", "v0_14_0"):
+                    if cat_ver == "v0_14_0":
+                        note += ", unlocks Guarded Mind (+1 Mental Armor) & Circle the Guard (T4)"
+                    else:
+                        note += ", unlocks Circle the Guard (Rogue T3)"
                 elif nxt == 4:
                     note += ", unlocks Clean Escape (Rogue T3)"
         hints[attr] = {
@@ -274,11 +395,18 @@ def _tactical_warnings(
     build: Build,
     rules: RuleSet,
     table: EquipmentTable,
+    profile: CombatProfile | None = None,
 ) -> list[str]:
     """Non-blocking tactical callouts derived strictly from `sim/` rules."""
     warnings: list[str] = []
     attrs = build.attributes
     seen_armors: set[str] = set()
+    lo_profs = {lp.name: lp for lp in profile.loadouts} if profile is not None else {}
+    known_spells = [COMBAT_SPELLS[s] for s in build.spells if s in COMBAT_SPELLS]
+    has_caster = bool(known_spells) or any(c in CASTER_TREES for c in build.cores)
+    two_h_spells = [sp.name for sp in known_spells if sp.hands >= 2]
+    one_h_spells = [sp.name for sp in known_spells if sp.hands == 1]
+
     for lo_name, lo in build.loadouts:
         try:
             armor = table.armor_named(lo.armor)
@@ -320,6 +448,26 @@ def _tactical_warnings(
                         f"Loadout '{lo_name}': {w.name} prefers STR {w.strength} "
                         f"(effective band width {eff_bw} sq instead of {w.band_width} sq)."
                     )
+        lp = lo_profs.get(lo_name)
+        if rules.resources.allows_spells() and has_caster and lp is not None:
+            if lp.spell_armor_tax > 0:
+                warnings.append(
+                    f"Loadout '{lo_name}': {lo.armor} armor adds +{lp.spell_armor_tax} stamina "
+                    "per spell action."
+                )
+            if one_h_spells and lp.casting_free_hands < 1:
+                warnings.append(
+                    f"Loadout '{lo_name}': 0 free casting hands — cannot cast spells without "
+                    "freeing a hand or taking War Caster."
+                )
+            elif two_h_spells and lp.casting_free_hands < 2:
+                names = ", ".join(two_h_spells[:3])
+                more = f" +{len(two_h_spells) - 3}" if len(two_h_spells) > 3 else ""
+                warnings.append(
+                    f"Loadout '{lo_name}': only {lp.casting_free_hands} casting hand free — "
+                    f"cannot cast 2H spells ({names}{more}) without freeing hands or War Caster "
+                    "(FIN 3)."
+                )
     return warnings
 
 
@@ -347,6 +495,8 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
             "warnings": [],
             "budget": None,
             "ability_states": {},
+            "spell_states": {},
+            "utility_spell_states": {},
             "attr_hints": {},
             "loadouts": {},
             "default_loadout": None,
@@ -354,10 +504,18 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
 
     res = rules.resources
     in_fight = res.core_abilities_mode() == "in_fight"
+    ab_version = res.ability_catalog_version()
+    spell_cat = res.spell_catalog_version()
+    sp_enabled = res.skill_point_attr_curve() != "none"
     ep_spent = expertise_cost(build.attributes)
     ep_budget = res.expertise_budget(build.level)
     ap_spent = ability_cost(build.cores, rules, build.attributes.INT, build.abilities)
     ap_budget = res.ability_budget(build.level, build.attributes.INT)
+    sp_attr_cost = sum(res.sp_attribute_cost(v) for v in build.sp_attributes.as_dict().values())
+    sp_extra_spell = extra_spell_sp_cost(build.abilities, build.spells)
+    sp_utility_cost = len(build.utility_spells)
+    sp_spent = skill_point_cost(build, rules) if sp_enabled else 0
+    sp_budget = res.skill_point_budget(build.level) if sp_enabled else 0
     ignore_budget = build.budget == "ignore"
 
     # Attribute bounds
@@ -366,6 +524,18 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
         if not 0 <= val <= 6:
             attrs_ok = False
             errors.append(f"{attr} {val} is outside allowed range 0–6.")
+    for attr, sp_val in build.sp_attributes.as_dict().items():
+        if not 0 <= sp_val <= 4:
+            attrs_ok = False
+            errors.append(f"SP {attr} {sp_val} is outside allowed range 0–4.")
+        elif sp_val > 0 and not sp_enabled:
+            errors.append("SP attribute bonuses require v0.14.0+.")
+
+    # Caster core check on pre-0.14 rulesets
+    if not ignore_budget and not res.allows_spells():
+        for core in build.cores:
+            if core in CASTER_TREES:
+                errors.append(f"{core.capitalize()} core requires v0.14.0+.")
 
     # Budget checks (unless Sandbox / ignore_budget)
     if not ignore_budget:
@@ -373,9 +543,10 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
             errors.append(f"Over Expertise budget: {ep_spent} spent, {ep_budget} available.")
         if ap_spent > ap_budget:
             errors.append(f"Over Ability Points budget: {ap_spent} spent, {ap_budget} available.")
+        if sp_enabled and sp_spent > sp_budget:
+            errors.append(f"Over Skill Points budget: {sp_spent} spent, {sp_budget} available.")
 
     # Tree & prereq checks
-    ab_version = res.ability_catalog_version()
     attrs_dict = build.attributes.as_dict()
     tree_errs = validate_tree_abilities(
         build.cores,
@@ -384,8 +555,45 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
         in_fight_cores=in_fight,
         attributes=attrs_dict,
         version=ab_version,
+        spell_catalog=spell_cat,
     )
     errors.extend(tree_errs)
+
+    # Spell checks (active catalog, category & school prereqs)
+    owned_cats = {
+        aid
+        for aid in build.abilities
+        if aid in TREE_ABILITIES and TREE_ABILITIES[aid].spell_category
+    }
+    owned_schools = {
+        TREE_ABILITIES[aid].school
+        for aid in owned_cats
+        if TREE_ABILITIES[aid].school is not None
+    }
+    if build.spells or build.utility_spells:
+        if not res.allows_spells():
+            errors.append("Spells require v0.14.0+.")
+        else:
+            for sid in build.spells:
+                if not is_known_combat_spell(sid):
+                    errors.append(f"Unknown combat spell {sid!r}.")
+                elif not is_active_combat_spell(sid, spell_cat):
+                    errors.append(f"{COMBAT_SPELLS[sid].name} is shelved in {spell_cat}.")
+                elif not ignore_budget and not any(
+                    cid in owned_cats for cid in COMBAT_SPELLS[sid].category_ids
+                ):
+                    opts = " or ".join(
+                        TREE_ABILITIES[c].name for c in COMBAT_SPELLS[sid].category_ids
+                    )
+                    errors.append(f"{COMBAT_SPELLS[sid].name} requires {opts}.")
+            for uid in build.utility_spells:
+                if not is_known_utility_spell(uid):
+                    errors.append(f"Unknown utility spell {uid!r}.")
+                elif not ignore_budget and UTILITY_SPELLS[uid].school not in owned_schools:
+                    sc_name = UTILITY_SPELLS[uid].school.capitalize()
+                    errors.append(
+                        f"{UTILITY_SPELLS[uid].name} requires any {sc_name} category."
+                    )
 
     # Full `sim` validate() catches gear/loadout/grip/off-hand rules too.
     loadouts_ok = True
@@ -397,40 +605,112 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
         if msg not in errors:
             errors.append(msg)
 
-    # Per-ability live unlock/lock state for the 4 class trees.
+    # Per-ability live unlock/lock state for all active class trees & classless abilities.
     selected_set = set(build.abilities)
     ability_states: dict[str, dict[str, Any]] = {}
     for ab_id, ab_spec in TREE_ABILITIES.items():
         if not is_ability_in_version(ab_spec, ab_version) and ab_id not in selected_set:
             continue
+        if (
+            spell_cat == "v0_14_0"
+            and ab_id in SHELVED_CATEGORIES_V0_14_0
+            and ab_id not in selected_set
+        ):
+            continue
         if ab_id in selected_set:
-            ability_states[ab_id] = {"status": "selected", "reason": None}
-        elif ignore_budget:
-            ability_states[ab_id] = {"status": "available", "reason": None}
-        else:
-            cand_errs = validate_tree_abilities(
+            rem_ap = ap_spent - ability_cost(
                 build.cores,
-                (*build.abilities, ab_id),
-                check_prereqs=True,
-                in_fight_cores=in_fight,
-                attributes=attrs_dict,
-                version=ab_version,
+                rules,
+                build.attributes.INT,
+                tuple(a for a in build.abilities if a != ab_id),
             )
-            # Filter to errors that aren't already caused by existing selections
-            new_errs = [e for e in cand_errs if e not in tree_errs]
-            if new_errs:
-                ability_states[ab_id] = {"status": "locked", "reason": new_errs[0]}
+            ability_states[ab_id] = {
+                "status": "selected",
+                "reason": None,
+                "ap_cost": max(0, rem_ap),
+            }
+        else:
+            marg_ap = max(
+                0,
+                ability_cost(build.cores, rules, build.attributes.INT, (*build.abilities, ab_id))
+                - ap_spent,
+            )
+            if ignore_budget:
+                ability_states[ab_id] = {
+                    "status": "available",
+                    "reason": None,
+                    "ap_cost": marg_ap,
+                }
             else:
-                ability_states[ab_id] = {"status": "available", "reason": None}
+                cand_errs = validate_tree_abilities(
+                    build.cores,
+                    (*build.abilities, ab_id),
+                    check_prereqs=True,
+                    in_fight_cores=in_fight,
+                    attributes=attrs_dict,
+                    version=ab_version,
+                    spell_catalog=spell_cat,
+                )
+                new_errs = [e for e in cand_errs if e not in tree_errs]
+                if new_errs:
+                    ability_states[ab_id] = {
+                        "status": "locked",
+                        "reason": new_errs[0],
+                        "ap_cost": marg_ap,
+                    }
+                else:
+                    ability_states[ab_id] = {
+                        "status": "available",
+                        "reason": None,
+                        "ap_cost": marg_ap,
+                    }
 
-    # Live derived sheet per loadout — still computed even when temporarily over EP/AP budget!
+    # Per-spell live unlock/cost state when magic is enabled.
+    spell_states: dict[str, dict[str, Any]] = {}
+    utility_spell_states: dict[str, dict[str, Any]] = {}
+    if res.allows_spells():
+        selected_spells = set(build.spells)
+        base_sp_extra = extra_spell_sp_cost(build.abilities, build.spells)
+        for sid, sp in active_combat_spells(spell_cat).items():
+            if sid in selected_spells:
+                spell_states[sid] = {"status": "selected", "reason": None, "sp_cost": 0}
+            elif ignore_budget or any(cid in owned_cats for cid in sp.category_ids):
+                marg_sp = (
+                    extra_spell_sp_cost(build.abilities, (*build.spells, sid)) - base_sp_extra
+                )
+                spell_states[sid] = {
+                    "status": "available",
+                    "reason": None,
+                    "sp_cost": max(0, marg_sp),
+                }
+            else:
+                opts = " or ".join(TREE_ABILITIES[c].name for c in sp.category_ids)
+                spell_states[sid] = {
+                    "status": "locked",
+                    "reason": f"Requires {opts}",
+                    "sp_cost": 1,
+                }
+        selected_util = set(build.utility_spells)
+        for uid, usp in UTILITY_SPELLS.items():
+            if uid in selected_util:
+                utility_spell_states[uid] = {"status": "selected", "reason": None, "sp_cost": 1}
+            elif ignore_budget or usp.school in owned_schools:
+                utility_spell_states[uid] = {"status": "available", "reason": None, "sp_cost": 1}
+            else:
+                utility_spell_states[uid] = {
+                    "status": "locked",
+                    "reason": f"Requires any {usp.school.capitalize()} category",
+                    "sp_cost": 1,
+                }
+
+    # Live derived sheet per loadout — still computed even when temporarily over EP/AP/SP budget!
     loadout_cards: dict[str, dict[str, Any]] = {}
     default_lo: str | None = build.loadouts[0][0] if build.loadouts else None
+    profile: CombatProfile | None = None
     if attrs_ok and loadouts_ok:
         try:
             profile = derive(replace(build, budget="ignore"), rules, table)
             for idx, lo_prof in enumerate(profile.loadouts):
-                # Re-order profile.loadouts so `lo_prof` is active for `preview_combatant_card`.
                 ordered = (lo_prof, *(x for i, x in enumerate(profile.loadouts) if i != idx))
                 sub_profile = replace(profile, loadouts=ordered)
                 loadout_cards[lo_prof.name] = preview_combatant_card(
@@ -439,15 +719,29 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
         except (ConfigError, BudgetError) as exc:
             errors.append(str(exc))
 
-    # Core costs breakdown (for UI display of next core AP cost)
-    next_core_cost = res.core_cost(len(build.cores), build.attributes.INT)
+    # Core / Keystone cost breakdown for UI display
+    non_core_ks = non_core_keystone_count(
+        build.abilities, in_fight_cores=in_fight, version=ab_version
+    )
+    cur_ks_ap = res.total_keystone_cost(len(build.cores), non_core_ks, build.attributes.INT)
+    next_core_cost = (
+        res.total_keystone_cost(len(build.cores) + 1, non_core_ks, build.attributes.INT)
+        - cur_ks_ap
+    )
+    next_non_core_ks_cost = (
+        res.total_keystone_cost(len(build.cores), non_core_ks + 1, build.attributes.INT)
+        - cur_ks_ap
+    )
+    free_cat_credit = free_spell_category_credit(
+        build.cores, build.abilities, version=ab_version
+    )
 
     return {
         "valid": len(errors) == 0,
         "ruleset": rules.name,
         "equipment_table": eq_name,
         "errors": errors,
-        "warnings": _tactical_warnings(build, rules, table) if attrs_ok else [],
+        "warnings": _tactical_warnings(build, rules, table, profile) if attrs_ok else [],
         "budget": {
             "mode": build.budget,
             "ep_spent": ep_spent,
@@ -457,8 +751,21 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
             "ap_budget": ap_budget,
             "ap_remaining": ap_budget - ap_spent,
             "next_core_cost": next_core_cost,
+            "next_keystone_cost": next_non_core_ks_cost,
+            "keystones": len(build.cores) + non_core_ks,
+            "non_core_keystones": non_core_ks,
+            "free_category_credit": free_cat_credit,
+            "sp_enabled": sp_enabled,
+            "sp_spent": sp_spent,
+            "sp_budget": sp_budget,
+            "sp_remaining": sp_budget - sp_spent,
+            "sp_attr_cost": sp_attr_cost,
+            "sp_extra_spell_cost": sp_extra_spell,
+            "sp_utility_cost": sp_utility_cost,
         },
         "ability_states": ability_states,
+        "spell_states": spell_states,
+        "utility_spell_states": utility_spell_states,
         "attr_hints": _attr_hints(build, rules, table),
         "loadouts": loadout_cards,
         "default_loadout": default_lo,

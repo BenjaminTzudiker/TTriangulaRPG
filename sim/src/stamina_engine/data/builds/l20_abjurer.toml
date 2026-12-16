@@ -1,0 +1,27 @@
+# Packet v0.14.0 L20 Abjuration Wizard (12/13 EP, 8/8 AP): Abjuration Specialist, Basic Wards, Aegis (Spellbreak), Barriers (Force Wall), Focused Rays, Clear Mind.
+level = 20
+attributes = { INT = 4, WIL = 1, AGI = 1 }
+cores = ["wizard"]
+abilities = [
+  "abjuration_specialist",
+  "basic_wards",
+  "basic_blasts",
+  "wizard_tier2_unlock",
+  "aegis",
+  "focused_rays",
+  "wizard_tier3_unlock",
+  "barriers",
+  "clear_mind",
+]
+spells = [
+  "arcane_shield",
+  "mage_ward",
+  "spellbreak",
+  "force_wall",
+  "fire_bolt",
+  "acid_bolt",
+  "scorching_ray",
+  "lightning_line",
+]
+loadouts.main = { weapon = "dagger", grip = "one", armor = "none" }
+loadouts.hands = { armor = "none" }

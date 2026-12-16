@@ -52,12 +52,16 @@ def _simple_answer(req: dict[str, Any]) -> dict[str, Any]:
         return {"enemies": []}
     if kind == "take_oa":
         return {"weapon": "main", "steps": 0}
+    if kind == "sustain_keep":
+        return {"drop": []}
+    if kind == "unshaken":
+        return {"holds": {}, "reach": 0, "sustains": []}
     return {"action": "pass"}
 
 
 def test_catalog_and_inline_match_spec(tmp_path: Path) -> None:
     cat = catalog()
-    assert cat["baseline_ruleset"] == "v0.13.5"
+    assert cat["baseline_ruleset"] == "v0.14.0"
     assert any(s["id"] == "party_3v3" for s in cat["scenarios"])
     assert "chokepoint" in cat["maps"]
     assert "l1_sample" in cat["builds"]
@@ -256,7 +260,7 @@ def test_http_and_sse_roundtrip(tmp_path: Path) -> None:
             assert r.status == 200
 
         cat = http_json("GET", "/api/catalog")
-        assert cat["baseline_ruleset"] == "v0.13.5"
+        assert cat["baseline_ruleset"] == "v0.14.0"
 
         created = http_json(
             "POST",
@@ -1005,9 +1009,166 @@ def test_library_scenarios_list_and_unknown_preset_fallback(tmp_path: Path) -> N
     assert _load_library_scenario(sweep_toml) is None
 
 
+def test_v0_14_0_magic_room_spell_cast_and_sustain_keep(tmp_path: Path) -> None:
+    """End-to-end RoomManager smoke test on a v0.14.0 magic battle: cast Mage Ward + Fire Bolt,
+    verify barriers field in snapshot, SustainKeep prompt, and full AI completion."""
+    mgr = RoomManager(tmp_path)
+    room = mgr.create(
+        {
+            "name": "magic-smoke",
+            "ruleset": "v0.14.0",
+            "map_name": "arena_6x5",
+            "map_text": "######\n#....#\n#....#\n#....#\n######",
+            "seed": 17,
+            "ai_delay_ms": 0,
+            "player_id": "alice",
+            "player_name": "Alice",
+            "combatants": [
+                {
+                    "id": "W",
+                    "team": "party",
+                    "build": "l1_wizard",
+                    "spawn": [1, 2],
+                    "default_controller": "human",
+                },
+                {
+                    "id": "C",
+                    "team": "foes",
+                    "build": "l1_cleric",
+                    "spawn": [4, 2],
+                    "default_controller": "ai",
+                    "agent": {"kind": "tactical", "commit": "chipkill", "abilities": "use"},
+                },
+            ],
+        }
+    )
+    snap = room.start("alice")
+    assert snap["room"]["ruleset"] == "v0.14.0"
+    assert isinstance(snap["barriers"], list)
+
+    cast_seen = False
+    for _ in range(120):
+        s = room.snapshot("alice")
+        if s["room"]["phase"] == "over":
+            break
+        if s["pending"].get("dash_phase"):
+            room.dash_intent("alice", "pass")
+            continue
+        req = s["pending"]["request"]
+        if req["kind"] == "turn" and not cast_seen:
+            spells = req["fields"].get("spells") or []
+            fb = next((o for o in spells if o["spell"] == "fire_bolt"), None)
+            if fb and fb["targets"]:
+                assert "fire_bolt" in req["hints"].get("spell_previews", {})
+                room.submit_answer(
+                    "alice",
+                    [
+                        {
+                            "who": req["who"],
+                            "kind": "turn",
+                            "answer": {
+                                "action": "cast_spell",
+                                "spell": "fire_bolt",
+                                "targets": [fb["targets"][0]],
+                                "steps": 1,
+                            },
+                        }
+                    ],
+                )
+                cast_seen = True
+                continue
+        room.submit_answer(
+            "alice",
+            [{"who": req["who"], "kind": req["kind"], "answer": _simple_answer(req)}],
+        )
+    assert cast_seen
+    final_snap = room.snapshot("alice")
+    assert any(e["event"] == "SpellDeclared" for e in final_snap["events"])
 
 
+def test_v0_14_0_last_stand_and_unbroken_web_protocol(tmp_path: Path) -> None:
+    """Verifies Last Stand (Fighter T4), Unbroken (Barbarian T4), Cornered (Barbarian T5),
+    incap_threshold / ability_cards / explanations, unfloored negative-HP max stamina,
+    and Collapsed event summaries in the web protocol."""
+    from web.server.builder import builder_schema
+    from web.server.match import _event_summary
 
+    tree_14 = builder_schema("v0.14.0")["class_trees"]
+    by_id = {a["id"]: a for a in tree_14["abilities"]}
+    assert "last_stand" in by_id and by_id["last_stand"]["unlocks_tier"] == 4
+    assert "unbroken" in by_id and by_id["unbroken"]["unlocks_tier"] == 4
+    assert by_id["cornered"]["unlocks_tier"] == 5
+    assert "fighter_tier4_unlock" not in by_id
+    assert "barbarian_tier5_unlock" not in by_id
 
+    mgr = RoomManager(tmp_path)
+    custom_tank = {
+        "name": "tank_t4",
+        "level": 20,
+        "attributes": {"STR": 2, "AGI": 2, "FIN": 2, "INT": 0, "WIL": 3, "CUN": 0},
+        "cores": ["fighter", "barbarian"],
+        "abilities": [
+            "battle_ready",
+            "stand_your_ground",
+            "last_stand",
+            "brawler",
+            "tear_free",
+            "unbroken",
+        ],
+        "loadouts": {"main": {"weapon": "longsword", "grip": "one", "armor": "none"}},
+        "budget": "ignore",
+    }
+    room = mgr.create(
+        {
+            "name": "last-stand-web",
+            "ruleset": "v0.14.0",
+            "map_name": "arena_6x5",
+            "map_text": "######\n#....#\n#....#\n#....#\n######",
+            "seed": 3,
+            "ai_delay_ms": 0,
+            "player_id": "alice",
+            "player_name": "Alice",
+            "combatants": [
+                {
+                    "id": "TK",
+                    "team": "party",
+                    "build": custom_tank,
+                    "spawn": [1, 2],
+                    "default_controller": "human",
+                },
+                {
+                    "id": "FO",
+                    "team": "foes",
+                    "build": "l1_sample",
+                    "spawn": [3, 2],
+                    "default_controller": "ai",
+                },
+            ],
+        }
+    )
+    room.start("alice")
+    assert room._battle is not None
+    b = room._battle
+    tk = b.state.get("TK")
+    b.ops.injure(tk, tk.hp + 2)  # -2 HP: active via Last Stand + Unbroken (-6 threshold), Dying
+    cards = {c["id"]: c for c in room._combatants_view_locked(b, "alice")}
+    tk_card = cards["TK"]
+    assert tk_card["status"] == "active"
+    assert tk_card["hp"] == -2
+    assert tk_card["incap_threshold"] == -6
+    assert tk_card["stamina_max"] == 6  # 4 + (-2) + 4(L20)
+    assert tk_card["dying"] is True
+    assert tk_card["stabilized"] is False
+    hp_exp = " ".join(tk_card["explanations"]["hp"]["lines"])
+    assert "Last Stand + Unbroken" in hp_exp
+    assert "even below 0 HP" in hp_exp
+    ls_ab = next(a for a in tk_card["ability_cards"] if a["id"] == "last_stand")
+    assert ls_ab["status_note"] == "down <= -6 HP"
 
+    assert _event_summary("Collapsed", {"who": "TK", "hp": -2, "reason": "voluntary"}) == (
+        "TK falls incapacitated at -2 HP."
+    )
+    assert _event_summary(
+        "AbilityUsed", {"who": "TK", "ability": "last_stand", "window": "stay_up"}
+    ) == "TK stays active via Last Stand!"
 

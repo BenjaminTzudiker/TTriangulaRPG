@@ -7,24 +7,24 @@ next: "[[Dying and Death]]"
 
 *Status: Locked (offense before defense); Mechanism open (exact steps)*
 
-This is the whole sequence for one attack, melee or ranged. All offensive steps come before any defensive step.
+This is the whole sequence for one attack—melee, ranged, or spell (see [[Melee Attacks]], [[Ranged Attacks]] and [[Magic]]). All offensive steps come before any defensive step.
 
 **Offense**
-1. Declare the target.
-2. Declare your attack steps (or shot and aim steps; see [[Ranged Attacks]]) and pay the stamina.
-3. Roll and add up the total. Note any critical dice (see [[Critical Hits]]).
+1. Declare the target (or area). If a ranged attack or two-handed spell provokes opportunity attacks, resolve them before paying (see [[Opportunity Attacks#Triggers|Triggers]]).
+2. Declare your commitment (attack steps, shot and aim steps, or spell actions) and pay the stamina (including any Sustain held stamina).
+3. Roll and add up the total (applying any range penalty; see [[Range Bands]]). Note any critical dice (see [[Critical Hits]]).
 
 **Defense**
 
-4. Reactions, such as diving for cover against a ranged attack (see [[Cover]]) or drawing a weapon (see [[Drawing Weapons]]).
-5. Declare perfect and grazing blocks.
+4. Reactions, such as diving for cover or out of an area effect (see [[Cover]]), drawing a weapon (see [[Drawing Weapons]]), or reactive abilities and spells.
+5. Declare perfect and grazing blocks against the attack's defense (Melee, Ranged, or Mental; see [[Defenses]]).
 
 **Resolution**
 
-6. Armor reduces what's left. Each critical die and each point of Piercing ignores 1 armor (see [[Armor]] and [[Weapons#Weapon Properties|Weapon Properties]]).
-7. For a ranged attack, the aim limit caps what's left at the weapon's damage roll (see [[Aim]]).
+6. Armor reduces what's left (if armor applies to that defense; see [[Armor]] and [[Defenses]]). Each critical die and each point of Piercing ignores 1 armor (see [[Weapons#Weapon Properties|Weapon Properties]]).
+7. If the attack uses Aim (bows and thrown weapons), the aim limit caps what's left at the weapon's damage roll (see [[Aim]]).
 8. If any damage is left, add 1 for each critical die.
-9. The defender loses that much HP.
+9. Apply the result: for damage attacks, the defender loses that much HP; for mental or other non-damage effects, apply what the effect specifies for the remaining unblocked total.
 
 > [!example] Example: Melee Attack
 > A fighter (STR 2, FIN 1) attacks an orc with a one-handed longsword: base cost 2, damage 1d8 + 2 + STR + FIN.

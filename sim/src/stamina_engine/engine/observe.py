@@ -2,7 +2,13 @@
 
 from collections.abc import Sequence
 
-from stamina_engine.agents.decisions import CombatantView, ObjectiveView, Observation
+from stamina_engine.agents.decisions import (
+    BarrierView,
+    CombatantView,
+    ObjectiveView,
+    Observation,
+    SustainedView,
+)
 from stamina_engine.core.errors import ConfigError
 from stamina_engine.engine.ledger import PublicLedger
 from stamina_engine.grid.battlefield import Battlefield
@@ -17,6 +23,19 @@ def _view(
     c: CombatantState, rules: RuleSet, own: bool, ledger: PublicLedger | None
 ) -> CombatantView:
     hidden = ledger is not None and not own
+    sustained = tuple(
+        SustainedView(
+            id=s.id,
+            spell_id=s.spell_id,
+            caster_id=s.caster_id,
+            sustain_cost=s.sustain_cost,
+            targets=s.targets,
+            stat_value=s.stat_value,
+            barrier_id=s.barrier_id,
+            suppressed=s.suppressed,
+        )
+        for s in c.sustained
+    )
     return CombatantView(
         id=c.id,
         team=c.team,
@@ -37,6 +56,12 @@ def _view(
         prone=c.prone,
         off_balance=c.off_balance_turns > 0,
         sand_in_the_eyes_hit=c.sand_in_the_eyes_hit,
+        sustained=sustained,
+        guiding_ward=c.guiding_ward_turns > 0,
+        bolster_resolve=c.bolster_resolve_turns > 0,
+        guiding_bolt_marked=c.guiding_bolt_turns > 0,
+        dazzling_rebuke=c.dazzling_rebuke_next or c.dazzling_rebuke_turns > 0,
+        rebuke_no_free_move=c.rebuke_no_free_move,
     )
 
 
@@ -55,6 +80,18 @@ def observe(
         raise ConfigError("hidden stamina needs the battle's public ledger")
     me = state.get(who)
     use = ledger if hidden else None
+    barriers = tuple(
+        BarrierView(
+            id=b.id,
+            caster_id=b.caster_id,
+            cells=b.cells,
+            hp=b.hp,
+            hp_max=b.hp_max,
+            armor=b.armor,
+        )
+        for b in state.barriers
+        if b.hp > 0
+    )
     return Observation(
         me=_view(me, rules, True, use),
         others=tuple(_view(c, rules, False, use) for c in state.combatants if c.id != who),
@@ -62,6 +99,7 @@ def observe(
         field=field,
         order=state.order,
         objectives=tuple(_objective(state, o) for o in objectives),
+        barriers=barriers,
     )
 
 

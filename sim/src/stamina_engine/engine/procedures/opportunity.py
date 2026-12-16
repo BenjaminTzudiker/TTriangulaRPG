@@ -29,7 +29,6 @@ from stamina_engine.engine.procedures.melee import (
     apply_disrupting_strike,
     armor_and_crits,
     declare_blocks,
-    faced_armor,
     heavy_impact_pierce,
     lose_hp,
     offer_bind_the_blade,
@@ -330,14 +329,36 @@ def opportunity_attack(
         oa.spend(attacker.id, quote.total - used)
         hi_pierce = heavy_impact_pierce(attacker, weapon, answer.steps, is_oa=True)
         attack = roll(b, attacker, weapon, answer.steps)
+        from dataclasses import replace as _replace
+
+        from stamina_engine.engine.procedures.magic import offer_arcane_shield
+        from stamina_engine.spells.effects import (
+            aura_damage_reduction,
+            bless_damage_bonus,
+            effective_armor,
+            effective_defense_bonuses,
+        )
+
+        bless_dmg = bless_damage_bonus(b.state, attacker)
+        if bless_dmg:
+            attack = _replace(attack, penalty=attack.penalty - bless_dmg)
         reactions(b, attacker, target, attack, weapon, allow_withdrawal=False)
         interpose_bonus = offer_interpose_and_intercept(
             b, attacker, target, attack, use_melee=True
         )
         bind_bonus = offer_bind_the_blade(b, attacker, target, attack)
         sw_attack = offer_shield_wall(b, attacker, target, attack, use_melee=True)
-        defense = target.gear.melee_defense + interpose_bonus + bind_bonus
-        faced = max(0, faced_armor(target, weapon) - hi_pierce)
+        arcane_bonus = offer_arcane_shield(b, attacker, target, sw_attack, use_melee=True)
+        aura_red = aura_damage_reduction(b.state, b.field, b.rules.grid, target)
+        if aura_red > 0 and sw_attack.total > 0:
+            b.ops.mark_aura_prot_used(target)
+            sw_attack = _replace(sw_attack, penalty=sw_attack.penalty + aura_red)
+        md_spell, _, _ = effective_defense_bonuses(b.state, b.field, b.rules.grid, target)
+        defense = max(
+            0,
+            target.gear.melee_defense + interpose_bonus + bind_bonus + arcane_bonus + md_spell,
+        )
+        faced = max(0, effective_armor(b.state, target) - weapon.piercing - hi_pierce)
         blocks = declare_blocks(
             b, attacker, target, sw_attack, defense=defense, armor=faced
         )
@@ -358,6 +379,9 @@ def opportunity_attack(
             defense=defense,
             pierce=weapon.piercing + hi_pierce,
         )
+        b.ops.consume_guiding_ward(target)
+        b.ops.consume_guiding_bolt_mark(target)
+        b.ops.consume_dazzling_rebuke_next(target)
         lose_hp(b, target, outcome)
         apply_disrupting_strike(b, attacker, target, outcome.injury, "opportunity")
         locked_down = (

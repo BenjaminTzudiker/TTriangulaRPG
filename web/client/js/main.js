@@ -11,7 +11,7 @@ import { TabletopView } from "./tabletop_view.js";
 
 const DEFAULT_MATCH_SPEC = {
   name: "custom-chokepoint-clash",
-  ruleset: "v0.13.5",
+  ruleset: "v0.14.0",
   map: "chokepoint",
   seed: 42,
   combatants: [
@@ -42,7 +42,9 @@ const ui = {
   coverData: null,
   altHeld: false,
   hoveredRosterUnit: null,
-  hoverPreview: null, // { who, stamCost, hpLoss }
+  hoverPreview: null, // { who, stamCost, heldCost, hpLoss }
+  _deckHoverPreview: null,
+  _boardHoverPreview: null,
   draftPath: [],
   draftSlipTarget: null,
   draftSlipAction: "attack",
@@ -58,6 +60,9 @@ const ui = {
   draftAvoid: [],
   draftOaHeldCap: null,
   draftTearFreeHp: 0,
+  draftSpell: null,
+  draftDropSustains: [],
+  draftUnshaken: null,
   draftBlock: null,
   showManualBlocks: false,
   helpOpen: false,
@@ -178,6 +183,8 @@ function resetDraftsForPrompt(snap) {
   lastPromptKey = key;
   promptStartedAt = performance.now();
   ui.hoverPreview = null;
+  ui._deckHoverPreview = null;
+  ui._boardHoverPreview = null;
   ui.draftPath = [];
   ui.draftSlipTarget = null;
   ui.draftSlipAction = "attack";
@@ -193,6 +200,9 @@ function resetDraftsForPrompt(snap) {
   ui.draftAvoid = [];
   ui.draftOaHeldCap = null;
   ui.draftTearFreeHp = 0;
+  ui.draftSpell = null;
+  ui.draftDropSustains = [];
+  ui.draftUnshaken = null;
   ui.showManualBlocks = false;
   ui.draftBlock =
     effReq?.kind === "blocks" ? { perfect: effReq.fields.free_perfect || 0, grazing: 0 } : null;
@@ -256,7 +266,11 @@ function playEventAudio(snap) {
       sfx.blockParry();
       return;
     }
-    if (e.event === "AttackRolled") {
+    if (e.event === "SpellDeclared" || e.event === "BarrierCreated") {
+      sfx.spellCast();
+      return;
+    }
+    if (e.event === "AttackRolled" || e.event === "MentalRolled") {
       sfx.diceRoll();
       return;
     }
@@ -452,17 +466,33 @@ const actions = {
     redraw();
   },
 
-  setHoverPreview(next) {
+  setHoverPreview(next, source = "deck") {
+    const clean =
+      next && (next.stamCost || next.heldCost || next.hpLoss)
+        ? {
+            who: next.who,
+            stamCost: Number(next.stamCost || 0),
+            heldCost: Number(next.heldCost || 0),
+            hpLoss: Number(next.hpLoss || 0),
+          }
+        : null;
+    if (source === "board") {
+      ui._boardHoverPreview = clean;
+    } else {
+      ui._deckHoverPreview = clean;
+    }
+    const effective = ui._deckHoverPreview || ui._boardHoverPreview || null;
     const prev = ui.hoverPreview;
     const same =
-      prev === next ||
+      prev === effective ||
       (prev &&
-        next &&
-        prev.who === next.who &&
-        prev.stamCost === next.stamCost &&
-        prev.hpLoss === next.hpLoss);
+        effective &&
+        prev.who === effective.who &&
+        prev.stamCost === effective.stamCost &&
+        prev.heldCost === effective.heldCost &&
+        prev.hpLoss === effective.hpLoss);
     if (same) return;
-    ui.hoverPreview = next;
+    ui.hoverPreview = effective;
     // Update only the Canvas + Roster bars so Command Deck buttons never flicker on hover!
     if (snapshot) {
       board.setState(snapshot, ui);
@@ -565,6 +595,10 @@ const actions = {
     els.helpModal.classList.toggle("hidden", !ui.helpOpen);
   },
 
+  syncBoardOnly() {
+    if (snapshot) board.setState(snapshot, ui);
+  },
+
   rerender() {
     redraw();
   },
@@ -622,7 +656,7 @@ async function refreshCoverOverlay(hoverCell = null) {
 }
 
 const board = new TacticalBoard(els.canvas, els.canvasTooltip, {
-  onHoverPreview: (preview) => actions.setHoverPreview(preview),
+  onHoverPreview: (preview) => actions.setHoverPreview(preview, "board"),
   onHoverCell: (cell) => {
     if (ui.showCover) refreshCoverOverlay(cell);
   },
@@ -661,6 +695,92 @@ const board = new TacticalBoard(els.canvas, els.canvasTooltip, {
     );
   },
   onClickShootTarget: (tid) => actions.submit({ action: "shoot", target: tid }),
+  onClickSpellTarget: (tid) => {
+    const ds = ui.draftSpell;
+    if (!ds) return;
+    const req = getActiveRequest(snapshot);
+    const opt = (req?.fields?.spells || []).find((o) => o.spell === ds.spell);
+    const sp = req?.hints?.spell_previews?.[ds.spell] || {};
+    if (!opt) return;
+    if (sp.split_rays > 0 && ds.splitMode) {
+      const arr = [...(ds.splitTargets || [])];
+      if (arr.length < 3) {
+        arr.push(tid);
+        ds.splitTargets = arr;
+        redraw();
+      }
+      return;
+    }
+    if ((opt.max_targets || 1) > 1) {
+      const arr = [...(ds.multiTargets || [])];
+      const idx = arr.indexOf(tid);
+      if (idx >= 0) arr.splice(idx, 1);
+      else if (arr.length < opt.max_targets) arr.push(tid);
+      ds.multiTargets = arr;
+      redraw();
+      return;
+    }
+    const payload = { action: "cast_spell", spell: ds.spell, targets: [tid] };
+    if (ds.steps && ds.steps > 1) payload.steps = ds.steps;
+    actions.submit(payload);
+  },
+  onClickSpellCenter: (cell) => {
+    const ds = ui.draftSpell;
+    if (!ds) return;
+    const payload = { action: "cast_spell", spell: ds.spell, center: cell };
+    if (ds.evokerProtect?.length) payload.evoker_protect = ds.evokerProtect;
+    actions.submit(payload);
+  },
+  onClickSpellLine: (cell) => {
+    const ds = ui.draftSpell;
+    if (!ds) return;
+    const payload = { action: "cast_spell", spell: ds.spell, line_target: cell };
+    if (ds.evokerProtect?.length) payload.evoker_protect = ds.evokerProtect;
+    actions.submit(payload);
+  },
+  onClickSpellCone: (dir) => {
+    const ds = ui.draftSpell;
+    if (!ds) return;
+    const payload = { action: "cast_spell", spell: ds.spell, direction: dir };
+    if (ds.evokerProtect?.length) payload.evoker_protect = ds.evokerProtect;
+    actions.submit(payload);
+  },
+  onClickSpellWallCell: (cell) => {
+    const ds = ui.draftSpell;
+    if (!ds) return;
+    const arr = [...(ds.wallCells || [])];
+    const idx = arr.findIndex((c) => c[0] === cell[0] && c[1] === cell[1]);
+    if (idx >= 0) {
+      arr.splice(idx, 1);
+      ds.wallCells = arr;
+      sfx.stepClick();
+      redraw();
+      return;
+    }
+    if (arr.length >= 3) {
+      showToast("Force Wall is 3 squares — click a selected square to remove or click Raise", "info");
+      return;
+    }
+    arr.push(cell);
+    ds.wallCells = arr;
+    sfx.stepClick();
+    redraw();
+  },
+  onClickBarrier: (bid, meleeOk) => {
+    const req = getActiveRequest(snapshot);
+    const bq = req?.hints?.barrier_quotes?.[bid];
+    if (meleeOk) {
+      actions.submit({ action: "attack_barrier", barrier_id: bid, steps: 1, ranged: false });
+    } else {
+      actions.submit({
+        action: "attack_barrier",
+        barrier_id: bid,
+        ranged: true,
+        aims: 0,
+        hand: bq?.ranged_hand || "",
+      });
+    }
+  },
   onClickHelpTarget: (tid) => actions.submit({ action: "help", target: tid }),
   onClickForceMoveDest: (dest) => actions.submit({ action: "force_move", dest }),
   onClickHoldTarget: (tid) => actions.adjustHold(tid, 1),
@@ -718,6 +838,8 @@ function applySnapshot(next) {
   }
   snapshot = next;
   ui.hoverPreview = null;
+  ui._deckHoverPreview = null;
+  ui._boardHoverPreview = null;
   resetDraftsForPrompt(next);
   playEventAudio(next);
   syncAiWatchdog(next);
@@ -1323,14 +1445,28 @@ function showTooltipForInfo(targetEl, info, anchorSide = "right") {
   const rect = targetEl.getBoundingClientRect();
   const tipRect = els.sheetTooltip.getBoundingClientRect();
   let left;
-  if (anchorSide === "left") {
-    left = Math.max(10, rect.left - tipRect.width - 12);
+  let top;
+  if (anchorSide === "below") {
+    left = Math.max(
+      10,
+      Math.min(window.innerWidth - tipRect.width - 10, rect.left + rect.width / 2 - tipRect.width / 2)
+    );
+    const belowTop = rect.bottom + 8;
+    if (belowTop + tipRect.height <= window.innerHeight - 10) {
+      top = belowTop;
+    } else {
+      top = Math.max(10, rect.top - tipRect.height - 8);
+    }
   } else {
-    const sidebarRect = els.rosterList?.getBoundingClientRect();
-    const baseRight = sidebarRect && sidebarRect.width > 0 ? sidebarRect.right : rect.right;
-    left = Math.min(window.innerWidth - tipRect.width - 10, baseRight + 10);
+    if (anchorSide === "left") {
+      left = Math.max(10, rect.left - tipRect.width - 12);
+    } else {
+      const sidebarRect = els.rosterList?.getBoundingClientRect();
+      const baseRight = sidebarRect && sidebarRect.width > 0 ? sidebarRect.right : rect.right;
+      left = Math.min(window.innerWidth - tipRect.width - 10, baseRight + 10);
+    }
+    top = Math.max(10, Math.min(window.innerHeight - tipRect.height - 10, rect.top - 4));
   }
-  const top = Math.max(10, Math.min(window.innerHeight - tipRect.height - 10, rect.top - 4));
   els.sheetTooltip.style.left = `${left}px`;
   els.sheetTooltip.style.top = `${top}px`;
 }

@@ -192,8 +192,44 @@ def _clear(field: Battlefield, a: Cell, b: Cell) -> bool:
     return True
 
 
-def clear_line(field: Battlefield, a: Cell, b: Cell) -> bool:
-    """A clear line for reach from square a to square b (terrain only)."""
+def _clear_with_barriers(
+    field: Battlefield, a: Cell, b: Cell, barriers: frozenset[Cell]
+) -> bool:
+    if a == b:
+        return True
+    p = (2 * a[0] + 1, 2 * a[1] + 1)
+    q = (2 * b[0] + 1, 2 * b[1] + 1)
+
+    def tall(c: Cell) -> bool:
+        return field.tall(c) or c in barriers
+
+    for x in range(min(a[0], b[0]), max(a[0], b[0]) + 1):
+        for y in range(min(a[1], b[1]), max(a[1], b[1]) + 1):
+            if (x, y) in (a, b) or not tall((x, y)):
+                continue
+            if crosses_inside(p, q, (2 * x, 2 * x + 2, 2 * y, 2 * y + 2)):
+                return False
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    if dx and dy:
+        sx, sy = (1 if dx > 0 else -1), (1 if dy > 0 else -1)
+        for cx in range(min(p[0], q[0]) + 1, max(p[0], q[0])):
+            for cy in range(min(p[1], q[1]) + 1, max(p[1], q[1])):
+                if cx % 2 or cy % 2 or (cx - p[0]) * dy != (cy - p[1]) * dx:
+                    continue
+                i, j = cx // 2, cy // 2
+                side1 = (i if sx > 0 else i - 1, j - 1 if sy > 0 else j)
+                side2 = (i - 1 if sx > 0 else i, j if sy > 0 else j - 1)
+                if tall(side1) and tall(side2):
+                    return False
+    return True
+
+
+def clear_line(
+    field: Battlefield, a: Cell, b: Cell, barriers: frozenset[Cell] = frozenset()
+) -> bool:
+    """A clear line for reach from square a to square b (terrain plus dynamic barriers)."""
+    if barriers:
+        return _clear_with_barriers(field, a, b, barriers)
     return _clear(field, a, b) if a <= b else _clear(field, b, a)
 
 
@@ -211,10 +247,33 @@ def _reach_cells(field: Battlefield, cell: Cell, reach: int, needs_line: bool) -
     return frozenset(out)
 
 
-def reach_cells(field: Battlefield, cell: Cell, reach: int, rule: GridRule) -> frozenset[Cell]:
+def reach_cells(
+    field: Battlefield,
+    cell: Cell,
+    reach: int,
+    rule: GridRule,
+    barriers: frozenset[Cell] = frozenset(),
+) -> frozenset[Cell]:
     """Squares a weapon of this reach threatens from cell. Squares no creature can stand on
-    (walls, crates) are left out: nothing there to threaten."""
+    (walls, crates, barriers) are left out: nothing there to threaten."""
     _check_metric(rule)
     if reach <= 0:
         return frozenset()
-    return _reach_cells(field, cell, reach, rule.reach_line())
+    if not barriers:
+        return _reach_cells(field, cell, reach, rule.reach_line())
+    needs_line = rule.reach_line()
+    out = set()
+    for x in range(cell[0] - reach, cell[0] + reach + 1):
+        for y in range(cell[1] - reach, cell[1] + reach + 1):
+            target = (x, y)
+            if (
+                target == cell
+                or not field.in_bounds(target)
+                or not field.walkable(target)
+                or target in barriers
+            ):
+                continue
+            if needs_line and not clear_line(field, cell, target, barriers):
+                continue
+            out.add(target)
+    return frozenset(out)

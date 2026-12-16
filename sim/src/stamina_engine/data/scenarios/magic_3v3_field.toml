@@ -1,0 +1,50 @@
+# Packet v0.14.0 L20 3v3 on terrain field (party_field): caster + 2 fighters vs 3 fighters.
+[scenario]
+name = "magic-3v3-field"
+ruleset = "v0.14.0"
+map = "party_field"
+round_cap = 30
+trials = 200
+seed = 20261214
+
+[[combatant]]
+id = "P0"
+team = "party"
+build = "l20_evoker"
+spawn = "P"
+agent = { kind = "tactical_v2" }
+
+[[combatant]]
+id = "P1"
+team = "party"
+build = "l20_fighter"
+spawn = "P"
+agent = { kind = "tactical_v2" }
+
+[[combatant]]
+id = "P2"
+team = "party"
+build = "l20_fighter"
+spawn = "P"
+agent = { kind = "tactical_v2" }
+
+[[combatant]]
+id = "N0"
+team = "foes"
+build = "l20_fighter"
+spawn = "N"
+agent = { kind = "tactical_v2" }
+
+[[combatant]]
+id = "N1"
+team = "foes"
+build = "l20_fighter"
+spawn = "N"
+agent = { kind = "tactical_v2" }
+
+[[combatant]]
+id = "N2"
+team = "foes"
+build = "l20_fighter"
+spawn = "N"
+agent = { kind = "tactical_v2" }

@@ -112,7 +112,14 @@ def cover_from(
     assert b.field is not None and shooter.pos is not None
     spot = at if at is not None else target.pos
     assert spot is not None
-    return cover(b.field, b.rules.grid, shooter.pos, spot, _others(b, shooter, target))
+    return cover(
+        b.field,
+        b.rules.grid,
+        shooter.pos,
+        spot,
+        _others(b, shooter, target),
+        barriers=b.state.barrier_cells(),
+    )
 
 
 def _affordable_ranged_options(
@@ -172,7 +179,9 @@ def point_blank(
     if b.field is None or spot is None or shooter.pos is None:
         return False
     me = body(target.id, target.team, spot, target.gear, target.active)
-    return shooter.pos in threatened_by(b.field, b.rules.grid, me)
+    return shooter.pos in threatened_by(
+        b.field, b.rules.grid, me, barriers=b.state.barrier_cells()
+    )
 
 
 def blocks_in_melee(
@@ -469,6 +478,17 @@ def shoot(
                 melee = blocks_in_melee(
                     b, shooter, target, melee_at_declaration, _purchases(target, squares)
                 )
+                from stamina_engine.engine.procedures.magic import offer_arcane_shield
+                from stamina_engine.spells.effects import (
+                    aura_damage_reduction,
+                    bless_damage_bonus,
+                    effective_armor,
+                    effective_defense_bonuses,
+                )
+
+                bless_dmg = bless_damage_bonus(b.state, shooter)
+                if bless_dmg:
+                    attack = replace(attack, penalty=attack.penalty - bless_dmg)
                 interpose_bonus = offer_interpose_and_intercept(
                     b, shooter, target, attack, use_melee=melee
                 )
@@ -476,9 +496,25 @@ def shoot(
                 sw_attack = offer_shield_wall(
                     b, shooter, target, attack, use_melee=melee, cover_bonus=bonus
                 )
-                defense = (
-                    shot_defense(b, shooter, target, int(level), dived, melee) + interpose_bonus
+                arcane_bonus = offer_arcane_shield(
+                    b, shooter, target, sw_attack, use_melee=melee
                 )
+                aura_red = aura_damage_reduction(b.state, b.field, b.rules.grid, target)
+                if aura_red > 0 and sw_attack.total > 0:
+                    b.ops.mark_aura_prot_used(target)
+                    sw_attack = replace(sw_attack, penalty=sw_attack.penalty + aura_red)
+                md_sp, rd_sp, _ = effective_defense_bonuses(
+                    b.state, b.field, b.rules.grid, target
+                )
+                spell_def = md_sp if melee else rd_sp
+                defense = max(
+                    0,
+                    shot_defense(b, shooter, target, int(level), dived, melee)
+                    + interpose_bonus
+                    + arcane_bonus
+                    + spell_def,
+                )
+                faced = max(0, effective_armor(b.state, target) - weapon.piercing)
                 blocks = declare_blocks(
                     b,
                     shooter,
@@ -487,12 +523,16 @@ def shoot(
                     defense,
                     True,
                     bonus,
-                    faced_armor(target, weapon),
+                    faced,
                     sw_attack.limit,
+                    defense_kind="melee" if melee else "ranged",
                 )
                 outcome = armor_and_crits(
                     b, shooter, target, sw_attack, blocks, defense, pierce=weapon.piercing
                 )
+                b.ops.consume_guiding_ward(target)
+                b.ops.consume_guiding_bolt_mark(target)
+                b.ops.consume_dazzling_rebuke_next(target)
                 lose_hp(b, target, outcome)
     if b.outcome is None and shooter.active and not b.rules.opportunity.point_blank_first():
         point_blank_oas(b, shooter, declared)

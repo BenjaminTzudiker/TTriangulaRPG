@@ -6,14 +6,20 @@ from dataclasses import dataclass, replace
 
 from stamina_engine.core.dice import Dice
 from stamina_engine.core.errors import ConfigError
+from stamina_engine.core.mathx import odd_count
 from stamina_engine.model.build import Attributes, Build, Loadout, core_proficiencies, validate
 from stamina_engine.model.equipment import DamageExpr, EquipmentTable, Weapon, load_table
 from stamina_engine.rules.ruleset import RuleSet
+from stamina_engine.spells.catalog import COMBAT_SPELLS
 
 cites = (
     "Packet: Armor",
     "Packet: Shields",
     "Packet: Defenses",
+    "Packet: Mental Defense",
+    "Packet: Will",
+    "Packet: Magic",
+    "Packet: Spells",
     "Packet: Stamina",
     "Packet: Weapon Table",
     "Packet: Weapon Properties",
@@ -74,6 +80,19 @@ class WeaponProfile:
 
 
 @dataclass(frozen=True)
+class SpellProfile:
+    """A known combat spell resolved against the caster's attributes and ruleset."""
+
+    id: str
+    name: str
+    school: str
+    stat_name: str  # "INT" (Wizard) or "WIL" (Cleric)
+    stat_value: int
+    band_width: int = 0  # odd-FIN widened range band width for band spells
+    crit_widen: int = 0  # odd-FIN crit widening for damage spells (0 for mental/non-damage)
+
+
+@dataclass(frozen=True)
 class LoadoutProfile:
     name: str
     attributes: Attributes  # after armor penalties
@@ -99,6 +118,12 @@ class LoadoutProfile:
     shield_ranged_bonus: int = 0  # Active shield RD bonus (0 if no shield or STR too low)
     duelist_active: bool = False  # Duelist (Fighter/Rogue T1): 1H light/med melee, empty off-hand
     has_free_hand: bool = False  # At least one hand free (unarmed strikes, Sand in the Eyes)
+    # Packet 0.14.0 derived stats (defaults preserve pre-0.14.0 behavior):
+    mental_defense: int = 0
+    mental_armor: int = 0
+    hold_resilience: int = 0
+    spell_armor_tax: int = 0  # +1/+2/+3 per spell action minus Armored/Frontline Casting
+    casting_free_hands: int = 0  # 0..2 free hands for spells (includes War Caster)
 
 
 @dataclass(frozen=True)
@@ -115,6 +140,9 @@ class CombatProfile:
     ruleset_digest: str
     abilities: tuple[str, ...] = ()  # each core's ability ("fighter_core"...) and candidates
     thrown_variants: tuple[tuple[tuple[str, bool, bool], LoadoutProfile], ...] = ()
+    spells: tuple[SpellProfile, ...] = ()  # Packet 0.14.0: resolved known combat spells
+    utility_spells: tuple[str, ...] = ()  # Packet 0.14.0: non-combat SP utility spells
+    sp_attributes: Attributes = Attributes()  # Packet 0.14.0: SP attribute ranks (0..4)
 
     @property
     def main(self) -> LoadoutProfile:
@@ -125,6 +153,12 @@ class CombatProfile:
             if lo.name == name:
                 return lo
         raise KeyError(name)
+
+    def spell(self, spell_id: str) -> SpellProfile | None:
+        for sp in self.spells:
+            if sp.id == spell_id:
+                return sp
+        return None
 
     def loadout_state(
         self, name: str, main_thrown: bool = False, off_thrown: bool = False
@@ -307,9 +341,14 @@ def _loadout_profile(
                 )
             )
         if has_ma:
+            ma_expr = (
+                "1d4 + 1 + max(STR, FIN)"
+                if rules.defenses.martial_artist_variant() == "v0_14_0"
+                else "1d4 + 1 + max(STR, AGI, FIN)"
+            )
             choices.append(
                 resolve_damage(
-                    DamageExpr.parse("1d4 + 1 + max(STR, AGI, FIN)"),
+                    DamageExpr.parse(ma_expr),
                     attrs,
                     table.step_floor,
                     table.str_cap,
@@ -344,7 +383,12 @@ def _loadout_profile(
     base_oa_cap = rules.opportunity.cap(attrs.FIN, oa_base)
     unarmed_oa_cap = (
         1 + attrs.FIN
-        if (both_hands_free and has_ma and base_oa_cap is not None)
+        if (
+            both_hands_free
+            and has_ma
+            and base_oa_cap is not None
+            and rules.defenses.martial_artist_variant() != "v0_14_0"
+        )
         else None
     )
     oa_cap = unarmed_oa_cap if (main is None and unarmed_oa_cap is not None) else base_oa_cap
@@ -359,6 +403,27 @@ def _loadout_profile(
         and shield is None
     )
     swift_bonus = 1 if "swift_step" in abilities else 0
+    # Free hands for spellcasting (Packet 0.14.0: Magic + War Caster FIN 2/3).
+    if both_hands_free:
+        phys_free = 2
+    elif not has_free_hand:
+        phys_free = 0
+    else:
+        phys_free = 1
+    war_caster_bonus = 0
+    if "war_caster" in abilities:
+        if main is not None and not main.ranged:
+            war_caster_bonus = (2 if attrs.FIN >= 3 else 1) if main.grip == "two" else 1
+        elif off is not None and not off.ranged:
+            war_caster_bonus = 1
+    casting_free_hands = min(2, phys_free + war_caster_bonus)
+    mental_armor = sum(
+        1 for aid in ("iron_mind", "clear_mind", "guarded_mind") if aid in abilities
+    )
+    spell_tax_reduction = int("armored_casting" in abilities) + int(
+        "frontline_casting" in abilities
+    )
+    spell_armor_tax = max(0, d.armor_spell_tax_amount(armor.name) - spell_tax_reduction)
     return LoadoutProfile(
         name=name,
         attributes=attrs,
@@ -406,6 +471,11 @@ def _loadout_profile(
         shield_ranged_bonus=shield_rd,
         duelist_active=duelist_active,
         has_free_hand=has_free_hand,
+        mental_defense=d.mental(attrs.WIL),
+        mental_armor=mental_armor,
+        hold_resilience=rules.opportunity.hold_resilience(attrs.WIL),
+        spell_armor_tax=spell_armor_tax,
+        casting_free_hands=casting_free_hands,
     )
 
 
@@ -477,6 +547,38 @@ def _thrown_variants(
     return tuple(variants)
 
 
+def _spell_profiles(build: Build, rules: RuleSet) -> tuple[SpellProfile, ...]:
+    """Derive resolved SpellProfiles for the build's known combat spells (Packet 0.14.0+)."""
+    if not build.spells:
+        return ()
+    attrs = build.attributes
+    owned = set(build.abilities)
+    out: list[SpellProfile] = []
+    for sid in build.spells:
+        sp = COMBAT_SPELLS[sid]
+        granting_trees = [tree for tree, cat, _ in sp.categories if cat in owned]
+        if not granting_trees:
+            granting_trees = list(sp.trees)
+        candidates = [
+            ("INT", attrs.INT) if t == "wizard" else ("WIL", attrs.WIL) for t in granting_trees
+        ]
+        stat_name, stat_value = max(candidates, key=lambda pair: pair[1])
+        bw = (sp.range_value + odd_count(attrs.FIN)) if sp.range_kind == "band" else 0
+        cw = rules.crit.widen(attrs.FIN) if (sp.dice and sp.defense != "mental") else 0
+        out.append(
+            SpellProfile(
+                id=sp.id,
+                name=sp.name,
+                school=sp.school,
+                stat_name=stat_name,
+                stat_value=stat_value,
+                band_width=bw,
+                crit_widen=cw,
+            )
+        )
+    return tuple(out)
+
+
 def derive(build: Build, rules: RuleSet, table: EquipmentTable | None = None) -> CombatProfile:
     table = table or load_table(equipment_for(rules))
     validate(build, rules, table)
@@ -499,4 +601,7 @@ def derive(build: Build, rules: RuleSet, table: EquipmentTable | None = None) ->
         ruleset_digest=rules.digest(),
         abilities=tuple(f"{core}_core" for core in build.cores) + build.abilities,
         thrown_variants=_thrown_variants(build, proficient, rules, table),
+        spells=_spell_profiles(build, rules),
+        utility_spells=build.utility_spells,
+        sp_attributes=build.sp_attributes,
     )

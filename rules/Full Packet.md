@@ -107,6 +107,8 @@ The whole packet in reading order, for reading straight through. Each section is
 
 ![[Abilities]]
 
+![[Spells]]
+
 # Outside Combat
 
 ![[Skill Checks]]

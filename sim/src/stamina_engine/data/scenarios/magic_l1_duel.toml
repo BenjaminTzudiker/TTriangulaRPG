@@ -1,0 +1,22 @@
+# Packet v0.14.0 L1 ranged/caster duel on open ground (12 squares apart).
+[scenario]
+name = "magic-l1-duel"
+ruleset = "v0.14.0"
+map = "archer_open"
+round_cap = 30
+trials = 200
+seed = 20261214
+
+[[combatant]]
+id = "A"
+team = "A"
+build = "l1_wizard"
+spawn = "A"
+agent = { kind = "tactical_v2" }
+
+[[combatant]]
+id = "F"
+team = "F"
+build = "l1_sample"
+spawn = "F"
+agent = { kind = "tactical_v2" }

@@ -11,9 +11,12 @@ from stamina_engine.engine.events import (
     AttackDeclared,
     AttackResolved,
     AttackRolled,
+    BarrierCreated,
+    BarrierDestroyed,
     BlocksDeclared,
     Dived,
     Drew,
+    MentalResolved,
     Moved,
     ObjectiveResolved,
     OpportunityAvoided,
@@ -23,6 +26,8 @@ from stamina_engine.engine.events import (
     RoundStarted,
     ShotDeclared,
     ShotMissed,
+    SpellDeclared,
+    SpellSustainEnded,
     Spent,
 )
 from stamina_engine.experiments.stats import Interval, mean_interval, median, wilson
@@ -40,6 +45,7 @@ CATEGORIES = (
     "shot",
     "draw",
     "ability",  # every ability's stamina (cost and strain overage), summed
+    "spell",  # Packet 0.14.0: combat spell spent stamina
 )
 
 
@@ -52,8 +58,12 @@ def fight_row(result: BattleResult, trial: int, seed: int) -> Row:
     spent: Counter[str] = Counter()
     moved: Counter[str] = Counter()
     uses: Counter[str] = Counter()
+    spells_team: Counter[str] = Counter()
+    sustain_breaks_team: Counter[str] = Counter()
     wasted = 0
     provoked = avoided = taken = shots = aims = missed = dives = draws = 0
+    spells_total = sustain_breaks = mental_spells = mental_resisted = 0
+    barriers_created = barriers_destroyed = 0
     contact: int | None = None
     round_ = 0
     for e in result.log:
@@ -78,6 +88,23 @@ def fight_row(result: BattleResult, trial: int, seed: int) -> Row:
                 aims += e.aims
             if contact is None:
                 contact = round_
+        elif isinstance(e, SpellDeclared):
+            spells_total += 1
+            spells_team[state.get(e.caster).team] += 1
+            if contact is None:
+                contact = round_
+        elif isinstance(e, SpellSustainEnded):
+            if e.reason in ("injured", "clamped", "down", "shattered"):
+                sustain_breaks += 1
+                sustain_breaks_team[state.get(e.caster).team] += 1
+        elif isinstance(e, MentalResolved):
+            mental_spells += 1
+            if e.unblocked <= 0:
+                mental_resisted += 1
+        elif isinstance(e, BarrierCreated):
+            barriers_created += 1
+        elif isinstance(e, BarrierDestroyed):
+            barriers_destroyed += 1
         elif isinstance(e, ShotMissed):
             missed += 1
         elif isinstance(e, Dived):
@@ -117,6 +144,12 @@ def fight_row(result: BattleResult, trial: int, seed: int) -> Row:
         "shots_missed": missed,
         "dives": dives,
         "draws": draws,
+        "spells": spells_total,
+        "sustain_breaks": sustain_breaks,
+        "mental_spells": mental_spells,
+        "mental_resisted": mental_resisted,
+        "barriers_created": barriers_created,
+        "barriers_destroyed": barriers_destroyed,
         "log_sha256": result.log_sha256(),
     }
     if result.objective is not None:  # scenarios with an objective only (O1)
@@ -130,6 +163,8 @@ def fight_row(result: BattleResult, trial: int, seed: int) -> Row:
         for category in CATEGORIES:
             row[f"spent:{team}:{category}"] = spent[f"{team}:{category}"]
         row[f"abilities:{team}"] = uses[team]  # ability uses by the team's creatures
+        row[f"spells:{team}"] = spells_team[team]
+        row[f"sustain_breaks:{team}"] = sustain_breaks_team[team]
         row[f"strain:{team}"] = sum(c.strain for c in state.combatants if c.team == team)
         row[f"moved:{team}:on"] = moved[f"{team}:on"]
         row[f"moved:{team}:off"] = moved[f"{team}:off"]
@@ -171,15 +206,60 @@ def attack_rows(result: BattleResult, trial: int) -> list[Row]:
                 "perfect": 0,
                 "grazing": 0,
             }
+        elif isinstance(e, SpellDeclared):
+            current = {
+                "trial": trial,
+                "round": round_,
+                "kind": "spell",
+                "attacker": e.caster,
+                "target": e.targets[0] if e.targets else "",
+                "steps": e.actions,
+                "cost": e.cost,
+                "block_cost": 0,
+                "perfect": 0,
+                "grazing": 0,
+            }
         elif isinstance(e, Spent) and e.category in ("attack", "opportunity", "shot"):
             current["cost"] = e.amount
         elif isinstance(e, AttackRolled):
+            if current.get("kind") == "spell" and "injury" in current:
+                # Subsequent target of a multi-target/AoE spell: fresh row with same spell metadata.
+                current = {
+                    "trial": trial,
+                    "round": round_,
+                    "kind": "spell",
+                    "attacker": e.attacker,
+                    "target": "",
+                    "steps": current.get("steps", 1),
+                    "cost": 0,
+                    "block_cost": 0,
+                    "perfect": 0,
+                    "grazing": 0,
+                }
+            elif not current:
+                # Spirit Guardians periodic damage without a SpellDeclared immediately before.
+                current = {
+                    "trial": trial,
+                    "round": round_,
+                    "kind": "spell",
+                    "attacker": e.attacker,
+                    "target": "",
+                    "steps": 1,
+                    "cost": 0,
+                    "block_cost": 0,
+                    "perfect": 0,
+                    "grazing": 0,
+                }
             current.update(total=e.total, crit_dice=e.crit_dice, dice=len(e.faces))
         elif isinstance(e, BlocksDeclared):
             current.update(perfect=e.perfect, grazing=e.grazing)
+            if not current.get("target"):
+                current["target"] = e.defender
         elif isinstance(e, Spent) and e.category == "block":
             current["block_cost"] = e.amount
         elif isinstance(e, AttackResolved):
+            if not current.get("target"):
+                current["target"] = e.target
             current["injury"] = e.injury
             rows.append(current)
     return rows

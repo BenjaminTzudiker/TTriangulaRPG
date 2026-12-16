@@ -129,7 +129,9 @@ def move_options(
     most = len(prices) - 1
     if most == 0:
         return None
-    passage = Passage.for_mover(b.rules.grid, c.id, c.team, bodies(b.state))
+    passage = Passage.for_mover(
+        b.rules.grid, c.id, c.team, bodies(b.state), barriers=b.state.barrier_cells()
+    )
     reach = reachable(field, b.rules.grid, c.pos, passage, most)
     destinations = reach.destinations()
     if not destinations:
@@ -147,7 +149,9 @@ def free_move_options(b: Battle, c: CombatantState, limit: int) -> MoveOptions |
     most = limit // step_cost
     if most <= 0:
         return None
-    passage = Passage.for_mover(b.rules.grid, c.id, c.team, bodies(b.state))
+    passage = Passage.for_mover(
+        b.rules.grid, c.id, c.team, bodies(b.state), barriers=b.state.barrier_cells()
+    )
     reach = reachable(b.field, b.rules.grid, c.pos, passage, most)
     destinations = reach.destinations()
     if not destinations:
@@ -312,6 +316,13 @@ def move(
                 left_near |= _near_enemies(b, mover, mover.pos)
             b.ops.move_to(mover, nxt, how, squares=step_cost)
             moved_steps += 1
+            if on_turn and b.rules.resources.allows_spells() and mover.active and b.outcome is None:
+                from stamina_engine.engine.procedures.magic import trigger_spirit_guardians
+
+                trigger_spirit_guardians(b, mover)
+                if b.outcome is not None or not mover.active:
+                    stopped = True
+                    break
             if per_dash_pay and not on_turn:
                 off_turn_rem -= step_cost
             if not any(
@@ -464,12 +475,23 @@ def avoid(
 ) -> tuple[str, ...]:
     """Ask the mover which enemies to pay off; charge it. Not asked if it can pay no one."""
     debt = b.rules.opportunity.allows_debt()
+    from stamina_engine.model.state import min_active_hp
+
+    min_hp = min_active_hp(
+        mover.profile.abilities,
+        mover.gear.attributes.WIL,
+        mover.profile.level,
+        mover.profile.hp_max,
+        b.rules,
+    )
     tf_str = (
         mover.gear.attributes.STR
-        if "tear_free" in mover.profile.abilities and mover.gear.attributes.STR > 0 and mover.hp > 1
+        if "tear_free" in mover.profile.abilities
+        and mover.gear.attributes.STR > 0
+        and mover.hp > min_hp
         else 0
     )
-    max_hp_pay = (mover.hp - 1) if tf_str > 0 else 0
+    max_hp_pay = (mover.hp - min_hp) if tf_str > 0 else 0
     capacity = mover.stamina + max_hp_pay * tf_str
     affordable = _affordable_subsets(b, mover, caps, on_turn, extras, capacity=capacity)
     if affordable <= 1 and not debt:

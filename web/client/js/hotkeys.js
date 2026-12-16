@@ -173,9 +173,10 @@ export function bindHotkeys(getContext, actions) {
           actions.dashAct(areq.who, { action: "draw", loadout: af.draws[0].loadout });
           return;
         }
-        if (low === "u" && af.abilities?.length === 1) {
+        const dashAbils = (af.abilities || []).filter((a) => a.name !== "fall_incapacitated");
+        if (low === "u" && dashAbils.length === 1) {
           e.preventDefault();
-          actions.dashAct(areq.who, { action: "ability", name: af.abilities[0].name });
+          actions.dashAct(areq.who, { action: "ability", name: dashAbils[0].name });
           return;
         }
         if (low === "a" && af.targets?.length === 1) {
@@ -216,7 +217,10 @@ export function bindHotkeys(getContext, actions) {
 
     if (key === "Escape") {
       e.preventDefault();
-      if (ui.draftSlipTarget) {
+      if (ui.draftSpell) {
+        ui.draftSpell = null;
+        actions.rerender?.();
+      } else if (ui.draftSlipTarget) {
         ui.draftSlipTarget = null;
         ui.draftSlipAction = "attack";
         actions.rerender?.();
@@ -289,7 +293,7 @@ export function bindHotkeys(getContext, actions) {
       }
       if (kind === "force_move") {
         const dests = f.destinations || [];
-        if (n === 0) {
+        if (n === 0 && f.allow_pass !== false) {
           e.preventDefault();
           actions.submit({ action: "pass" });
         } else if (n >= 1 && n <= dests.length) {
@@ -344,6 +348,32 @@ export function bindHotkeys(getContext, actions) {
         actions.confirmDraftPath();
         return;
       }
+      if (kind === "turn" && ui.draftSpell) {
+        const opt = (f.spells || []).find((o) => o.spell === ui.draftSpell.spell);
+        if (
+          opt &&
+          !(opt.targets?.length || opt.centers?.length || opt.directions?.length || opt.line_targets?.length || opt.wall_valid)
+        ) {
+          e.preventDefault();
+          const payload = { action: "cast_spell", spell: ui.draftSpell.spell };
+          if (ui.draftSpell.evokerProtect?.length) {
+            payload.evoker_protect = ui.draftSpell.evokerProtect;
+          }
+          actions.submit(payload);
+          return;
+        }
+      }
+      if (kind === "sustain_keep") {
+        e.preventDefault();
+        actions.submit({ drop: [...(ui.draftDropSustains || [])] });
+        return;
+      }
+      if (kind === "unshaken") {
+        e.preventDefault();
+        const d = ui.draftUnshaken || { holds: {}, reach: 0, sustains: [] };
+        actions.submit({ holds: d.holds || {}, reach: d.reach || 0, sustains: d.sustains || [] });
+        return;
+      }
       if (kind === "turn" && key === " ") {
         e.preventDefault();
         actions.submit({ action: "end" });
@@ -367,7 +397,7 @@ export function bindHotkeys(getContext, actions) {
         }
         return;
       }
-      if (kind === "react" || kind === "react_draw" || kind === "ability" || kind === "force_move") {
+      if (kind === "react" || kind === "react_draw" || kind === "ability" || (kind === "force_move" && f.allow_pass !== false)) {
         e.preventDefault();
         actions.submit({ action: "pass" });
         return;
@@ -427,9 +457,10 @@ export function bindHotkeys(getContext, actions) {
       return;
     }
 
-    if (low === "u" && (kind === "turn" || kind === "off_turn") && f.abilities?.length === 1) {
+    const usableAbils = (f.abilities || []).filter((a) => a.name !== "fall_incapacitated");
+    if (low === "u" && (kind === "turn" || kind === "off_turn") && usableAbils.length === 1) {
       e.preventDefault();
-      actions.submit({ action: "ability", name: f.abilities[0].name });
+      actions.submit({ action: "ability", name: usableAbils[0].name });
       return;
     }
 

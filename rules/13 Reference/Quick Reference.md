@@ -7,15 +7,15 @@ next: "[[Defined Terms]]"
 
 ## Attack Sequence
 
-*Restates [[Attack Procedure]], [[Ranged Attacks]], [[Aim]], [[Range Bands]], [[Cover]], [[Blocking]], [[Armor]], [[Critical Hits]] and [[Opportunity Attacks]].*
+*Restates [[Attack Procedure]], [[Ranged Attacks]], [[Aim]], [[Range Bands]], [[Cover]], [[Blocking]], [[Armor]], [[Critical Hits]], [[Opportunity Attacks]] and [[Magic]].*
 
 **Melee:** Declare target → declare steps and pay → roll → target reacts (draw a weapon) → blocks → armor (less Piercing and critical dice) → +1 per critical die if any damage is left → lose HP
 
-**Ranged:** Declare target (if you're in an enemy's reach, its opportunity attacks come now, before you pay) → pay for the shot or cancel it → buy aim → roll & range penalty → target reacts (dive, close in, draw a weapon) → blocks → armor (less Piercing and critical dice) → aim limit → +1 per critical die if any damage is left → lose HP
+**Ranged (weapon shots and ranged spells):** Declare target or area (if you're in an enemy's reach, its opportunity attacks come now, before you pay) → pay or cancel → buy aim (weapon shots only) → roll & range penalty → targets react (dive, close in, draw a weapon) → blocks → armor (if applicable, less Piercing and critical dice) → aim limit (weapon shots only) → +1 per critical die if any damage is left → apply HP loss or effect
 
 ## Stamina Costs
 
-*Restates [[Melee Attacks]], [[Actions and Escalation]], [[Ranged Attacks]], [[Aim]], [[Dash]], [[Opportunity Attacks]], [[Holds]], [[Dying and Death]], [[Blocking]], [[Drawing Weapons]], [[Shields]] and [[Armor]].*
+*Restates [[Melee Attacks]], [[Actions and Escalation]], [[Ranged Attacks]], [[Aim]], [[Dash]], [[Opportunity Attacks]], [[Holds]], [[Dying and Death]], [[Blocking]], [[Drawing Weapons]], [[Shields]], [[Armor]] and [[Magic]].*
 
 **Escalation:** +1 per action you've taken since your last turn ended. It resets when your turn ends. Wearing armor below its Strength requirement adds +1 stamina to every action per point of Strength short (see [[Armor]]).
 
@@ -24,6 +24,7 @@ next: "[[Defined Terms]]"
 | Melee attack step | Weapon base + escalation (unarmed: base 1, requires a free hand) | Yes |
 | Ranged shot | Shot cost + escalation (includes one free aim die) | Yes |
 | Aim step | 1 + escalation | Yes |
+| Spell action | Spell base + escalation (+1 / +2 / +3 per action in light / medium / heavy armor); ongoing spells also hold Sustain stamina (see [[Magic]]) | Yes |
 | Dash | 1 + escalation (2 + escalation in medium armor, 3 + escalation in heavy armor) | Yes |
 | Help the dying | 5 + escalation | Yes |
 | Draw a normal weapon (outside your turn) | Weapon base + escalation (only if you haven't attacked, shot or cast since turn start) | Yes |
@@ -63,12 +64,15 @@ The running totals for perfect blocks, attribute costs and skill ranks.
 - **Odd-value bonuses:**
   - Strength: +1 HP recovered per night.
   - Agility: free movement squares, squares per dash.
-  - Finesse: critical range, squares of band width on ranged weapons, opportunity attack cap.
+  - Finesse: critical range, squares of band width on range-band attacks, opportunity attack cap.
+  - Intelligence: exempts 1 non-core Keystone per odd value from escalating Keystone costs (see [[Intelligence]]).
+  - Will: hold resilience (single attacks dealing HP no greater than this don't end holds).
 - **Even-value bonuses:**
   - Strength: +2 maximum HP each (and unlocks Agility's defense bonus in medium and heavy armor; see [[Armor]]).
   - Agility: Melee and Ranged Defense. In medium armor, capped at your even Strength bonuses; in heavy armor, capped at one less than your even Strength bonuses (minimum 0; see [[Armor]]).
   - Finesse: Melee Defense while wielding a melee weapon. Armor doesn't change this.
   - Intelligence: extra Ability Points on a level schedule (see [[Intelligence]]).
+  - Will: Mental Defense, starting from base 3 (see [[Defenses#Mental Defense|Mental Defense]]).
 - **Every point:** Strength adds 1 to the dying roll; Cunning adds 1 to initiative; Intelligence adds 1 to the roll to help the dying.
 - **Initiative ties:** the higher Agility + Cunning goes first.
 

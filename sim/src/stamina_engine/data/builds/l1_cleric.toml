@@ -1,0 +1,7 @@
+# Packet v0.14.0 starter Cleric (L1): WIL 2, Light Armor + Shortsword (1 free hand); Cleric Core grants 2 free T1 categories (Basic Blessings + Words of Command).
+level = 1
+attributes = { STR = 1, WIL = 2, AGI = 1 }
+cores = ["cleric"]
+abilities = ["basic_blessings", "words_of_command"]
+spells = ["bless", "compel_step"]
+loadouts.main = { weapon = "shortsword", grip = "one", armor = "light" }

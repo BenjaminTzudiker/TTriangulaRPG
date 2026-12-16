@@ -121,7 +121,7 @@ def _build(
 
 
 def test_v0_13_5_preset_and_prone_shelved() -> None:
-    assert BASELINE == "v0.13.5"
+    assert BASELINE == "v0.14.0"
     assert not RULES.movement.allows_prone()
     assert not RULES.ranged.allows_dive_prone()
     assert RULES.resources.steady_aim_on_turn_only()

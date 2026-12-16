@@ -14,8 +14,8 @@ A hold commits some of your stamina to punishing one enemy if it gives you an op
 ## Setting Holds
 
 At the end of your turn, you hold from what you have left, and your recovery comes on top:
-1. **Held and returning stamina return.** Any stamina you held (or that became returning stamina when a hold ended) returns to your **ready stamina**. Stamina you **spent** on opportunity attacks or abilities is gone until you recover it.
-2. **Set new holds** from your ready stamina. Place any amount of it on enemies, split among as many enemies as you like. That stamina is now **held stamina** attached to those holds. The enemies don't have to be within your reach. *(Some abilities, such as [[Abilities#Shield Wall|Shield Wall]], also let you place held stamina on allies.)*
+1. **Held and returning stamina return.** Any stamina you held (or that became returning stamina when a hold or sustained spell ended) returns to your **ready stamina** (for an active sustained spell, you may simply leave its held stamina on the spell to keep it active; see [[Magic]]). Stamina you **spent** on opportunity attacks or abilities is gone until you recover it.
+2. **Set new holds** from your ready stamina. Place any amount of it on enemies, split among as many enemies as you like. That stamina is now **held stamina** attached to those holds. The enemies don't have to be within your reach. *(Some abilities, such as [[Abilities#Shield Wall|Shield Wall]], also let you place held stamina on allies; sustained spells placed during your turn may be kept held here or dropped; see [[Magic]].)*
 3. **Recover** stamina into your ready stamina (see [[Stamina]]).
 
 So everything you hold is stamina you didn't spend this turn: a hold always competes with your attack, and you can't spend everything and then hold the stamina you're about to recover. Held stamina counts toward your maximum, so at or near full stamina a hold also costs you some or all of that turn's recovery.
@@ -41,7 +41,7 @@ Setting holds is how you end your turn: say who you're holding and with how much
 A hold ends:
 - **when the creature you hold leaves a square in your reach.** It ends whether the creature pays, takes your opportunity attack, or doesn't pay and you choose not to attack;
 - **when you spend all of its held stamina;**
-- **when you lose any HP.**
+- **when you lose more HP from a single attack than your odd-Will hold resilience** (0 at Will 0, 1 at Will 1–2, 2 at Will 3–4, 3 at Will 5–6; see [[Will]]), or **when you lose any HP from a non-attack source** (such as [[Abilities#Tear Free|Tear Free]]). Even when a small wound doesn't end your holds, it still lowers your maximum stamina, so you must still drop any excess ready, held or returning stamina above your new maximum (see [[Stamina]]).
 
 When a hold ends, any stamina still held on it isn't spent and doesn't return early: it becomes **returning stamina** until it returns to your ready stamina at the end of your next turn. Stamina held on a creature that goes down becomes **returning stamina** in the same way.
 

@@ -29,6 +29,7 @@ Abilities purchasable through class trees (organized into up to 6 tiers; see [[C
 | [[#Stand Your Ground]] | Tier 3 ability | | | | | |
 | [[#Unshaken]] | Tier 3 | | | | | |
 | [[#Bind the Blade]] | Tier 3 | | | | | |
+| [[#Last Stand]] | Tier 4 ability | | | | | |
 | [[#Hold the Line]] | Tier 4 | | | | | |
 | [[#Lock Down]] | Tier 4 | | | | | |
 | [[#Shield Wall]] | Tier 4 | | | | | |
@@ -60,8 +61,9 @@ Abilities purchasable through class trees (organized into up to 6 tiers; see [[C
 | [[#Closing Charge]] | | | Tier 2 | | | |
 | [[#Tear Free]] | | | Tier 3 ability | | | |
 | [[#Drive Through]] | | | Tier 3 | | | |
-| [[#Cornered]] | | | Tier 4 ability | | | |
+| [[#Unbroken]] | | | Tier 4 ability | | | |
 | [[#Relentless Fury]] | | | Tier 4 | | | |
+| [[#Cornered]] | | | Tier 5 ability | | | |
 | [[#Basic Blasts]] | | | | | Tier 1 | |
 | [[#Close AoE]] | | | | | Tier 1 | |
 | [[#Basic Wards]] | | | | | Tier 1 | |
@@ -77,7 +79,7 @@ Abilities purchasable through class trees (organized into up to 6 tiers; see [[C
 | [[#Frontline Casting]] | | | | | | Tier 2 |
 | [[#Wrath]] | | | | | | Tier 3 |
 
-Each class's **Tier 2 ability** ([[#Battle-Ready]], [[#Quick Hands]], [[#Brawler]], [[#Martial Artist]], Wizard **TBD**, Cleric **TBD**), **Tier 3 ability** ([[#Stand Your Ground]], [[#Duck and Roll]], [[#Tear Free]], [[#Ready Poise]], Wizard **TBD**, Cleric **TBD**), and **Tier 4 ability** (Fighter **TBD**, Rogue **TBD**, [[#Cornered]], [[#Release the Breath]], Wizard **TBD**, Cleric **TBD**) are the 1-AP unlock abilities you buy to reach those tiers, not standalone tier features. **Tier 5** and **Tier 6** unlock abilities and features are **TBD** across all classes (Wizard and Cleric Tier 2–6 unlock abilities are empty **TBD** placeholders for now and do not grant free spell categories; see [[Magic]]). Spell cards for the caster categories below live in [[Spells]].
+Each class's **Tier 2 ability** ([[#Battle-Ready]], [[#Quick Hands]], [[#Brawler]], [[#Martial Artist]], Wizard **TBD**, Cleric **TBD**), **Tier 3 ability** ([[#Stand Your Ground]], [[#Duck and Roll]], [[#Tear Free]], [[#Ready Poise]], Wizard **TBD**, Cleric **TBD**), **Tier 4 ability** ([[#Last Stand]], Rogue **TBD**, [[#Unbroken]], [[#Release the Breath]], Wizard **TBD**, Cleric **TBD**), and **Tier 5 ability** (Barbarian [[#Cornered]]; Fighter, Rogue, Monk, Wizard, Cleric **TBD**) are the 1-AP unlock abilities you buy to reach those tiers, not standalone tier features. **Tier 6** unlock abilities and Tier 5–6 features are **TBD** across all classes (Wizard and Cleric Tier 2–6 unlock abilities are empty **TBD** placeholders for now and do not grant free spell categories; see [[Magic]]). Spell cards for the caster categories below live in [[Spells]].
 
 **Classless abilities** (no class tree required; 1 AP each):
 - [[#Iron Mind]] (prerequisite: [[Will]] 3)
@@ -288,6 +290,21 @@ When an effect would move you with [[Forced Movement]], you may spend **2 stamin
 
 > [!note] Intent
 > Thematic Fighter Tier 3 unlock mini-ability giving frontline defenders a stamina-based answer to [[Forced Movement]]. Priced at 2 stamina per square rather than 1 for now so resisting [[#Shove]] and denying [[#Drive Through]] stays a meaningful cost instead of an automatic negation.
+
+## Last Stand
+
+*Status: Exploratory (name, idea, stacking Will-based incapacitation threshold, and placement as Fighter's Tier 4 unlock)*
+
+**Where:** the Fighter's Tier 4 ability.
+
+Lower the HP threshold at which you become **[[Conditions and Control Effects#Incapacitated|incapacitated]]** by your **[[Will]]** (normally `0` HP; for example, with Will `3` you may remain active down to `−2` HP and become incapacitated at `−3` HP).
+- **Optional:** while your HP is `0` or below and above your lowered incapacitation threshold (and your maximum stamina is above `0`), you *may* remain active rather than falling incapacitated, and you may choose to fall incapacitated at any time.
+- **Maximum stamina:** your maximum stamina continues dropping by `1` per HP lost even below `0` HP (`max(0, 4 + current HP + round(Level / 5))`; see [[Stamina]]). If your maximum stamina reaches `0`, you become incapacitated immediately.
+- **Dying and stabilization:** below `0` HP, normal [[Dying and Death]] rules still apply while you remain active—you gain **[[Conditions and Control Effects#Dying|dying]]**, roll `2d12 + STR` at the start of each turn, stabilize normally on `17 + (−HP)` or with an ally's help (remaining active if you choose), and die immediately at `−your maximum HP`.
+- **Stacks** with Barbarian's [[#Unbroken]] (each lowers your incapacitation threshold by your Will; owning one does not refund the other's Tier 4 unlock). With Will `0`, this lowers the threshold by `0`.
+
+> [!note] Intent
+> Fills Fighter's Tier 4 unlock slot with a stubborn "refuse to fall" veteran grit perk that stays optional (avoiding forcing a drained character to invite lethal follow-ups) and scales linearly with [[Will]] alongside Fighter Tier 3 [[#Unshaken]] without altering the baseline `0 HP = incapacitated` rule for everyone else. Parallels and stacks with Barbarian's [[#Unbroken]].
 
 ## Hold the Line
 
@@ -700,7 +717,7 @@ Once per attack, when your melee attack deals HP damage to a creature whose **St
 When you pay to avoid opportunity attacks, you may pay some or all of it in HP. Each HP pays for **up to** your Strength in stamina.
 - That includes the extra stamina a hold adds.
 - It's losing HP from a non-attack source, so it ends your holds (turning their held stamina into returning stamina) and lowers your maximum stamina (see [[Holds]] and [[Stamina]]). Blocks and armor don't apply to it.
-- It can't take you below 1 HP.
+- It can't reduce your HP to a value that would **[[Conditions and Control Effects#Incapacitated|incapacitate]]** you (normally `0` HP or below, or your lowered incapacitation threshold / `0` maximum stamina with [[#Last Stand]] or [[#Unbroken]]). Spending HP below `0` HP still gives you the [[Conditions and Control Effects#Dying|dying]] condition as normal.
 - With Strength 0 it does nothing.
 
 > [!example] Example: Tear Free
@@ -721,18 +738,31 @@ On your turn, your first **dash** that ends within your melee reach of an enemy 
 > [!note] Intent
 > Clean, single-sentence Tier 2 gap-closing payoff for Barbarians that eases the escalation tax of chasing down kiters on your turn without lowering armor dash costs or tracking off-turn dash state.
 
-## Cornered
+## Unbroken
 
-*Status: Locked (requires a paid step and still adds to escalation); Mechanism open (idea: free extra step against a holder; placement as Barbarian's Tier 4 unlock)*
+*Status: Exploratory (name, idea, stacking Will-based incapacitation threshold, and placement as Barbarian's Tier 4 unlock)*
 
 **Where:** the Barbarian's Tier 4 ability.
+
+Lower the HP threshold at which you become **[[Conditions and Control Effects#Incapacitated|incapacitated]]** by your **[[Will]]** (normally `0` HP; for example, with Will `3` you may remain active down to `−2` HP and become incapacitated at `−3` HP).
+- Works identically to Fighter's [[#Last Stand]] (optional to remain active, voluntary collapse at any time, unfloored maximum stamina dropping to `0` still incapacitates you, and normal [[Dying and Death]] rolls/stabilization continue while active below `0` HP).
+- **Stacks** with Fighter's [[#Last Stand]] (each lowers your incapacitation threshold by your Will; owning one does not refund the other's Tier 4 unlock). With Will `0`, this lowers the threshold by `0`.
+
+> [!note] Intent
+> Barbarian Tier 4 unlock counterpart to Fighter's [[#Last Stand]], shifting [[#Cornered]] up to Barbarian's Tier 5 unlock and rewarding Barbarian's primary mental-stat lean toward [[Will]] (while also opening negative-HP [[#Tear Free]] plays for unbroken Barbarians).
+
+## Cornered
+
+*Status: Locked (requires a paid step and still adds to escalation); Mechanism open (idea: free extra step against a holder; placement as Barbarian's Tier 5 unlock)*
+
+**Where:** the Barbarian's Tier 5 ability.
 
 Once per turn, when you attack a creature that holds you, add one more step to the end of the attack for free. It rolls and adds like any other step, but costs no stamina.
 - You must pay for at least one other step of that attack.
 - It's still an action, so it adds to your escalation for whatever you do after the attack.
 
 > [!note] Intent
-> Thematic anti-pinning perk placed in a tier-unlock slot because it is narrow and situational—an example of giving fitting, niche mechanics a home in tier-unlock slots. Shifted to Barbarian's Tier 4 unlock to make room for [[#Brawler]] at Tier 2 and [[#Tear Free]] at Tier 3.
+> Thematic anti-pinning perk placed in a tier-unlock slot because it is narrow and situational—an example of giving fitting, niche mechanics a home in tier-unlock slots. Shifted to Barbarian's Tier 5 unlock to make room for [[#Brawler]] at Tier 2, [[#Tear Free]] at Tier 3, and [[#Unbroken]] at Tier 4.
 
 ## Drive Through
 

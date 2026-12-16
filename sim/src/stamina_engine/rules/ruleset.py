@@ -741,6 +741,7 @@ def v0_14_0() -> RuleSet:
         ),
         resources=dataclasses.replace(
             base.resources,
+            floor_hp_term=False,
             bonus_ap="even_intelligence_v0_14",
             core_discount="odd_int_non_core_keystones",
             abilities_version="v0_14_0",

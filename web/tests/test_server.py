@@ -1086,10 +1086,89 @@ def test_v0_14_0_magic_room_spell_cast_and_sustain_keep(tmp_path: Path) -> None:
     assert any(e["event"] == "SpellDeclared" for e in final_snap["events"])
 
 
+def test_v0_14_0_last_stand_and_unbroken_web_protocol(tmp_path: Path) -> None:
+    """Verifies Last Stand (Fighter T4), Unbroken (Barbarian T4), Cornered (Barbarian T5),
+    incap_threshold / ability_cards / explanations, unfloored negative-HP max stamina,
+    and Collapsed event summaries in the web protocol."""
+    from web.server.builder import builder_schema
+    from web.server.match import _event_summary
 
+    tree_14 = builder_schema("v0.14.0")["class_trees"]
+    by_id = {a["id"]: a for a in tree_14["abilities"]}
+    assert "last_stand" in by_id and by_id["last_stand"]["unlocks_tier"] == 4
+    assert "unbroken" in by_id and by_id["unbroken"]["unlocks_tier"] == 4
+    assert by_id["cornered"]["unlocks_tier"] == 5
+    assert "fighter_tier4_unlock" not in by_id
+    assert "barbarian_tier5_unlock" not in by_id
 
+    mgr = RoomManager(tmp_path)
+    custom_tank = {
+        "name": "tank_t4",
+        "level": 20,
+        "attributes": {"STR": 2, "AGI": 2, "FIN": 2, "INT": 0, "WIL": 3, "CUN": 0},
+        "cores": ["fighter", "barbarian"],
+        "abilities": [
+            "battle_ready",
+            "stand_your_ground",
+            "last_stand",
+            "brawler",
+            "tear_free",
+            "unbroken",
+        ],
+        "loadouts": {"main": {"weapon": "longsword", "grip": "one", "armor": "none"}},
+        "budget": "ignore",
+    }
+    room = mgr.create(
+        {
+            "name": "last-stand-web",
+            "ruleset": "v0.14.0",
+            "map_name": "arena_6x5",
+            "map_text": "######\n#....#\n#....#\n#....#\n######",
+            "seed": 3,
+            "ai_delay_ms": 0,
+            "player_id": "alice",
+            "player_name": "Alice",
+            "combatants": [
+                {
+                    "id": "TK",
+                    "team": "party",
+                    "build": custom_tank,
+                    "spawn": [1, 2],
+                    "default_controller": "human",
+                },
+                {
+                    "id": "FO",
+                    "team": "foes",
+                    "build": "l1_sample",
+                    "spawn": [3, 2],
+                    "default_controller": "ai",
+                },
+            ],
+        }
+    )
+    room.start("alice")
+    assert room._battle is not None
+    b = room._battle
+    tk = b.state.get("TK")
+    b.ops.injure(tk, tk.hp + 2)  # -2 HP: active via Last Stand + Unbroken (-6 threshold), Dying
+    cards = {c["id"]: c for c in room._combatants_view_locked(b, "alice")}
+    tk_card = cards["TK"]
+    assert tk_card["status"] == "active"
+    assert tk_card["hp"] == -2
+    assert tk_card["incap_threshold"] == -6
+    assert tk_card["stamina_max"] == 6  # 4 + (-2) + 4(L20)
+    assert tk_card["dying"] is True
+    assert tk_card["stabilized"] is False
+    hp_exp = " ".join(tk_card["explanations"]["hp"]["lines"])
+    assert "Last Stand + Unbroken" in hp_exp
+    assert "even below 0 HP" in hp_exp
+    ls_ab = next(a for a in tk_card["ability_cards"] if a["id"] == "last_stand")
+    assert ls_ab["status_note"] == "down <= -6 HP"
 
-
-
-
+    assert _event_summary("Collapsed", {"who": "TK", "hp": -2, "reason": "voluntary"}) == (
+        "TK falls incapacitated at -2 HP."
+    )
+    assert _event_summary(
+        "AbilityUsed", {"who": "TK", "ability": "last_stand", "window": "stay_up"}
+    ) == "TK stays active via Last Stand!"
 

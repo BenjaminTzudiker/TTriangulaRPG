@@ -1004,6 +1004,14 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
                 "Barbarian Tier 3 unlock: pay OA avoidance in HP "
                 "(1 HP covers up to STR stamina)."
             ),
+            details=(
+                "When paying to avoid opportunity attacks (including hold tax), pay some or all "
+                "in HP: each HP covers up to your Strength in stamina.",
+                "Cannot reduce your HP to a value that would incapacitate you (normally 0 HP or "
+                "below, or your lowered threshold / 0 max stamina with Last Stand or Unbroken); "
+                "spending HP below 0 HP triggers Dying normally, ends your holds, and lowers max "
+                "stamina (blocks/armor don't apply).",
+            ),
         ),
     ),
     TreeAbilitySpec(
@@ -1030,9 +1038,9 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
             "Still counts as an action (adds +1 escalation for anything done after the attack).",
         ),
         v0_14_override=TreePlacementOverride(
-            trees=(("barbarian", 4),),
-            unlocks_tier=4,
-            summary="Barbarian Tier 4 unlock: once/turn, +1 free final step vs a holder.",
+            trees=(("barbarian", 5),),
+            unlocks_tier=5,
+            summary="Barbarian Tier 5 unlock: once/turn, +1 free final step vs a holder.",
         ),
     ),
     TreeAbilitySpec(
@@ -1094,12 +1102,47 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         added_in="v0_14_0",
     ),
     TreeAbilitySpec(
-        id="fighter_tier4_unlock",
-        name="Fighter Tier 4 (TBD)",
+        id="last_stand",
+        name="Last Stand",
         trees=(("fighter", 4),),
         unlocks_tier=4,
-        summary="Fighter Tier 4 unlock (placeholder).",
-        details=("Unlocks Fighter Tier 4 features (mini-ability TBD).",),
+        summary=(
+            "Fighter Tier 4 unlock: lower incapacitation HP threshold by Will "
+            "(stacks with Unbroken; optional)."
+        ),
+        details=(
+            "Lower the HP threshold at which you become incapacitated by your Will (normally 0 "
+            "HP; e.g., at Will 3 you may remain active down to -2 HP and fall incapacitated at "
+            "-3 HP). At Will 0, lowers the threshold by 0.",
+            "Optional: while at 0 HP or below above your lowered threshold (with max stamina "
+            "> 0), you may stay active or choose to fall incapacitated at any time.",
+            "Max stamina keeps dropping by 1 per HP lost below 0 HP (incapacitated at 0 max "
+            "stamina); normal Dying rolls and stabilization apply while active below 0 HP.",
+            "Stacks with Barbarian's Unbroken (each lowers the threshold by your Will; does not "
+            "refund the other tree's Tier 4 unlock).",
+        ),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="unbroken",
+        name="Unbroken",
+        trees=(("barbarian", 4),),
+        unlocks_tier=4,
+        summary=(
+            "Barbarian Tier 4 unlock: lower incapacitation HP threshold by Will "
+            "(stacks with Last Stand; optional)."
+        ),
+        details=(
+            "Lower the HP threshold at which you become incapacitated by your Will (normally 0 "
+            "HP; e.g., at Will 3 you may remain active down to -2 HP and fall incapacitated at "
+            "-3 HP). At Will 0, lowers the threshold by 0.",
+            "Optional: while at 0 HP or below above your lowered threshold (with max stamina "
+            "> 0), you may stay active or choose to fall incapacitated at any time.",
+            "Max stamina keeps dropping by 1 per HP lost below 0 HP (incapacitated at 0 max "
+            "stamina); normal Dying rolls and stabilization apply while active below 0 HP.",
+            "Stacks with Fighter's Last Stand (each lowers the threshold by your Will; does not "
+            "refund the other tree's Tier 4 unlock).",
+        ),
         added_in="v0_14_0",
     ),
     TreeAbilitySpec(
@@ -1145,15 +1188,6 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         unlocks_tier=6,
         summary="Rogue Tier 6 unlock (placeholder).",
         details=("Unlocks Rogue Tier 6 features (mini-ability TBD).",),
-        added_in="v0_14_0",
-    ),
-    TreeAbilitySpec(
-        id="barbarian_tier5_unlock",
-        name="Barbarian Tier 5 (TBD)",
-        trees=(("barbarian", 5),),
-        unlocks_tier=5,
-        summary="Barbarian Tier 5 unlock (placeholder).",
-        details=("Unlocks Barbarian Tier 5 features (mini-ability TBD).",),
         added_in="v0_14_0",
     ),
     TreeAbilitySpec(

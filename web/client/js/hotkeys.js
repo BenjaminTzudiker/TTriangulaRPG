@@ -173,9 +173,10 @@ export function bindHotkeys(getContext, actions) {
           actions.dashAct(areq.who, { action: "draw", loadout: af.draws[0].loadout });
           return;
         }
-        if (low === "u" && af.abilities?.length === 1) {
+        const dashAbils = (af.abilities || []).filter((a) => a.name !== "fall_incapacitated");
+        if (low === "u" && dashAbils.length === 1) {
           e.preventDefault();
-          actions.dashAct(areq.who, { action: "ability", name: af.abilities[0].name });
+          actions.dashAct(areq.who, { action: "ability", name: dashAbils[0].name });
           return;
         }
         if (low === "a" && af.targets?.length === 1) {
@@ -456,9 +457,10 @@ export function bindHotkeys(getContext, actions) {
       return;
     }
 
-    if (low === "u" && (kind === "turn" || kind === "off_turn") && f.abilities?.length === 1) {
+    const usableAbils = (f.abilities || []).filter((a) => a.name !== "fall_incapacitated");
+    if (low === "u" && (kind === "turn" || kind === "off_turn") && usableAbils.length === 1) {
       e.preventDefault();
-      actions.submit({ action: "ability", name: f.abilities[0].name });
+      actions.submit({ action: "ability", name: usableAbils[0].name });
       return;
     }
 

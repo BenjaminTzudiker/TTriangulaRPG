@@ -1294,11 +1294,21 @@ def faced_armor(target: CombatantState, weapon: WeaponProfile) -> int:
 
 def lose_hp(b: Battle, target: CombatantState, outcome: Outcome) -> None:
     """Step 8: the defender loses that much HP (polling reworked Unshaken when attack HP loss
-    breaks holds); the fight may end here."""
+    breaks holds, and Last Stand / Unbroken if active at <= 0 HP); the fight may end here."""
+    from stamina_engine.abilities.candidates_tree import offer_stay_up
+    from stamina_engine.model.state import min_active_hp
+
+    min_hp = min_active_hp(
+        target.profile.abilities,
+        target.gear.attributes.WIL,
+        target.profile.level,
+        target.profile.hp_max,
+        b.rules,
+    )
     unshaken_keep: tuple[dict[str, int], int, tuple[str, ...]] | None = None
     if (
         outcome.injury > 0
-        and target.hp - outcome.injury > 0
+        and target.hp - outcome.injury >= min_hp
         and b.rules.opportunity.holds_break_on_injury()
         and b.rules.resources.unshaken_behavior() == "keep_will"
         and "unshaken" in target.profile.abilities
@@ -1341,4 +1351,6 @@ def lose_hp(b: Battle, target: CombatantState, outcome: Outcome) -> None:
                 )
                 unshaken_keep = (dict(ans.holds), ans.reach, ans.sustains)
     b.ops.injure(target, outcome.injury, unshaken_keep=unshaken_keep)
+    if outcome.injury > 0:
+        offer_stay_up(b, target)
     b.check_end()

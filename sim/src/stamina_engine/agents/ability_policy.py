@@ -108,6 +108,10 @@ class AbilityPolicy:
             return self._heavy_swing(request, option, pending)
         if window == "declare_attack" and name == "cornered":
             return True  # free final step against a holder is almost always strong
+        if window == "stay_up" and name in ("last_stand", "unbroken"):
+            return True  # stay on your feet at <= 0 HP when eligible
+        if name == "fall_incapacitated":
+            return False
         if window == "ally_attacked" and name == "interpose":
             # Use Interpose when the ally faces meaningful damage and Fighter keeps >= 2 stam.
             me = request.observation.me

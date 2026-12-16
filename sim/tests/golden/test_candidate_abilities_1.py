@@ -174,7 +174,7 @@ def test_tree_prerequisites_and_ap_costs() -> None:
                 abilities=(
                     "battle_ready",
                     "hard_to_shake",
-                    "fighter_tier4_unlock",
+                    "last_stand",
                     "hold_the_line",
                 ),
             ),
@@ -188,8 +188,8 @@ def test_tree_prerequisites_and_ap_costs() -> None:
             abilities=(
                 "battle_ready",
                 "hard_to_shake",
-                "fighter_tier4_unlock",
                 "stand_your_ground",
+                "last_stand",
                 "hold_the_line",
             ),
         ),

@@ -65,6 +65,10 @@ class ResourceRule(Component):
     def max_stamina(self, hp: int, level: int) -> int:
         raise NotImplementedError
 
+    def floors_hp_term(self) -> bool:
+        """Whether max_stamina floors current HP at 0 (True through 0.13.5, False in 0.14.0)."""
+        return True
+
     def recovery(self, level: int) -> int:
         raise NotImplementedError
 
@@ -204,7 +208,13 @@ class V09Resources(ResourceRule):
 
     def max_stamina(self, hp: int, level: int) -> int:
         hp_term = max(hp, 0) if self.floor_hp_term else hp
-        return self.stamina_base + hp_term + round_half_up(Fraction(level, self.stamina_level_div))
+        return max(
+            0,
+            self.stamina_base + hp_term + round_half_up(Fraction(level, self.stamina_level_div)),
+        )
+
+    def floors_hp_term(self) -> bool:
+        return self.floor_hp_term
 
     def recovery(self, level: int) -> int:
         return self.recovery_base + round_half_up(Fraction(level, self.recovery_level_div))

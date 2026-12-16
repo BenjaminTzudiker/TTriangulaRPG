@@ -26,8 +26,8 @@ next: "[[Open Questions]]"
 | Dash | Movement you buy: on your turn, in a dash phase, or when targeted by a ranged attack. It's an action. | [[Dash]] |
 | Dash phase | The moment before each turn starts, when anyone may take dash-phase actions (dashing, drawing a weapon, or dash-phase abilities). | [[Dash]] |
 | Cover | Half +1, three-quarters +2, to the defense used against a ranged attack. | [[Cover]] |
-| Incapacitated | Condition at 0 HP or below: can't move, act, block, spend or recover stamina, hold, or make opportunity attacks; active holds end; doesn't threaten or block squares; max stamina's HP term floors at 0. | [[Conditions and Control Effects]] |
-| Dying | Condition entered below 0 HP (includes Incapacitated): roll 2d12 + STR each turn (lose 1 HP below 10 + (−HP); stabilize at 17 + (−HP)); die at −Max HP. | [[Dying and Death]] |
+| Incapacitated | Condition normally entered at 0 HP or below (or when maximum stamina reaches 0): can't move, act, block, spend or recover stamina, hold, or make opportunity attacks; active holds end; doesn't threaten or block squares. | [[Conditions and Control Effects]] |
+| Dying | Condition entered below 0 HP (normally includes Incapacitated unless an ability lowers the threshold): roll 2d12 + STR each turn (lose 1 HP below 10 + (−HP); stabilize at 17 + (−HP)); die at −Max HP. | [[Dying and Death]] |
 | Keystone ability | An ability sharing the escalating AP cost (`1, 2, 3…`): includes every class's Core ability plus any other ability marked Keystone (such as lower-tier specializations). | [[Class Trees]] |
 | Core ability | The Keystone ability that opens a class tree and grants its Tier-0 feature. | [[Class Trees]] |
 | Tier ability | The 1-AP purchase that opens a tree's next tier (Tiers 2 through 6). | [[Class Trees]] |

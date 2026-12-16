@@ -13,6 +13,7 @@ from stamina_engine.engine.events import (
     BarrierCreated,
     BarrierDamaged,
     BarrierDestroyed,
+    Collapsed,
     ControlChanged,
     DebtPaid,
     Drew,
@@ -139,6 +140,78 @@ class StateOps:
         c.stamina += gained
         self._emit(Recovered(c.id, gained, amount - paid - gained, c.stamina))
 
+    def _clamp_stamina_to_max(self, c: CombatantState) -> list[Event]:
+        """Clamp ready, parked, held, and sustained stamina to `self.max_stamina(c)`; returns
+        any deferred sustain-ended events (so callers emit them after clamping passes validate)."""
+        deferred: list[Event] = []
+        over = c.stamina + c.set_aside - self.max_stamina(c)
+        if over <= 0:
+            return deferred
+        tokens_first = self.rules.opportunity.wound_clamps_tokens_first()
+        if not tokens_first:
+            cut = min(over, c.stamina)
+            c.stamina -= cut
+            over -= cut
+        cut = min(over, c.parked)
+        c.parked -= cut
+        over -= cut
+        for target in sorted(c.holds, key=lambda t: -c.holds[t]):
+            cut = min(over, c.holds[target])
+            c.holds[target] -= cut
+            over -= cut
+        c.holds = {t: n for t, n in c.holds.items() if n > 0}
+        if c.reach_hold > 0 and over > 0:
+            cut = min(over, c.reach_hold)
+            c.reach_hold -= cut
+            over -= cut
+        # Sustained spells: clamping below a spell's full Sustain cost breaks the spell
+        # into parked stamina, which absorbs the remaining excess.
+        while over > 0 and c.sustained:
+            victim = c.sustained[-1]
+            ev = self._drop_sustain_raw(c, victim.id, "clamped", to_ready=False)
+            if ev is not None:
+                deferred.append(ev)
+            cut = min(over, c.parked)
+            c.parked -= cut
+            over -= cut
+        if tokens_first:
+            cut = min(over, c.stamina)
+            c.stamina -= cut
+            over -= cut
+        return deferred
+
+    def _on_downed(self, c: CombatantState, *, was_active: bool) -> None:
+        """Drop a newly downed creature's holds/sustains and resolve Release the Breath /
+        ally Shield Wall holds pointing at it."""
+        if not c.active and (c.holds or c.reach_hold > 0 or c.sustained):
+            for target in list(c.holds):
+                left = c.holds.pop(target)
+                c.parked += left
+                self._emit(HoldEnded(c.id, target, "holder_down", left))
+            if c.reach_hold > 0:
+                left = c.reach_hold
+                c.reach_hold = 0
+                c.parked += left
+                self._emit(HoldEnded(c.id, "*", "holder_down", left))
+            for s in list(c.sustained):
+                self.end_sustain(c, s.id, "holder_down", to_ready=False)
+        if was_active and not c.active:
+            # Release the Breath returns enemy holds directly to ready stamina; ally holds
+            # (Shield Wall) end into returning stamina when the held ally goes down.
+            for holder in self.state.combatants:
+                if holder is not c and c.id in holder.holds:
+                    if (
+                        holder.active
+                        and holder.team != c.team
+                        and "release_the_breath" in holder.profile.abilities
+                    ):
+                        amt = holder.holds.pop(c.id)
+                        holder.stamina += amt
+                        self._emit(HoldEnded(holder.id, c.id, "target_down_ready", 0))
+                        self._emit(HoldsReturned(holder.id, amt, holder.stamina))
+                    elif holder.team == c.team:
+                        self.end_hold(holder, c.id, "target_down")
+
     def injure(
         self,
         c: CombatantState,
@@ -154,6 +227,8 @@ class StateOps:
         was_active = c.active
         resilience = effective_hold_resilience(self.state, self.field, self.rules.grid, c)
         c.dying = self.rules.dying.take_damage(c.dying, damage, hp_max=c.profile.hp_max)
+        if c.dying.hp <= c.incap_threshold or self.max_stamina(c) <= 0:
+            c.incapacitated = True
         c.damage_taken.append(damage)
         wil = c.gear.attributes.WIL
         has_active_holds = bool(c.holds) or c.reach_hold > 0 or bool(c.sustained)
@@ -223,42 +298,7 @@ class StateOps:
                         deferred.append(ev)
             deferred.append(UnshakenPreserved(c.id, kept_total, dropped_total))
             kept_by_unshaken = True
-        # Ready stamina and tokens together can't exceed the new maximum. By default the
-        # excess comes off ready stamina first, then ended holds, then live ones (exp/holds:
-        # an assumption); the tokens-first switch takes ended holds, live ones, then ready.
-        over = c.stamina + c.set_aside - self.max_stamina(c)
-        if over > 0:
-            tokens_first = self.rules.opportunity.wound_clamps_tokens_first()
-            if not tokens_first:
-                cut = min(over, c.stamina)
-                c.stamina -= cut
-                over -= cut
-            cut = min(over, c.parked)
-            c.parked -= cut
-            over -= cut
-            for target in sorted(c.holds, key=lambda t: -c.holds[t]):
-                cut = min(over, c.holds[target])
-                c.holds[target] -= cut
-                over -= cut
-            c.holds = {t: n for t, n in c.holds.items() if n > 0}
-            if c.reach_hold > 0 and over > 0:
-                cut = min(over, c.reach_hold)
-                c.reach_hold -= cut
-                over -= cut
-            # Sustained spells: clamping below a spell's full Sustain cost breaks the spell
-            # into parked stamina, which absorbs the remaining excess.
-            while over > 0 and c.sustained:
-                victim = c.sustained[-1]
-                ev = self._drop_sustain_raw(c, victim.id, "clamped", to_ready=False)
-                if ev is not None:
-                    deferred.append(ev)
-                cut = min(over, c.parked)
-                c.parked -= cut
-                over -= cut
-            if tokens_first:
-                cut = min(over, c.stamina)
-                c.stamina -= cut
-                over -= cut
+        deferred.extend(self._clamp_stamina_to_max(c))
         for dev in deferred:
             self._emit(dev)
         if (
@@ -274,38 +314,25 @@ class StateOps:
                 self.end_reach_hold(c, "injured")
             for s in list(c.sustained):
                 self.end_sustain(c, s.id, "injured", to_ready=False)
-        if not c.active and (c.holds or c.reach_hold > 0 or c.sustained):
-            for target in list(c.holds):
-                left = c.holds.pop(target)
-                c.parked += left
-                self._emit(HoldEnded(c.id, target, "holder_down", left))
-            if c.reach_hold > 0:
-                left = c.reach_hold
-                c.reach_hold = 0
-                c.parked += left
-                self._emit(HoldEnded(c.id, "*", "holder_down", left))
-            for s in list(c.sustained):
-                self.end_sustain(c, s.id, "holder_down", to_ready=False)
-        if was_active and not c.active:
-            # Release the Breath returns enemy holds directly to ready stamina; ally holds
-            # (Shield Wall) end into returning stamina when the held ally goes down.
-            for holder in self.state.combatants:
-                if holder is not c and c.id in holder.holds:
-                    if (
-                        holder.active
-                        and holder.team != c.team
-                        and "release_the_breath" in holder.profile.abilities
-                    ):
-                        amt = holder.holds.pop(c.id)
-                        holder.stamina += amt
-                        self._emit(HoldEnded(holder.id, c.id, "target_down_ready", 0))
-                        self._emit(HoldsReturned(holder.id, amt, holder.stamina))
-                    elif holder.team == c.team:
-                        self.end_hold(holder, c.id, "target_down")
+        self._on_downed(c, was_active=was_active)
         self._emit(Injured(c.id, damage, c.hp, c.dying.shock, c.stamina, c.status.value))
 
+    def collapse(self, c: CombatantState, reason: str = "voluntary") -> None:
+        """Last Stand / Unbroken (Packet 0.14.0): voluntarily fall incapacitated while <= 0 HP."""
+        if not c.active or c.hp > 0:
+            raise RulesError(f"{c.id} can't voluntarily fall incapacitated at {c.hp} HP")
+        c.incapacitated = True
+        self._on_downed(c, was_active=True)
+        self._emit(Collapsed(c.id, c.hp, reason))
+
     def dying_roll(self, c: CombatantState, total: int) -> None:
+        was_active = c.active
         c.dying = self.rules.dying.dying_roll(c.dying, total, hp_max=c.profile.hp_max)
+        if c.dying.hp <= c.incap_threshold or self.max_stamina(c) <= 0:
+            c.incapacitated = True
+        for dev in self._clamp_stamina_to_max(c):
+            self._emit(dev)
+        self._on_downed(c, was_active=was_active)
         self._emit(DyingRolled(c.id, total, c.dying.shock, c.status.value))
 
     def tend(self, helper: CombatantState, target: CombatantState, total: int) -> bool:

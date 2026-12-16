@@ -54,6 +54,7 @@ def best_block(
     limit: int | None = None,
     free_perfect: int = 0,
     block_extra: int = 0,
+    incap_hp: int = 0,
 ) -> BlockChoice:
     """ranged prices perfect blocks as against a ranged attack (blocks.ranged_flat); flat
     stops their escalation (the legacy Monk core); limit is a shot's aim limit; free_perfect
@@ -71,7 +72,9 @@ def best_block(
             blocks = Blocks(p, g)
             out = resolve(damage, crit_dice, defense, armor, blocks, rules, limit)
             cost = perfect_cost + g * graze  # == pricing.blocks(p, g, ...).total
-            choice = BlockChoice(blocks, cost, out.injury, out.injury >= hp, w * out.injury + cost)
+            choice = BlockChoice(
+                blocks, cost, out.injury, (hp - out.injury) <= incap_hp, w * out.injury + cost
+            )
             if best is None or choice.key() < best.key():
                 best = choice
             # Once everything is stopped and soaked, more grazes only cost more.

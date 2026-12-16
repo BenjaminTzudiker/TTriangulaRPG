@@ -80,6 +80,7 @@ from stamina_engine.grid.los import Cover, cover
 from stamina_engine.grid.threat import primary_melee_weapon, ranged_weapon_for, threatened_by
 from stamina_engine.model.derive import CombatProfile, LoadoutProfile, WeaponProfile, equipment_for
 from stamina_engine.model.equipment import EquipmentTable, load_table
+from stamina_engine.model.state import incap_hp_threshold, min_active_hp
 from stamina_engine.rules.components.defenses import V09Defenses
 from stamina_engine.rules.components.dying import DirectHPDying
 from stamina_engine.rules.components.movement import V09Movement
@@ -373,6 +374,25 @@ def _ability_details(
             ):
                 spent = True
                 status_note = "used"
+            elif raw in ("last_stand", "unbroken"):
+                wil = attrs.WIL
+                thresh = incap_hp_threshold(v.profile.abilities, wil)
+                stacked = (
+                    "last_stand" in v.profile.abilities and "unbroken" in v.profile.abilities
+                )
+                if wil <= 0:
+                    status_note = "WIL 0"
+                    lines.append(
+                        "Current threshold at WIL 0: 0 HP (no lowering until WIL >= 1)."
+                    )
+                else:
+                    other = "Unbroken" if raw == "last_stand" else "Last Stand"
+                    stack_tag = f", stacked with {other}" if stacked else ""
+                    status_note = f"down <= {thresh} HP"
+                    lines.append(
+                        f"Current incapacitation threshold: {thresh} HP "
+                        f"(WIL {wil}{stack_tag}) or 0 Max Stamina."
+                    )
             out.append(
                 {
                     "id": raw,
@@ -732,12 +752,30 @@ def combatant_explanations(
     else:
         hp_lines.append(f"Max HP: {v.profile.hp_max}")
     dying_rule = rules.dying
+    incap_thr = incap_hp_threshold(v.profile.abilities, attrs.WIL)
     if isinstance(dying_rule, DirectHPDying):
+        if incap_thr < 0:
+            has_ls = "last_stand" in v.profile.abilities
+            has_ub = "unbroken" in v.profile.abilities
+            src = (
+                "Last Stand + Unbroken"
+                if (has_ls and has_ub)
+                else ("Last Stand" if has_ls else "Unbroken")
+            )
+            hp_lines.append(
+                f"At {incap_thr} HP or below (or 0 Max Stamina): Incapacitated "
+                f"({src}, WIL {attrs.WIL}; optional to stay active at 0 to {incap_thr + 1} HP)"
+            )
+            hp_lines.append(
+                f"Below 0 HP: Dying; at −{v.profile.hp_max} HP (−Max HP): Dead"
+            )
+        else:
+            hp_lines.append(
+                f"At 0 HP or below: Incapacitated & Dying; at −{v.profile.hp_max} HP "
+                "(−Max HP): Dead"
+            )
         hp_lines.append(
-            f"At 0 HP or below: Incapacitated & Dying; at −{v.profile.hp_max} HP (−Max HP): Dead"
-        )
-        hp_lines.append(
-            f"Dying roll (end of turn): {dying_rule.roll_count}d{dying_rule.roll_size} + STR "
+            f"Dying roll (start of turn): {dying_rule.roll_count}d{dying_rule.roll_size} + STR "
             f"(lose 1 HP below {dying_rule.bleed_below} + (−HP); stabilize at "
             f"{dying_rule.stabilize_at} + (−HP)+)"
         )
@@ -750,17 +788,28 @@ def combatant_explanations(
         hp_lines.append("At 0 HP: Incapacitated (System Shock); at −10 HP or 10 Shock: Dead")
     else:
         hp_lines.append("At 0 HP or below: out of the fight")
-    hp_lines.append("Each HP lost reduces Max Stamina by 1 (floored at 0 HP)")
+    if res_rule.floors_hp_term():
+        hp_lines.append("Each HP lost reduces Max Stamina by 1 (floored at 0 HP)")
+    else:
+        hp_lines.append(
+            "Each HP lost reduces Max Stamina by 1 (even below 0 HP, floored at 0)"
+        )
 
     stam_lines: list[str] = []
     lost_cap = max(0, v.profile.stamina_max - v.max_stamina)
     if isinstance(res_rule, V09Resources):
         lvl_bonus = round_half_up(Fraction(v.profile.level, res_rule.stamina_level_div))
-        hp_term = max(v.hp, 0) if res_rule.floor_hp_term else v.hp
-        stam_lines.append(
-            f"Max Stamina: {res_rule.stamina_base} base + {hp_term} current HP + "
-            f"{lvl_bonus} (L{v.profile.level}) = {v.max_stamina}"
-        )
+        if res_rule.floor_hp_term:
+            hp_term = max(v.hp, 0)
+            stam_lines.append(
+                f"Max Stamina: {res_rule.stamina_base} base + {hp_term} current HP + "
+                f"{lvl_bonus} (L{v.profile.level}) = {v.max_stamina}"
+            )
+        else:
+            stam_lines.append(
+                f"Max Stamina: max(0, {res_rule.stamina_base} base + {v.hp} current HP + "
+                f"{lvl_bonus} (L{v.profile.level})) = {v.max_stamina}"
+            )
     else:
         stam_lines.append(f"Current Max Stamina: {v.max_stamina}")
     if lost_cap:
@@ -1319,6 +1368,7 @@ def combatant_card(
                 if (rules is not None and isinstance(rules.dying, DirectHPDying))
                 else -10
             ),
+            "incap_threshold": incap_hp_threshold(v.profile.abilities, g.attributes.WIL),
             "loadout": g.name,
             "loadouts": [lo.name for lo in v.profile.loadouts],
             "armor_name": g.armor_name,
@@ -1530,6 +1580,14 @@ def block_frontier(req: BlocksRequest, rules: RuleSet) -> list[dict[str, Any]]:
                 }
             )
         return rows
+    me = req.observation.me
+    min_hp = min_active_hp(
+        me.profile.abilities,
+        me.gear.attributes.WIL,
+        me.profile.level,
+        me.profile.hp_max,
+        rules,
+    )
     return [
         {
             "perfect": b.perfect,
@@ -1538,7 +1596,7 @@ def block_frontier(req: BlocksRequest, rules: RuleSet) -> list[dict[str, Any]]:
             "injury": injury,
             "stamina_after": req.stamina - cost,
             "hp_after": hp - injury,
-            "down": injury >= hp,
+            "down": (hp - injury) < min_hp,
         }
         for b, cost, injury in frontier
     ]

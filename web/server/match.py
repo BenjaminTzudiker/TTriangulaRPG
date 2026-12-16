@@ -764,6 +764,9 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
         hand_txt = "off-hand" if d.get("hand") == "off" else "main hand"
         return f"{d['who']} throws {d['weapon']} ({hand_txt} now empty)."
     if kind == "AbilityUsed":
+        if d.get("window") == "stay_up":
+            lbl = str(d["ability"]).replace("_", " ").title()
+            return f"{d['who']} stays active via {lbl}!"
         return f"{d['who']} uses {d['ability']} ({d['window']})."
     if kind == "ProneChanged":
         return f"{d['who']} drops prone." if d.get("prone") else f"{d['who']} stands up."
@@ -857,6 +860,8 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
             f"{d['who']} stays Unshaken (keeps {d['kept']} held stam, "
             f"drops {d['dropped']})."
         )
+    if kind == "Collapsed":
+        return f"{d['who']} falls incapacitated at {d['hp']} HP."
     if kind == "BattleEnded":
         win = d["winner"] or "Draw"
         return f"Battle over ({d['reason']}): winner {win} in {d['round']} rounds."
@@ -1602,7 +1607,11 @@ class Room:
                     view,
                     shock=c.dying.shock if battle.rules.dying.uses_shock() else None,
                     dying=c.dying.in_shock,
-                    stabilized=not c.dying.dead and c.hp <= 0 and not c.dying.in_shock,
+                    stabilized=(
+                        not c.dying.dead
+                        and not c.dying.in_shock
+                        and (c.hp < 0 or (c.hp == 0 and not c.active))
+                    ),
                     rules=battle.rules,
                     table=eq_table,
                     skip_next_recovery=c.skip_next_recovery,

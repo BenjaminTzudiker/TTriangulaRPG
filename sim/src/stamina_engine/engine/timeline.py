@@ -145,10 +145,20 @@ def take_turn(b: Battle, c: CombatantState) -> None:
         b.ops.start_turn(c)
         dying_dice = b.rules.dying.roll_dice()
         if c.dying.in_shock and dying_dice is not None:
+            was_active = c.active
+            old_hp = c.hp
             attrs = c.gear.attributes
             bonus = b.rules.dying.roll_bonus(attrs.STR, attrs.WIL)
             total = sum(roll(dying_dice, b.dice.dice("dying"))) + bonus
             b.ops.dying_roll(c, total)
+            if was_active and c.active and c.hp < old_hp:
+                from stamina_engine.abilities.candidates_tree import offer_stay_up
+
+                offer_stay_up(b, c)
+            if was_active and not c.active:
+                b.check_end()
+                if b.outcome is not None:
+                    return
         if c.active:
             if b.rules.resources.allows_spells():
                 from stamina_engine.engine.procedures.magic import trigger_spirit_guardians

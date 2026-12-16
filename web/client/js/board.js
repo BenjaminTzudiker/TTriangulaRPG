@@ -444,6 +444,9 @@ export class TacticalBoard {
       } else if (k === "UnshakenPreserved" && ev.kept > 0) {
         const u = byId.get(ev.who);
         if (u) this._enqueueFloat(ev.who, this._unitPos(u), `UNSHAKEN (${ev.kept}s)`, "#f5c35e");
+      } else if (k === "Collapsed") {
+        const u = byId.get(ev.who);
+        if (u) this._enqueueFloat(ev.who, this._unitPos(u), "INCAPACITATED", "#e85454");
       } else if (k === "ProneChanged") {
         const u = byId.get(ev.who);
         if (u) {
@@ -2445,18 +2448,21 @@ export class TacticalBoard {
         ctx.fillText(badgeTxt, bx, by + 0.5);
       }
 
-      // Prone or Downed condition badge at top-left of token
-      if (this.tile >= 24 && ((active && u.prone) || u.status === "incapacitated")) {
+      // Prone, active Dying/Stabilized (Last Stand/Unbroken), or Downed badge at top-left
+      if (
+        this.tile >= 24 &&
+        ((active && (u.prone || u.dying || u.stabilized)) || u.status === "incapacitated")
+      ) {
         const px = c.x - r * 0.72;
         const py = c.y - r * 0.72;
-        const badgeText = active
-          ? "PRN"
-          : u.dying
+        const badgeText = u.dying
           ? "DYN"
+          : active && u.prone
+          ? "PRN"
           : u.hp < 0
           ? "STB"
           : "INC";
-        const badgeFill = active ? "#c77d1a" : u.dying ? "#c0392b" : "#2c7a7b";
+        const badgeFill = u.dying ? "#c0392b" : active && u.prone ? "#c77d1a" : "#2c7a7b";
         ctx.fillStyle = badgeFill;
         ctx.strokeStyle = "#0c1016";
         ctx.lineWidth = 1.4;
@@ -2624,13 +2630,13 @@ export class TacticalBoard {
         }
 
         // Stamina bar scaled to full-HP max stamina, with spend preview & injured-cap zone.
-        // At 0 HP or lower, mark the entire stamina bar as injured capacity.
+        // Active Last Stand / Unbroken combatants at <= 0 HP still show their remaining Max Stamina.
         const sy = by + barH + 1;
         ctx.fillStyle = "rgba(0,0,0,0.8)";
         ctx.fillRect(bx, sy, bw, barH);
         const sFull = Math.max(1, u.stamina_max_full || u.stamina_max);
         const sCurMax = Math.max(0, Math.min(sFull, u.stamina_max));
-        const downByHp = u.hp <= 0;
+        const downByHp = !active || sCurMax <= 0;
         if (downByHp) {
           ctx.fillStyle = "#7a1f2b";
           ctx.fillRect(bx, sy, bw, barH);

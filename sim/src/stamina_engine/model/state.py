@@ -1,13 +1,37 @@
 """Battle state. Only engine/stateops.py writes it; everything else reads it."""
 
 import copy
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from stamina_engine.grid.battlefield import Cell
 from stamina_engine.model.derive import CombatProfile, LoadoutProfile
 from stamina_engine.rules.components.dying import DyingState
 from stamina_engine.rules.pricing import Trackers
+
+if TYPE_CHECKING:
+    from stamina_engine.rules.ruleset import RuleSet
+
+
+def incap_hp_threshold(abilities: Collection[str], wil: int) -> int:
+    """HP at or below which a creature is incapacitated (normally 0; lowered by Will for each
+    of Last Stand and Unbroken owned, stacking; Packet: Abilities)."""
+    count = int("last_stand" in abilities) + int("unbroken" in abilities)
+    return -max(0, wil) * count
+
+
+def min_active_hp(
+    abilities: Collection[str], wil: int, level: int, hp_max: int, rules: "RuleSet"
+) -> int:
+    """Lowest HP at which a creature can stay active (above incap threshold, above -hp_max,
+    and with max stamina >= 1; Packet: Abilities, Stamina)."""
+    thresh = incap_hp_threshold(abilities, wil)
+    lowest = max(thresh + 1, 1 - hp_max)
+    if not rules.resources.floors_hp_term():
+        lowest = max(lowest, 1 - rules.resources.max_stamina(0, level))
+    return lowest
 
 
 class Status(Enum):
@@ -121,10 +145,15 @@ class CombatantState:
     aura_prot_used_round: bool = False  # Aura of Protection: -2 first incoming dmg/round used
     spirit_guardians_hit_turn: set[str] = field(default_factory=set)  # SG sustain IDs hit this turn
     conjuration_opp_used: bool = False  # Conjuration Specialist: used between turns
+    incapacitated: bool = False  # True once downed at/below threshold, 0 max stam, or collapsed
 
     @property
     def hp(self) -> int:
         return self.dying.hp
+
+    @property
+    def incap_threshold(self) -> int:
+        return incap_hp_threshold(self.profile.abilities, self.gear.attributes.WIL)
 
     @property
     def status(self) -> Status:
@@ -132,7 +161,7 @@ class CombatantState:
             return Status(self.out)
         if self.dying.dead:
             return Status.DEAD
-        if self.dying.hp <= 0:
+        if self.incapacitated or self.dying.hp <= self.incap_threshold:
             return Status.INCAPACITATED
         return Status.ACTIVE
 

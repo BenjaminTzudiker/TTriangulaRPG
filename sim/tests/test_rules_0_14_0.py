@@ -8,6 +8,7 @@ from stamina_engine.abilities.tree import tree_schema
 from stamina_engine.agents.decisions import (
     Attack,
     AttackBarrier,
+    Avoid,
     CastSpell,
     DropSustain,
     EndTurn,
@@ -15,6 +16,7 @@ from stamina_engine.agents.decisions import (
     Holds,
     Move,
     OATake,
+    Pass,
     SustainKeep,
     UnshakenKeep,
     UseAbility,
@@ -29,9 +31,12 @@ from stamina_engine.engine.events import (
     BarrierCreated,
     BarrierDamaged,
     BarrierDestroyed,
+    Collapsed,
     Drew,
+    DyingRolled,
     EscalationAdded,
     ForcedMoved,
+    Injured,
     MentalResolved,
     OpportunityDeclared,
     SpellDeclared,
@@ -50,7 +55,9 @@ from stamina_engine.model.build import (
 )
 from stamina_engine.model.derive import CombatProfile, derive, equipment_for
 from stamina_engine.model.equipment import load_table
-from stamina_engine.rules.exchange import Blocks
+from stamina_engine.model.state import Status, incap_hp_threshold, min_active_hp
+from stamina_engine.rules.exchange import Blocks, resolve
+from stamina_engine.rules.pricing import Quote, Track
 from stamina_engine.rules.ruleset import RuleSet, preset
 from stamina_engine.spells.catalog import (
     ACTIVE_SPELLS_V0_14_0,
@@ -230,14 +237,25 @@ def test_six_tier_shifts_and_martial_artist_v0_14_0() -> None:
     assert p.main.unarmed.damage.flat == 4  # 1 base + max(STR=1, FIN=3)
     assert p.main.unarmed_oa_free is True
 
-    # Barbarian: Brawler at T2 unlock, Tear Free at T3, Cornered at T4.
+    # Barbarian: Brawler at T2 unlock, Tear Free at T3, Unbroken at T4, Cornered at T5.
+    barb_bad = Build(
+        "b_bad",
+        level=20,
+        attributes=Attributes(STR=3, AGI=2),
+        loadouts=(("main", Loadout(armor="light")),),
+        cores=("barbarian",),
+        abilities=("brawler", "tear_free", "cornered"),  # missing T4 unlock (unbroken)
+    )
+    with pytest.raises(ConfigError, match="Unbroken"):
+        validate(barb_bad, RULES, TABLE)
+
     barb_ok = Build(
         "b_ok",
         level=20,
         attributes=Attributes(STR=3, AGI=2),
         loadouts=(("main", Loadout(armor="light")),),
         cores=("barbarian",),
-        abilities=("brawler", "tear_free", "cornered"),
+        abilities=("brawler", "tear_free", "unbroken", "cornered"),
     )
     validate(barb_ok, RULES, TABLE)
 
@@ -1082,3 +1100,358 @@ def test_v0_14_0_spell_catalog_shelving_and_wrath_prereq() -> None:
     ids_all = {a["id"] for a in schema_all["abilities"]}  # type: ignore[index]
     assert ids_14.isdisjoint(SHELVED_CATEGORIES_V0_14_0)
     assert SHELVED_CATEGORIES_V0_14_0.issubset(ids_all)
+
+
+# --- 6. Unfloored Negative-HP Max Stamina, Last Stand & Unbroken ---------------------
+
+
+def test_unfloored_negative_hp_max_stamina_and_thresholds() -> None:
+    """In v0.14.0, Max Stamina drops 1 per HP lost even below 0 HP (floored at 0);
+    pre-0.14.0 presets keep floor_hp_term=True for parity."""
+    v13 = preset("v0.13.5")
+    assert v13.resources.floors_hp_term() is True
+    assert RULES.resources.floors_hp_term() is False
+
+    # Level 1 (lvl_bonus=0): 4 + hp
+    assert RULES.resources.max_stamina(hp=0, level=1) == 4
+    assert RULES.resources.max_stamina(hp=-1, level=1) == 3
+    assert RULES.resources.max_stamina(hp=-3, level=1) == 1
+    assert RULES.resources.max_stamina(hp=-4, level=1) == 0
+    assert RULES.resources.max_stamina(hp=-9, level=1) == 0
+    # Level 20 (lvl_bonus=4): 4 + hp + 4 = 8 + hp
+    assert RULES.resources.max_stamina(hp=-5, level=20) == 3
+    assert RULES.resources.max_stamina(hp=-8, level=20) == 0
+    # Pre-0.14.0 floored hp at 0:
+    assert v13.resources.max_stamina(hp=-3, level=1) == 4
+
+    # Incapacitation threshold & min_active_hp math (including WIL 0, stacking, max stam 0):
+    assert incap_hp_threshold((), wil=4) == 0
+    assert incap_hp_threshold(("last_stand",), wil=0) == 0
+    assert incap_hp_threshold(("last_stand",), wil=3) == -3
+    assert incap_hp_threshold(("unbroken",), wil=3) == -3
+    assert incap_hp_threshold(("last_stand", "unbroken"), wil=3) == -6
+
+    # Level 1 (max_stam=0 at -4 HP) with WIL 5 Unbroken -> still incapacitated at -4 HP!
+    assert min_active_hp(("unbroken",), wil=5, level=1, hp_max=10, rules=RULES) == -3
+    # Level 20 (max_stam=0 at -8 HP) with WIL 3 stacked (-6 thresh) -> min_active = -5 HP!
+    assert (
+        min_active_hp(("last_stand", "unbroken"), wil=3, level=20, hp_max=12, rules=RULES) == -5
+    )
+
+
+def test_last_stand_stay_active_dying_stabilize_and_voluntary_collapse() -> None:
+    """A Fighter with Last Stand & WIL 3 injured to <= 0 HP may stay active, keep taking
+    turns with reduced Max Stamina while rolling Dying/stabilization, or voluntarily collapse."""
+    ftr_p = _profile(
+        "ftr",
+        level=20,  # level_bonus = 4, base HP = 10 -> Max Stamina = 8 + hp
+        attrs=Attributes(STR=0, AGI=0, FIN=0, WIL=3),
+        cores=("fighter",),
+        abilities=("battle_ready", "stand_your_ground", "last_stand"),
+        loadout=Loadout(weapon="longsword", grip="one", armor="none"),
+    )
+    foe_p = _profile(
+        "foe",
+        level=20,
+        attrs=Attributes(STR=0, AGI=6, FIN=2, CUN=6),  # wins initiative reliably
+        cores=("fighter",),
+        loadout=Loadout(weapon="dagger", grip="one", armor="none"),  # 1d4+1 -> 2..5 dmg
+    )
+
+    class _CollapseWhenDown(ListedAgent):
+        def turn_command(self, request):  # type: ignore[no-untyped-def]
+            if any(o.name == "fall_incapacitated" for o in request.abilities):
+                return UseAbility("fall_incapacitated")
+            return EndTurn()
+
+    found_stay = False
+    for seed in range(1, 40):
+        ftr_agent = _CollapseWhenDown(
+            block_answers=[Blocks(0, 0)],
+            uses=[UseAbility("last_stand")],
+        )
+        foe_agent = ListedAgent(turns=[Attack("FT"), EndTurn()], commit=[1])
+        b = Battle(
+            RULES,
+            [
+                Entrant("FO", "B", foe_p, foe_agent, pos=(5, 4)),
+                Entrant("FT", "A", ftr_p, ftr_agent, pos=(6, 4)),
+            ],
+            Streams(seed),
+            seed=seed,
+            round_cap=2,
+            check=True,
+            field=OPEN_MAP,
+        )
+        ft = b.state.get("FT")
+        b.ops.injure(ft, ft.hp - 8)  # start at 8 HP so 8..10 dagger damage lands in [-2, 0] HP
+        res = b.run()
+        inj = [e for e in res.log if isinstance(e, Injured) and e.who == "FT"]
+        if (
+            len(inj) >= 2
+            and -2 <= inj[1].hp_after <= 0
+            and inj[1].status_after == Status.ACTIVE.value
+        ):
+            found_stay = True
+            # Verify Max Stamina dropped by 1 per HP lost even below 0:
+            expected_cap = RULES.resources.max_stamina(inj[1].hp_after, 20)
+            assert inj[1].stamina_after <= expected_cap
+            # Verify FT stayed active and voluntarily collapsed on turn via fall_incapacitated
+            cols = [e for e in res.log if isinstance(e, Collapsed) and e.who == "FT"]
+            assert len(cols) == 1
+            assert cols[0].reason == "voluntary"
+            assert res.winner == "B"
+            # Verify Passing stay_up on the exact same seed collapses immediately on the hit!
+            ftr_pass = ListedAgent(
+                turns=[EndTurn(), EndTurn()],
+                block_answers=[Blocks(0, 0)],
+                uses=[Pass()],
+            )
+            foe_pass = ListedAgent(turns=[Attack("FT"), EndTurn()], commit=[1])
+            b_pass = Battle(
+                RULES,
+                [
+                    Entrant("FO", "B", foe_p, foe_pass, pos=(5, 4)),
+                    Entrant("FT", "A", ftr_p, ftr_pass, pos=(6, 4)),
+                ],
+                Streams(seed),
+                seed=seed,
+                round_cap=2,
+                check=True,
+                field=OPEN_MAP,
+            )
+            ft_p = b_pass.state.get("FT")
+            b_pass.ops.injure(ft_p, ft_p.hp - 8)
+            res_pass = b_pass.run()
+            cols_pass = [e for e in res_pass.log if isinstance(e, Collapsed) and e.who == "FT"]
+            assert len(cols_pass) == 1
+            assert res_pass.winner == "B"
+            # No turn taken after collapsing on the hit:
+            assert not any(isinstance(e, DyingRolled) for e in res_pass.log)
+            break
+    assert found_stay, "Expected a seed where dagger hit drops FT from 2 HP into [-2, 0] HP"
+
+
+def test_last_stand_and_unbroken_stack_dying_roll_stabilize_and_max_stamina_zero() -> None:
+    """Verify stacking (-2*WIL), dying rolls + stabilization while active below 0 HP,
+    and automatic incapacitation when Max Stamina hits 0 even above -WIL."""
+    # 1) Stacking Last Stand + Unbroken (WIL 3 -> -6 threshold, min active -5 HP at L20).
+    # Also test active dying roll stabilization at -4 HP!
+    tank_p = _profile(
+        "tank",
+        level=20,
+        attrs=Attributes(STR=6, WIL=3),  # STR 6 -> +6 dying roll, high stabilize odds
+        cores=("fighter", "barbarian"),
+        abilities=(
+            "battle_ready",
+            "stand_your_ground",
+            "last_stand",
+            "brawler",
+            "tear_free",
+            "unbroken",
+        ),
+        loadout=Loadout(armor="none"),
+    )
+    dummy_p = _profile("dum", level=20, attrs=Attributes(STR=0), cores=("fighter",))
+
+    stabilized_active = False
+    for seed in range(1, 50):
+        tank_agent = ListedAgent(
+            turns=[EndTurn(), EndTurn()],
+            uses=[UseAbility("last_stand"), UseAbility("last_stand")],
+        )
+        dummy_agent = ListedAgent(turns=[EndTurn(), EndTurn()])
+        b = Battle(
+            RULES,
+            [
+                Entrant("TK", "A", tank_p, tank_agent, pos=(5, 4)),
+                Entrant("DU", "B", dummy_p, dummy_agent, pos=(8, 4)),
+            ],
+            Streams(seed),
+            seed=seed,
+            round_cap=2,
+            check=True,
+            field=OPEN_MAP,
+        )
+        # Put TK at -4 HP (only active because Last Stand + Unbroken stacked to -6!)
+        tk = b.state.get("TK")
+        assert tk.incap_threshold == -6
+        b.ops.injure(tk, tk.hp + 4)  # brings hp to -4, sets in_shock=True, stays ACTIVE!
+        assert tk.hp == -4
+        assert tk.status == Status.ACTIVE
+        assert tk.dying.in_shock is True
+        assert tk.stamina == RULES.resources.max_stamina(-4, 20)  # 4 + (-4) + 4 = 4
+        res = b.run()
+        rolls = [e for e in res.log if isinstance(e, DyingRolled) and e.who == "TK"]
+        if rolls and rolls[0].total >= 17 + 4:
+            # Stabilized while remaining ACTIVE!
+            assert tk.dying.in_shock is False
+            assert tk.status == Status.ACTIVE
+            stabilized_active = True
+            break
+    assert stabilized_active, "Expected TK to roll >= 21 and stabilize while remaining ACTIVE"
+
+    # 2) Max Stamina == 0 forces incapacitation even when HP > incap_threshold!
+    low_lvl_p = _profile(
+        "low",
+        level=1,  # Max Stamina = max(0, 4 + hp) -> hits 0 at -4 HP
+        attrs=Attributes(WIL=6),  # Unbroken threshold = -6 HP
+        cores=("barbarian",),
+        abilities=("brawler", "tear_free", "unbroken"),
+        loadout=Loadout(armor="none"),
+    )
+    b2 = Battle(
+        RULES,
+        [
+            Entrant("LO", "A", low_lvl_p, ListedAgent(), pos=(5, 4)),
+            Entrant("DU", "B", dummy_p, ListedAgent(), pos=(8, 4)),
+        ],
+        Streams(1),
+        seed=1,
+        round_cap=1,
+        check=True,
+        field=OPEN_MAP,
+    )
+    lo = b2.state.get("LO")
+    assert lo.incap_threshold == -6
+    b2.ops.injure(lo, lo.hp + 3)  # HP = -3 -> Max Stamina = 1 -> still ACTIVE
+    assert lo.hp == -3
+    assert lo.status == Status.ACTIVE
+    b2.ops.injure(lo, 1)  # HP = -4 -> Max Stamina = 0 -> forced INCAPACITATED despite -4 > -6!
+    assert lo.hp == -4
+    assert lo.stamina == 0
+    assert lo.status == Status.INCAPACITATED
+
+
+def test_tear_free_into_negative_hp_with_unbroken_and_unshaken_with_last_stand() -> None:
+    """Tear Free may spend HP down to min_active_hp (below 0 HP with Unbroken), triggers Dying,
+    and rejects spending HP that would incapacitate; Unshaken preserves holds when Last Stand
+    keeps a Fighter active at <= 0 HP."""
+    # 1) Tear Free into negative HP with Unbroken (L20, STR 3, WIL 3 -> threshold -3, min_active -2)
+    barb_p = _profile(
+        "barb",
+        level=20,
+        attrs=Attributes(STR=3, AGI=2, WIL=3),
+        cores=("barbarian",),
+        abilities=("brawler", "tear_free", "unbroken"),
+        loadout=Loadout(armor="none"),
+    )
+    foe_p = _profile(
+        "foe",
+        level=20,
+        attrs=Attributes(STR=2),
+        cores=("fighter",),
+        loadout=Loadout(weapon="longsword", grip="one", armor="none"),
+    )
+    # Paying 1 HP covers up to STR=3 stamina -> drops Barb to -1 HP (legal with Unbroken WIL 3,
+    # entering Dying while remaining active!). Paying 3 HP would drop to -3 HP (incap, illegal).
+    barb_agent = ListedAgent(
+        turns=[Move(((7, 4),)), EndTurn()],
+        avoids=[Avoid(enemies=("FO",), hp_pay=1)],
+        uses=[UseAbility("unbroken")],
+    )
+    foe_agent = ListedAgent(turns=[EndTurn()], hold_answers=[Holds({"BA": 2})])
+    b = Battle(
+        RULES,
+        [
+            Entrant("BA", "A", barb_p, barb_agent, pos=(6, 4)),
+            Entrant("FO", "B", foe_p, foe_agent, pos=(5, 4)),
+        ],
+        Streams(11),
+        seed=11,
+        round_cap=1,
+        check=True,
+        field=OPEN_MAP,
+    )
+    ba = b.state.get("BA")
+    fo = b.state.get("FO")
+    b.ops.place(ba, (6, 4))
+    b.ops.place(fo, (5, 4))
+    # Bring BA to 0 HP (still active via Unbroken), 0 stamina, and give FO a 2-stam hold on BA.
+    b.ops.injure(ba, ba.hp)  # HP = 0, still ACTIVE
+    assert ba.hp == 0 and ba.status == Status.ACTIVE
+    b.ops.spend(ba, Quote((ba.stamina,), Track.NONE), "test")
+    b.ops.set_hold(fo, "BA", 2)
+    # Run BA's turn directly (move away, Tear Free paying 1 HP -> HP = -1, Dying, ACTIVE!):
+    from stamina_engine.engine.timeline import take_turn
+
+    take_turn(b, ba)
+    assert ba.pos == (7, 4)
+    assert ba.hp == -1
+    assert ba.status == Status.ACTIVE
+    assert ba.dying.in_shock is True
+
+    # Paying HP that would incapacitate (from -2 HP paying 1 HP -> -3 HP == threshold) is rejected!
+    from stamina_engine.core.errors import RulesError
+
+    bad_agent = ListedAgent(
+        turns=[Move(((7, 4),)), EndTurn()],
+        avoids=[Avoid(enemies=("FO",), hp_pay=1)],
+    )
+    b_bad = Battle(
+        RULES,
+        [
+            Entrant("BA", "A", barb_p, bad_agent, pos=(6, 4)),
+            Entrant("FO", "B", foe_p, ListedAgent(), pos=(5, 4)),
+        ],
+        Streams(12),
+        seed=12,
+        round_cap=1,
+        check=True,
+        field=OPEN_MAP,
+    )
+    ba_bad = b_bad.state.get("BA")
+    fo_bad = b_bad.state.get("FO")
+    b_bad.ops.place(ba_bad, (6, 4))
+    b_bad.ops.place(fo_bad, (5, 4))
+    b_bad.ops.injure(ba_bad, ba_bad.hp + 2)  # HP = -2 == min_active_hp -> max_hp_pay == 0
+    b_bad.ops.dying_roll(ba_bad, 30)  # stabilize so start-of-turn dying roll doesn't collapse first
+    b_bad.ops.set_hold(fo_bad, "BA", 2)  # 6 ready stam -> AvoidOA prompted, but hp_pay=1 illegal
+    with pytest.raises(RulesError):
+        take_turn(b_bad, ba_bad)
+
+    # 2) Unshaken preserves held stamina when Last Stand keeps Fighter upright at 0 HP!
+    ftr_p = _profile(
+        "ftr_unsh",
+        level=20,
+        attrs=Attributes(STR=0, WIL=3),
+        cores=("fighter",),
+        abilities=("battle_ready", "stand_your_ground", "unshaken", "last_stand"),
+        loadout=Loadout(weapon="longsword", grip="one", armor="none"),
+    )
+    ftr_agent = ListedAgent(
+        turns=[EndTurn()],
+        block_answers=[Blocks(0, 0)],
+        unshaken_keeps=[UnshakenKeep(holds={"FO": 3})],
+        uses=[UseAbility("last_stand")],
+    )
+    b3 = Battle(
+        RULES,
+        [
+            Entrant("FT", "A", ftr_p, ftr_agent, pos=(6, 4)),
+            Entrant("FO", "B", foe_p, ListedAgent(), pos=(5, 4)),
+        ],
+        Streams(5),
+        seed=5,
+        round_cap=1,
+        check=True,
+        field=OPEN_MAP,
+    )
+    ft = b3.state.get("FT")
+    fo3 = b3.state.get("FO")
+    b3.ops.place(ft, (6, 4))
+    b3.ops.place(fo3, (5, 4))
+    # Set FT to 3 HP (Max Stamina = 11), spend 3 stam, and hold 3 on FO (5 ready + 3 held = 8).
+    # Then deal 3 HP injury -> 0 HP (Max Stamina = 8, so no cap overflow).
+    # 3 > odd(WIL=3)=2 resilience, so reworked Unshaken triggers; since Last Stand keeps FT active
+    # at 0 HP (min_active_hp = -2), Unshaken MUST keep the 3-stamina hold!
+    b3.ops.injure(ft, ft.hp - 3)
+    b3.ops.spend(ft, Quote((3,), Track.NONE), "test")
+    b3.ops.set_hold(ft, "FO", 3)
+    from stamina_engine.engine.procedures.melee import lose_hp
+
+    lose_hp(b3, ft, resolve(3, 0, 3, 0, Blocks(0, 0), RULES))
+    assert ft.hp == 0
+    assert ft.status == Status.ACTIVE
+    assert ft.holds.get("FO", 0) == 3
+    assert any(isinstance(e, UnshakenPreserved) and e.who == "FT" and e.kept == 3 for e in b3.log)

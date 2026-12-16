@@ -588,8 +588,8 @@ class AvoidOA:
     stamina: int
     affordable: int  # how many subsets of enemies it can pay for (F11)
     extras: tuple[int, ...] = ()  # the hold rule: tokens each enemy holds on the mover
-    tear_free_str: int = 0  # Tear Free (Barbarian T2): each 1 HP covers up to STR stamina
-    max_hp_pay: int = 0  # max HP spendable (hp - 1, cannot go below 1 HP)
+    tear_free_str: int = 0  # Tear Free (Barbarian T3): each 1 HP covers up to STR stamina
+    max_hp_pay: int = 0  # max HP spendable without incapacitating yourself
 
     @property
     def option_count(self) -> int:

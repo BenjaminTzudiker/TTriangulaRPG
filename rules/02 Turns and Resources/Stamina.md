@@ -16,9 +16,9 @@ At any moment, each point of stamina you have is in one of three states (plus st
 
 **Visibility:** for now, stamina is public—everyone at the table can see each creature's ready, held and returning stamina (see [[Open Questions]]).
 
-**Maximum Stamina = 4 + current HP + round(Level / 5)**
+**Maximum Stamina = max(0, 4 + current HP + round(Level / 5))**
 
-Below 0 HP, the HP term stops at **0** (`4 + max(0, current HP) + round(Level / 5)`). While [[Conditions and Control Effects#Incapacitated|incapacitated]], you can't spend or recover stamina.
+Maximum stamina continues to drop by 1 for each HP lost even below 0 HP, floored at **0**. While [[Conditions and Control Effects#Incapacitated|incapacitated]], you can't spend or recover stamina.
 
 Levels run from 0 to 99 (see [[Character Advancement]]). Characters start at level 1, where both level bonuses in this note are 0.
 

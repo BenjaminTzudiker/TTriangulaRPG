@@ -57,6 +57,9 @@ const ABILITY_NOTES = {
   guarded_mind: "+1 Mental Armor (CUN 3)",
   arcane_shield: "+2 MD/RD vs this attack",
   spellbreak: "+2 Def to all targets (Range 6)",
+  last_stand: "stay active down to −WIL + 1 HP (if Max Stamina > 0)",
+  unbroken: "stay active down to −WIL + 1 HP (if Max Stamina > 0)",
+  fall_incapacitated: "voluntarily fall incapacitated now (0s, not an action)",
 };
 
 function esc(s) {
@@ -447,10 +450,11 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
       }
 
       // Scale Stamina bar against full-HP max stamina so injured capacity stays visually red-hatched!
-      // When at 0 HP or lower, mark the entire stamina bar as injured capacity.
+      // When incapacitated/dead (or 0 max stamina), mark the entire stamina bar as injured capacity.
+      // Active Last Stand / Unbroken combatants at <= 0 HP still show their remaining Max Stamina.
       const sFull = Math.max(1, u.stamina_max_full || u.stamina_max);
       const sCurMax = Math.max(0, Math.min(sFull, u.stamina_max));
-      const downByHp = u.hp <= 0;
+      const downByHp = u.status !== "active" || sCurMax <= 0;
       const lostCap = downByHp ? sFull : Math.max(0, sFull - sCurMax);
       const sustainTotal = u.sustain_total || (u.sustained || []).reduce((a, s) => a + (s.sustain_cost || 0), 0);
       const heldTotal =
@@ -594,6 +598,10 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
         statusMarkers.push(
           `<span class="status-pill status-stable has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="hp">${u.hp < 0 ? "✚ DOWN · STABILIZED" : "✚ DOWN · 0 HP"}</span>`
         );
+      } else if (u.status === "active" && u.stabilized) {
+        statusMarkers.push(
+          `<span class="status-pill status-stable has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="hp">✚ STABILIZED (ACTIVE)</span>`
+        );
       }
 
       const abilityCards = u.ability_cards || [];
@@ -685,16 +693,18 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
       const statusBadge =
         u.status === "dead"
           ? `<span class="badge badge-danger">DEAD</span>`
-          : u.dying
-          ? `<span class="badge badge-danger">DYING</span>`
           : u.status === "incapacitated"
-          ? `<span class="badge badge-stable">${u.hp < 0 ? "STABILIZED" : "INCAP"}</span>`
+          ? u.dying
+            ? `<span class="badge badge-danger">DYING</span>`
+            : `<span class="badge badge-stable">${u.hp < 0 ? "STABILIZED" : "INCAP"}</span>`
           : u.status !== "active"
           ? `<span class="badge badge-danger">${esc(u.status)}</span>`
           : isTurn && !isPriority
           ? `<span class="badge badge-teal">TURN</span>`
           : isPriority
           ? `<span class="badge badge-accent">ACTING</span>`
+          : u.dying
+          ? `<span class="badge badge-danger">DYING</span>`
           : "";
       const ownerBadge =
         own?.kind === "mine"
@@ -793,7 +803,7 @@ export function renderCombatLog(snap, compact, logEl) {
       let cls = "log-line";
       if (e.event === "RoundStarted") cls += " round";
       else if (e.event === "TurnStarted") cls += " turn";
-      else if (e.event === "Injured" || (e.event === "AttackResolved" && e.injury > 0) || e.event === "BarrierDestroyed") cls += " injury";
+      else if (e.event === "Injured" || (e.event === "AttackResolved" && e.injury > 0) || e.event === "BarrierDestroyed" || e.event === "Collapsed") cls += " injury";
       else if (e.event === "AttackRolled" || e.event === "MentalRolled") cls += " roll";
       else if (e.event.startsWith("Hold") || e.event === "UnshakenPreserved") cls += " hold";
       else if (e.event.startsWith("Spell") || e.event === "MentalResolved" || e.event.startsWith("Barrier")) cls += " spell";
@@ -1233,8 +1243,11 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions, snap) {
 
   const abilButtons = (f.abilities || []).map((a) => {
     const note = ABILITY_NOTES[a.name] ? ` — ${ABILITY_NOTES[a.name]}` : "";
+    const isCollapse = a.name === "fall_incapacitated";
     const costTxt = a.name === "second_wind" ? `${a.quote.total}s · +1 esc` : `${a.quote.total}s`;
-    return `<button class="btn btn-sm btn-teal" data-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${costTxt}) <kbd>U</kbd></button>`;
+    const cls = isCollapse ? "btn btn-sm btn-ghost" : "btn btn-sm btn-teal";
+    const kbd = isCollapse ? "" : " <kbd>U</kbd>";
+    return `<button class="${cls}" data-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${costTxt})${kbd}</button>`;
   });
 
   const helpButtons = (f.help_targets || []).map(
@@ -2191,8 +2204,11 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
     );
     const abils = (f.abilities || []).map((a) => {
       const note = ABILITY_NOTES[a.name] ? ` — ${ABILITY_NOTES[a.name]}` : "";
+      const isCollapse = a.name === "fall_incapacitated";
       const costTxt = a.name === "second_wind" ? `${a.quote.total}s · +1 esc` : `${a.quote.total}s`;
-      return `<button class="btn btn-sm btn-teal" data-dash-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${costTxt}) <kbd>U</kbd></button>`;
+      const cls = isCollapse ? "btn btn-sm btn-ghost" : "btn btn-sm btn-teal";
+      const kbd = isCollapse ? "" : " <kbd>U</kbd>";
+      return `<button class="${cls}" data-dash-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${costTxt})${kbd}</button>`;
     });
     const dashHints = req.hints || {};
     const atks = (f.targets || []).map((t) => {
@@ -2475,8 +2491,11 @@ function _renderOffTurnDeck(deck, req, f, hints, ui, squad, actions) {
   );
   const abils = (f.abilities || []).map((a) => {
     const note = ABILITY_NOTES[a.name] ? ` — ${ABILITY_NOTES[a.name]}` : "";
+    const isCollapse = a.name === "fall_incapacitated";
     const costTxt = a.name === "second_wind" ? `${a.quote.total}s · +1 esc` : `${a.quote.total}s`;
-    return `<button class="btn btn-sm btn-teal" data-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${costTxt}) <kbd>U</kbd></button>`;
+    const cls = isCollapse ? "btn btn-sm btn-ghost" : "btn btn-sm btn-teal";
+    const kbd = isCollapse ? "" : " <kbd>U</kbd>";
+    return `<button class="${cls}" data-act="ability" data-name="${esc(a.name)}" data-preview-stam="${a.quote.total}" title="${esc(abilLabel(a.name) + note)}">${esc(abilLabel(a.name))} (${costTxt})${kbd}</button>`;
   });
   const atks = (f.targets || []).map((t) => {
     const minCost = hints.attack_quotes?.[t]?.[0]?.total || 0;
@@ -2689,7 +2708,7 @@ function _renderAvoidDeck(deck, req, f, hints, ui, actions) {
   const incStam = Math.max(0, selectedCost - incHp * tfStr);
   const tfHtml =
     tfStr > 0 && maxHp > 0
-      ? `<div class="stepper-box" title="Tear Free: each 1 HP covers up to ${tfStr} stamina (ends your holds; min 1 HP)">
+      ? `<div class="stepper-box" title="Tear Free: each 1 HP covers up to ${tfStr} stamina (ends your holds; cannot incapacitate you)">
           <span>Tear Free HP (1HP=${tfStr}s):</span>
           <button class="btn btn-sm" id="tf-hp-dec" data-preview-stam="${decStam}" data-preview-hp="${decHp}" ${hpPay <= 0 ? "disabled" : ""}>−</button>
           <strong>${hpPay}</strong>
@@ -2971,6 +2990,7 @@ function _renderAbilityDeck(deck, req, f, hints, actions) {
   const facts = Object.entries(fMap)
     .map(([k, v]) => `${k}: ${v}`)
     .join(" · ");
+  const isStayUp = f.window === "stay_up";
   const titleTxt =
     f.window === "shield_wall"
       ? `Shield Wall · ${req.who} protecting ${fMap.ally || "ally"} (Def ${fMap.defense ?? "?"}, ${fMap.damage ?? "?"} dmg)`
@@ -2980,25 +3000,33 @@ function _renderAbilityDeck(deck, req, f, hints, actions) {
       ? `Arcane Shield · ${req.who} shielding ${fMap.target || req.who} (+2 ${fMap.use_melee ? "MD" : "RD"} vs ${fMap.damage ?? "?"} dmg)`
       : f.window === "spellbreak"
       ? `Spellbreak · ${req.who} countering ${fMap.caster || "caster"}'s ${hints?.spell_name || abilLabel(fMap.spell || "spell")} (+2 Def to ${fMap.target_count ?? "?"})`
+      : isStayUp
+      ? `${abilLabel(f.options?.[0]?.name || "last_stand")} · ${req.who} at ${fMap.hp ?? "?"} HP (Max Stam ${fMap.max_stamina ?? "?"}, down at ${fMap.threshold ?? "?"} HP)`
       : `Ability Window (${f.window}) · ${req.who}`;
   const btns = (f.options || []).map((o, i) => {
     const baseName = o.name.split(":")[0];
     const note = ABILITY_NOTES[o.name] || ABILITY_NOTES[baseName] ? ` · ${ABILITY_NOTES[o.name] || ABILITY_NOTES[baseName]}` : "";
     const costLbl = _abilityCostLabel(o, fMap);
     const heldCost = _abilityHeldCost(o, fMap);
-    return `<button class="option-card" data-abil="${esc(o.name)}" data-preview-stam="${o.quote.total}" data-preview-held="${heldCost}">
-      <span class="opt-main">${esc(abilLabel(baseName))} <kbd>${i + 1}</kbd></span>
+    const btnMain = isStayUp ? `Stay Active (${abilLabel(baseName)})` : abilLabel(baseName);
+    return `<button class="option-card ${isStayUp ? "selected" : ""}" data-abil="${esc(o.name)}" data-preview-stam="${o.quote.total}" data-preview-held="${heldCost}">
+      <span class="opt-main">${esc(btnMain)} <kbd>${i + 1}</kbd></span>
       <span class="opt-sub">${esc(costLbl)}${esc(note)}</span>
     </button>`;
   });
+  const subTxt = isStayUp
+    ? `${fMap.dying ? "Dying (rolls each turn)" : "0 HP"} · choose to remain active or fall incapacitated`
+    : facts || "Use an ability or Space to pass";
+  const passBtnTxt = isStayUp ? "Fall Incapacitated" : "Pass";
+  const passBtnCls = isStayUp ? "btn btn-sm btn-ghost" : "btn btn-sm btn-primary";
   deck.innerHTML = `
     <div class="deck-header">
       <div class="deck-title">${esc(titleTxt)}</div>
-      <div class="deck-sub">${esc(facts || "Use an ability or Space to pass")}</div>
+      <div class="deck-sub">${esc(subTxt)}</div>
     </div>
     <div class="deck-row">
       ${btns.join("")}
-      <button class="btn btn-sm btn-primary" id="abil-pass">Pass <kbd>Space</kbd></button>
+      <button class="${passBtnCls}" id="abil-pass">${passBtnTxt} <kbd>Space</kbd></button>
     </div>`;
   deck.querySelectorAll("[data-abil]").forEach((b) =>
     b.addEventListener("click", () => actions.submit({ action: "use", name: b.dataset.abil }))

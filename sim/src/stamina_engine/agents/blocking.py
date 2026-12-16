@@ -4,6 +4,7 @@ from fractions import Fraction
 from functools import lru_cache
 
 from stamina_engine.agents.decisions import BlocksRequest
+from stamina_engine.model.state import min_active_hp
 from stamina_engine.rules.block_solver import (
     DEFAULT_W,
     BlockChoice,
@@ -32,6 +33,7 @@ def cached_best_block(
     limit: int | None = None,
     free_perfect: int = 0,
     block_extra: int = 0,
+    incap_hp: int = 0,
 ) -> BlockChoice:
     return best_block(
         damage,
@@ -48,6 +50,7 @@ def cached_best_block(
         limit,
         free_perfect,
         block_extra,
+        incap_hp,
     )
 
 
@@ -68,13 +71,24 @@ def solver_blocks(request: BlocksRequest, rules: RuleSet, w: Fraction = DEFAULT_
             prior_perfect=request.prior_perfect,
             block_extra=request.block_extra,
         ).blocks
+    me = request.observation.me
+    incap_hp = (
+        min_active_hp(
+            me.profile.abilities,
+            me.gear.attributes.WIL,
+            me.profile.level,
+            me.profile.hp_max,
+            rules,
+        )
+        - 1
+    )
     return cached_best_block(
         request.damage,
         request.crit_dice,
         request.defense,
         request.armor,
         request.stamina,
-        request.observation.me.hp,
+        me.hp,
         rules,
         w,
         request.prior_perfect,
@@ -83,4 +97,5 @@ def solver_blocks(request: BlocksRequest, rules: RuleSet, w: Fraction = DEFAULT_
         request.limit,
         request.free_perfect,
         request.block_extra,
+        incap_hp,
     ).blocks

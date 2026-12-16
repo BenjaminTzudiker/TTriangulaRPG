@@ -569,6 +569,15 @@ class UnshakenPreserved(Event):
 
 
 @dataclass(frozen=True)
+class Collapsed(Event):
+    """Last Stand / Unbroken (Packet 0.14.0): voluntarily fell incapacitated at <= 0 HP."""
+
+    who: str
+    hp: int
+    reason: str  # "voluntary"
+
+
+@dataclass(frozen=True)
 class BattleEnded(Event):
     reason: str  # side_out, round_cap, objective:<id>, objective_failed:<id>
     winner: str | None  # winning team, or None for a draw

@@ -21,7 +21,7 @@ function defaultDraft(ruleset = "v0.14.0") {
       level: 1,
       attributes: { STR: 0, AGI: 0, FIN: 0, INT: 0, WIL: 0, CUN: 0 },
       sp_attributes: { STR: 0, AGI: 0, FIN: 0, INT: 0, WIL: 0, CUN: 0 },
-      cores: ["fighter"],
+      cores: [],
       abilities: [],
       spells: [],
       utility_spells: [],

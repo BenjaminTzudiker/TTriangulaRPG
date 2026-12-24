@@ -27,6 +27,10 @@ A commit that only fixes typos can skip the entry by putting `[no changelog]` in
 
 ## Unreleased
 
+### Status
+
+- [[Abilities]]: marked [[Abilities#Enchantment Specialist|Enchantment Specialist]] (*Phantasmal Echo*) explicitly as a more tentative exploratory/placeholder Keystone mechanism than the other three Wizard school specializations while Enchantment's compulsion-vs.-illusion identity settles. Why: keeps the `0.14.0` playtest implementation live without signaling that *Phantasmal Echo* is as settled as the other school Keystones. Source: design chat, 2026-12-23.
+
 ### Rules
 
 - [[Magic]], [[Spells]], [[Abilities]], [[Core Abilities]], [[Class Trees]], [[Will]], [[Conditions and Control Effects]], [[Forced Movement]], [[Holds]], [[Critical Hits]], [[Finesse]], [[Quick Reference]], [[Defined Terms]], [[Open Questions]], [[Not in This Version]]: narrowed `0.14.0` magic to **Wizard Tiers 1–2** across four schools (**Evocation**, **Conjuration**, **Abjuration**, **Enchantment** — covering compulsions, mental disruption, and illusions/glamours; **12 active combat spells + 4 Keystones + 9 utility spells**), shelving **Cleric**, Tiers 3–6 spells, and `1 SP` combat sidegrades into [[Not in This Version#Shelved 0.14.0 Spells|Not in This Version]] (retained in `sim/` under `resources.spell_catalog = "all"`). Specific changes:

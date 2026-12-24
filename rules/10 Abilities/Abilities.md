@@ -834,7 +834,7 @@ When you—or a visible ally within **your [[Intelligence]] in squares** (`Self`
 
 ## Enchantment Specialist
 
-*Status: Exploratory (Phantasmal Echo); Numbers placeholder (+2 stamina, Intelligence range)*
+*Status: Exploratory (placeholder Keystone mechanism — Phantasmal Echo; more tentative than the other school Keystones); Numbers placeholder (+2 stamina, Intelligence range)*
 
 **Where:** Wizard Tier 1 (**[[Class Trees|Keystone]]**). **Prerequisite:** any Tier 1 Enchantment category ([[#Words of Command]] or [[#Phantasms]]).
 
@@ -844,6 +844,8 @@ When you cast a **single-target Enchantment spell** (whether a compulsion/phanta
 
 > [!note] Intent
 > Gives Enchantment—framed around compulsions, mental disruption, and illusions/glamours—a clean, thematic twin-echo Keystone that fits both mind-control spells and future illusion spells without changing core action economy.
+>
+> **Open:** This Keystone is a more tentative placeholder than the other three school specializations while Enchantment's balance between compulsions/mind-control and illusions/glamours settles; the whole mechanism may be reshaped or replaced once more Enchantment and illusion spells are added.
 
 ## Basic Blasts
 

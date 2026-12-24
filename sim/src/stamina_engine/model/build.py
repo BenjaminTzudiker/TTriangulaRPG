@@ -231,20 +231,32 @@ def ability_cost(
     return keystone_ap + other_ap
 
 
-def extra_spell_sp_cost(abilities: Sequence[str], spells: Sequence[str]) -> int:
+def extra_spell_sp_cost(
+    abilities: Sequence[str], spells: Sequence[str], *, spell_catalog: str = "all"
+) -> int:
     """Skill Point cost of combat spells beyond 1 free spell per unlocked spell category."""
     owned_cats = {
         aid for aid in abilities if aid in TREE_ABILITIES and TREE_ABILITIES[aid].spell_category
     }
     covered: set[str] = set()
     # Match spells belonging to a single owned category first, then multi-category (Warding Shell).
+    def _cats(sid: str) -> tuple[str, ...]:
+        sp = COMBAT_SPELLS[sid]
+        if spell_catalog == "v0_14_0" and sid == "mage_ward":
+            return ("sustained_wards",)
+        if spell_catalog == "v0_14_0" and sid == "arcane_shield":
+            return ("reactive_wards",)
+        if spell_catalog == "v0_14_0" and sid == "rebuke":
+            return ("phantasms",)
+        return sp.category_ids
+
     ordered = sorted(
         (sid for sid in spells if sid in COMBAT_SPELLS),
-        key=lambda sid: sum(1 for cid in COMBAT_SPELLS[sid].category_ids if cid in owned_cats),
+        key=lambda sid: sum(1 for cid in _cats(sid) if cid in owned_cats),
     )
     free = 0
     for sid in ordered:
-        for cid in COMBAT_SPELLS[sid].category_ids:
+        for cid in _cats(sid):
             if cid in owned_cats and cid not in covered:
                 covered.add(cid)
                 free += 1
@@ -256,7 +268,9 @@ def skill_point_cost(build: Build, rules: RuleSet) -> int:
     """Total Skill Points spent on SP attribute bonuses, extra combat spells, and utility spells."""
     res = rules.resources
     attr_sp = sum(res.sp_attribute_cost(v) for v in build.sp_attributes.as_dict().values())
-    spell_sp = extra_spell_sp_cost(build.abilities, build.spells)
+    spell_sp = extra_spell_sp_cost(
+        build.abilities, build.spells, spell_catalog=res.spell_catalog_version()
+    )
     util_sp = len(build.utility_spells)
     return attr_sp + spell_sp + util_sp
 
@@ -277,10 +291,13 @@ def validate(build: Build, rules: RuleSet, table: EquipmentTable) -> None:
     if len(set(build.cores)) != len(build.cores):
         raise ConfigError(f"{build.name}: a core ability is listed twice")
     core_proficiencies(build.cores)
-    if build.budget == "check" and not res.allows_spells():
-        for core in build.cores:
-            if core in CASTER_TREES:
-                raise ConfigError(f"{build.name}: {core} core requires v0.14.0+")
+    if build.budget == "check":
+        if not res.allows_spells():
+            for core in build.cores:
+                if core in CASTER_TREES:
+                    raise ConfigError(f"{build.name}: {core} core requires v0.14.0+")
+        elif res.spell_catalog_version() == "v0_14_0" and "cleric" in build.cores:
+            raise ConfigError(f"{build.name}: Cleric is shelved in v0.14.0")
     in_fight = res.core_abilities_mode() == "in_fight"
     spell_cat = res.spell_catalog_version()
     tree_errors = validate_tree_abilities(
@@ -324,10 +341,19 @@ def validate(build: Build, rules: RuleSet, table: EquipmentTable) -> None:
             if not is_known_utility_spell(uid):
                 raise ConfigError(f"{build.name}: unknown utility spell {uid!r}")
             usp = UTILITY_SPELLS[uid]
-            if build.budget == "check" and usp.school not in owned_schools:
-                raise ConfigError(
-                    f"{build.name}: {usp.name} requires any {usp.school.capitalize()} category"
-                )
+            if spell_cat == "v0_14_0" and usp.tree != "wizard":
+                raise ConfigError(f"{build.name}: {usp.name} is shelved in v0.14.0")
+            if build.budget == "check":
+                if not usp.schools:
+                    if usp.tree not in build.cores:
+                        raise ConfigError(
+                            f"{build.name}: {usp.name} requires {usp.tree.capitalize()} Core"
+                        )
+                elif not any(sch in owned_schools for sch in usp.schools):
+                    opts = " or ".join(sch.capitalize() for sch in usp.schools)
+                    raise ConfigError(
+                        f"{build.name}: {usp.name} requires any Tier 1 {opts} category"
+                    )
     if build.budget == "check":
         spent, budget = expertise_cost(build.attributes), res.expertise_budget(build.level)
         if spent > budget:

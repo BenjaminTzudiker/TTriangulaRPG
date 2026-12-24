@@ -142,7 +142,7 @@ def _affordable_ranged_options(
                 candidates.append((off_t, "off"))
     limit = c.stamina if max_spend is None else min(c.stamina, max_spend)
     prone_extra = b.rules.movement.prone_stamina_extra() if c.prone else 0
-    extra = gear.armor_action_extra + prone_extra
+    extra = gear.armor_action_extra + c.bind_action_extra + prone_extra
     return [
         (w, hand)
         for w, hand in candidates
@@ -259,7 +259,7 @@ def shoot(
     if picked is not None and not hand:
         limit0 = shooter.stamina if max_spend is None else min(shooter.stamina, max_spend)
         prone0 = b.rules.movement.prone_stamina_extra() if shooter.prone else 0
-        extra0 = shooter.gear.armor_action_extra + prone0
+        extra0 = shooter.gear.armor_action_extra + shooter.bind_action_extra + prone0
         min_cost = b.pricing.ranged_attack(picked[0].base, 0, shooter.trackers, extra=extra0).total
         if min_cost > limit0:
             alt = ranged_weapon_for(shooter.gear, "off")
@@ -310,7 +310,7 @@ def shoot(
                     weapon.base,
                     0,
                     shooter.trackers,
-                    extra=shooter.gear.armor_action_extra + prone_extra,
+                    extra=shooter.gear.armor_action_extra + shooter.bind_action_extra + prone_extra,
                 ).total
                 > limit_now
             ):
@@ -318,7 +318,7 @@ def shoot(
                 return False
         limit = shooter.stamina if max_spend is None else min(shooter.stamina, max_spend)
         prone_extra = b.rules.movement.prone_stamina_extra() if shooter.prone else 0
-        shot_extra = shooter.gear.armor_action_extra + prone_extra
+        shot_extra = shooter.gear.armor_action_extra + shooter.bind_action_extra + prone_extra
         quotes: list[Quote] = []
         while True:
             q = b.pricing.ranged_attack(
@@ -579,7 +579,9 @@ def dive(
         and not target.prone
         and (cap is None or cap >= 1)
     ):
-        dash_extra = target.gear.armor_action_extra + target.gear.armor_dash_extra
+        dash_extra = (
+            target.gear.armor_action_extra + target.gear.armor_dash_extra + target.bind_action_extra
+        )
         try:
             dive_prone_cost = b.pricing.off_turn_purchase(
                 target.trackers, stamina=target.stamina, extra=dash_extra
@@ -634,7 +636,9 @@ def dive(
     )
     answer = b.broker.dive(request)
     if isinstance(answer, DropProne):
-        dash_extra = target.gear.armor_action_extra + target.gear.armor_dash_extra
+        dash_extra = (
+            target.gear.armor_action_extra + target.gear.armor_dash_extra + target.bind_action_extra
+        )
         with b.context.frame(f"dive {target.id}"):
             quote = b.pricing.off_turn_purchase(target.trackers, extra=dash_extra)
             b.ops.spend(target, quote, "off_turn_move")
@@ -696,12 +700,13 @@ def point_blank_oas(
 
 
 def draw_options(b: Battle, c: CombatantState, on_turn: bool) -> tuple[DrawOption, ...]:
-    if not c.active:
+    if not c.active or c.is_paralyzed:
         return ()
     out = []
     current = c.gear
     br = "battle_ready" in c.profile.abilities
     qh = "quick_hands" in c.profile.abilities
+    b_extra = c.bind_action_extra
     for lo in c.profile.loadouts:
         q = b.pricing.draw(
             current,
@@ -714,6 +719,8 @@ def draw_options(b: Battle, c: CombatantState, on_turn: bool) -> tuple[DrawOptio
             quick_hands=qh,
             duelist_locked=c.duelist_extra_used if on_turn else False,
         )
+        if q is not None and q.advances and b_extra:
+            q = Quote(tuple(p + b_extra for p in q.parts), q.track, q.free_parts)
         if q is not None and q.total <= c.stamina:
             out.append(DrawOption(lo.name, q))
     return tuple(out)
@@ -734,6 +741,10 @@ def draw(b: Battle, c: CombatantState, loadout: str, on_turn: bool) -> None:
         duelist_locked=c.duelist_extra_used if on_turn else False,
     )
     assert q is not None
+    if q.advances and c.bind_action_extra:
+        q = Quote(
+            tuple(p + c.bind_action_extra for p in q.parts), q.track, q.free_parts
+        )
     if q.total or q.advances:
         b.ops.spend(c, q, "draw")
     b.ops.draw(c, loadout, q.total)
@@ -747,7 +758,7 @@ def react_draw(
     ranged: bool,
 ) -> bool:
     """Step 4 (Reactions): draw a weapon after seeing the roll, before blocking (0.12.1)."""
-    if not b.rules.ranged.allows_reaction_draw() or not target.active:
+    if not b.rules.ranged.allows_reaction_draw() or not target.active or target.is_paralyzed:
         return False
     draws = draw_options(b, target, on_turn=False)
     if not draws:

@@ -4,10 +4,10 @@ attributes = { STR = 2, FIN = 3, INT = 2 }
 cores = ["fighter", "wizard"]
 abilities = [
   "basic_blasts",
-  "basic_wards",
+  "sustained_wards",
   "battle_ready",
   "war_caster",
   "armored_casting",
 ]
-spells = ["fire_bolt", "acid_bolt", "arcane_shield", "mage_ward"]
+spells = ["fire_bolt", "mage_ward"]
 loadouts.main = { weapon = "greatsword", grip = "two", armor = "medium" }

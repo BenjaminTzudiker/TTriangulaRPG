@@ -332,6 +332,18 @@ export class TacticalBoard {
             ev.crit_dice > 0 ? "#ffd56b" : "#dce8f8"
           );
         }
+      } else if (k === "MentalRolled") {
+        const a = byId.get(ev.caster);
+        if (a) {
+          const txt =
+            ev.crit_dice > 0 ? `MENTAL ${ev.total} · CRIT×${ev.crit_dice}!` : `MENTAL ${ev.total}`;
+          this._enqueueFloat(
+            ev.caster,
+            this._unitPos(a),
+            txt,
+            ev.crit_dice > 0 ? "#ffd56b" : "#c9a6ff"
+          );
+        }
       } else if (k === "RangePenalized" && ev.penalty > 0) {
         const u = byId.get(ev.target);
         if (u) this._enqueueFloat(ev.target, this._unitPos(u), `RANGE -${ev.penalty}`, "#8cc8ff");
@@ -663,6 +675,14 @@ export class TacticalBoard {
         if (cell) {
           const ck = keyOf(cell[0], cell[1]);
           if (sp.center_cells && ck in sp.center_cells) {
+            this.cb.onClickSpellCenter?.(cell);
+            return;
+          }
+          if (sp.pillar_cells && sp.pillar_cells.some((c) => c[0] === cell[0] && c[1] === cell[1])) {
+            this.cb.onClickSpellCenter?.(cell);
+            return;
+          }
+          if (sp.teleport_cells && sp.teleport_cells.some((c) => c[0] === cell[0] && c[1] === cell[1])) {
             this.cb.onClickSpellCenter?.(cell);
             return;
           }
@@ -1624,6 +1644,16 @@ export class TacticalBoard {
             2
           );
         }
+      }
+    } else if (sp.pillar_cells) {
+      fillCells(sp.pillar_cells, "rgba(120, 210, 255, 0.14)", "rgba(120, 210, 255, 0.45)", 1.2);
+      if (this.hoverCell && sp.pillar_cells.some((c) => c[0] === this.hoverCell[0] && c[1] === this.hoverCell[1])) {
+        fillCells([this.hoverCell], `rgba(120, 210, 255, ${0.36 + 0.16 * pulse})`, "#7dd3fc", 2.2);
+      }
+    } else if (sp.teleport_cells) {
+      fillCells(sp.teleport_cells, "rgba(96, 230, 198, 0.14)", "rgba(96, 230, 198, 0.45)", 1.2);
+      if (this.hoverCell && sp.teleport_cells.some((c) => c[0] === this.hoverCell[0] && c[1] === this.hoverCell[1])) {
+        fillCells([this.hoverCell], `rgba(96, 230, 198, ${0.36 + 0.16 * pulse})`, "#5eead4", 2.2);
       }
     } else if (sp.cone_cells) {
       let dirKey = ds.hoverDir;

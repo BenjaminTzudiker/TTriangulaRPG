@@ -181,6 +181,8 @@ def take_turn(b: Battle, c: CombatantState) -> None:
             set_holds(b, c)
         if c.skip_next_recovery:
             b.ops.skip_recovery(c, "second_wind")
+        elif c.is_paralyzed:
+            b.ops.skip_recovery_paralyzed(c)
         elif c.active or b.rules.resources.recovers_while_incapacitated():
             b.ops.recover(c, c.profile.recovery)
         if not before:
@@ -189,8 +191,22 @@ def take_turn(b: Battle, c: CombatantState) -> None:
 
 
 def _sustain_keep_step(b: Battle, c: CombatantState) -> None:
-    """End-of-turn Step 1 (Packet 0.14.0): let caster voluntarily drop any sustained spells so
-    their held stamina returns to ready before recovery."""
+    """End-of-turn Step 2 (Packet 0.14.0): expire Bind Person sustains at 0 Bind, let caster
+    voluntarily drop sustained spells before recovery, and refill any Elastic-Ward-drained
+    sustained spells from ready stamina (or end them to ready stamina)."""
+    for s in list(c.sustained):
+        if s.spell_id != "bind_person":
+            continue
+        still_bound = any(
+            b.state.get(tid).bind is not None
+            and b.state.get(tid).bind.sustain_id == s.id  # type: ignore[union-attr]
+            and b.state.get(tid).bind.score > 0  # type: ignore[union-attr]
+            for tid in s.targets
+        )
+        if not still_bound:
+            b.ops.end_sustain(c, s.id, "bind_expired", to_ready=True)
+    if not c.sustained:
+        return
     views = tuple(
         SustainedView(
             id=s.id,
@@ -201,6 +217,7 @@ def _sustain_keep_step(b: Battle, c: CombatantState) -> None:
             stat_value=s.stat_value,
             barrier_id=s.barrier_id,
             suppressed=s.suppressed,
+            held=s.held,
         )
         for s in c.sustained
     )
@@ -209,6 +226,13 @@ def _sustain_keep_step(b: Battle, c: CombatantState) -> None:
     )
     for sid in ans.drop:
         b.ops.end_sustain(c, sid, "dropped_end_turn", to_ready=True)
+    for s in list(c.sustained):
+        needed = s.sustain_cost - s.held
+        if needed > 0:
+            if c.stamina >= needed:
+                b.ops.refill_sustain(c, s.id)
+            else:
+                b.ops.end_sustain(c, s.id, "unpaid_refill", to_ready=True)
 
 
 def set_holds(b: Battle, c: CombatantState) -> None:
@@ -220,7 +244,7 @@ def set_holds(b: Battle, c: CombatantState) -> None:
         return
     if b.field is None and b.rules.resources.core_abilities_mode() != "in_fight":
         return
-    if not c.active or c.stamina <= 0:
+    if not c.active or c.stamina <= 0 or c.is_slowed:
         return
     enemy_targets = [
         o.id
@@ -274,7 +298,9 @@ def help_dying_targets(b: Battle, c: CombatantState) -> tuple[str, ...]:
     """Creatures in System Shock within 1 square that c can afford to tend (packet 0.11.2)."""
     if not b.rules.dying.helps_dying() or not c.active:
         return ()
-    if b.pricing.help_dying(c.trackers, extra=c.gear.armor_action_extra).total > c.stamina:
+    if b.pricing.help_dying(
+        c.trackers, extra=c.gear.armor_action_extra + c.bind_action_extra
+    ).total > c.stamina:
         return ()
     out = []
     for o in b.state.combatants:
@@ -294,9 +320,10 @@ def command_loop(b: Battle, c: CombatantState) -> None:
     Turn Structure: movement can be split up around actions)."""
     spells_on = b.rules.resources.allows_spells()
     while c.active:
-        can_drop = b.rules.movement.allows_prone() and not c.prone
-        stand_cost = stand_up_cost(b, c, on_turn=True)
-        sand_tgts, sand_cost = sand_in_the_eyes_targets(b, c)
+        paralyzed = c.is_paralyzed
+        can_drop = b.rules.movement.allows_prone() and not c.prone and not paralyzed
+        stand_cost = None if paralyzed else stand_up_cost(b, c, on_turn=True)
+        sand_tgts, sand_cost = ((), None) if paralyzed else sand_in_the_eyes_targets(b, c)
         if spells_on:
             from stamina_engine.engine.procedures.magic import (
                 attack_barrier,
@@ -305,9 +332,9 @@ def command_loop(b: Battle, c: CombatantState) -> None:
                 spell_options,
             )
 
-            sp_opts = spell_options(b, c)
+            sp_opts = () if paralyzed else spell_options(b, c)
             sust_ids = tuple(s.id for s in c.sustained)
-            melee_bars, ranged_bars = barrier_targets(b, c)
+            melee_bars, ranged_bars = ((), ()) if paralyzed else barrier_targets(b, c)
         else:
             sp_opts, sust_ids, melee_bars, ranged_bars = (), (), (), ()
         answer = b.broker.turn_command(
@@ -315,14 +342,17 @@ def command_loop(b: Battle, c: CombatantState) -> None:
                 c.id,
                 b.observe(c.id),
                 b.context.path(),
-                targets(b, c),
-                move_options(b, c, on_turn=True),
-                shot_targets(b, c),
-                draw_options(b, c, on_turn=True),
-                b.field is not None and c.pos is not None and b.field.is_exit(c.pos),
+                () if paralyzed else targets(b, c),
+                None if paralyzed else move_options(b, c, on_turn=True),
+                () if paralyzed else shot_targets(b, c),
+                () if paralyzed else draw_options(b, c, on_turn=True),
+                (not paralyzed)
+                and b.field is not None
+                and c.pos is not None
+                and b.field.is_exit(c.pos),
                 b.field is not None,
-                abilities.options(b, c, "turn"),
-                help_dying_targets(b, c),
+                () if paralyzed else abilities.options(b, c, "turn"),
+                () if paralyzed else help_dying_targets(b, c),
                 can_drop,
                 stand_cost,
                 sand_tgts,
@@ -360,7 +390,9 @@ def command_loop(b: Battle, c: CombatantState) -> None:
         elif isinstance(answer, UseAbility):
             abilities.use(b, c, answer.name, "turn")
         elif isinstance(answer, HelpDying):
-            quote = b.pricing.help_dying(c.trackers, extra=c.gear.armor_action_extra)
+            quote = b.pricing.help_dying(
+                c.trackers, extra=c.gear.armor_action_extra + c.bind_action_extra
+            )
             b.ops.spend(c, quote, "help_dying")
             total = sum(roll(b.rules.dying.help_dice(), b.dice.dice("dying"))) + (
                 c.gear.attributes.INT
@@ -391,7 +423,7 @@ def targets(b: Battle, c: CombatantState, max_spend: int | None = None) -> tuple
             1,
             c.trackers,
             light=weapon.light,
-            extra=c.gear.armor_action_extra + prone_extra,
+            extra=c.gear.armor_action_extra + c.bind_action_extra + prone_extra,
         ).total
         > limit
     ):

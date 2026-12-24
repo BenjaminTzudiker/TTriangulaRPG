@@ -49,9 +49,18 @@ const ABILITY_NOTES = {
   war_caster: "cast 1H spells with weapons in hand (2H at FIN 3)",
   armored_casting: "reduce armor spellcasting tax by 1 per action",
   frontline_casting: "reduce armor spellcasting tax by 1 per action (stacks)",
-  evocation_specialist: "Keystone: grant +INT RD vs your AoE spells to chosen creatures",
-  abjuration_specialist: "Keystone: cast & maintain self-wards on allies within INT squares",
-  conjuration_specialist: "Keystone: cast conjuration spells during dash phases (2 + INT cap)",
+  evocation_specialist: "Keystone: +INT RD & crit immunity vs your AoE spells for chosen creatures",
+  abjuration_specialist: "Keystone: Elastic Arcane Ward — drain held Sustain pips for 2+even INT blocks within INT sq",
+  conjuration_specialist: "Keystone: cast Conjuration spells during dash phases (2 + INT cap; req. T1 Conjuration)",
+  enchantment_specialist: "Keystone: Phantasmal Echo (+2 stam at INT 1+ to echo single-target Enchantment within INT sq)",
+  abjuration_ward: "drain held Sustain pips to reduce incoming damage by 2 + even INT per block",
+  phase_steps: "Conjuration T1: Flicker (1 act, 2 base, teleport up to 2 sq)",
+  conjured_terrain: "Conjuration T1: Stone Pillar (1 act, 3 base, Sustain 3, 12 HP / Armor 2)",
+  dimensional_step: "Conjuration T2: Misty Step (1 act, 4 base, teleport up to 4 sq, +0 esc once/turn)",
+  reactive_wards: "Abjuration T1: Arcane Shield (Step-4 reaction, +2 MD/RD, Self)",
+  sustained_wards: "Abjuration T1: Mage Ward (1 act, 1 base, Sustain 3, Armor >= 1, Self)",
+  phantasms: "Enchantment T1: Rebuke (1 act, 2 base, Mental 1/2-3/4+)",
+  bindings: "Enchantment T2: Bind Person (2 act, 3 base/act, Sustain 3, progressive Bind 1-12)",
   iron_mind: "+1 Mental Armor (WIL 3)",
   clear_mind: "+1 Mental Armor (INT 3)",
   guarded_mind: "+1 Mental Armor (CUN 3)",
@@ -705,6 +714,8 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
           ? `<span class="badge badge-accent">ACTING</span>`
           : u.dying
           ? `<span class="badge badge-danger">DYING</span>`
+          : u.bind_tier
+          ? `<span class="badge badge-danger has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="bind">${esc(u.bind_tier.toUpperCase())} ${u.bind_score}/12</span>`
           : "";
       const ownerBadge =
         own?.kind === "mine"
@@ -1102,15 +1113,25 @@ function _renderSpellDraftBar(req, f, hints, me, ui, snap) {
         <button class="btn btn-sm btn-primary" id="sp-confirm-multi" ${chosen.length === 0 ? "disabled" : ""} data-preview-stam="${totalPreview}">Cast ${esc(opt.name)} (${baseCost}s${totalSus ? ` + ${totalSus} sus` : ""})</button>
       </div>`;
   } else if ((opt.targets || []).length) {
+    const echoNote =
+      opt.can_echo
+        ? ` <span class="badge badge-teal">Phantasmal Echo +2s (within ${opt.echo_range || 0} sq${opt.echo_sustain_extra ? `, +${opt.echo_sustain_extra} sus` : ""})</span>`
+        : "";
     const tgtBtns = (opt.targets || [])
       .map(
         (tid) =>
           `<button class="btn btn-sm btn-primary" data-sp-cast-tgt="${esc(tid)}" data-preview-stam="${baseCost + (opt.sustain || 0)}">→ ${esc(tid)}</button>`
       )
       .join("");
-    bodyHtml = `<div class="spell-subrow"><span class="preblock-label">Target (or click board):</span>${tgtBtns}</div>`;
+    bodyHtml = `<div class="spell-subrow"><span class="preblock-label">Target (or click board):</span>${tgtBtns}${echoNote}</div>`;
   } else if ((opt.centers || []).length) {
-    bodyHtml = `<div class="spell-subrow"><span class="preblock-label">Click any highlighted square on the map to place 3×3 ${esc(opt.name)} (${baseCost}s${sustainTxt}).</span></div>`;
+    const centerHint =
+      sp.aoe_kind === "pillar1"
+        ? `Click a highlighted square to place ${esc(opt.name)} (${sp.barrier_hp || 12} HP, Armor ${sp.barrier_armor || 2}, ${baseCost}s${sustainTxt}).`
+        : sp.teleport_range > 0
+        ? `Click a highlighted square to teleport ${esc(opt.name)} up to ${sp.teleport_range} sq (${baseCost}s${sp.free_escalation_once_turn ? ", +0 esc once/turn" : ""}).`
+        : `Click any highlighted square on the map to place 3×3 ${esc(opt.name)} (${baseCost}s${sustainTxt}).`;
+    bodyHtml = `<div class="spell-subrow"><span class="preblock-label">${centerHint}</span></div>`;
   } else if ((opt.directions || []).length) {
     const dirBtns = (opt.directions || [])
       .map((d) => {
@@ -1674,7 +1695,7 @@ function _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions, consolida
   const manual = ui.draftBlock || { perfect: f.free_perfect || 0, grazing: 0 };
   const limitTxt = f.limit != null ? ` · Aim limit ${f.limit} HP` : "";
   const freeTxt = f.free_perfect ? ` · ${f.free_perfect} free perfect` : "";
-  const critTxt = !isMental && f.crit_dice ? ` · ${f.crit_dice} CRIT DICE!` : "";
+  const critTxt = f.crit_dice ? ` · ${f.crit_dice} CRIT DICE!` : "";
 
   const submitBlock = (perfect, grazing) => {
     if (consolidated) {
@@ -1768,7 +1789,7 @@ function _renderBlocksDeck(deck, req, f, hints, ui, tactical, actions, consolida
     ? `Mental Defense (${req.who}) · ${f.attacker}'s ${hints.spell_name || abilLabel(f.spell || "mental_spell")}`
     : `Defend (${req.who}) · ${f.attacker}'s ${f.spell ? abilLabel(f.spell) : f.ranged ? "Shot" : "Attack"}`;
   const dmgBadge = isMental
-    ? `<span class="badge badge-spell">${f.damage} MENTAL FORCE</span>`
+    ? `<span class="badge badge-spell">${f.damage} MENTAL FORCE${esc(critTxt)}</span>`
     : `<span class="badge badge-danger">${f.damage} DMG${esc(critTxt)}</span>`;
   const statBadge = isMental
     ? `MDef ${f.defense} · MArm ${f.armor} · Stam ${f.stamina}`
@@ -2228,6 +2249,12 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
       const cost = f.sand_cost ?? 1;
       return `<button class="btn btn-sm btn-teal" data-dash-act="sand" data-target="${esc(t)}" data-preview-stam="${cost}">Opportunist Sand ${esc(t)} (${cost}s)</button>`;
     });
+    const dashSpells = (f.spells || []).map((opt) => {
+      const cost = opt.quote?.total ?? 0;
+      const susTxt = opt.sustain ? `+${opt.sustain}sus` : "";
+      const hasCenter = (opt.centers || []).length > 0;
+      return `<button class="btn btn-sm btn-spell" ${hasCenter ? `data-dash-spell="${esc(opt.spell)}"` : `data-dash-spell="${esc(opt.spell)}"`} data-preview-stam="${cost + (opt.sustain || 0)}" title="${esc(opt.name)} (Conjuration Specialist)">✧ ${esc(opt.name)} (${cost}s${susTxt ? ` ${susTxt}` : ""})</button>`;
+    });
     const stanceBtns = [];
     if (f.can_drop_prone) {
       const dpCost = f.drop_prone_cost ?? 0;
@@ -2288,6 +2315,7 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
         ${sands.join("")}
         ${slipUi.buttons}
         ${shots.join("")}
+        ${dashSpells.join("")}
         ${stanceBtns.join("")}
         ${passBtn}
         ${
@@ -2312,6 +2340,22 @@ function _renderDashPhaseDeck(deck, snap, dp, ui, actions) {
     deck.querySelector("#deck-autopass-now")?.addEventListener("click", () =>
       actions.enableAutoPassAndPass(req.who)
     );
+    deck.querySelectorAll("[data-dash-spell]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const spId = btn.dataset.dashSpell;
+        const opt = (f.spells || []).find((o) => o.spell === spId);
+        if (!opt) return;
+        if ((opt.centers || []).length === 1) {
+          actions.dashAct(req.who, { action: "cast_spell", spell: spId, center: opt.centers[0] });
+        } else if ((opt.targets || []).length === 1) {
+          actions.dashAct(req.who, { action: "cast_spell", spell: spId, targets: [opt.targets[0]] });
+        } else if ((opt.centers || []).length > 1) {
+          actions.dashAct(req.who, { action: "cast_spell", spell: spId, center: opt.centers[0] });
+        } else {
+          actions.dashAct(req.who, { action: "cast_spell", spell: spId });
+        }
+      });
+    });
     deck.querySelectorAll("[data-dash-act]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const act = btn.dataset.dashAct;
@@ -3000,6 +3044,8 @@ function _renderAbilityDeck(deck, req, f, hints, actions) {
       ? `Arcane Shield · ${req.who} shielding ${fMap.target || req.who} (+2 ${fMap.use_melee ? "MD" : "RD"} vs ${fMap.damage ?? "?"} dmg)`
       : f.window === "spellbreak"
       ? `Spellbreak · ${req.who} countering ${fMap.caster || "caster"}'s ${hints?.spell_name || abilLabel(fMap.spell || "spell")} (+2 Def to ${fMap.target_count ?? "?"})`
+      : f.window === "abjuration_ward"
+      ? `Arcane Ward · ${req.who} protecting ${fMap.target || req.who} (${fMap.injury_before ?? "?"} injury, ${fMap.avail_pips ?? 0} held pips, ${fMap.block_val ?? 0} blk)`
       : isStayUp
       ? `${abilLabel(f.options?.[0]?.name || "last_stand")} · ${req.who} at ${fMap.hp ?? "?"} HP (Max Stam ${fMap.max_stamina ?? "?"}, down at ${fMap.threshold ?? "?"} HP)`
       : `Ability Window (${f.window}) · ${req.who}`;

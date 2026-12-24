@@ -55,11 +55,25 @@ class SustainedSpell:
     barrier_id: str | None = None
     abjurer_ally_ward: bool = False  # Abjuration Specialist: ally self-ward with INT-sq range
     suppressed: bool = False  # True while ally moved beyond INT squares (Sustain still held)
+    held: int = -1  # Remaining held Sustain pips (< sustain_cost after Elastic Ward drain)
+
+    def __post_init__(self) -> None:
+        if self.held < 0:
+            self.held = self.sustain_cost
+
+
+@dataclass
+class BindEffect:
+    """Ongoing Bind Person progressive control track (Packet 0.14.0: Spells)."""
+
+    caster_id: str
+    sustain_id: str
+    score: int  # 0..12 (1-4 Slowed, 5-9 Restrained, 10-12 Paralyzed; 0 expires at end of turn)
 
 
 @dataclass
 class BarrierState:
-    """An active Force Wall barrier on the grid (Packet 0.14.0: Spells)."""
+    """An active dynamic barrier (Stone Pillar / Force Wall) on the grid (Packet 0.14.0: Spells)."""
 
     id: str
     caster_id: str
@@ -135,6 +149,9 @@ class CombatantState:
     circle_guard_opp_used: bool = False  # Circle the Guard: used this Opportunist activation
     # Packet 0.14.0: Sustain holds, spell buffs/debuffs, Mental effects, and Conjuration Specialist
     sustained: list[SustainedSpell] = field(default_factory=list)
+    sustain_surcharge: int = 0  # Multi-sustain surcharge held (+0/+2/+6/+12 for 0-1/2/3/4 spells)
+    misty_step_free_used: bool = False  # Misty Step: +0 escalation once on your turn
+    bind: BindEffect | None = None  # Bind Person ongoing track (0..12)
     guiding_ward_turns: int = 0  # +2 Def vs next attack/spell before end of target's next turn
     bolster_resolve_turns: int = 0  # +1 Mental Def until end of target's next turn
     guiding_bolt_turns: int = 0  # -1 Def vs next attack/spell until end of caster's next turn
@@ -174,8 +191,30 @@ class CombatantState:
         return self.profile.loadout_state(self.loadout, self.main_thrown, self.off_thrown)
 
     @property
+    def bind_score(self) -> int:
+        return self.bind.score if self.bind is not None else 0
+
+    @property
+    def is_slowed(self) -> bool:
+        return self.bind_score >= 1
+
+    @property
+    def is_restrained(self) -> bool:
+        return self.bind_score >= 5
+
+    @property
+    def is_paralyzed(self) -> bool:
+        return self.bind_score >= 10
+
+    @property
+    def bind_action_extra(self) -> int:
+        """Restrained (Bind 5-9): every action costs +1 stamina."""
+        return 1 if 5 <= self.bind_score <= 9 else 0
+
+    @property
     def sustained_stamina(self) -> int:
-        return sum(s.sustain_cost for s in self.sustained)
+        sur = self.sustain_surcharge if self.sustained else 0
+        return sum(s.held for s in self.sustained) + sur
 
     @property
     def set_aside(self) -> int:

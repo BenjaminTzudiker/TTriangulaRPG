@@ -81,8 +81,7 @@ def effective_defense_bonuses(
     for s in active_sustains_on(state, target):
         if s.spell_id == "warding_shell":
             warding_shell = True
-            if s.stat_value >= 3:
-                warding_shell_mental = True
+            warding_shell_mental = True
         elif s.spell_id == "bless":
             blessed = True
     if warding_shell:

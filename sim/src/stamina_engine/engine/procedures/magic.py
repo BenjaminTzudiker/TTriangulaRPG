@@ -53,7 +53,7 @@ from stamina_engine.grid.threat import primary_melee_weapon, ranged_weapon_for
 from stamina_engine.model.derive import SpellProfile
 from stamina_engine.model.state import CombatantState
 from stamina_engine.rules.exchange import AttackRoll, StepRoll, resolve, roll_attack, roll_shot
-from stamina_engine.rules.pricing import Quote
+from stamina_engine.rules.pricing import Quote, Track, sustain_surcharge_for_count
 from stamina_engine.spells.catalog import (
     COMBAT_SPELLS,
     CombatSpellDef,
@@ -90,6 +90,12 @@ cites = (
 )
 
 
+def _marginal_sustain_surcharge(b: Battle, caster: CombatantState) -> int:
+    step = b.rules.resources.sustain_escalation_step()
+    new_sur = sustain_surcharge_for_count(len(caster.sustained) + 1, step)
+    return max(0, new_sur - caster.sustain_surcharge)
+
+
 def _spell_quote(
     b: Battle,
     caster: CombatantState,
@@ -97,21 +103,71 @@ def _spell_quote(
     *,
     steps: int = 1,
     sustain: int | None = None,
+    on_turn: bool = True,
 ) -> Quote | None:
     actions = steps if sp.variable_steps else sp.actions
     sust = sp.sustain if sustain is None else sustain
+    adv = not (on_turn and sp.free_escalation_once_turn and not caster.misty_step_free_used)
     try:
         return b.pricing.spell_cast(
             actions,
             sp.base_per_action,
             caster.trackers,
             caster.stamina,
-            armor_shortfall=caster.gear.armor_action_extra,
+            armor_shortfall=caster.gear.armor_action_extra + caster.bind_action_extra,
             armor_spell_tax=caster.gear.spell_armor_tax,
             sustain=sust,
+            advance_escalation=adv,
         )
     except Unaffordable:
         return None
+
+
+def _spell_range(caster: CombatantState, sp: CombatSpellDef) -> int:
+    return sp.range_value + (odd_count(caster.gear.attributes.WIL) if sp.range_wil_rider else 0)
+
+
+def _find_existing_bind(caster: CombatantState, target_id: str) -> str | None:
+    for s in caster.sustained:
+        if s.spell_id == "bind_person" and target_id in s.targets:
+            return s.id
+    return None
+
+
+def _bind_tier_label(score: int) -> str:
+    if score >= 10:
+        return f"Paralyzed (Bind {score}/12)"
+    if score >= 5:
+        return f"Restrained (Bind {score}/12)"
+    if score >= 1:
+        return f"Slowed (Bind {score}/12)"
+    return "resisted"
+
+
+def _empty_visible_cells(b: Battle, caster: CombatantState, max_dist: int) -> tuple[Cell, ...]:
+    if b.field is None or caster.pos is None:
+        return ()
+    barriers = b.state.barrier_cells()
+    occupied = frozenset(
+        o.pos
+        for o in b.state.combatants
+        if o.pos is not None and (o.active or b.rules.grid.bodies_block_stop())
+    )
+    ox, oy = caster.pos
+    out: list[Cell] = []
+    for y in range(max(0, oy - max_dist), min(b.field.height, oy + max_dist + 1)):
+        for x in range(max(0, ox - max_dist), min(b.field.width, ox + max_dist + 1)):
+            cell = (x, y)
+            if (
+                cell != caster.pos
+                and b.field.walkable(cell)
+                and cell not in occupied
+                and cell not in barriers
+                and distance(caster.pos, cell, b.rules.grid) <= max_dist
+                and can_see(b.field, b.rules.grid, caster.pos, cell, barriers=barriers)
+            ):
+                out.append(cell)
+    return tuple(out)
 
 
 def _can_see_cell(b: Battle, origin: Cell | None, dest: Cell | None) -> bool:
@@ -172,13 +228,26 @@ def _has_any_valid_wall(b: Battle, caster: CombatantState) -> bool:
     return False
 
 
-def spell_options(b: Battle, caster: CombatantState) -> tuple[SpellOption, ...]:
-    """Legal on-turn combat spells for `caster` right now."""
-    if not b.rules.resources.allows_spells() or not caster.active or not caster.profile.spells:
+def spell_options(
+    b: Battle, caster: CombatantState, *, on_turn: bool = True
+) -> tuple[SpellOption, ...]:
+    """Legal combat spells for `caster` right now."""
+    if (
+        not b.rules.resources.allows_spells()
+        or not caster.active
+        or caster.is_paralyzed
+        or not caster.profile.spells
+    ):
         return ()
     barriers = b.state.barrier_cells()
     out: list[SpellOption] = []
     cat_ver = b.rules.resources.spell_catalog_version()
+    step = b.rules.resources.sustain_escalation_step()
+    marg_sur = _marginal_sustain_surcharge(b, caster)
+    has_ech = (
+        "enchantment_specialist" in caster.profile.abilities
+        and caster.gear.attributes.INT >= 1
+    )
     for sprof in caster.profile.spells:
         if not is_active_combat_spell(sprof.id, cat_ver):
             continue
@@ -187,7 +256,13 @@ def spell_options(b: Battle, caster: CombatantState) -> tuple[SpellOption, ...]:
             continue
         if caster.gear.casting_free_hands < sp.hands:
             continue
-        quote = _spell_quote(b, caster, sp)
+        base_sust = (sp.sustain + marg_sur) if sp.sustain > 0 else 0
+        # Bind Person can reuse an existing sustain on an already-bound target.
+        quote = (
+            _spell_quote(b, caster, sp, sustain=0, on_turn=on_turn)
+            if sp.id == "bind_person"
+            else _spell_quote(b, caster, sp, sustain=base_sust, on_turn=on_turn)
+        )
         if quote is None:
             continue
         max_steps = (
@@ -195,7 +270,7 @@ def spell_options(b: Battle, caster: CombatantState) -> tuple[SpellOption, ...]:
                 sp.base_per_action,
                 caster.stamina,
                 caster.trackers,
-                armor_shortfall=caster.gear.armor_action_extra,
+                armor_shortfall=caster.gear.armor_action_extra + caster.bind_action_extra,
                 armor_spell_tax=caster.gear.spell_armor_tax,
             )
             if sp.variable_steps
@@ -207,7 +282,19 @@ def spell_options(b: Battle, caster: CombatantState) -> tuple[SpellOption, ...]:
         line_targets: tuple[Cell, ...] = ()
         wall_ok = False
         max_targets = 1
-        if sp.aoe_kind == "3x3":
+        opt_sustain = base_sust
+        can_echo = False
+        echo_range = 0
+        echo_sustain_extra = 0
+        if sp.teleport_range > 0:
+            centers = _empty_visible_cells(b, caster, sp.teleport_range)
+            if not centers:
+                continue
+        elif sp.aoe_kind == "pillar1":
+            centers = _empty_visible_cells(b, caster, sp.range_value)
+            if not centers:
+                continue
+        elif sp.aoe_kind == "3x3":
             if b.field is None:
                 centers = ((0, 0),)
             elif caster.pos is not None:
@@ -256,13 +343,16 @@ def spell_options(b: Battle, caster: CombatantState) -> tuple[SpellOption, ...]:
             # Castable whenever active (Burst 1 around self, Aura 2 around self).
             pass
         elif sp.id == "mage_ward":
-            has_abj = "abjuration_specialist" in caster.profile.abilities
-            max_r = max(1, caster.gear.attributes.INT) if has_abj else 1
-            targets = tuple(
-                o.id
-                for o in b.state.combatants
-                if o.active and o.team == caster.team and _in_range(b, caster, o, max_r)
-            )
+            if cat_ver == "v0_14_0":
+                targets = (caster.id,)
+            else:
+                has_abj = "abjuration_specialist" in caster.profile.abilities
+                max_r = max(1, caster.gear.attributes.INT) if has_abj else 1
+                targets = tuple(
+                    o.id
+                    for o in b.state.combatants
+                    if o.active and o.team == caster.team and _in_range(b, caster, o, max_r)
+                )
             if not targets:
                 continue
         elif sp.id in ("warding_shell", "guiding_ward"):
@@ -315,21 +405,77 @@ def spell_options(b: Battle, caster: CombatantState) -> tuple[SpellOption, ...]:
                 continue
             if sp.split_rays > 0:
                 max_targets = sp.split_rays
+        elif sp.id == "bind_person":
+            eff_r = _spell_range(caster, sp)
+            all_in_range = [
+                o.id
+                for o in b.state.enemies_of(caster)
+                if o.active and _in_range(b, caster, o, eff_r)
+            ]
+            can_new = caster.stamina >= quote.total + base_sust
+            targets = tuple(
+                tid
+                for tid in all_in_range
+                if can_new or _find_existing_bind(caster, tid) is not None
+            )
+            if not targets:
+                continue
+            if all(_find_existing_bind(caster, tid) is not None for tid in targets):
+                opt_sustain = 0
+            else:
+                opt_sustain = base_sust
         else:
             targets = tuple(
                 o.id
                 for o in b.state.enemies_of(caster)
-                if o.active and _in_range(b, caster, o, sp.range_value)
+                if o.active and _in_range(b, caster, o, _spell_range(caster, sp))
             )
             if not targets:
                 continue
+        if (
+            on_turn
+            and has_ech
+            and sp.school == "enchantment"
+            and sp.aoe_kind is None
+            and len(targets) >= 2
+        ):
+            erange = caster.gear.attributes.INT
+            has_pair = False
+            for i, a_id in enumerate(targets):
+                pa = b.state.get(a_id).pos
+                for b_id in targets[i + 1 :]:
+                    pb = b.state.get(b_id).pos
+                    if (
+                        b.field is None
+                        or pa is None
+                        or pb is None
+                        or distance(pa, pb, b.rules.grid) <= erange
+                    ):
+                        has_pair = True
+                        break
+                if has_pair:
+                    break
+            if has_pair:
+                if sp.id == "bind_person":
+                    # Worst-case extra sustain for a 2nd fresh target beyond the 1st fresh target.
+                    next_cnt = len(caster.sustained) + (2 if opt_sustain > 0 else 1)
+                    prev_cnt = len(caster.sustained) + (1 if opt_sustain > 0 else 0)
+                    extra_sur = max(
+                        0,
+                        sustain_surcharge_for_count(next_cnt, step)
+                        - sustain_surcharge_for_count(prev_cnt, step),
+                    )
+                    echo_sustain_extra = sp.sustain + extra_sur
+                if caster.stamina >= quote.total + 2 + opt_sustain + echo_sustain_extra:
+                    can_echo = True
+                    echo_range = erange
         out.append(
             SpellOption(
                 spell=sp.id,
                 name=sp.name,
                 school=sp.school,
                 quote=quote,
-                sustain=sp.sustain,
+                sustain=opt_sustain,
                 max_steps=max_steps,
                 targets=targets,
                 centers=centers,
@@ -337,9 +483,31 @@ def spell_options(b: Battle, caster: CombatantState) -> tuple[SpellOption, ...]:
                 line_targets=line_targets,
                 wall_valid=wall_ok,
                 max_targets=max_targets,
+                can_echo=can_echo,
+                echo_range=echo_range,
+                echo_sustain_extra=echo_sustain_extra,
             )
         )
     return tuple(out)
+
+
+def dash_conjuration_options(b: Battle, caster: CombatantState) -> tuple[SpellOption, ...]:
+    """Conjuration Specialist (Wizard T1 Keystone): once between turns in a dash phase, cast
+    a Conjuration spell whose spent stamina cost (excluding Sustain held stamina) is <= 2 + INT."""
+    if (
+        not b.rules.resources.allows_spells()
+        or not caster.active
+        or caster.is_paralyzed
+        or caster.conjuration_opp_used
+        or "conjuration_specialist" not in caster.profile.abilities
+    ):
+        return ()
+    cap = 2 + caster.gear.attributes.INT
+    return tuple(
+        opt
+        for opt in spell_options(b, caster, on_turn=False)
+        if opt.school == "conjuration" and opt.quote.total <= cap
+    )
 
 
 def barrier_targets(b: Battle, c: CombatantState) -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -353,7 +521,11 @@ def barrier_targets(b: Battle, c: CombatantState) -> tuple[tuple[str, ...], tupl
         mw is not None
         and not mw.ranged
         and b.pricing.melee_attack(
-            mw.base, 1, c.trackers, light=mw.light, extra=c.gear.armor_action_extra
+            mw.base,
+            1,
+            c.trackers,
+            light=mw.light,
+            extra=c.gear.armor_action_extra + c.bind_action_extra,
         ).total
         <= c.stamina
     )
@@ -361,7 +533,10 @@ def barrier_targets(b: Battle, c: CombatantState) -> tuple[tuple[str, ...], tupl
     can_ranged = (
         rw_info is not None
         and b.pricing.ranged_attack(
-            rw_info[0].base, 0, c.trackers, extra=c.gear.armor_action_extra
+            rw_info[0].base,
+            0,
+            c.trackers,
+            extra=c.gear.armor_action_extra + c.bind_action_extra,
         ).total
         <= c.stamina
     )
@@ -402,7 +577,7 @@ def attack_barrier(b: Battle, attacker: CombatantState, cmd: AttackBarrier) -> N
                 cmd.aims,
                 attacker.trackers,
                 attacker.stamina,
-                extra=attacker.gear.armor_action_extra,
+                extra=attacker.gear.armor_action_extra + attacker.bind_action_extra,
             )
             b.ops.spend(attacker, quote, "shot")
             b.ops.use_weapon(attacker, bow=(hand_tag == "bow"))
@@ -443,7 +618,7 @@ def attack_barrier(b: Battle, attacker: CombatantState, cmd: AttackBarrier) -> N
                 attacker.trackers,
                 attacker.stamina,
                 light=mw.light,
-                extra=attacker.gear.armor_action_extra,
+                extra=attacker.gear.armor_action_extra + attacker.bind_action_extra,
             )
             b.ops.spend(attacker, quote, "attack")
             b.ops.use_weapon(attacker)
@@ -475,19 +650,21 @@ def offer_arcane_shield(
         return 0
     sp = COMBAT_SPELLS["arcane_shield"]
     candidates: list[CombatantState] = [target]
-    order = b.state.order or tuple(c.id for c in b.state.combatants)
-    for aid in order:
-        ally = b.state.get(aid)
-        if (
-            ally.id != target.id
-            and ally.team == target.team
-            and ally.active
-            and "abjuration_specialist" in ally.profile.abilities
-            and _in_range(b, ally, target, ally.gear.attributes.INT)
-        ):
-            candidates.append(ally)
+    if b.rules.resources.spell_catalog_version() == "all":
+        order = b.state.order or tuple(c.id for c in b.state.combatants)
+        for aid in order:
+            ally = b.state.get(aid)
+            if (
+                ally.id != target.id
+                and ally.team == target.team
+                and ally.active
+                and not ally.is_paralyzed
+                and "abjuration_specialist" in ally.profile.abilities
+                and _in_range(b, ally, target, ally.gear.attributes.INT)
+            ):
+                candidates.append(ally)
     for caster in candidates:
-        if caster.profile.spell("arcane_shield") is None:
+        if caster.is_paralyzed or caster.profile.spell("arcane_shield") is None:
             continue
         if caster.gear.casting_free_hands < sp.hands:
             continue
@@ -907,84 +1084,240 @@ def _push_away_1sq(
         b.ops.force_move(target, ans.dest, caster.id, allow_closer=True)
 
 
+def _resolve_teleport(
+    b: Battle,
+    caster: CombatantState,
+    dest: Cell,
+    *,
+    on_turn: bool,
+) -> None:
+    """Teleport (Flicker, Misty Step): ignore standard movement/spell OAs, but enemies within
+    reach holding stamina on you must be paid off (held stamina only, no +1 base) or may make
+    an OA before you vanish."""
+    if b.field is None or caster.pos is None or not caster.active:
+        return
+    frm = caster.pos
+    if b.rules.opportunity.attacks_allowed() and b.rules.opportunity.holds_on():
+        from stamina_engine.abilities.candidates_tree import effective_hold_on
+        from stamina_engine.engine.procedures.movement import avoid
+        from stamina_engine.engine.procedures.opportunity import reach_cap
+
+        holders: list[str] = []
+        extras: list[int] = []
+        caps: list[int | None] = []
+        oa_ctx = OAContext()
+        for eid in b.arena.threatening(b.state, caster, frm):
+            foe = b.state.get(eid)
+            tok = effective_hold_on(b, foe, caster, in_reach=True)
+            if tok > 0 and can_make_oa(b, foe, caster, frm, oa_ctx):
+                holders.append(eid)
+                extras.append(tok)
+                caps.append(reach_cap(b, foe, frm))
+        if holders:
+            if b.rules.off_turn.order_mode() == "ascending_initiative":
+                holders.reverse()
+                extras.reverse()
+                caps.reverse()
+            paid = avoid(
+                b,
+                caster,
+                frm,
+                tuple(holders),
+                tuple(caps),
+                on_turn=on_turn,
+                extras=tuple(extras),
+                hold_only=True,
+            )
+            for eid in paid:
+                foe = b.state.get(eid)
+                if caster.id in foe.holds and "hard_to_shake" not in foe.profile.abilities:
+                    b.ops.end_hold(foe, caster.id, "paid")
+            for eid in holders:
+                if eid in paid:
+                    continue
+                if b.outcome is not None or not caster.active:
+                    return
+                foe = b.state.get(eid)
+                if foe.active:
+                    opportunity_attack(b, foe, caster, frm, oa_ctx, is_movement=False)
+                if (
+                    caster.id in foe.holds
+                    and "hard_to_shake" not in foe.profile.abilities
+                ):
+                    b.ops.end_hold(foe, caster.id, "triggered")
+    if b.outcome is not None or not caster.active:
+        return
+    b.ops.teleport_to(caster, dest)
+
+
 def _resolve_mental_spell(
     b: Battle,
     caster: CombatantState,
-    target: CombatantState,
+    targets: tuple[CombatantState, ...],
     sp: CombatSpellDef,
     sprof: SpellProfile,
     *,
     spellbreak_bonus: int = 0,
 ) -> None:
-    """Resolve Rebuke, Compel Step, or Dazzling Rebuke against Mental Defense (no crits/dive)."""
-    if not target.active or b.outcome is not None:
+    """Resolve Rebuke, Compel Step, Bind Person, or Dazzling Rebuke against Mental Defense
+    (crits widened by odd CUN). Rolls once and resolves each target separately (Phantasmal Echo)."""
+    active_targets = tuple(t for t in targets if t.active)
+    if not active_targets or b.outcome is not None:
         return
-    roll_ = _roll_spell_dice(b, sp.dice, sp.flat + sprof.stat_value, 0, allow_crit=False)
-    b.ops.emit(
-        MentalRolled(caster.id, sp.id, target.id, roll_.steps[0].faces, roll_.total)
-    )
-    _, _, mental_delta = effective_defense_bonuses(b.state, b.field, b.rules.grid, target)
-    defense = max(0, target.gear.mental_defense + mental_delta + spellbreak_bonus)
-    mental_armor = target.gear.mental_armor
-    blocks = declare_blocks(
+    allow_crit = b.rules.crit.allows_mental_crits()
+    roll_ = _roll_spell_dice(
         b,
-        caster,
-        target,
-        roll_,
-        defense=defense,
-        ranged=False,
-        cover=0,
-        armor=mental_armor,
-        limit=None,
-        defense_kind="mental",
-        mental_thresholds=sp.mental_thresholds,
-        spell=sp.id,
+        sp.dice,
+        sp.flat + sprof.stat_value,
+        sprof.crit_widen if allow_crit else 0,
+        allow_crit=allow_crit,
     )
-    outcome = resolve(roll_.total, 0, defense, mental_armor, blocks, b.rules, None)
-    # Consume one-shot marks that also apply to Mental Defense.
-    b.ops.consume_guiding_ward(target)
-    b.ops.consume_guiding_bolt_mark(target)
-    unblocked = outcome.injury  # residual total after blocks & mental armor (no HP lost!)
-    if unblocked <= 0:
-        b.ops.emit(MentalResolved(caster.id, sp.id, target.id, 0, 0, "resisted"))
-        return
-    threshold = 5 if unblocked >= 5 else (3 if unblocked >= 3 else 1)
-    if sp.id == "rebuke":
-        if threshold == 1:
-            b.ops.add_escalation(target, 1, source="rebuke", by=caster.id)
-            eff = "+1 escalation"
-        elif threshold == 3:
-            b.ops.add_escalation(target, 2, source="rebuke", by=caster.id)
-            b.ops.break_holds_by_spell(target, "rebuke")
-            eff = "+2 escalation, holds broken"
+    cat_ver = b.rules.resources.spell_catalog_version()
+    for target in active_targets:
+        if not target.active or b.outcome is not None:
+            continue
+        b.ops.emit(
+            MentalRolled(
+                caster.id, sp.id, target.id, roll_.steps[0].faces, roll_.total, roll_.crit_dice
+            )
+        )
+        _, _, mental_delta = effective_defense_bonuses(b.state, b.field, b.rules.grid, target)
+        defense = max(0, target.gear.mental_defense + mental_delta + spellbreak_bonus)
+        mental_armor = target.gear.mental_armor
+        blocks = declare_blocks(
+            b,
+            caster,
+            target,
+            roll_,
+            defense=defense,
+            ranged=False,
+            cover=0,
+            armor=mental_armor,
+            limit=None,
+            defense_kind="mental",
+            mental_thresholds=sp.mental_thresholds,
+            spell=sp.id,
+        )
+        outcome = resolve(
+            roll_.total, roll_.crit_dice, defense, mental_armor, blocks, b.rules, None
+        )
+        # Consume one-shot marks that also apply to Mental Defense.
+        b.ops.consume_guiding_ward(target)
+        b.ops.consume_guiding_bolt_mark(target)
+        unblocked = outcome.injury  # residual total after blocks & mental armor (no HP lost!)
+        if unblocked <= 0:
+            b.ops.emit(MentalResolved(caster.id, sp.id, target.id, 0, 0, "resisted"))
+            continue
+        if sp.id == "bind_person":
+            existing_sid = _find_existing_bind(caster, target.id)
+            if existing_sid is not None:
+                new_score = min(12, target.bind_score + unblocked)
+                b.ops.apply_bind(caster.id, existing_sid, target, new_score)
+                b.ops.break_holds_by_spell(target, "bind_person")
+                b.ops.emit(
+                    MentalResolved(
+                        caster.id,
+                        sp.id,
+                        target.id,
+                        unblocked,
+                        new_score,
+                        _bind_tier_label(new_score),
+                    )
+                )
+            elif target.bind is not None and unblocked <= target.bind.score:
+                b.ops.emit(
+                    MentalResolved(
+                        caster.id,
+                        sp.id,
+                        target.id,
+                        unblocked,
+                        target.bind.score,
+                        "already bound stronger",
+                    )
+                )
+            else:
+                if target.bind is not None:
+                    other = b.state.get(target.bind.caster_id)
+                    b.ops.end_sustain(other, target.bind.sustain_id, "replaced", to_ready=False)
+                # Ensure caster can still pay sustain + marginal surcharge after any echo/blocks.
+                need = sp.sustain + _marginal_sustain_surcharge(b, caster)
+                if caster.active and caster.stamina >= need:
+                    entry = b.ops.sustain_spell(
+                        caster, sp.id, sp.sustain, (target.id,), sprof.stat_value
+                    )
+                    new_score = min(12, unblocked)
+                    b.ops.apply_bind(caster.id, entry.id, target, new_score)
+                    b.ops.break_holds_by_spell(target, "bind_person")
+                    b.ops.emit(
+                        MentalResolved(
+                            caster.id,
+                            sp.id,
+                            target.id,
+                            unblocked,
+                            new_score,
+                            _bind_tier_label(new_score),
+                        )
+                    )
+                else:
+                    b.ops.emit(
+                        MentalResolved(
+                            caster.id, sp.id, target.id, unblocked, 0, "insufficient sustain"
+                        )
+                    )
+            continue
+        if cat_ver == "v0_14_0":
+            threshold = 4 if unblocked >= 4 else (2 if unblocked >= 2 else 1)
         else:
-            b.ops.add_escalation(target, 2, source="rebuke", by=caster.id)
-            b.ops.break_holds_by_spell(target, "rebuke")
-            b.ops.apply_rebuke_no_free_move(caster.id, target)
-            eff = "+2 escalation, holds broken, no Free Movement next turn"
-        b.ops.emit(MentalResolved(caster.id, sp.id, target.id, unblocked, threshold, eff))
-    elif sp.id == "dazzling_rebuke":
-        b.ops.break_holds_by_spell(target, "dazzling_rebuke")
-        if threshold == 1:
-            eff = "holds broken"
-        elif threshold == 3:
-            b.ops.apply_dazzling_rebuke(caster.id, target, persistent=False)
-            eff = "holds broken, -1 MD/RD next attack"
-        else:
-            b.ops.apply_dazzling_rebuke(caster.id, target, persistent=True)
-            eff = "holds broken, -1 MD/RD until end of next turn"
-        b.ops.emit(MentalResolved(caster.id, sp.id, target.id, unblocked, threshold, eff))
-    elif sp.id == "compel_step":
-        if threshold == 1:
-            eff = "forced move 1 sq"
-            _apply_compel_step(b, caster, target, squares=1, provoke_oa=False)
-        elif threshold == 3:
-            eff = "forced move 2 sq"
-            _apply_compel_step(b, caster, target, squares=2, provoke_oa=False)
-        else:
-            eff = "forced 1-sq OA-provoking step"
-            _apply_compel_step(b, caster, target, squares=1, provoke_oa=True)
-        b.ops.emit(MentalResolved(caster.id, sp.id, target.id, unblocked, threshold, eff))
+            threshold = 5 if unblocked >= 5 else (3 if unblocked >= 3 else 1)
+        if sp.id == "rebuke":
+            if cat_ver == "v0_14_0":
+                if threshold == 1:
+                    b.ops.add_escalation(target, 1, source="rebuke", by=caster.id)
+                    eff = "+1 escalation"
+                elif threshold == 2:
+                    b.ops.add_escalation(target, 2, source="rebuke", by=caster.id)
+                    b.ops.break_holds_by_spell(target, "rebuke")
+                    eff = "+2 escalation, holds broken"
+                else:
+                    b.ops.add_escalation(target, 3, source="rebuke", by=caster.id)
+                    b.ops.break_holds_by_spell(target, "rebuke")
+                    eff = "+3 escalation, holds broken"
+            else:
+                if threshold == 1:
+                    b.ops.add_escalation(target, 1, source="rebuke", by=caster.id)
+                    eff = "+1 escalation"
+                elif threshold == 3:
+                    b.ops.add_escalation(target, 2, source="rebuke", by=caster.id)
+                    b.ops.break_holds_by_spell(target, "rebuke")
+                    eff = "+2 escalation, holds broken"
+                else:
+                    b.ops.add_escalation(target, 2, source="rebuke", by=caster.id)
+                    b.ops.break_holds_by_spell(target, "rebuke")
+                    b.ops.apply_rebuke_no_free_move(caster.id, target)
+                    eff = "+2 escalation, holds broken, no Free Movement next turn"
+            b.ops.emit(MentalResolved(caster.id, sp.id, target.id, unblocked, threshold, eff))
+        elif sp.id == "dazzling_rebuke":
+            b.ops.break_holds_by_spell(target, "dazzling_rebuke")
+            if threshold == 1:
+                eff = "holds broken"
+            elif threshold == 3:
+                b.ops.apply_dazzling_rebuke(caster.id, target, persistent=False)
+                eff = "holds broken, -1 MD/RD next attack"
+            else:
+                b.ops.apply_dazzling_rebuke(caster.id, target, persistent=True)
+                eff = "holds broken, -1 MD/RD until end of next turn"
+            b.ops.emit(MentalResolved(caster.id, sp.id, target.id, unblocked, threshold, eff))
+        elif sp.id == "compel_step":
+            if threshold == 1:
+                eff = "forced move 1 sq"
+                _apply_compel_step(b, caster, target, squares=1, provoke_oa=False)
+            elif threshold in (2, 3):
+                eff = "forced move 2 sq"
+                _apply_compel_step(b, caster, target, squares=2, provoke_oa=False)
+            else:
+                eff = "forced 1-sq OA-provoking step"
+                _apply_compel_step(b, caster, target, squares=1, provoke_oa=True)
+            b.ops.emit(MentalResolved(caster.id, sp.id, target.id, unblocked, threshold, eff))
 
 
 def _apply_compel_step(
@@ -1008,7 +1341,7 @@ def _apply_compel_step(
         )
         dests = tuple(
             cell
-            for cell in neighbours(b.field, target.pos, b.rules.grid)
+            for cell in neighbours(b.field, target.pos, b.rules.grid, barriers)
             if cell not in occupied and cell not in barriers
         )
         if not dests:
@@ -1052,8 +1385,10 @@ def _apply_compel_step(
             b.ops.force_move(target, ans.dest, caster.id, allow_closer=True)
 
 
-def cast_spell(b: Battle, caster: CombatantState, cmd: CastSpell) -> None:
-    """Execute a validated on-turn CastSpell command (Packet 0.14.0)."""
+def cast_spell(
+    b: Battle, caster: CombatantState, cmd: CastSpell, *, on_turn: bool = True
+) -> None:
+    """Execute a validated CastSpell command (Packet 0.14.0)."""
     sprof = caster.profile.spell(cmd.spell)
     if sprof is None or not caster.active:
         return
@@ -1064,7 +1399,20 @@ def cast_spell(b: Battle, caster: CombatantState, cmd: CastSpell) -> None:
         if sp.id == "bless" and len(cmd.targets) > 1
         else 0
     )
-    total_sustain = sp.sustain + extra_sustain
+    echo_cost = 2 if cmd.echo_target is not None else 0
+    step = b.rules.resources.sustain_escalation_step()
+    if sp.id == "bind_person":
+        raw_tgts = (cmd.targets[0], cmd.echo_target) if cmd.echo_target else (cmd.targets[0],)
+        new_binds = sum(1 for tid in raw_tgts if _find_existing_bind(caster, tid) is None)
+        next_sur = sustain_surcharge_for_count(len(caster.sustained) + new_binds, step)
+        total_sustain = new_binds * sp.sustain + max(0, next_sur - caster.sustain_surcharge)
+    elif sp.sustain > 0:
+        marg_sur = _marginal_sustain_surcharge(b, caster)
+        total_sustain = sp.sustain + extra_sustain + marg_sur
+    else:
+        total_sustain = 0
+    spend_sustain = sp.sustain + extra_sustain
+    adv = not (on_turn and sp.free_escalation_once_turn and not caster.misty_step_free_used)
     with b.context.frame(f"spell {caster.id} {sp.id}"):
         # Step 1: Point-blank OAs at declaration for ranged & 2H spells before paying!
         if sp.provokes_oa and b.field is not None and caster.pos is not None:
@@ -1072,25 +1420,50 @@ def cast_spell(b: Battle, caster: CombatantState, cmd: CastSpell) -> None:
             if not caster.active or b.outcome is not None:
                 b.ops.emit(SpellCancelled(caster.id, sp.id, "downed by point-blank OA"))
                 return
-            if _spell_quote(b, caster, sp, steps=steps, sustain=total_sustain) is None:
+            if (
+                _spell_quote(
+                    b,
+                    caster,
+                    sp,
+                    steps=steps,
+                    sustain=total_sustain + echo_cost,
+                    on_turn=on_turn,
+                )
+                is None
+            ):
                 b.ops.emit(SpellCancelled(caster.id, sp.id, "unaffordable after point-blank OA"))
                 return
-        # Step 2: Pay spent stamina (+ Sustain held stamina for sustained spells).
+        # Step 2: Pay spent stamina (+ optional Phantasmal Echo +2; Sustain checked against ready).
         quote = b.pricing.spell_cast(
             steps,
             sp.base_per_action,
             caster.trackers,
             caster.stamina,
-            armor_shortfall=caster.gear.armor_action_extra,
+            armor_shortfall=caster.gear.armor_action_extra + caster.bind_action_extra,
             armor_spell_tax=caster.gear.spell_armor_tax,
-            sustain=total_sustain,
+            sustain=total_sustain + echo_cost,
+            advance_escalation=adv,
         )
         b.ops.spend(caster, quote, "spell")
+        if echo_cost > 0:
+            b.ops.spend(caster, Quote((echo_cost,), Track.NONE), "phantasmal_echo")
+        if on_turn and sp.free_escalation_once_turn and not caster.misty_step_free_used:
+            b.ops.mark_misty_step_free(caster)
         b.ops.use_weapon(caster)  # casting counts as acting/using hands (closes free draws)
-        decl_targets = cmd.split_targets if cmd.split_targets else cmd.targets
+        decl_targets: tuple[str, ...]
+        if cmd.echo_target is not None:
+            decl_targets = (cmd.targets[0], cmd.echo_target)
+        else:
+            decl_targets = cmd.split_targets if cmd.split_targets else cmd.targets
         b.ops.emit(
             SpellDeclared(
-                caster.id, sp.id, decl_targets, steps, quote.total, total_sustain, cmd.center
+                caster.id,
+                sp.id,
+                decl_targets,
+                steps,
+                quote.total + echo_cost,
+                spend_sustain,
+                cmd.center,
             )
         )
         # Step 3: Spellbreak reaction window (for offensive/targeted spells with a Defense).
@@ -1107,36 +1480,59 @@ def cast_spell(b: Battle, caster: CombatantState, cmd: CastSpell) -> None:
         if b.outcome is not None:
             return
         # Step 4: Dispatch by spell effect!
-        if sp.id == "mage_ward":
-            tid = cmd.targets[0]
-            abj_ally = tid != caster.id and "abjuration_specialist" in caster.profile.abilities
+        if sp.teleport_range > 0:
+            assert cmd.center is not None
+            _resolve_teleport(b, caster, cmd.center, on_turn=on_turn)
+            return
+        if sp.id == "stone_pillar":
+            assert cmd.center is not None
             b.ops.sustain_spell(
                 caster,
                 sp.id,
-                total_sustain,
+                spend_sustain,
+                (),
+                sprof.stat_value,
+                barrier_cells=(cmd.center,),
+                barrier_hp=sp.barrier_hp,
+                barrier_armor=sp.barrier_armor,
+            )
+            return
+        if sp.id == "mage_ward":
+            tid = cmd.targets[0]
+            abj_ally = (
+                b.rules.resources.spell_catalog_version() == "all"
+                and tid != caster.id
+                and "abjuration_specialist" in caster.profile.abilities
+            )
+            b.ops.sustain_spell(
+                caster,
+                sp.id,
+                spend_sustain,
                 (tid,),
                 sprof.stat_value,
                 abjurer_ally_ward=abj_ally,
             )
             return
         if sp.id == "warding_shell":
-            b.ops.sustain_spell(caster, sp.id, total_sustain, cmd.targets, sprof.stat_value)
+            b.ops.sustain_spell(caster, sp.id, spend_sustain, cmd.targets, sprof.stat_value)
             return
         if sp.id == "bless":
-            b.ops.sustain_spell(caster, sp.id, total_sustain, cmd.targets, sprof.stat_value)
+            b.ops.sustain_spell(caster, sp.id, spend_sustain, cmd.targets, sprof.stat_value)
             return
         if sp.id == "force_wall":
             b.ops.sustain_spell(
                 caster,
                 sp.id,
-                total_sustain,
+                spend_sustain,
                 (),
                 sprof.stat_value,
                 barrier_cells=cmd.wall_cells,
+                barrier_hp=sp.barrier_hp,
+                barrier_armor=sp.barrier_armor,
             )
             return
         if sp.id in ("aura_of_protection", "spirit_guardians"):
-            b.ops.sustain_spell(caster, sp.id, total_sustain, (), sprof.stat_value)
+            b.ops.sustain_spell(caster, sp.id, spend_sustain, (), sprof.stat_value)
             return
         if sp.id == "guiding_ward":
             b.ops.apply_guiding_ward(caster.id, b.state.get(cmd.targets[0]))
@@ -1145,10 +1541,11 @@ def cast_spell(b: Battle, caster: CombatantState, cmd: CastSpell) -> None:
             b.ops.apply_bolster_resolve(caster.id, b.state.get(cmd.targets[0]))
             return
         if sp.defense == "mental":
+            tgts = tuple(b.state.get(tid) for tid in decl_targets)
             _resolve_mental_spell(
                 b,
                 caster,
-                b.state.get(cmd.targets[0]),
+                tgts,
                 sp,
                 sprof,
                 spellbreak_bonus=spellbreak_bonus,
@@ -1319,8 +1716,9 @@ def _resolve_aoe_spell(
             and b.state.get(cid).pos in cells_set
             and (sp.hits_allies or b.state.get(cid).team != caster.team)
         ]
+    aoe_widen = sprof.crit_widen if b.rules.crit.allows_aoe_damage_widen() else 0
     atk = _roll_spell_dice(
-        b, sp.dice, sp.flat + sprof.stat_value + bless, sprof.crit_widen, allow_crit=True
+        b, sp.dice, sp.flat + sprof.stat_value + bless, aoe_widen, allow_crit=True
     )
     if pen > 0:
         atk = replace(atk, penalty=pen)
@@ -1329,14 +1727,20 @@ def _resolve_aoe_spell(
     for target in affected:
         if b.outcome is not None or not target.active:
             continue
-        b.ops.emit(AttackRolled(caster.id, atk.steps[0].faces, atk.total, atk.crit_dice))
-        ev_bonus = caster.gear.attributes.INT if (has_evoker and target.id in evoker_set) else 0
+        is_prot = has_evoker and target.id in evoker_set
+        atk_t = (
+            replace(atk, steps=tuple(StepRoll(st.faces, st.total, 0) for st in atk.steps))
+            if is_prot
+            else atk
+        )
+        b.ops.emit(AttackRolled(caster.id, atk_t.steps[0].faces, atk_t.total, atk_t.crit_dice))
+        ev_bonus = caster.gear.attributes.INT if is_prot else 0
         injury = _resolve_damage_spell_on_target(
             b,
             caster,
             target,
             sp,
-            atk,
+            atk_t,
             use_melee=False,
             allow_dive=True,
             aoe_cells=cells_set,

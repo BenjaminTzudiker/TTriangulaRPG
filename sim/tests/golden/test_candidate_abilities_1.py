@@ -58,7 +58,7 @@ def _make_build(
 
 
 def test_tree_catalog_covers_all_packet_abilities() -> None:
-    assert len(TREE_ABILITIES) == 91
+    assert len(TREE_ABILITIES) == 99
     assert "quick_throw" in TREE_ABILITIES
     assert {"duelist", "off_balance", "slip_away", "clean_escape", "trained_guard"} <= set(
         TREE_ABILITIES

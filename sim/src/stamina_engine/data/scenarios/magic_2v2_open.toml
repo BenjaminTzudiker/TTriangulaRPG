@@ -10,7 +10,7 @@ seed = 20261214
 [[combatant]]
 id = "A0"
 team = "A"
-build = "l20_cleric_command"
+build = "l20_enchanter"
 spawn = [2, 5]
 agent = { kind = "tactical_v2" }
 

@@ -67,6 +67,7 @@ def solver_blocks(request: BlocksRequest, rules: RuleSet, w: Fraction = DEFAULT_
             request.stamina,
             rules,
             request.spell,
+            crit_dice=request.crit_dice,
             has_holds=has_holds,
             prior_perfect=request.prior_perfect,
             block_extra=request.block_extra,

@@ -635,7 +635,12 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
     if kind == "TurnEnded":
         return f"{d['who']} ends turn."
     if kind == "Moved":
-        verb = {"free": "moves", "extra": "strides", "off_turn": "dashes"}
+        verb = {
+            "free": "moves",
+            "extra": "strides",
+            "off_turn": "dashes",
+            "teleport": "teleports",
+        }
         how = verb.get(str(d["how"]), "moves")
         return f"{d['who']} {how} {d['frm']} -> {d['to']}."
     if kind == "ForcedMoved":
@@ -767,6 +772,8 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
         if d.get("window") == "stay_up":
             lbl = str(d["ability"]).replace("_", " ").title()
             return f"{d['who']} stays active via {lbl}!"
+        if d.get("window") == "abjuration_ward":
+            return f"{d['who']} drains Arcane Ward ({d['ability']})."
         return f"{d['who']} uses {d['ability']} ({d['window']})."
     if kind == "ProneChanged":
         return f"{d['who']} drops prone." if d.get("prone") else f"{d['who']} stands up."
@@ -832,7 +839,11 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
     if kind == "MentalRolled":
         sp_id = str(d.get("spell", ""))
         sp_name = COMBAT_SPELLS[sp_id].name if sp_id in COMBAT_SPELLS else sp_id
-        return f"{d['caster']} rolls {sp_name} vs {d['target']}: {d['faces']} -> {d['total']}."
+        crit = f", {d['crit_dice']} crit!" if d.get("crit_dice") else ""
+        return (
+            f"{d['caster']} rolls {sp_name} vs {d['target']}: "
+            f"{d['faces']} -> {d['total']}{crit}."
+        )
     if kind == "MentalResolved":
         sp_id = str(d.get("spell", ""))
         sp_name = COMBAT_SPELLS[sp_id].name if sp_id in COMBAT_SPELLS else sp_id
@@ -845,7 +856,7 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
         )
     if kind == "BarrierCreated":
         return (
-            f"{d['caster']} raises Force Wall ({d['barrier_id']}, "
+            f"{d['caster']} raises barrier ({d['barrier_id']}, "
             f"{d['hp']} HP, {len(d.get('cells', ()))} sq)."
         )
     if kind == "BarrierDamaged":
@@ -854,7 +865,7 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
             f"({d['hp_after']} HP left)."
         )
     if kind == "BarrierDestroyed":
-        return f"Force Wall {d['barrier_id']} ({d['caster']}) shatters!"
+        return f"Barrier {d['barrier_id']} ({d['caster']}) shatters!"
     if kind == "UnshakenPreserved":
         return (
             f"{d['who']} stays Unshaken (keeps {d['kept']} held stam, "
@@ -1138,9 +1149,9 @@ class Room:
                 rem = pending.request.budget
                 kept_sus: list[str] = []
                 for sus in pending.request.sustained:
-                    if sus.sustain_cost <= rem:
+                    if sus.held <= rem:
                         kept_sus.append(sus.id)
-                        rem -= sus.sustain_cost
+                        rem -= sus.held
                 kept_reach = min(pending.request.reach_hold, rem)
                 rem -= kept_reach
                 kept_holds: dict[str, int] = {}

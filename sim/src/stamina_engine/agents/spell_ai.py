@@ -103,6 +103,7 @@ def _eff_def_view(all_views: tuple[CombatantView, ...], v: CombatantView) -> tup
     if _target_has_sustain(all_views, "warding_shell", v.id):
         md += 1
         rd += 1
+        mental += 1
     if _target_has_sustain(all_views, "bless", v.id):
         mental += 1
     if v.guiding_ward:
@@ -217,6 +218,53 @@ def _score_best_cast(
         )
         cost_tax = Fraction(opt.quote.total) + esc_tax + oa_tax
         rem_after = me.stamina - opt.quote.total - opt.sustain
+
+        # --- Teleport spells (Flicker, Misty Step) ---
+        if sp.teleport_range > 0:
+            if board is None or me.pos is None or not opt.centers:
+                continue
+            if threateners and rem_after >= 2:
+                safest = max(
+                    opt.centers,
+                    key=lambda cell: (
+                        -len(board.threatening(cell)),
+                        min(
+                            (distance(cell, e.pos, rules.grid) for e in enemies if e.pos),
+                            default=0,
+                        ),
+                    ),
+                )
+                if not board.threatening(safest):
+                    _consider(Fraction(6) - cost_tax, CastSpell(sp.id, center=safest))
+            continue
+
+        # --- Stone Pillar (1-sq conjured cover) ---
+        if sp.id == "stone_pillar":
+            if (
+                rem_after < 4
+                or board is None
+                or me.pos is None
+                or threateners
+                or _already_sustaining(me, "stone_pillar")
+                or not opt.centers
+            ):
+                continue
+            nearest_e = min(
+                (e for e in enemies if e.pos is not None),
+                key=lambda e: distance(me.pos, e.pos, rules.grid),  # type: ignore[arg-type]
+                default=None,
+            )
+            if nearest_e is not None and nearest_e.pos is not None:
+                best_c = min(
+                    opt.centers,
+                    key=lambda c: abs(distance(me.pos, c, rules.grid) - 2)  # type: ignore[arg-type]
+                    + distance(c, nearest_e.pos, rules.grid),  # type: ignore[arg-type]
+                )
+                _consider(
+                    Fraction(8) - cost_tax - Fraction(opt.sustain, 2),
+                    CastSpell(sp.id, center=best_c),
+                )
+            continue
 
         # --- Sustained buffs / auras ---
         if sp.id == "mage_ward":
@@ -354,7 +402,27 @@ def _score_best_cast(
                     val += Fraction(3)
                 if _eff_armor_view(all_views, tv) >= 2 and tv.gear.mental_armor == 0:
                     val += Fraction(2)
-                _consider(val, CastSpell(sp.id, targets=(tid,)))
+                if sp.id == "bind_person":
+                    if 0 < tv.bind_score < 10:
+                        val += Fraction(4)
+                    elif tv.bind_score >= 10:
+                        continue
+                echo_tid: str | None = None
+                if opt.can_echo and tv.pos is not None:
+                    for t2_id in opt.targets:
+                        if t2_id == tid:
+                            continue
+                        t2v = obs.view(t2_id)
+                        if (
+                            t2v.pos is not None
+                            and distance(tv.pos, t2v.pos, rules.grid) <= opt.echo_range
+                        ):
+                            if sp.id == "bind_person" and t2v.bind_score >= 10:
+                                continue
+                            echo_tid = t2_id
+                            val += Fraction(4)
+                            break
+                _consider(val, CastSpell(sp.id, targets=(tid,), echo_target=echo_tid))
             continue
 
         # --- Variable-step single-target spells (Fire Bolt, Acid Bolt) ---
@@ -972,6 +1040,26 @@ def choose_spell_reaction(
         cost_pen = Fraction(opt.quote.total + opt.quote.advances)
         if stay - after > cost_pen:
             return UseAbility(opt.name)
+        return Pass()
+    if request.window == "abjuration_ward":
+        inj_before = int(request.facts.get("injury_before", 0))
+        block_val = int(request.facts.get("block_val", 2))
+        avail_pips = int(request.facts.get("avail_pips", 0))
+        # Spend spare pips (>=1 remaining per spell) when it saves real HP.
+        spare_pips = sum(max(0, s.held - 1) for s in me.sustained)
+        for o in reversed(request.options):
+            pips = o.quote.total
+            n_blk = int(o.name.split(":", 1)[1]) if ":" in o.name else 1
+            prevented = min(inj_before, n_blk * block_val)
+            if pips <= spare_pips and w * prevented > pips:
+                return UseAbility(o.name)
+            if (
+                pips <= avail_pips
+                and prevented >= inj_before
+                and int(request.facts.get("target", "") == me.id)
+                and me.hp - inj_before <= 0
+            ):
+                return UseAbility(o.name)
         return Pass()
     if request.window == "spellbreak":
         sp_id = str(request.facts.get("spell", ""))

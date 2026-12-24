@@ -129,6 +129,14 @@ def _ensure(quote: Quote, stamina: int | None) -> Quote:
     return quote
 
 
+def sustain_surcharge_for_count(count: int, step: int) -> int:
+    """Cumulative held stamina surcharge for `count` simultaneous sustained spells
+    (`step * count * (count - 1) // 2`: +0 / +0 / +2 / +6 / +12 for step = 2)."""
+    if count <= 1 or step <= 0:
+        return 0
+    return step * count * (count - 1) // 2
+
+
 class Pricing:
     def __init__(self, rules: RuleSet) -> None:
         self.rules = rules
@@ -226,17 +234,19 @@ class Pricing:
         armor_shortfall: int = 0,
         armor_spell_tax: int = 0,
         sustain: int = 0,
+        advance_escalation: bool = True,
     ) -> Quote:
         """Spell casting cost (Packet 0.14.0: Magic, Spells): `actions` actions each paying
         base_per_action + current escalation + armor_shortfall + armor_spell_tax.
-        When `stamina` is given, ensures `quote.total + sustain <= stamina`."""
+        When `advance_escalation=False` (Misty Step once on your turn), escalation is paid but
+        does not increment. When `stamina` is given, ensures `quote.total + sustain <= stamina`."""
         prior = trackers.actions_this_turn
         extra = armor_shortfall + armor_spell_tax
         parts = tuple(
             base_per_action + extra + self.rules.surcharge.surcharge(prior + i)
             for i in range(actions)
         )
-        quote = Quote(parts, Track.ON_TURN)
+        quote = Quote(parts, Track.ON_TURN, free_parts=0 if advance_escalation else actions)
         if stamina is not None and quote.total + sustain > stamina:
             raise Unaffordable(
                 f"spell costs {quote.total} spent + {sustain} sustain = "

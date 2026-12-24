@@ -12,31 +12,39 @@
   "crit/double_once": {
     "aim_dice_can_crit": true,
     "aim_dice_widen": true,
+    "aoe_damage_widens": true,
     "armor_ignore_per_die": 1,
     "max_widen": 3,
+    "mental_can_crit": false,
     "per_shot_cap": 0
   },
   "crit/none": {
     "aim_dice_can_crit": true,
     "aim_dice_widen": true,
+    "aoe_damage_widens": true,
     "armor_ignore_per_die": 1,
     "max_widen": 3,
+    "mental_can_crit": false,
     "per_shot_cap": 0
   },
   "crit/per_die_bonus": {
     "aim_dice_can_crit": true,
     "aim_dice_widen": true,
+    "aoe_damage_widens": true,
     "armor_ignore_per_die": 1,
     "bonus": 2,
     "max_widen": 3,
+    "mental_can_crit": false,
     "per_shot_cap": 0
   },
   "crit/per_die_if_through": {
     "aim_dice_can_crit": true,
     "aim_dice_widen": true,
+    "aoe_damage_widens": true,
     "armor_ignore_per_die": 1,
     "bonus": 1,
     "max_widen": 3,
+    "mental_can_crit": false,
     "per_shot_cap": 0
   },
   "defenses/v0_9": {
@@ -180,6 +188,7 @@
     "hp_base": 6,
     "hp_per_even": 2,
     "hp_strength": "every_point",
+    "multi_sustain_step": 0,
     "opportunist_base": 1,
     "opportunist_melee_slip": false,
     "poised_guard_mode": "unarmored_only",

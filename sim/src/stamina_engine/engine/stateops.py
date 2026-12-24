@@ -59,10 +59,11 @@ from stamina_engine.model.state import (
     OBJECTIVE_OPEN,
     BarrierState,
     BattleState,
+    BindEffect,
     CombatantState,
     SustainedSpell,
 )
-from stamina_engine.rules.pricing import Quote, Trackers
+from stamina_engine.rules.pricing import Quote, Trackers, sustain_surcharge_for_count
 from stamina_engine.rules.ruleset import RuleSet
 from stamina_engine.spells.effects import effective_hold_resilience
 
@@ -290,12 +291,13 @@ class StateOps:
                     deferred.append(HoldEnded(c.id, "*", "injured", drop_r))
             for s in list(c.sustained):
                 if s.id in keep_set:
-                    kept_total += s.sustain_cost
+                    kept_total += s.held
                 else:
-                    dropped_total += s.sustain_cost
+                    dropped_total += s.held
                     ev = self._drop_sustain_raw(c, s.id, "injured", to_ready=False)
                     if ev is not None:
                         deferred.append(ev)
+            kept_total += c.sustain_surcharge
             deferred.append(UnshakenPreserved(c.id, kept_total, dropped_total))
             kept_by_unshaken = True
         deferred.extend(self._clamp_stamina_to_max(c))
@@ -362,11 +364,22 @@ class StateOps:
             c.trackers = Trackers(0, 0, c.trackers.strain)
         if not self.rules.opportunity.holds_return_at_turn_end():
             self.return_holds(c)  # the hold rule: tokens come back at the start of your turn
-        if c.rebuke_no_free_move:
+        if c.rebuke_no_free_move or c.is_slowed:
             c.free_move_left = 0
             c.rebuke_no_free_move = False
         else:
             c.free_move_left = c.gear.movement
+        c.misty_step_free_used = False
+        # Bind Person: decay Bind by 3 at the start of the caster's turn (0 expires at turn end).
+        for s in c.sustained:
+            if s.spell_id != "bind_person":
+                continue
+            for tid in s.targets:
+                t = self.state.get(tid)
+                if t.bind is not None and t.bind.sustain_id == s.id and t.bind.score > 0:
+                    new_score = max(0, t.bind.score - 3)
+                    t.bind = BindEffect(c.id, s.id, new_score)
+                    self._emit(ControlChanged(t.id, "bind_person", new_score, c.id))
         c.spirit_guardians_hit_turn = set()
         c.banked = 0
         c.used_weapon = False
@@ -487,18 +500,28 @@ class StateOps:
         stat_value: int,
         *,
         barrier_cells: tuple[Cell, ...] = (),
+        barrier_hp: int = 24,
+        barrier_armor: int = 3,
         abjurer_ally_ward: bool = False,
     ) -> SustainedSpell:
-        """Move `cost` ready stamina into held stamina sustaining `spell_id`."""
+        """Move `cost` ready stamina (+ multi-sustain marginal surcharge) into held stamina
+        sustaining `spell_id`."""
         if not c.active:
             raise RulesError(f"{c.id} is {c.status.value} and can't sustain {spell_id}")
-        if cost > c.stamina:
-            raise Unaffordable(f"{c.id}: sustain {spell_id} costs {cost}, has {c.stamina}")
-        c.stamina -= cost
+        step = self.rules.resources.sustain_escalation_step()
+        old_surcharge = c.sustain_surcharge
+        new_surcharge = sustain_surcharge_for_count(len(c.sustained) + 1, step)
+        marginal = max(0, new_surcharge - old_surcharge)
+        total_need = cost + marginal
+        if total_need > c.stamina:
+            raise Unaffordable(
+                f"{c.id}: sustain {spell_id} costs {cost} + {marginal} multi = {total_need}, "
+                f"has {c.stamina}"
+            )
+        c.stamina -= total_need
         self.state.spell_seq += 1
         sid = f"{c.id}:{spell_id}:{self.state.spell_seq}"
         bid: str | None = None
-        barrier_hp = 0
         if barrier_cells:
             bid = f"wall:{self.state.spell_seq}"
             barrier = BarrierState(
@@ -506,8 +529,10 @@ class StateOps:
                 caster_id=c.id,
                 sustain_id=sid,
                 cells=barrier_cells,
+                hp=barrier_hp,
+                hp_max=barrier_hp,
+                armor=barrier_armor,
             )
-            barrier_hp = barrier.hp
             self.state.barriers.append(barrier)
         entry = SustainedSpell(
             id=sid,
@@ -518,8 +543,10 @@ class StateOps:
             stat_value=stat_value,
             barrier_id=bid,
             abjurer_ally_ward=abjurer_ally_ward,
+            held=cost,
         )
         c.sustained.append(entry)
+        c.sustain_surcharge = new_surcharge
         self._emit(SpellSustained(c.id, sid, spell_id, cost, targets, c.stamina))
         if barrier_cells and bid is not None:
             self._emit(BarrierCreated(c.id, bid, sid, barrier_cells, barrier_hp))
@@ -537,13 +564,25 @@ class StateOps:
         idx = next((i for i, s in enumerate(c.sustained) if s.id == sustain_id), None)
         if idx is None:
             return None
+        step = self.rules.resources.sustain_escalation_step()
+        old_surcharge = c.sustain_surcharge
         entry = c.sustained.pop(idx)
+        new_surcharge = sustain_surcharge_for_count(len(c.sustained), step)
+        freed_surcharge = max(0, old_surcharge - new_surcharge)
+        c.sustain_surcharge = new_surcharge
         if entry.barrier_id is not None:
             self.state.barriers = [b for b in self.state.barriers if b.id != entry.barrier_id]
+        if entry.spell_id == "bind_person":
+            for tid in entry.targets:
+                t = self.state.get(tid)
+                if t.bind is not None and t.bind.sustain_id == entry.id:
+                    t.bind = None
+                    self._emit(ControlChanged(t.id, "bind_person", 0, c.id))
+        refund = entry.held + freed_surcharge
         if to_ready:
-            c.stamina += entry.sustain_cost
+            c.stamina += refund
         else:
-            c.parked += entry.sustain_cost
+            c.parked += refund
         return SpellSustainEnded(
             c.id,
             entry.id,
@@ -552,6 +591,107 @@ class StateOps:
             to_ready,
             c.stamina,
         )
+
+    def drain_sustain_for_ward(
+        self, c: CombatantState, pips_cost: int, *, protect_target: str
+    ) -> tuple[str, ...]:
+        """Abjuration Specialist (Elastic Arcane Ward): drain `pips_cost` held Sustain pips
+        from `c.sustained` (never draining multi-sustain surcharge). Keeps spells >= 1 pip first
+        and saves `mage_ward` on `protect_target` for last. Ends any spell drained to 0 pips
+        immediately into returning stamina (releasing freed multi-sustain surcharge). Returns IDs
+        of ended sustains."""
+        if pips_cost <= 0:
+            return ()
+        total_avail = sum(s.held for s in c.sustained)
+        if pips_cost > total_avail:
+            raise Unaffordable(f"{c.id}: elastic ward needs {pips_cost} pips, has {total_avail}")
+        remaining = pips_cost
+        # Pass 1: drain spare pips (leaving >= 1 pip on every spell), highest held first.
+        def _sort_key(s: SustainedSpell) -> tuple[int, int]:
+            keep_last = 1 if (s.spell_id == "mage_ward" and protect_target in s.targets) else 0
+            return (keep_last, -s.held)
+
+        for s in sorted(c.sustained, key=_sort_key):
+            if remaining <= 0:
+                break
+            spare = max(0, s.held - 1)
+            take = min(remaining, spare)
+            if take > 0:
+                s.held -= take
+                remaining -= take
+        # Pass 2: if still short, drain final pips (ending those spells immediately!).
+        ended: list[str] = []
+        if remaining > 0:
+            for s in sorted(list(c.sustained), key=_sort_key):
+                if remaining <= 0:
+                    break
+                take = min(remaining, s.held)
+                if take > 0:
+                    s.held -= take
+                    remaining -= take
+                if s.held <= 0:
+                    self.end_sustain(c, s.id, "ward_drained", to_ready=False)
+                    ended.append(s.id)
+        self._bump()
+        return tuple(ended)
+
+    def refill_sustain(self, c: CombatantState, sustain_id: str) -> None:
+        """Step 2 of end-of-turn: top up a partially drained sustained spell from ready stamina."""
+        entry = next((s for s in c.sustained if s.id == sustain_id), None)
+        if entry is None:
+            return
+        needed = max(0, entry.sustain_cost - entry.held)
+        if needed <= 0:
+            return
+        if needed > c.stamina:
+            raise Unaffordable(f"{c.id}: refill {entry.spell_id} costs {needed}, has {c.stamina}")
+        c.stamina -= needed
+        entry.held = entry.sustain_cost
+        self._bump()
+
+    def teleport_to(self, c: CombatantState, dest: Cell) -> None:
+        """Teleport (Flicker, Misty Step): move directly to an empty visible square without
+        crossing intervening squares or spending Movement."""
+        if self.field is None or c.pos is None:
+            raise EngineError("the all-adjacent arena has no squares")
+        if not c.active:
+            raise RulesError(f"{c.id} is {c.status.value} and can't teleport")
+        if not self.field.walkable(dest) or dest in self.state.barrier_cells():
+            raise RulesError(f"{c.id} can't teleport into {dest}")
+        if any(o.active or self.rules.grid.bodies_block_stop() for o in self.state.at(dest)):
+            raise RulesError(f"{c.id} can't teleport into occupied square {dest}")
+        frm = c.pos
+        c.pos = dest
+        self._emit(Moved(c.id, frm, dest, "teleport"))
+        self.update_abjuration_suppression()
+
+    def mark_misty_step_free(self, c: CombatantState) -> None:
+        """Misty Step: mark the once-per-turn +0 escalation cast used."""
+        if not c.misty_step_free_used:
+            c.misty_step_free_used = True
+        if self.state.turn_of == c.id:
+            c.acted_or_moved_this_turn = True
+        self._bump()
+
+    def mark_conjuration_opp(self, c: CombatantState) -> None:
+        """Conjuration Specialist: mark the once-between-turns dash-phase cast used."""
+        if not c.conjuration_opp_used:
+            c.conjuration_opp_used = True
+            self._bump()
+
+    def apply_bind(
+        self, caster_id: str, sustain_id: str, target: CombatantState, score: int
+    ) -> None:
+        """Set Bind Person score (0..12) on `target`."""
+        clamped = max(0, min(12, score))
+        target.bind = BindEffect(caster_id, sustain_id, clamped)
+        if clamped >= 1 and self.state.turn_of == target.id:
+            target.free_move_left = 0
+        self._emit(ControlChanged(target.id, "bind_person", clamped, caster_id))
+
+    def skip_recovery_paralyzed(self, c: CombatantState) -> None:
+        """Paralyzed (Bind 10-12): skip end-of-turn stamina recovery."""
+        self._emit(RecoverySkipped(c.id, "paralyzed"))
 
     def end_sustain(
         self,
@@ -688,8 +828,8 @@ class StateOps:
         """Hold the Line (Fighter T3): hold ready stamina across your entire melee reach."""
         if tokens <= 0:
             return
-        if not c.active:
-            raise RulesError(f"{c.id} is {c.status.value} and can't hold")
+        if not c.active or c.is_slowed:
+            raise RulesError(f"{c.id} can't set holds right now")
         if tokens > c.stamina:
             raise Unaffordable(f"{c.id}: reach hold of {tokens}, has {c.stamina}")
         c.stamina -= tokens
@@ -721,8 +861,8 @@ class StateOps:
         """Set ready stamina aside as tokens on an enemy."""
         if tokens <= 0:
             return
-        if not c.active:
-            raise RulesError(f"{c.id} is {c.status.value} and can't hold")
+        if not c.active or c.is_slowed:
+            raise RulesError(f"{c.id} can't set holds right now")
         if tokens > c.stamina:
             raise Unaffordable(f"{c.id}: a hold of {tokens}, has {c.stamina}")
         c.stamina -= tokens
@@ -1104,7 +1244,9 @@ class StateOps:
             raise EngineError("the all-adjacent arena has no squares")
         if not c.active:
             raise RulesError(f"{c.id} is {c.status.value} and can't move")
-        if not step_allowed(self.field, c.pos, cell, self.rules.grid.corner_mode()):
+        if not step_allowed(
+            self.field, c.pos, cell, self.rules.grid.corner_mode(), self.state.barrier_cells()
+        ):
             raise RulesError(f"{c.id} can't step from {c.pos} to {cell}")
         if cell in self.state.barrier_cells():
             raise RulesError(f"{c.id} can't enter barrier square {cell}")
@@ -1172,7 +1314,9 @@ class StateOps:
         Compel Step / radial Shatterburst). Doesn't use Movement, provoke OAs, or trigger holds."""
         if self.field is None or target.pos is None:
             raise EngineError("the all-adjacent arena has no squares")
-        if not step_allowed(self.field, target.pos, dest, self.rules.grid.corner_mode()):
+        if not step_allowed(
+            self.field, target.pos, dest, self.rules.grid.corner_mode(), self.state.barrier_cells()
+        ):
             raise RulesError(f"{target.id} can't be forced from {target.pos} to {dest}")
         if dest in self.state.barrier_cells():
             raise RulesError(f"{target.id} can't be forced into barrier square {dest}")

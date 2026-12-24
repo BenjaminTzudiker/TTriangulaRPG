@@ -29,6 +29,7 @@ class Passage:
 
     no_entry: frozenset[Cell] = frozenset()
     no_stop: frozenset[Cell] = frozenset()
+    barriers: frozenset[Cell] = frozenset()
 
     @staticmethod
     def for_mover(
@@ -42,7 +43,7 @@ class Passage:
         if barriers:
             no_entry = no_entry | barriers
             no_stop = no_stop | barriers
-        return Passage(no_entry, no_stop)
+        return Passage(no_entry, no_stop, barriers)
 
 
 @dataclass(frozen=True)
@@ -78,7 +79,7 @@ def reachable(
     steps: dict[Cell, int] = {start: 0}
     parent: dict[Cell, Cell] = {}
     frontier = [start]
-    table = neighbour_table(field, rule)
+    table = neighbour_table(field, rule, passage.barriers)
     for n in range(1, limit + 1):
         nxt = []
         for cell in frontier:
@@ -121,7 +122,7 @@ def cheapest_routes(
     layer: dict[Cell, tuple[Number, tuple[Cell, ...]]] = {start: (0, ())}
     best: dict[Cell, Route] = {}
     leave: dict[Cell, Number] = {}
-    table = neighbour_table(field, rule)
+    table = neighbour_table(field, rule, passage.barriers)
     for n in range(1, limit + 1):
         moving = length_cost(n)
         if moving is None:

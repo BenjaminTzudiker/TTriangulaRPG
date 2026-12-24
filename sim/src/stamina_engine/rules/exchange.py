@@ -170,9 +170,12 @@ def resolve(
     blocks: Blocks,
     rules: RuleSet,
     limit: int | None = None,
+    *,
+    ward_reduction: int = 0,
 ) -> Outcome:
     """Steps 5-9. Each block subtracts the defense; each graze leaks (from 0.10.1, only if
-    it had damage left to stop: blocks.graze_needs_stop). Armor (already less
+    it had damage left to stop: blocks.graze_needs_stop). Elastic Arcane Ward blocks
+    (`ward_reduction`) subtract from what remains before armor. Armor (already less
     any Piercing), less 1 per crit die, soaks what got through and the leaks together; a
     shot's aim limit then caps what's left, and the crit effect applies to the result
     (Assumptions register: what armor soaks), capped again by the limit if
@@ -180,7 +183,7 @@ def resolve(
     through = max(0, damage - blocks.count * defense)
     leaked = rules.blocks.leaked(damage, defense, blocks.perfect, blocks.grazing)
     armor_applied = max(0, armor - rules.crit.armor_ignored(crit_dice))
-    after_armor = max(0, through + leaked - armor_applied)
+    after_armor = max(0, through + leaked - ward_reduction - armor_applied)
     capped = after_armor if limit is None else min(after_armor, limit)
     injury = rules.crit.finalize(capped, crit_dice)
     if limit is not None and rules.ranged.crit_inside_limit():

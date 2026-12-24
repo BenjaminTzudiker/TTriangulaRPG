@@ -1019,7 +1019,7 @@ def test_v0_14_0_magic_room_spell_cast_and_sustain_keep(tmp_path: Path) -> None:
             "ruleset": "v0.14.0",
             "map_name": "arena_6x5",
             "map_text": "######\n#....#\n#....#\n#....#\n######",
-            "seed": 17,
+            "seed": 1,
             "ai_delay_ms": 0,
             "player_id": "alice",
             "player_name": "Alice",
@@ -1034,7 +1034,7 @@ def test_v0_14_0_magic_room_spell_cast_and_sustain_keep(tmp_path: Path) -> None:
                 {
                     "id": "C",
                     "team": "foes",
-                    "build": "l1_cleric",
+                    "build": "l1_conjurer",
                     "spawn": [4, 2],
                     "default_controller": "ai",
                     "agent": {"kind": "tactical", "commit": "chipkill", "abilities": "use"},

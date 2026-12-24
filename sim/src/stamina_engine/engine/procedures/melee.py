@@ -10,6 +10,8 @@ from stamina_engine.abilities import framework as abilities
 from stamina_engine.abilities.candidates_tree import effective_hold_on
 from stamina_engine.abilities.tree import heavy_impact_min_steps
 from stamina_engine.agents.decisions import (
+    AbilityOption,
+    AbilityRequest,
     BlocksRequest,
     CommitChoice,
     Commitment,
@@ -21,6 +23,7 @@ from stamina_engine.agents.decisions import (
     SustainedView,
     SweepArc,
     UnshakenRequest,
+    UseAbility,
 )
 from stamina_engine.engine.arena import bodies
 from stamina_engine.engine.battle import Battle
@@ -238,7 +241,9 @@ def sand_in_the_eyes_targets(
         or not c.gear.has_free_hand
     ):
         return (), None
-    quote = b.pricing.sand_in_the_eyes(c.trackers, extra=c.gear.armor_action_extra)
+    quote = b.pricing.sand_in_the_eyes(
+        c.trackers, extra=c.gear.armor_action_extra + c.bind_action_extra
+    )
     limit = c.stamina if max_spend is None else min(c.stamina, max_spend)
     if quote.total > limit:
         return (), None
@@ -265,7 +270,9 @@ def sand_in_the_eyes(
 ) -> bool:
     """Resolve Sand in the Eyes (Rogue T1, Packet 0.13.5). Pays first, runs optional slip,
     then increases target's escalation by +1. Returns True if applied, False if slip failed."""
-    quote = b.pricing.sand_in_the_eyes(actor.trackers, extra=actor.gear.armor_action_extra)
+    quote = b.pricing.sand_in_the_eyes(
+        actor.trackers, extra=actor.gear.armor_action_extra + actor.bind_action_extra
+    )
     with b.context.frame(f"sand_in_the_eyes {actor.id}->{target.id}"):
         if on_commit is not None:
             on_commit(quote.total)
@@ -341,7 +348,10 @@ def melee_attack(
             attacker,
             target,
             weapon,
-            heavy_extra + attacker.gear.armor_action_extra + prone_extra,
+            heavy_extra
+            + attacker.gear.armor_action_extra
+            + attacker.bind_action_extra
+            + prone_extra,
             max_spend=max_spend,
             on_commit=on_commit,
             freeze_first_step=(
@@ -773,10 +783,13 @@ def offer_duelist_footwork(
     step_cost = b.rules.movement.prone_move_multiplier() if attacker.prone else 1
     if attacker.free_move_left < step_cost:
         return
-    passage = Passage.for_mover(b.rules.grid, attacker.id, attacker.team, bodies(b.state))
+    barriers = b.state.barrier_cells()
+    passage = Passage.for_mover(
+        b.rules.grid, attacker.id, attacker.team, bodies(b.state), barriers=barriers
+    )
     dests = tuple(
         cell
-        for cell in neighbours(b.field, attacker.pos, b.rules.grid)
+        for cell in neighbours(b.field, attacker.pos, b.rules.grid, barriers)
         if cell not in passage.no_entry and cell not in passage.no_stop
     )
     if not dests:
@@ -918,7 +931,12 @@ def offer_interpose_and_intercept(
         if b.outcome is not None or not target.active:
             return 0
         ally = b.state.get(aid)
-        if ally.id == target.id or ally.team != target.team or not ally.active:
+        if (
+            ally.id == target.id
+            or ally.team != target.team
+            or not ally.active
+            or ally.is_paralyzed
+        ):
             continue
         if ally.gear.shield is None:
             continue
@@ -1024,14 +1042,17 @@ def offer_shove(
             continue
         if target.gear.attributes.STR > attacker.gear.attributes.STR:
             continue
+        barriers = b.state.barrier_cells()
         occupied = frozenset(
             o.pos
             for o in b.state.combatants
             if o.pos is not None
             and o is not target
             and (o.active or b.rules.grid.bodies_block_stop())
+        ) | barriers
+        dests = forced_move_squares(
+            b.field, b.rules.grid, attacker.pos, target.pos, occupied, barriers
         )
-        dests = forced_move_squares(b.field, b.rules.grid, attacker.pos, target.pos, occupied)
         if not dests:
             continue
         with b.context.frame(f"shove {attacker.id}->{target.id}"):
@@ -1074,7 +1095,13 @@ def offer_shove(
                 and attacker.pos is not None
                 and "drive_through" in attacker.profile.abilities
                 and distance(attacker.pos, old_pos, b.rules.grid) == 1
-                and step_allowed(b.field, attacker.pos, old_pos, b.rules.grid.corner_mode())
+                and step_allowed(
+                    b.field,
+                    attacker.pos,
+                    old_pos,
+                    b.rules.grid.corner_mode(),
+                    b.state.barrier_cells(),
+                )
                 and not any(
                     o.active or b.rules.grid.bodies_block_stop() for o in b.state.at(old_pos)
                 )
@@ -1173,6 +1200,8 @@ def declare_blocks(
     it faces after Piercing, and its aim limit. Mental spells pass defense_kind='mental'."""
     if not target.active:
         return Blocks()
+    if target.is_paralyzed and defense_kind != "mental":
+        return Blocks()
     gear = target.gear
     defense = gear.melee_defense if defense is None else defense
     armor = effective_armor(b.state, target) if armor is None else armor
@@ -1197,6 +1226,8 @@ def declare_blocks(
             else (2 if used == "poised_guard_2" else (1 if used == "poised_guard_1" else 0))
         )
     if not target.active:
+        return Blocks()
+    if target.is_paralyzed and defense_kind != "mental":
         return Blocks()
     prior = prior_perfect(b, target, attacker)
     block_extra = b.rules.movement.prone_stamina_extra() if target.prone else 0
@@ -1256,6 +1287,102 @@ def declare_blocks(
     return blocks
 
 
+def _offer_abjuration_ward(
+    b: Battle,
+    attacker: CombatantState,
+    target: CombatantState,
+    attack: AttackRoll,
+    blocks: Blocks,
+    defense: int,
+    armor: int,
+    limit: int | None,
+) -> int:
+    """Abjuration Specialist (Elastic Arcane Ward, Packet 0.14.0): when you or a visible ally
+    within INT squares would lose HP from a Melee or Ranged attack while you sustain at least
+    one spell, drain held Sustain pips (1, 2, 3... + spell armor tax + 2 shield per block) to
+    prevent `2 + even INT` damage per ward block. Any spell drained to 0 pips ends BEFORE Step 6
+    (Resolve)."""
+    if not b.rules.resources.allows_spells() or b.outcome is not None or not target.active:
+        return 0
+    pre = resolve(attack.total, attack.crit_dice, defense, armor, blocks, b.rules, limit)
+    if pre.injury <= 0:
+        return 0
+    from stamina_engine.grid.los import can_see
+
+    barriers = b.state.barrier_cells()
+    order = b.state.order or tuple(c.id for c in b.state.combatants)
+    total_reduction = 0
+    for cid in order:
+        caster = b.state.get(cid)
+        if (
+            not caster.active
+            or caster.team != target.team
+            or "abjuration_specialist" not in caster.profile.abilities
+            or not caster.sustained
+        ):
+            continue
+        if (
+            caster.id != target.id
+            and b.field is not None
+            and (
+                caster.pos is None
+                or target.pos is None
+                or distance(caster.pos, target.pos, b.rules.grid) > caster.gear.attributes.INT
+                or not can_see(b.field, b.rules.grid, caster.pos, target.pos, barriers=barriers)
+            )
+        ):
+            continue
+        avail_pips = sum(s.held for s in caster.sustained)
+        if avail_pips <= 0:
+            continue
+        int_val = caster.gear.attributes.INT
+        block_val = 2 + 2 * (int_val // 2)
+        tax = caster.gear.spell_armor_tax + (2 if caster.gear.shield is not None else 0)
+        rem_through = max(0, pre.through_blocks + pre.leaked - total_reduction)
+        if rem_through <= 0:
+            break
+        opts: list[AbilityOption] = []
+        costs: dict[int, int] = {}
+        n = 1
+        cum = 0
+        while True:
+            cum += n + tax
+            if cum > avail_pips:
+                break
+            opts.append(AbilityOption(f"abjuration_ward:{n}", Quote((cum,)), 0))
+            costs[n] = cum
+            if n * block_val >= rem_through:
+                break
+            n += 1
+        if not opts:
+            continue
+        req = AbilityRequest(
+            caster.id,
+            b.observe(caster.id),
+            b.context.path(),
+            "abjuration_ward",
+            tuple(opts),
+            {
+                "attacker": attacker.id,
+                "target": target.id,
+                "damage": attack.total,
+                "injury_before": pre.injury,
+                "block_val": block_val,
+                "tax": tax,
+                "avail_pips": avail_pips,
+            },
+        )
+        ans = b.broker.ability(req)
+        if isinstance(ans, UseAbility) and ans.name.startswith("abjuration_ward:"):
+            chosen_n = int(ans.name.split(":", 1)[1])
+            pips = costs[chosen_n]
+            b.ops.drain_sustain_for_ward(caster, pips, protect_target=target.id)
+            b.ops.ability_used(caster, ans.name, "abjuration_ward", 0)
+            total_reduction += chosen_n * block_val
+            break
+    return total_reduction
+
+
 def armor_and_crits(
     b: Battle,
     attacker: CombatantState,
@@ -1265,12 +1392,25 @@ def armor_and_crits(
     defense: int | None = None,
     pierce: int = 0,
 ) -> Outcome:
-    """Steps 6-8: armor (including Mage Ward, less 1 per critical die, less pierce: Heavy Swing
-    or a weapon's Piercing), a shot's aim limit, then the crit effect."""
+    """Steps 6-8: optional Elastic Arcane Ward drain (Abjuration Specialist), armor (including
+    Mage Ward, less 1 per critical die, less pierce), a shot's aim limit, then the crit effect."""
     gear = target.gear
     defense = gear.melee_defense if defense is None else defense
+    pre_armor = max(0, effective_armor(b.state, target) - pierce)
+    ward_red = _offer_abjuration_ward(
+        b, attacker, target, attack, blocks, defense, pre_armor, attack.limit
+    )
     armor = max(0, effective_armor(b.state, target) - pierce)
-    outcome = resolve(attack.total, attack.crit_dice, defense, armor, blocks, b.rules, attack.limit)
+    outcome = resolve(
+        attack.total,
+        attack.crit_dice,
+        defense,
+        armor,
+        blocks,
+        b.rules,
+        attack.limit,
+        ward_reduction=ward_red,
+    )
     b.ops.emit(
         AttackResolved(
             attacker.id,
@@ -1335,6 +1475,7 @@ def lose_hp(b: Battle, target: CombatantState, outcome: Outcome) -> None:
                         stat_value=s.stat_value,
                         barrier_id=s.barrier_id,
                         suppressed=s.suppressed,
+                        held=s.held,
                     )
                     for s in target.sustained
                 )

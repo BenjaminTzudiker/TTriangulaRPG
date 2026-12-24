@@ -78,36 +78,36 @@ def test_pinned_log_hashes(
 
 
 GRID_PINNED = [
-    ("archer_wall.toml", 2, "73052124ef9d843ea0a123272deace67ed5cab76aafad2f45a18ddba194d3dbc"),
+    ("archer_wall.toml", 2, "b734629b342449b9e17de746789974459d5eed91a744c7c58e444a3e9e21d897"),
     (
         "one_v_three_corridor.toml",
         0,
-        "af0043462966cccf8ee3b6c9a39ebf4d30a551c01a76cd087a214766fdba0881",
+        "3d1aae70211e73f35c263a04dac6ea010de3c690cc3261d8d3eb56b45472eff3",
     ),
     (
         "reach_chokepoint.toml",
         3,
-        "b44ac558090703ccff7145ae959f38091cc646039a7eb7cd33b6b70675cea2c9",
+        "402b65a5aabbbc4e7f82841f23e53618ec4c426a7f5526729a0f75cc11879a79",
     ),
     (
         "extraction_3v3.toml",  # objectives (O1)
         0,
-        "ddb6a3d609b7e94dc2d7bf20c915fa5bfbfc9d761609b2baf6ab0ba005c88a4c",
+        "424765aa00ec898d1b4bf479db27d54f16509d7de45e57ae7ff8b18a046d83f4",
     ),
     (
         "breakthrough_3v3.toml",  # objectives (O1)
         0,
-        "8f3410acaa130ea614651be1f63bcb111156dec80607e592d438b2bdac5ee30a",
+        "15548b56fa83d983bad53b2b086bf87a6c06199d342a53b3df094f5004c3a079",
     ),
     (
         "hold_hill_3v3.toml",  # objectives (O1)
         0,
-        "f7a999eb69206fbfc6aa20ff76fff3b190e95a20a0d1550a9910d8be2fe0411c",
+        "fddb46c690a8ec830ab8bd900035428e1f9c9ae54724dd0ea8f90e0f774e5a8d",
     ),
     (
         "hold_the_door_1v3.toml",  # objectives (O1)
         0,
-        "112fe43d4ee4116e56db8342ed979296c2be65cfb5e87d02aa892ca9816e4718",
+        "66c932623aa114bd9e34aa7d45ca7eadd094e4c9df54b548a4c792d87bc3701c",
     ),
 ]
 

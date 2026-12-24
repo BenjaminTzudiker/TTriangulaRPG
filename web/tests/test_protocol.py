@@ -938,6 +938,8 @@ def test_v0_13_5_protocol_decisions_hints_and_events() -> None:
 def test_v0_14_0_magic_protocol_roundtrips_hints_mental_blocks_and_events() -> None:
     """Protocol round-trip, AoE spell hints, Mental Defense block frontier, Tabletop Spell sheet,
     and event log formatting for Packet v0.14.0."""
+    from dataclasses import replace
+
     from stamina_engine.agents.decisions import (
         AttackBarrier,
         BarrierView,
@@ -979,7 +981,8 @@ def test_v0_14_0_magic_protocol_roundtrips_hints_mental_blocks_and_events() -> N
         tabletop_sheet,
     )
 
-    rules = preset("v0.14.0")
+    rules_14 = preset("v0.14.0")
+    rules = rules_14.with_(resources=replace(rules_14.resources, spell_catalog="all"))
     field = parse_map("..........\n..........\n..........\n..........\n..........")
     wiz_b = Build(
         "wiz",
@@ -1111,10 +1114,52 @@ def test_v0_14_0_magic_protocol_roundtrips_hints_mental_blocks_and_events() -> N
     assert decode_answer(tc, encode_answer("turn", cast_fw), rules) == cast_fw
     cast_sr = CastSpell("scorching_ray", split_targets=("F", "F", "F"), stat_ray=1)
     assert decode_answer(tc, encode_answer("turn", cast_sr), rules) == cast_sr
+    cast_echo = CastSpell("bind_person", targets=("F",), echo_target="W")
+    assert decode_answer(tc, encode_answer("turn", cast_echo), rules) == cast_echo
     drop_s = DropSustain("sus-1")
     assert decode_answer(tc, encode_answer("turn", drop_s), rules) == drop_s
     atk_b = AttackBarrier("bar-1", steps=2, ranged=False)
     assert decode_answer(tc, encode_answer("turn", atk_b), rules) == atk_b
+
+    # New v0.14.0 Wizard T1-T2 hints: pillar/teleport cells, echo flags, bind badge, OffTurn spell
+    from stamina_engine.agents.decisions import AbilityOption, AbilityRequest, OffTurnMove
+
+    tc_new = TurnCommand(
+        who="W",
+        observation=obs,
+        context=("turn W",),
+        targets=(),
+        spells=(
+            SpellOption("stone_pillar", "Stone Pillar", "conjuration", Quote((3,)),
+                        sustain=3, centers=((3, 2),)),
+            SpellOption("flicker", "Flicker", "conjuration", Quote((2,)), centers=((2, 2),)),
+            SpellOption("bind_person", "Bind Person", "enchantment", Quote((3, 3)),
+                        sustain=3, targets=("F",), can_echo=True, echo_range=4,
+                        echo_sustain_extra=3),
+        ),
+    )
+    new_sp = decision_hints(tc_new, rules_14)["spell_previews"]
+    assert new_sp["stone_pillar"]["pillar_cells"] == [[3, 2]]
+    assert new_sp["flicker"]["teleport_cells"] == [[2, 2]]
+    assert new_sp["bind_person"]["can_echo"] is True
+    assert new_sp["bind_person"]["echo_cost"] == 2
+    ot_req = OffTurnMove(
+        "W", obs, ("dash",), None,
+        spells=(SpellOption("flicker", "Flicker", "conjuration", Quote((2,)),
+                            centers=((2, 2),)),),
+    )
+    assert "flicker" in decision_hints(ot_req, rules_14)["spell_previews"]
+    assert decode_answer(
+        ot_req, {"action": "cast_spell", "spell": "flicker", "center": [2, 2]}, rules_14
+    ) == CastSpell("flicker", center=(2, 2))
+    ab_req = AbilityRequest(
+        "W", obs, ("rx",), "abjuration_ward",
+        (AbilityOption("abjuration_ward:1", Quote((1,)), 0),),
+        {"target": "W", "attacker": "F", "damage": 10, "injury_before": 10,
+         "block_val": 6, "tax": 0, "avail_pips": 3},
+    )
+    ab_hint = decision_hints(ab_req, rules_14)["abjuration_ward"]
+    assert ab_hint["options"][0]["prevented"] == 6
 
     # SustainKeep & Unshaken round-trips
     sk_req = SustainKeepRequest("W", obs, ("end W",), (sus_mw,))
@@ -1159,7 +1204,7 @@ def test_v0_14_0_magic_protocol_roundtrips_hints_mental_blocks_and_events() -> N
             SpellDeclared("W", "fireball", ("F",), 3, 12, 0, (5, 2)),
             SpellSustained("W", "sus-1", "mage_ward", 3, ("W",), 11),
             SpellSustainEnded("W", "sus-1", "mage_ward", "dropped", True, 14),
-            MentalRolled("F", "compel_step", "W", (4, 5), 9),
+            MentalRolled("F", "compel_step", "W", (8,), 12, 1),
             MentalResolved("F", "compel_step", "W", 4, 3, "Step 1 sq"),
             BarrierCreated("W", "bar-1", "sus-2", ((3, 2), (3, 3), (3, 4)), 24),
             BarrierDamaged("F", "bar-1", 6, 18),
@@ -1172,12 +1217,9 @@ def test_v0_14_0_magic_protocol_roundtrips_hints_mental_blocks_and_events() -> N
     assert "sustains Mage Ward" in evs[1]["summary"]
     assert "returned to ready" in evs[2]["summary"]
     assert "Compel Step" in evs[3]["summary"]
+    assert "1 crit!" in evs[3]["summary"]
     assert "3+:" in evs[4]["summary"]
-    assert "Force Wall" in evs[5]["summary"]
+    assert "barrier" in evs[5]["summary"]
     assert "18 HP left" in evs[6]["summary"]
     assert "shatters" in evs[7]["summary"]
     assert "Unshaken" in evs[8]["summary"]
-
-
-
-

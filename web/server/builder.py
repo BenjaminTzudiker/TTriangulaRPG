@@ -141,7 +141,7 @@ def builder_schema(ruleset_name: str | None = None) -> dict[str, Any]:
     spell_cat = res.spell_catalog_version()
     max_t = max_tier_for(ab_ver)
     cores: list[dict[str, Any]] = []
-    for cid in core_trees_for(ab_ver):
+    for cid in core_trees_for(ab_ver, spell_catalog=spell_cat):
         spec = core_ability_spec(cid, rules)
         tier_desc = (
             "Tier 1 features + Tier 2/3 progression"
@@ -211,15 +211,23 @@ def builder_schema(ruleset_name: str | None = None) -> dict[str, Any]:
                     "variable_steps": sp.variable_steps,
                     "split_rays": sp.split_rays,
                     "provokes_oa": sp.provokes_oa,
+                    "teleport_range": sp.teleport_range,
+                    "free_escalation_once_turn": sp.free_escalation_once_turn,
+                    "range_wil_rider": sp.range_wil_rider,
+                    "barrier_hp": sp.barrier_hp,
+                    "barrier_armor": sp.barrier_armor,
                     "summary": sp.summary,
                 }
             )
         for usp in UTILITY_SPELLS.values():
+            if spell_cat == "v0_14_0" and usp.tree != "wizard":
+                continue
             utility_spells_out.append(
                 {
                     "id": usp.id,
                     "name": usp.name,
                     "school": usp.school,
+                    "schools": list(usp.schools),
                     "tree": usp.tree,
                     "hands": usp.hands,
                     "sustain": usp.sustain,
@@ -319,10 +327,15 @@ def _attr_hints(build: Build, rules: RuleSet, table: EquipmentTable) -> dict[str
                 else "+1 Free Movement & +1 Dash sq (odd AGI)"
             )
         elif attr == "FIN":
+            crit_lbl = (
+                "+1 physical/damage crit range"
+                if rules.crit.allows_mental_crits()
+                else "+1 crit range"
+            )
             note = (
                 "+1 Melee Defense (even FIN)"
                 if nxt % 2 == 0
-                else "+1 crit range, +1 band width, +1 OA cap (odd FIN)"
+                else f"{crit_lbl}, +1 band width, +1 OA cap (odd FIN)"
             )
             if cat_ver in ("v0_13_5", "v0_14_0"):
                 if nxt == 2:
@@ -369,7 +382,10 @@ def _attr_hints(build: Build, rules: RuleSet, table: EquipmentTable) -> dict[str
                 if nxt == 3 and cat_ver in ("v0_13_4", "v0_13_5"):
                     note += ", unlocks Trained Guard (Monk T3)"
         elif attr == "CUN":
-            note = "+1 Initiative & Opportunist budget"
+            if rules.crit.allows_mental_crits() and nxt % 2 == 1:
+                note = "+1 mental crit range (odd CUN), +1 Initiative & Opportunist budget"
+            else:
+                note = "+1 Initiative & Opportunist budget"
             if cat_ver in ("v0_13_4", "v0_13_5", "v0_14_0"):
                 if nxt == 1 and cat_ver in ("v0_13_5", "v0_14_0"):
                     note += ", unlocks Sand in the Eyes (Rogue T1)"
@@ -512,7 +528,7 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
     ap_spent = ability_cost(build.cores, rules, build.attributes.INT, build.abilities)
     ap_budget = res.ability_budget(build.level, build.attributes.INT)
     sp_attr_cost = sum(res.sp_attribute_cost(v) for v in build.sp_attributes.as_dict().values())
-    sp_extra_spell = extra_spell_sp_cost(build.abilities, build.spells)
+    sp_extra_spell = extra_spell_sp_cost(build.abilities, build.spells, spell_catalog=spell_cat)
     sp_utility_cost = len(build.utility_spells)
     sp_spent = skill_point_cost(build, rules) if sp_enabled else 0
     sp_budget = res.skill_point_budget(build.level) if sp_enabled else 0
@@ -531,11 +547,14 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
         elif sp_val > 0 and not sp_enabled:
             errors.append("SP attribute bonuses require v0.14.0+.")
 
-    # Caster core check on pre-0.14 rulesets
-    if not ignore_budget and not res.allows_spells():
-        for core in build.cores:
-            if core in CASTER_TREES:
-                errors.append(f"{core.capitalize()} core requires v0.14.0+.")
+    # Caster core check on pre-0.14 rulesets & Cleric shelved in v0.14.0
+    if not ignore_budget:
+        if not res.allows_spells():
+            for core in build.cores:
+                if core in CASTER_TREES:
+                    errors.append(f"{core.capitalize()} core requires v0.14.0+.")
+        elif spell_cat == "v0_14_0" and "cleric" in build.cores:
+            errors.append("Cleric core is shelved in v0.14.0.")
 
     # Budget checks (unless Sandbox / ignore_budget)
     if not ignore_budget:
@@ -589,11 +608,21 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
             for uid in build.utility_spells:
                 if not is_known_utility_spell(uid):
                     errors.append(f"Unknown utility spell {uid!r}.")
-                elif not ignore_budget and UTILITY_SPELLS[uid].school not in owned_schools:
-                    sc_name = UTILITY_SPELLS[uid].school.capitalize()
-                    errors.append(
-                        f"{UTILITY_SPELLS[uid].name} requires any {sc_name} category."
-                    )
+                else:
+                    usp = UTILITY_SPELLS[uid]
+                    if spell_cat == "v0_14_0" and usp.tree != "wizard":
+                        errors.append(f"{usp.name} is shelved in v0.14.0.")
+                    elif not ignore_budget:
+                        if not usp.schools:
+                            if usp.tree not in build.cores:
+                                errors.append(
+                                    f"{usp.name} requires {usp.tree.capitalize()} Core."
+                                )
+                        elif not any(sch in owned_schools for sch in usp.schools):
+                            opts = " or ".join(sch.capitalize() for sch in usp.schools)
+                            errors.append(
+                                f"{usp.name} requires any Tier 1 {opts} category."
+                            )
 
     # Full `sim` validate() catches gear/loadout/grip/off-hand rules too.
     loadouts_ok = True
@@ -670,13 +699,18 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
     utility_spell_states: dict[str, dict[str, Any]] = {}
     if res.allows_spells():
         selected_spells = set(build.spells)
-        base_sp_extra = extra_spell_sp_cost(build.abilities, build.spells)
+        base_sp_extra = extra_spell_sp_cost(
+            build.abilities, build.spells, spell_catalog=spell_cat
+        )
         for sid, sp in active_combat_spells(spell_cat).items():
             if sid in selected_spells:
                 spell_states[sid] = {"status": "selected", "reason": None, "sp_cost": 0}
             elif ignore_budget or any(cid in owned_cats for cid in sp.category_ids):
                 marg_sp = (
-                    extra_spell_sp_cost(build.abilities, (*build.spells, sid)) - base_sp_extra
+                    extra_spell_sp_cost(
+                        build.abilities, (*build.spells, sid), spell_catalog=spell_cat
+                    )
+                    - base_sp_extra
                 )
                 spell_states[sid] = {
                     "status": "available",
@@ -692,14 +726,32 @@ def preview_character(payload: Mapping[str, Any]) -> dict[str, Any]:
                 }
         selected_util = set(build.utility_spells)
         for uid, usp in UTILITY_SPELLS.items():
+            if spell_cat == "v0_14_0" and usp.tree != "wizard" and uid not in selected_util:
+                continue
             if uid in selected_util:
                 utility_spell_states[uid] = {"status": "selected", "reason": None, "sp_cost": 1}
-            elif ignore_budget or usp.school in owned_schools:
+            elif ignore_budget:
+                utility_spell_states[uid] = {"status": "available", "reason": None, "sp_cost": 1}
+            elif not usp.schools:
+                if usp.tree in build.cores:
+                    utility_spell_states[uid] = {
+                        "status": "available",
+                        "reason": None,
+                        "sp_cost": 1,
+                    }
+                else:
+                    utility_spell_states[uid] = {
+                        "status": "locked",
+                        "reason": f"Requires {usp.tree.capitalize()} Core",
+                        "sp_cost": 1,
+                    }
+            elif any(sch in owned_schools for sch in usp.schools):
                 utility_spell_states[uid] = {"status": "available", "reason": None, "sp_cost": 1}
             else:
+                opts = " or ".join(sch.capitalize() for sch in usp.schools)
                 utility_spell_states[uid] = {
                     "status": "locked",
-                    "reason": f"Requires any {usp.school.capitalize()} category",
+                    "reason": f"Requires any Tier 1 {opts} category",
                     "sp_cost": 1,
                 }
 

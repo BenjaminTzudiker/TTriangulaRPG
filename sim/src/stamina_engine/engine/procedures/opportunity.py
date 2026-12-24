@@ -156,7 +156,7 @@ def can_make_oa(
     """Can attacker make at least 1 step of an OA on square? Under public stamina, checks
     both cap and stamina; under hidden stamina, checks cap only (so avoidance never leaks
     hidden stamina)."""
-    if not attacker.active or attacker.no_oa_until_phase_end:
+    if not attacker.active or attacker.no_oa_until_phase_end or attacker.is_restrained:
         return False
     per_square = b.rules.opportunity.per_square()
     fin = attacker.gear.attributes.FIN
@@ -244,6 +244,9 @@ def opportunity_attack(
     is_movement: bool = False,
 ) -> OAResult:
     if not attacker.active:
+        return OAResult()
+    if attacker.is_restrained:
+        b.ops.emit(OpportunityUnavailable(attacker.id, target.id, square, "bound"))
         return OAResult()
     if attacker.no_oa_until_phase_end:
         b.ops.emit(

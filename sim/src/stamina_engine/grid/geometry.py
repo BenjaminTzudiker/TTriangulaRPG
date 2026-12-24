@@ -38,15 +38,22 @@ def distance(a: Cell, b: Cell, rule: GridRule) -> int:
     return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
 
 
-def step_allowed(field: Battlefield, a: Cell, b: Cell, corners: str) -> bool:
-    """One square from a to b over terrain alone (occupancy is checked elsewhere)."""
+def step_allowed(
+    field: Battlefield,
+    a: Cell,
+    b: Cell,
+    corners: str,
+    barriers: frozenset[Cell] = frozenset(),
+) -> bool:
+    """One square from a to b over terrain plus dynamic barriers (occupancy checked elsewhere)."""
     dx, dy = b[0] - a[0], b[1] - a[1]
-    if max(abs(dx), abs(dy)) != 1 or not field.walkable(b):
+    if max(abs(dx), abs(dy)) != 1 or not field.walkable(b) or b in barriers:
         return False
     if dx == 0 or dy == 0 or corners == "free":
         return True
-    side_a = field.tall((a[0] + dx, a[1]))
-    side_b = field.tall((a[0], a[1] + dy))
+    ca, cb = (a[0] + dx, a[1]), (a[0], a[1] + dy)
+    side_a = field.tall(ca) or ca in barriers
+    side_b = field.tall(cb) or cb in barriers
     if corners == "no_cut":
         return not (side_a or side_b)
     return not (side_a and side_b)  # no_squeeze
@@ -64,15 +71,41 @@ def _neighbour_table(field: Battlefield, corners: str) -> dict[Cell, tuple[Cell,
     return table
 
 
-def neighbours(field: Battlefield, cell: Cell, rule: GridRule) -> tuple[Cell, ...]:
+def neighbours(
+    field: Battlefield,
+    cell: Cell,
+    rule: GridRule,
+    barriers: frozenset[Cell] = frozenset(),
+) -> tuple[Cell, ...]:
     """Squares one legal step from cell, in STEPS order."""
     _check_metric(rule)
+    if barriers:
+        corners = rule.corner_mode()
+        return tuple(
+            (cell[0] + dx, cell[1] + dy)
+            for dx, dy in STEPS
+            if step_allowed(field, cell, (cell[0] + dx, cell[1] + dy), corners, barriers)
+        )
     return _neighbour_table(field, rule.corner_mode()).get(cell, ())
 
 
-def neighbour_table(field: Battlefield, rule: GridRule) -> dict[Cell, tuple[Cell, ...]]:
+def neighbour_table(
+    field: Battlefield,
+    rule: GridRule,
+    barriers: frozenset[Cell] = frozenset(),
+) -> dict[Cell, tuple[Cell, ...]]:
     """neighbours() for every square at once, for searches that visit many squares."""
     _check_metric(rule)
+    if barriers:
+        corners = rule.corner_mode()
+        return {
+            cell: tuple(
+                (cell[0] + dx, cell[1] + dy)
+                for dx, dy in STEPS
+                if step_allowed(field, cell, (cell[0] + dx, cell[1] + dy), corners, barriers)
+            )
+            for cell in field.cells()
+        }
     return _neighbour_table(field, rule.corner_mode())
 
 
@@ -82,13 +115,14 @@ def forced_move_squares(
     mover: Cell,
     target: Cell,
     occupied: frozenset[Cell],
+    barriers: frozenset[Cell] = frozenset(),
 ) -> tuple[Cell, ...]:
     """Legal 1-square destinations for Forced Movement (packet 0.11.6): adjacent, walkable,
-    respects wall corners, empty, and no closer to mover than target is."""
+    respects wall/barrier corners, empty, and no closer to mover than target is."""
     before = distance(mover, target, rule)
     return tuple(
         cell
-        for cell in neighbours(field, target, rule)
+        for cell in neighbours(field, target, rule, barriers)
         if cell not in occupied and distance(mover, cell, rule) >= before
     )
 

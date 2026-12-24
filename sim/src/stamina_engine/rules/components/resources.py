@@ -117,8 +117,12 @@ class ResourceRule(Component):
         return False
 
     def spell_catalog_version(self) -> str:
-        """'all' (all 25 engine combat spells) or 'v0_14_0' (10 active Packet 0.14.0 spells)."""
+        """'all' (all engine combat spells) or 'v0_14_0' (12 active Wizard T1-T2 spells)."""
         return "all"
+
+    def sustain_escalation_step(self) -> int:
+        """Extra held stamina per additional sustained spell beyond the first (0 or 2)."""
+        return 0
 
     def unshaken_behavior(self) -> str:
         """'threshold' (0.13.3: HP <= WIL keeps holds) or 'keep_will' (0.14.0: keep up to WIL
@@ -207,6 +211,7 @@ class V09Resources(ResourceRule):
     spell_catalog: str = "all"
     unshaken_mode: str = "threshold"
     sp_attr_curve: str = "none"
+    multi_sustain_step: int = 0  # Packet 0.14.0: +2 held stamina per extra sustained spell
 
     def hp_max(self, strength: int) -> int:
         """v0.9: 6 + Strength. 0.9.1: 6 + 2 per even; 0.9.2: 8 + 2 per even; 0.12.2: 10 + 2."""
@@ -264,6 +269,9 @@ class V09Resources(ResourceRule):
 
     def spell_catalog_version(self) -> str:
         return self.spell_catalog
+
+    def sustain_escalation_step(self) -> int:
+        return self.multi_sustain_step
 
     def unshaken_behavior(self) -> str:
         return self.unshaken_mode

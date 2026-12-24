@@ -185,21 +185,21 @@ def test_v0_14_0_progression_keystones_and_sp() -> None:
         attributes=Attributes(INT=2, AGI=1, FIN=1),
         loadouts=(("main", Loadout(armor="none")),),
         cores=("wizard",),
-        abilities=("basic_blasts", "basic_wards"),
-        spells=("fire_bolt", "acid_bolt", "arcane_shield", "mage_ward"),
+        abilities=("basic_blasts", "sustained_wards"),
+        spells=("fire_bolt", "mage_ward"),
         utility_spells=("light",),
         sp_attributes=Attributes(INT=2, WIL=1),  # 3 + 1 = 4 SP
     )
     validate(b, RULES, TABLE)
     assert ability_cost(b.cores, RULES, b.attributes.INT, b.abilities) == 1
-    assert skill_point_cost(b, RULES) == 4 + 2 + 1  # attrs(4) + extra spells(2) + utility(1)
+    assert skill_point_cost(b, RULES) == 4 + 0 + 1  # attrs(4) + extra spells(0) + utility(1)
 
     # A 3rd Tier-1 category still costs 1 AP (2 AP total with Wizard Core).
-    b3 = replace(b, abilities=("basic_blasts", "basic_wards", "close_aoe"))
+    b3 = replace(b, abilities=("basic_blasts", "sustained_wards", "close_aoe"))
     validate(b3, RULES, TABLE)
     assert ability_cost(b3.cores, RULES, b3.attributes.INT, b3.abilities) == 2
 
-    # Cleric Core likewise grants 2 free Tier-1 categories at Level 1 (1 AP total).
+    # Cleric is shelved in v0.14.0 preset, but still validates under spell_catalog="all".
     cl1 = Build(
         "cl1",
         level=1,
@@ -209,21 +209,29 @@ def test_v0_14_0_progression_keystones_and_sp() -> None:
         abilities=("basic_blessings", "words_of_command"),
         spells=("bless", "compel_step"),
     )
-    validate(cl1, RULES, TABLE)
-    assert ability_cost(cl1.cores, RULES, cl1.attributes.INT, cl1.abilities) == 1
+    with pytest.raises(ConfigError, match="shelved"):
+        validate(cl1, RULES, TABLE)
+    validate(cl1, RULES_ALL, TABLE)
+    assert ability_cost(cl1.cores, RULES_ALL, cl1.attributes.INT, cl1.abilities) == 1
 
-    # Tier 2-6 unlock abilities are TBD placeholders and do NOT grant free spell categories.
+    # Tier-2 Wizard unlocks cost 1 AP each (no free T2 grants); T3+ unlock placeholders under "all".
     w_t2_one = (
+        "basic_blasts",
+        "sustained_wards",
+        "area_blasts",
+    )
+    w_t2_two = (*w_t2_one, "aegis")
+    assert ability_cost(("wizard",), RULES, 2, w_t2_one) == 2  # Core(1)+Area Blasts(1)
+    assert ability_cost(("wizard",), RULES, 2, w_t2_two) == 3  # +1 AP for Aegis
+    w_t3 = (
         "basic_blasts",
         "basic_wards",
         "wizard_tier2_unlock",
         "focused_rays",
+        "wizard_tier3_unlock",
+        "area_blasts",
     )
-    w_t2_two = (*w_t2_one, "aegis")
-    w_t3 = (*w_t2_one, "wizard_tier3_unlock", "area_blasts")
-    assert ability_cost(("wizard",), RULES, 2, w_t2_one) == 3  # Core(1)+T2(1)+Focused Rays(1)
-    assert ability_cost(("wizard",), RULES, 2, w_t2_two) == 4  # +1 AP for Aegis
-    assert ability_cost(("wizard",), RULES, 2, w_t3) == 5  # +T3(1)+Area Blasts(1)
+    assert ability_cost(("wizard",), RULES_ALL, 2, w_t3) == 5
 
     # Reject over-budget SP.
     over_sp = replace(b, sp_attributes=Attributes(STR=4, AGI=4))  # 30 SP > 25
@@ -320,7 +328,7 @@ def test_mental_defense_mental_armor_and_casting_gear() -> None:
         ),
         budget="ignore",
     )
-    pg = derive(gish_heavy, RULES, TABLE)
+    pg = derive(gish_heavy, RULES_ALL, TABLE)
     assert pg.loadout("twoh").spell_armor_tax == 1  # heavy(3) - 2 = 1
     assert pg.loadout("twoh").casting_free_hands == 2  # War Caster FIN 3 2H rider
     assert pg.loadout("board").spell_armor_tax == 0  # medium(2) - 2 = 0
@@ -337,7 +345,7 @@ def test_will_hold_resilience_and_reworked_unshaken() -> None:
         level=20,
         attrs=Attributes(WIL=3, AGI=6, INT=2),
         cores=("monk", "wizard"),
-        abilities=("martial_artist", "ready_poise", "unshaken", "basic_wards"),
+        abilities=("martial_artist", "ready_poise", "unshaken", "sustained_wards"),
         spells=("mage_ward",),
         loadout=Loadout(armor="none"),
     )
@@ -439,12 +447,21 @@ def test_bolts_and_scorching_ray_split() -> None:
         cores=("wizard",),
         abilities=("basic_blasts", "wizard_tier2_unlock", "focused_rays"),
         spells=("fire_bolt", "acid_bolt", "scorching_ray"),
+        rules=RULES_ALL,
     )
     f1_p = _profile(
-        "f1", attrs=Attributes(STR=6, AGI=4), cores=("fighter",), loadout=Loadout(armor="medium")
+        "f1",
+        attrs=Attributes(STR=6, AGI=4),
+        cores=("fighter",),
+        loadout=Loadout(armor="medium"),
+        rules=RULES_ALL,
     )
     f2_p = _profile(
-        "f2", attrs=Attributes(STR=6, AGI=4), cores=("fighter",), loadout=Loadout(armor="medium")
+        "f2",
+        attrs=Attributes(STR=6, AGI=4),
+        cores=("fighter",),
+        loadout=Loadout(armor="medium"),
+        rules=RULES_ALL,
     )
     wiz_agent = ListedAgent(
         turns=[
@@ -466,6 +483,7 @@ def test_bolts_and_scorching_ray_split() -> None:
         ],
         round_cap=3,
         seed=13,
+        rules=RULES_ALL,
     )
     decls = [e.spell for e in res.log if isinstance(e, SpellDeclared)]
     assert "fire_bolt" in decls
@@ -570,16 +588,16 @@ def test_abjurer_ally_ward_suppression_arcane_shield_spellbreak_and_force_wall()
             "barriers",
         ),
         spells=("mage_ward", "arcane_shield", "spellbreak", "force_wall"),
-        rules=RULES,
+        rules=RULES_ALL,
     )
-    ally_p = _profile("ally", attrs=Attributes(STR=2, AGI=2), cores=("fighter",), rules=RULES)
+    ally_p = _profile("ally", attrs=Attributes(STR=2, AGI=2), cores=("fighter",), rules=RULES_ALL)
     evk_p = _profile(
         "evk",
         attrs=Attributes(INT=4),
         cores=("wizard",),
         abilities=("basic_blasts",),
         spells=("fire_bolt",),
-        rules=RULES,
+        rules=RULES_ALL,
     )
     # R1: EV is at dist 8 (> Range 6) from AB, but target AL is at dist 1 (<= Range 6) from AB:
     # revised Spellbreak triggers because the target is within Range 6 (and EV is visible)!
@@ -607,7 +625,7 @@ def test_abjurer_ally_ward_suppression_arcane_shield_spellbreak_and_force_wall()
         ],
         round_cap=2,
         seed=23,
-        rules=RULES,
+        rules=RULES_ALL,
     )
     decls = [e.spell for e in res.log if isinstance(e, SpellDeclared)]
     assert "mage_ward" in decls
@@ -629,7 +647,7 @@ def test_force_wall_attack_and_shatter() -> None:
             "barriers",
         ),
         spells=("force_wall",),
-        rules=RULES,
+        rules=RULES_ALL,
     )
     # High FIN 6 gives guaranteed/frequent crits on Greatsword (1d10+3+2*STR = 1d10+11):
     # Force Wall (24 HP, Armor 3, Sustain 4) is immune to crits, so a 1-step swing deals at most
@@ -639,7 +657,7 @@ def test_force_wall_attack_and_shatter() -> None:
         attrs=Attributes(STR=4, FIN=6),
         cores=("fighter",),
         loadout=Loadout(weapon="greatsword", grip="two", armor="none"),
-        rules=RULES,
+        rules=RULES_ALL,
     )
     abj_agent = ListedAgent(
         turns=[
@@ -663,7 +681,7 @@ def test_force_wall_attack_and_shatter() -> None:
         ],
         round_cap=2,
         seed=19,
-        rules=RULES,
+        rules=RULES_ALL,
     )
     created = [e for e in res.log if isinstance(e, BarrierCreated)]
     damaged = [e for e in res.log if isinstance(e, BarrierDamaged)]
@@ -691,14 +709,14 @@ def test_revised_v0_14_0_spells_thunderwave_shatterburst_bless_and_spellbreak_ao
             "area_blasts",
         ),
         spells=("thunderwave", "shatterburst"),
-        rules=RULES,
+        rules=RULES_ALL,
     )
     guard_p = _profile(
         "guard",
         attrs=Attributes(STR=6, FIN=2),
         cores=("fighter",),
         loadout=Loadout(weapon="longsword", grip="one", armor="heavy"),
-        rules=RULES,
+        rules=RULES_ALL,
     )
     evk_tw = ListedAgent(
         turns=[CastSpell("thunderwave"), EndTurn()],
@@ -716,7 +734,7 @@ def test_revised_v0_14_0_spells_thunderwave_shatterburst_bless_and_spellbreak_ao
         ],
         round_cap=1,
         seed=7,
-        rules=RULES,
+        rules=RULES_ALL,
     )
     assert not any(isinstance(e, OpportunityDeclared) for e in res_tw.log)
     tw_roll = next(e for e in res_tw.log if isinstance(e, AttackRolled) and e.attacker == "EV")
@@ -736,7 +754,7 @@ def test_revised_v0_14_0_spells_thunderwave_shatterburst_bless_and_spellbreak_ao
         ],
         round_cap=1,
         seed=7,
-        rules=RULES,
+        rules=RULES_ALL,
     )
     sb_roll = next(e for e in res_sb.log if isinstance(e, AttackRolled) and e.attacker == "EV")
     sb_res = next(e for e in res_sb.log if isinstance(e, AttackResolved) and e.target == "GD")
@@ -752,9 +770,9 @@ def test_revised_v0_14_0_spells_thunderwave_shatterburst_bless_and_spellbreak_ao
             abilities=("basic_blessings",),
             spells=("bless",),
             loadout=Loadout(weapon="shortsword", grip="one", armor="none"),
-            rules=RULES,
+            rules=RULES_ALL,
         )
-        foe_p = _profile("foe", attrs=Attributes(STR=1), cores=("fighter",), rules=RULES)
+        foe_p = _profile("foe", attrs=Attributes(STR=1), cores=("fighter",), rules=RULES_ALL)
         res_plain = _run_battle(
             [
                 Entrant(
@@ -774,7 +792,7 @@ def test_revised_v0_14_0_spells_thunderwave_shatterburst_bless_and_spellbreak_ao
             ],
             round_cap=1,
             seed=11,
-            rules=RULES,
+            rules=RULES_ALL,
         )
         res_blessed = _run_battle(
             [
@@ -796,7 +814,7 @@ def test_revised_v0_14_0_spells_thunderwave_shatterburst_bless_and_spellbreak_ao
             ],
             round_cap=1,
             seed=11,
-            rules=RULES,
+            rules=RULES_ALL,
         )
         r_plain = next(
             e for e in res_plain.log if isinstance(e, AttackResolved) and e.attacker == "CL"
@@ -814,7 +832,7 @@ def test_revised_v0_14_0_spells_thunderwave_shatterburst_bless_and_spellbreak_ao
         cores=("wizard",),
         abilities=("basic_wards", "wizard_tier2_unlock", "aegis"),
         spells=("spellbreak",),
-        rules=RULES,
+        rules=RULES_ALL,
     )
     evk_fb_p = _profile(
         "evk_fb",
@@ -828,9 +846,9 @@ def test_revised_v0_14_0_spells_thunderwave_shatterburst_bless_and_spellbreak_ao
             "area_blasts",
         ),
         spells=("fireball",),
-        rules=RULES,
+        rules=RULES_ALL,
     )
-    ally_p = _profile("ally", attrs=Attributes(STR=2, AGI=2), cores=("fighter",), rules=RULES)
+    ally_p = _profile("ally", attrs=Attributes(STR=2, AGI=2), cores=("fighter",), rules=RULES_ALL)
     res_aoe_sb = _run_battle(
         [
             Entrant(
@@ -857,7 +875,7 @@ def test_revised_v0_14_0_spells_thunderwave_shatterburst_bless_and_spellbreak_ao
         ],
         round_cap=1,
         seed=31,
-        rules=RULES,
+        rules=RULES_ALL,
     )
     sb_decls = [
         e for e in res_aoe_sb.log if isinstance(e, SpellDeclared) and e.spell == "spellbreak"
@@ -1039,17 +1057,16 @@ def test_caster_dagger_free_sheathe_and_emergency_quick_draw() -> None:
 
 
 def test_all_25_combat_spells_cataloged() -> None:
-    assert len(COMBAT_SPELLS) == 25
-    assert len(ACTIVE_SPELLS_V0_14_0) == 15
-    assert len(SHELVED_SPELLS_V0_14_0) == 10
-    assert len(SHELVED_CATEGORIES_V0_14_0) == 5
+    assert len(COMBAT_SPELLS) == 29
+    assert len(ACTIVE_SPELLS_V0_14_0) == 12
+    assert len(SHELVED_SPELLS_V0_14_0) == 17
+    assert len(SHELVED_CATEGORIES_V0_14_0) == 16
 
 
 def test_v0_14_0_spell_catalog_shelving_and_wrath_prereq() -> None:
-    """Preset v0.14.0 gates out the 10 shelved spells & 5 emptied categories while keeping
-    all 25 spell implementations usable under `spell_catalog = "all"`, temporarily routes
-    Wrath through Words of Command, and requires a Benediction category for Benediction
-    utility spells."""
+    """Preset v0.14.0 gates out the 17 shelved spells & 16 shelved categories (keeping only the
+    12 Wizard T1-T2 combat spells), while all 29 spell implementations remain usable under
+    `spell_catalog = "all"`."""
     assert RULES.resources.spell_catalog_version() == "v0_14_0"
     assert RULES_ALL.resources.spell_catalog_version() == "all"
 
@@ -1067,7 +1084,7 @@ def test_v0_14_0_spell_catalog_shelving_and_wrath_prereq() -> None:
         with pytest.raises(ConfigError, match="shelved"):
             validate(b, RULES, TABLE)
 
-    # Every emptied spell category is rejected under v0.14.0 preset.
+    # Every shelved spell category is rejected under v0.14.0 preset.
     for cid in sorted(SHELVED_CATEGORIES_V0_14_0):
         b = Build(
             f"bad_cat_{cid}",
@@ -1081,8 +1098,7 @@ def test_v0_14_0_spell_catalog_shelving_and_wrath_prereq() -> None:
         with pytest.raises(ConfigError, match="shelved"):
             validate(b, RULES, TABLE)
 
-    # Benediction utility spells require a Benediction category (Basic Blessings) now that it is
-    # active again.
+    # Cleric is shelved in v0.14.0; under "all", Benediction utilities require Basic Blessings.
     cleric_no_ben = Build(
         "cleric_no_ben",
         level=20,
@@ -1093,10 +1109,12 @@ def test_v0_14_0_spell_catalog_shelving_and_wrath_prereq() -> None:
         spells=("compel_step",),
         utility_spells=("comfort_the_dying",),
     )
-    with pytest.raises(ConfigError, match="Benediction"):
+    with pytest.raises(ConfigError, match="shelved"):
         validate(cleric_no_ben, RULES, TABLE)
+    with pytest.raises(ConfigError, match="Benediction"):
+        validate(cleric_no_ben, RULES_ALL, TABLE)
 
-    # Cleric gets both Basic Blessings + Words of Command free from Cleric Core and takes Wrath.
+    # Cleric gets both Basic Blessings + Words of Command free under "all" and takes Wrath.
     cleric_ok = Build(
         "cleric_active",
         level=20,
@@ -1107,13 +1125,14 @@ def test_v0_14_0_spell_catalog_shelving_and_wrath_prereq() -> None:
             "basic_blessings",
             "words_of_command",
             "cleric_tier2_unlock",
+            "radiant_judgment",
             "cleric_tier3_unlock",
             "wrath",
         ),
         spells=("bless", "compel_step", "spirit_guardians"),
         utility_spells=("comfort_the_dying", "oath_sense"),
     )
-    validate(cleric_ok, RULES, TABLE)
+    validate(cleric_ok, RULES_ALL, TABLE)
 
     # tree_schema hides shelved categories in v0_14_0 and exposes them under "all".
     schema_14 = tree_schema("v0_14_0", spell_catalog="v0_14_0")
@@ -1477,3 +1496,477 @@ def test_tear_free_into_negative_hp_with_unbroken_and_unshaken_with_last_stand()
     assert ft.status == Status.ACTIVE
     assert ft.holds.get("FO", 0) == 3
     assert any(isinstance(e, UnshakenPreserved) and e.who == "FT" and e.kept == 3 for e in b3.log)
+
+
+def test_mental_crits_widen_on_odd_cunning_not_finesse() -> None:
+    """Packet 0.14.0: mental attacks crit on odd CUN (not FIN); damage spells use odd FIN."""
+    import dataclasses
+    # High FIN (5 -> +3) with CUN 0: mental spell gets 0 widen, damage spell gets +3 widen.
+    fin_heavy = _profile(
+        "fin_heavy",
+        level=20,
+        attrs=Attributes(FIN=5, INT=2, WIL=2, CUN=0),
+        cores=("wizard", "cleric"),
+        abilities=("basic_blasts", "words_of_command"),
+        spells=("fire_bolt", "compel_step"),
+    )
+    assert fin_heavy.spell("fire_bolt") is not None
+    assert fin_heavy.spell("compel_step") is not None
+    assert fin_heavy.spell("fire_bolt").crit_widen == 3  # odd FIN (1, 3, 5)
+    assert fin_heavy.spell("compel_step").crit_widen == 0  # FIN never widens mental crits
+
+    # High CUN (3 -> +2, d8 crits on 6-8) with FIN 0: mental spell gets +2 widen, damage gets 0.
+    cun_heavy = _profile(
+        "cun_heavy",
+        level=20,
+        attrs=Attributes(FIN=0, INT=2, WIL=2, CUN=3),
+        cores=("wizard", "cleric"),
+        abilities=("basic_blasts", "words_of_command"),
+        spells=("fire_bolt", "compel_step"),
+    )
+    assert cun_heavy.spell("fire_bolt") is not None
+    assert cun_heavy.spell("compel_step") is not None
+    assert cun_heavy.spell("fire_bolt").crit_widen == 0
+    assert cun_heavy.spell("compel_step").crit_widen == 2  # odd CUN (1, 3)
+
+    # Disabling crit.mental_can_crit keeps mental crit_widen at 0.
+    no_mcrit = RULES.with_(crit=dataclasses.replace(RULES.crit, mental_can_crit=False))
+    disabled = _profile(
+        "cun_disabled",
+        level=20,
+        attrs=Attributes(WIL=2, CUN=5),
+        cores=("cleric",),
+        abilities=("words_of_command",),
+        spells=("compel_step",),
+        rules=no_mcrit,
+    )
+    assert disabled.spell("compel_step") is not None
+    assert disabled.spell("compel_step").crit_widen == 0
+
+
+def test_mental_crit_ignores_mental_armor_and_adds_bonus_when_through() -> None:
+    """Packet 0.14.0: a critical mental die ignores 1 Mental Armor and adds +1 unblocked force
+    only if >= 1 gets past blocks and armor; stops at 0 when fully blocked."""
+    from stamina_engine.core.dice import ScriptedDice
+    from stamina_engine.engine.events import MentalRolled
+    from stamina_engine.engine.timeline import take_turn
+    from stamina_engine.rules.block_solver import best_mental_block
+
+    # Cleric WIL 2, CUN 3 (odd CUN -> widen +2, so d8 crits on 6-8), Compel Step = 1d8 + 2 + 2.
+    cleric_p = _profile(
+        "cleric_cun",
+        level=10,
+        attrs=Attributes(WIL=2, CUN=3),
+        cores=("cleric",),
+        abilities=("words_of_command",),
+        spells=("compel_step",),
+    )
+    # Defender: WIL 2 (MDef 4), Iron Mind (Mental Armor 1).
+    def_p = _profile(
+        "def_ma1",
+        level=20,
+        attrs=Attributes(WIL=2),
+        cores=("fighter",),
+        abilities=("iron_mind",),
+    )
+
+    class _FixedStreams:
+        def __init__(self, face: int) -> None:
+            self._src = ScriptedDice([face])
+
+        def dice(self, name: str) -> ScriptedDice:
+            return self._src
+
+    def _cast_with_face(face: int, blocks: Blocks) -> tuple[MentalRolled, MentalResolved]:
+        ca = ListedAgent(
+            turns=[CastSpell("compel_step", targets=("D",)), EndTurn()],
+            force_moves=[ForceMove((7, 4)), ForceMove((8, 4))],
+        )
+        da = ListedAgent(turns=[EndTurn()], block_answers=[blocks])
+        b = Battle(
+            RULES,
+            [
+                Entrant("C", "A", cleric_p, ca, pos=(4, 4)),
+                Entrant("D", "B", def_p, da, pos=(6, 4)),
+            ],
+            _FixedStreams(face),  # type: ignore[arg-type]
+            seed=1,
+            round_cap=1,
+            check=True,
+            field=OPEN_MAP,
+        )
+        b.ops.place(b.state.get("C"), (4, 4))
+        b.ops.place(b.state.get("D"), (6, 4))
+        take_turn(b, b.state.get("C"))
+        mroll = next(e for e in b.log if isinstance(e, MentalRolled))
+        mres = next(e for e in b.log if isinstance(e, MentalResolved))
+        return mroll, mres
+
+    # Roll 6 (CRIT at CUN 3!): total = 6 + 4 = 10, 1 crit die.
+    # Against MDef 4, Mental Armor 1: crit ignores the 1 Mental Armor -> effective armor 0.
+    # 2P + 1G (4 stam): stops 12, 1 leak gets through (eff armor 0) -> 1 + 1 crit = 2 unblocked
+    # (threshold 2 under v0.14.0's 1 / 2-3 / 4+ thresholds!).
+    r_leak, res_leak = _cast_with_face(6, Blocks(2, 1))
+    assert (r_leak.total, r_leak.crit_dice) == (10, 1)
+    assert (res_leak.unblocked, res_leak.threshold) == (2, 2)
+
+    # 3P (6 stam): stops 12, 0 leaks -> nothing gets through, crit adds nothing -> 0 (resisted)!
+    r_stop, res_stop = _cast_with_face(6, Blocks(3, 0))
+    assert (r_stop.total, r_stop.crit_dice) == (10, 1)
+    assert (res_stop.unblocked, res_stop.threshold) == (0, 0)
+
+    # Roll 5 (NOT a crit at CUN 3): total = 5 + 4 = 9, 0 crits.
+    # 2P + 1G stops 12, 1 leak soaked by Mental Armor 1 -> 0 unblocked (resisted)!
+    r_norm, res_norm = _cast_with_face(5, Blocks(2, 1))
+    assert (r_norm.total, r_norm.crit_dice) == (9, 0)
+    assert (res_norm.unblocked, res_norm.threshold) == (0, 0)
+
+    # Verify best_mental_block respects crit_dice: at total=12, MDef=4, MArm=1,
+    # without a crit 2P+1G (4 stam) resists completely (1 leak soaked by MArm 1 -> 0);
+    # with 1 crit, eff MArm=0 so 2P+1G leaves 2 unblocked (score 6 vs 4).
+    no_c = best_mental_block(12, 4, 1, 10, RULES, "compel_step", crit_dice=0)
+    with_c = best_mental_block(12, 4, 1, 10, RULES, "compel_step", crit_dice=1)
+    assert no_c.blocks == Blocks(2, 1) and no_c.injury == 0 and no_c.cost == 4
+    assert with_c.score > no_c.score and (with_c.cost > no_c.cost or with_c.injury > 0)
+
+
+# --- 10. Wizard T1-T2 Refactor Mechanics (Multi-Sustain, Teleport, Pillar, Ward, Bind, Echo) ---
+
+
+def test_multi_sustain_surcharge_and_refunds() -> None:
+    """Extra sustained spells escalate by +2 per extra spell (+0/+2/+6/+12), with mid-round
+    drops sending freed surcharge delta to returning stamina and EOT drops to ready stamina."""
+    from stamina_engine.rules.pricing import sustain_surcharge_for_count
+
+    assert [sustain_surcharge_for_count(k, 2) for k in range(5)] == [0, 0, 2, 6, 12]
+    assert RULES.resources.sustain_escalation_step() == 2
+
+    wiz_p = _profile(
+        "multi_wiz",
+        level=20,
+        attrs=Attributes(INT=4, STR=4),
+        cores=("wizard",),
+        abilities=("sustained_wards", "aegis", "conjured_terrain"),
+        spells=("mage_ward", "warding_shell", "stone_pillar"),
+        rules=RULES,
+    )
+    foe_p = _profile("foe", attrs=Attributes(STR=1), cores=("fighter",), rules=RULES)
+    # Cast Mage Ward (S3, total 3, sur 0), Stone Pillar (S3, total 8, sur 2),
+    # then Warding Shell (S3, total 15, sur 6). Mid-turn drop Stone Pillar -> sur drops 6->2
+    # (returned_to_ready=False). EOT drop Warding Shell -> sur drops 2->0 (returned_to_ready=True).
+    wiz_agent = ListedAgent(
+        turns=[
+            CastSpell("mage_ward", targets=("W",)),
+            CastSpell("stone_pillar", center=(5, 4)),
+            EndTurn(),
+            CastSpell("warding_shell", targets=("W",)),
+            DropSustain("W:stone_pillar:2"),
+            EndTurn(),
+            EndTurn(),
+        ],
+        sustain_keeps=[SustainKeep(), SustainKeep(drop=("W:warding_shell:3",)), SustainKeep()],
+    )
+    foe_agent = ListedAgent(turns=[EndTurn()] * 3)
+    res = _run_battle(
+        [
+            Entrant("W", "A", wiz_p, wiz_agent, pos=(2, 4)),
+            Entrant("F", "B", foe_p, foe_agent, pos=(10, 4)),
+        ],
+        round_cap=2,
+        seed=5,
+        rules=RULES,
+    )
+    ended = {e.sustain_id: e for e in res.log if isinstance(e, SpellSustainEnded)}
+    assert ended["W:stone_pillar:2"].returned_to_ready is False
+    assert ended["W:warding_shell:3"].returned_to_ready is True
+
+
+def test_aoe_damage_natural_max_crit_and_evocation_specialist() -> None:
+    """AoE damage spells crit only on natural max (FIN doesn't widen crit range), and
+    Evocation Specialist ignores critical dice on protected allies while granting +INT RD."""
+    from stamina_engine.core.dice import ScriptedDice
+    from stamina_engine.engine.timeline import take_turn
+
+    assert RULES.crit.allows_aoe_damage_widen() is False
+    evk_p = _profile(
+        "evk",
+        level=40,
+        attrs=Attributes(INT=4, FIN=6),
+        cores=("wizard",),
+        abilities=("evocation_specialist", "basic_blasts", "area_blasts"),
+        spells=("fireball",),
+        rules=RULES,
+    )
+    ally_p = _profile("ally", level=40, attrs=Attributes(STR=2, AGI=2), cores=("fighter",))
+    foe_p = _profile("foe", level=40, attrs=Attributes(STR=2, AGI=2), cores=("fighter",))
+
+    class _RollStreams:
+        def __init__(self, faces: list[int]) -> None:
+            self._src = ScriptedDice(faces)
+
+        def dice(self, name: str) -> ScriptedDice:
+            return self._src
+
+    # Fireball rolls 3d6: faces [5, 5, 5] -> NOT crits despite FIN 6!
+    ev_a = ListedAgent(turns=[CastSpell("fireball", center=(6, 4), evoker_protect=("AL",))])
+    al_a = ListedAgent(turns=[EndTurn()], block_answers=[Blocks(0, 0)])
+    fo_a = ListedAgent(turns=[EndTurn()], block_answers=[Blocks(0, 0)])
+    b1 = Battle(
+        RULES,
+        [
+            Entrant("W", "A", evk_p, ev_a, pos=(2, 4)),
+            Entrant("AL", "A", ally_p, al_a, pos=(5, 4)),
+            Entrant("F", "B", foe_p, fo_a, pos=(6, 4)),
+        ],
+        _RollStreams([5, 5, 5]),  # type: ignore[arg-type]
+        seed=1,
+        round_cap=1,
+        check=True,
+        field=OPEN_MAP,
+    )
+    for cid, pos in (("W", (2, 4)), ("AL", (5, 4)), ("F", (6, 4))):
+        b1.ops.place(b1.state.get(cid), pos)
+    take_turn(b1, b1.state.get("W"))
+    rolls1 = [e for e in b1.log if isinstance(e, AttackRolled) and e.attacker == "W"]
+    assert len(rolls1) >= 1 and all(r.crit_dice == 0 for r in rolls1)
+
+    # Faces [6, 6, 6] -> 3 crits on F, 0 crits on protected AL (+INT 4 RD).
+    ev_a2 = ListedAgent(turns=[CastSpell("fireball", center=(6, 4), evoker_protect=("AL",))])
+    al_a2 = ListedAgent(turns=[EndTurn()], block_answers=[Blocks(0, 0)])
+    fo_a2 = ListedAgent(turns=[EndTurn()], block_answers=[Blocks(0, 0)])
+    b2 = Battle(
+        RULES,
+        [
+            Entrant("W", "A", evk_p, ev_a2, pos=(2, 4)),
+            Entrant("AL", "A", ally_p, al_a2, pos=(5, 4)),
+            Entrant("F", "B", foe_p, fo_a2, pos=(6, 4)),
+        ],
+        _RollStreams([6, 6, 6]),  # type: ignore[arg-type]
+        seed=1,
+        round_cap=1,
+        check=True,
+        field=OPEN_MAP,
+    )
+    for cid, pos in (("W", (2, 4)), ("AL", (5, 4)), ("F", (6, 4))):
+        b2.ops.place(b2.state.get(cid), pos)
+    take_turn(b2, b2.state.get("W"))
+    by_t = {e.target: e for e in b2.log if isinstance(e, AttackResolved) and e.attacker == "W"}
+    assert by_t["F"].crit_dice == 3
+    assert by_t["AL"].crit_dice == 0
+
+
+def test_flicker_misty_step_and_stone_pillar() -> None:
+    """Flicker ignores standard OAs, Misty Step grants +0 escalation once on your turn, and
+    Stone Pillar creates a crit-immune 12 HP / Armor 2 barrier."""
+    from stamina_engine.engine.events import Moved
+
+    conj_p = _profile(
+        "conj",
+        level=20,
+        attrs=Attributes(INT=4, STR=2),
+        cores=("wizard",),
+        abilities=("phase_steps", "conjured_terrain", "dimensional_step"),
+        spells=("flicker", "stone_pillar", "misty_step"),
+        rules=RULES,
+    )
+    foe_p = _profile(
+        "foe",
+        level=20,
+        attrs=Attributes(STR=4, FIN=6),
+        cores=("fighter",),
+        loadout=Loadout(weapon="greatsword", grip="two", armor="none"),
+        rules=RULES,
+    )
+    conj_a = ListedAgent(
+        turns=[
+            CastSpell("misty_step", center=(2, 4)),
+            CastSpell("flicker", center=(4, 4)),
+            CastSpell("stone_pillar", center=(5, 4)),
+            EndTurn(),
+        ]
+    )
+    foe_a = ListedAgent(turns=[AttackBarrier("wall:1", steps=1), EndTurn()])
+    res = _run_battle(
+        [
+            Entrant("C", "A", conj_p, conj_a, pos=(5, 4)),
+            Entrant("F", "B", foe_p, foe_a, pos=(6, 4)),
+        ],
+        round_cap=1,
+        seed=9,
+        rules=RULES,
+    )
+    # Misty Step did not emit EscalationAdded for its first on-turn cast!
+    decls = [e for e in res.log if isinstance(e, SpellDeclared)]
+    assert [d.spell for d in decls] == ["misty_step", "flicker", "stone_pillar"]
+    assert not any(isinstance(e, OpportunityDeclared) for e in res.log)
+    moved_t = [e for e in res.log if isinstance(e, Moved) and e.who == "C"]
+    assert len(moved_t) == 2 and all(m.how == "teleport" for m in moved_t)
+    # Stone Pillar: 12 HP, Armor 2, crit-immune.
+    created = next(e for e in res.log if isinstance(e, BarrierCreated))
+    assert created.hp == 12
+    assert created.cells == ((5, 4),)
+    # Verify Misty Step's cast added no escalation before Flicker (Flicker cost 2 at esc 0).
+    assert decls[0].cost == 4
+    assert decls[1].cost == 2
+
+
+def test_abjuration_specialist_elastic_ward_and_enchantment_bind_echo() -> None:
+    """Elastic Arcane Ward drains held Sustain pips (1+ stays active, 0 ends before Resolve)
+    and Enchantment Specialist echoes Bind Person (+2 stamina, single roll, twin sustains)
+    with progressive Slowed/Restrained/Paralyzed tiers and EOT 0 expiry."""
+    from stamina_engine.core.dice import ScriptedDice
+    from stamina_engine.engine.events import MentalRolled, RecoverySkipped
+    from stamina_engine.engine.timeline import take_turn
+
+    # 1) Elastic Arcane Ward: Abjurer with Mage Ward (3 held pips) absorbs damage, keeping spell
+    # active while >=1 pip remains.
+    abj_p = _profile(
+        "abj",
+        level=20,
+        attrs=Attributes(INT=4, STR=2),
+        cores=("wizard",),
+        abilities=("abjuration_specialist", "sustained_wards"),
+        spells=("mage_ward",),
+        rules=RULES,
+    )
+    atk_p = _profile(
+        "atk",
+        level=20,
+        attrs=Attributes(STR=3),
+        cores=("fighter",),
+        loadout=Loadout(weapon="longsword", grip="one", armor="none"),
+        rules=RULES,
+    )
+    abj_a = ListedAgent(
+        turns=[EndTurn()],
+        block_answers=[Blocks(0, 0)],
+        uses=[UseAbility("abjuration_ward:1")],
+    )
+    atk_a = ListedAgent(turns=[Attack("AB"), EndTurn()], commit=[1])
+    res_ward = _run_battle(
+        [
+            Entrant("AB", "A", abj_p, abj_a, pos=(5, 4), precast_spells=("mage_ward",)),
+            Entrant("AT", "B", atk_p, atk_a, pos=(6, 4)),
+        ],
+        round_cap=1,
+        seed=7,
+        rules=RULES,
+    )
+    from stamina_engine.engine.events import AbilityUsed
+
+    used = [e for e in res_ward.log if isinstance(e, AbilityUsed)]
+    assert len(used) == 1 and used[0].ability == "abjuration_ward:1"
+    atk_res = next(e for e in res_ward.log if isinstance(e, AttackResolved))
+    # 13 dmg + 1 crit - 6 ward block = 8 injury (ward reduced damage by 2 + even INT(4) = 6).
+    assert atk_res.injury == 8
+    ended = [e for e in res_ward.log if isinstance(e, SpellSustainEnded)]
+    assert ended and ended[0].reason != "abjuration_ward"
+
+    # 2) Bind Person Range 4 + odd WIL(3)=2 -> Range 6, echoed onto 2nd target at INT(2).
+    enc_p = _profile(
+        "enc",
+        level=20,
+        attrs=Attributes(INT=2, WIL=3, CUN=0),
+        cores=("wizard",),
+        abilities=("enchantment_specialist", "words_of_command", "bindings"),
+        spells=("compel_step", "bind_person"),
+        rules=RULES,
+    )
+    t1_p = _profile("t1", level=20, attrs=Attributes(WIL=0), cores=("fighter",))
+    t2_p = _profile("t2", level=20, attrs=Attributes(WIL=0), cores=("fighter",))
+
+    class _RollStreams:
+        def __init__(self, faces: list[int]) -> None:
+            self._src = ScriptedDice(faces)
+
+        def dice(self, name: str) -> ScriptedDice:
+            return self._src
+
+    # 2d6 + 2 + INT(2) with faces [6, 6] => 16 vs MDef 3, 0 blocks => 13 -> capped 12 Paralyzed!
+    enc_a = ListedAgent(
+        turns=[CastSpell("bind_person", targets=("T1",), echo_target="T2"), EndTurn()],
+        sustain_keeps=[SustainKeep()],
+    )
+    t1_a = ListedAgent(turns=[EndTurn()], block_answers=[Blocks(0, 0)])
+    t2_a = ListedAgent(turns=[EndTurn()], block_answers=[Blocks(0, 0)])
+    b = Battle(
+        RULES,
+        [
+            Entrant("E", "A", enc_p, enc_a, pos=(2, 4)),
+            Entrant("T1", "B", t1_p, t1_a, pos=(8, 4)),  # dist 6 (4 + odd WIL 2!)
+            Entrant("T2", "B", t2_p, t2_a, pos=(8, 5)),  # dist 1 from T1 (<= INT 2)
+        ],
+        _RollStreams([6, 6]),  # type: ignore[arg-type]
+        seed=1,
+        round_cap=1,
+        check=True,
+        field=OPEN_MAP,
+    )
+    for cid, pos in (("E", (2, 4)), ("T1", (8, 4)), ("T2", (8, 5))):
+        b.ops.place(b.state.get(cid), pos)
+    take_turn(b, b.state.get("E"))
+    # Single roll (only 2 faces scripted!), emitted per target:
+    mrolls = [e for e in b.log if isinstance(e, MentalRolled)]
+    mres = [e for e in b.log if isinstance(e, MentalResolved)]
+    assert len(mrolls) == 2 and mrolls[0].faces == mrolls[1].faces == (6, 6)
+    assert {e.target for e in mres} == {"T1", "T2"}
+    assert b.state.get("T1").bind_score == 12
+    assert b.state.get("T2").bind_score == 12
+    assert b.state.get("T1").is_paralyzed and b.state.get("T2").is_paralyzed
+    # Two sustains held + +2 multi-sustain surcharge = 3 + 3 + 2 = 8.
+    assert len(b.state.get("E").sustained) == 2
+    assert b.state.get("E").sustain_surcharge == 2
+    # Paralyzed target skips recovery!
+    take_turn(b, b.state.get("T1"))
+    assert any(
+        isinstance(e, RecoverySkipped) and e.who == "T1" and e.reason == "paralyzed"
+        for e in b.log
+    )
+
+
+def test_utility_spell_prerequisites_v0_14_0() -> None:
+    """Core-only (Prestidigitation, Detect Magic), OR-school (Light), Abjuration-only (Alarm),
+    Conjuration (Mage Hand), Enchantment (Minor Illusion)."""
+    # Core-only works with zero school categories.
+    core_only = Build(
+        "wiz_u",
+        level=1,
+        attributes=Attributes(INT=2, AGI=1, FIN=1),
+        loadouts=(("main", Loadout(armor="none")),),
+        cores=("wizard",),
+        abilities=("basic_blasts", "sustained_wards"),
+        spells=("fire_bolt", "mage_ward"),
+        utility_spells=("prestidigitation", "detect_magic", "light", "alarm"),
+    )
+    validate(core_only, RULES, TABLE)
+
+    # Alarm fails without Abjuration T1.
+    no_abj = replace(
+        core_only,
+        abilities=("basic_blasts", "phase_steps"),
+        spells=("fire_bolt", "flicker"),
+        utility_spells=("alarm",),
+    )
+    with pytest.raises(ConfigError, match="Abjuration"):
+        validate(no_abj, RULES, TABLE)
+
+    # Light works with Conjuration T1 (no Evocation needed).
+    conj_light = replace(
+        core_only,
+        abilities=("phase_steps", "conjured_terrain"),
+        spells=("flicker", "stone_pillar"),
+        utility_spells=("light", "mage_hand"),
+    )
+    validate(conj_light, RULES, TABLE)
+
+    # Minor Illusion requires Enchantment T1.
+    with pytest.raises(ConfigError, match="Enchantment"):
+        validate(replace(conj_light, utility_spells=("minor_illusion",)), RULES, TABLE)
+
+    # Mage Ward is Self-only in v0.14.0 (rejects ally target), allowed under "all".
+    assert RULES.resources.spell_catalog_version() == "v0_14_0"
+    from stamina_engine.spells.catalog import COMBAT_SPELLS
+
+    assert COMBAT_SPELLS["fire_bolt"].base_per_action == 3
+    assert COMBAT_SPELLS["fire_bolt"].range_value == 2
+

@@ -1614,7 +1614,7 @@ class TacticalAgent:
         return ForceMove(dest)
 
     def ability(self, request: AbilityRequest) -> UseAbility | Pass:
-        if request.window in ("arcane_shield", "spellbreak"):
+        if request.window in ("arcane_shield", "spellbreak", "abjuration_ward"):
             return choose_spell_reaction(request, self.rules, self.w)
         if self.abilities is None:
             return Pass()

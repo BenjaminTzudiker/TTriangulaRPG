@@ -717,19 +717,27 @@ def v0_13_5() -> RuleSet:
 
 
 def v0_14_0() -> RuleSet:
-    """Packet 0.14.0: 0.13.5 with 6-tier class trees, Keystones, Wizard & Cleric spellcasting
-    (15 active combat spells under v0_14_0, Sustain, armor spellcasting tax, Mental Defense
-    3 + even WIL, Mental Armor classless trio, War Caster / Armored Casting / Frontline Casting),
-    Will odd hold resilience, reworked Unshaken (keep up to WIL held stamina), Intelligence
-    0/30/60/90 AP schedule & odd non-core Keystone exemption, 1/2/4/8 SP attributes,
-    AP on digits 1/4/7 & EP on digits 0/2/6/9, unfloored negative-HP Max Stamina, Last Stand &
-    Unbroken (T4 unlocks, Cornered T5), and Martial Artist / Brawler T2 shifts."""
+    """Packet 0.14.0: 0.13.5 with 6-tier class trees, Keystones, Wizard T1-T2 spellcasting
+    (12 active combat spells + 9 utility spells across Evocation, Conjuration, Abjuration, and
+    Enchantment under resources.spell_catalog = "v0_14_0"; Cleric and sidegrades retained under
+    "all"), Sustain +2 escalating multi-sustain (+0/+2/+6/+12), Teleportation, Bind Person
+    progressive track, Elastic Arcane Ward, AoE natural-max damage crits, Mental Defense
+    3 + even WIL, Mental Crits widened by odd CUN, Mental Armor classless trio, War Caster /
+    Armored Casting, Will odd hold resilience, reworked Unshaken, Intelligence 0/30/60/90 AP &
+    odd non-core Keystone exemption, 1/2/4/8 SP attributes, AP 1/4/7 & EP 0/2/6/9, unfloored
+    negative-HP Max Stamina, Last Stand & Unbroken (T4, Cornered T5), and Martial Artist /
+    Brawler T2 shifts."""
     base = v0_13_5()
     assert isinstance(base.defenses, V09Defenses)
     assert isinstance(base.opportunity, V09Opportunity)
     assert isinstance(base.resources, V09Resources)
     return base.with_(
         name="v0.14.0",
+        crit=dataclasses.replace(
+            base.crit,
+            mental_can_crit=True,
+            aoe_damage_widens=False,
+        ),
         defenses=dataclasses.replace(
             base.defenses,
             mental_base=3,
@@ -752,6 +760,7 @@ def v0_14_0() -> RuleSet:
             spell_catalog="v0_14_0",
             unshaken_mode="keep_will",
             sp_attr_curve="doubling_1_2_4_8",
+            multi_sustain_step=2,
         ),
     )
 

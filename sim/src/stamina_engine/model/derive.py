@@ -89,7 +89,7 @@ class SpellProfile:
     stat_name: str  # "INT" (Wizard) or "WIL" (Cleric)
     stat_value: int
     band_width: int = 0  # odd-FIN widened range band width for band spells
-    crit_widen: int = 0  # odd-FIN crit widening for damage spells (0 for mental/non-damage)
+    crit_widen: int = 0  # odd-FIN for damage spells; odd-CUN for mental spells (mental_can_crit)
 
 
 @dataclass(frozen=True)
@@ -564,7 +564,17 @@ def _spell_profiles(build: Build, rules: RuleSet) -> tuple[SpellProfile, ...]:
         ]
         stat_name, stat_value = max(candidates, key=lambda pair: pair[1])
         bw = (sp.range_value + odd_count(attrs.FIN)) if sp.range_kind == "band" else 0
-        cw = rules.crit.widen(attrs.FIN) if (sp.dice and sp.defense != "mental") else 0
+        if sp.dice:
+            if sp.defense == "mental":
+                cw = (
+                    rules.crit.mental_widen(attrs.CUN)
+                    if rules.crit.allows_mental_crits()
+                    else 0
+                )
+            else:
+                cw = rules.crit.widen(attrs.FIN)
+        else:
+            cw = 0
         out.append(
             SpellProfile(
                 id=sp.id,

@@ -1,8 +1,8 @@
-# Packet v0.14.0 starter Wizard (L1): INT 2 grants 2 AP; Wizard Core grants 2 free T1 categories (Basic Blasts + Basic Wards), leaving 1 AP for Close AoE.
+# Packet v0.14.0 starter Wizard (L1): INT 2 grants 2 AP; Wizard Core grants 2 free T1 categories (Basic Blasts + Sustained Wards), leaving 1 AP for Close AoE.
 level = 1
 attributes = { INT = 2, AGI = 1, FIN = 1 }
 cores = ["wizard"]
-abilities = ["basic_blasts", "basic_wards", "close_aoe"]
-spells = ["fire_bolt", "acid_bolt", "arcane_shield", "mage_ward", "burning_hands", "thunderwave"]
+abilities = ["basic_blasts", "sustained_wards", "close_aoe"]
+spells = ["fire_bolt", "mage_ward", "burning_hands"]
 loadouts.main = { weapon = "dagger", grip = "one", armor = "none" }
 loadouts.hands = { armor = "none" }

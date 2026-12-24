@@ -33,6 +33,7 @@ def _view(
             stat_value=s.stat_value,
             barrier_id=s.barrier_id,
             suppressed=s.suppressed,
+            held=s.held,
         )
         for s in c.sustained
     )
@@ -62,6 +63,9 @@ def _view(
         guiding_bolt_marked=c.guiding_bolt_turns > 0,
         dazzling_rebuke=c.dazzling_rebuke_next or c.dazzling_rebuke_turns > 0,
         rebuke_no_free_move=c.rebuke_no_free_move,
+        sustain_surcharge=c.sustain_surcharge if c.sustained else 0,
+        bind_score=c.bind_score,
+        bind_caster=c.bind.caster_id if c.bind is not None else None,
     )
 
 

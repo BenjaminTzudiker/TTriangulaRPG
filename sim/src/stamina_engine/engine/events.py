@@ -509,13 +509,14 @@ class SpellBuffApplied(Event):
 
 @dataclass(frozen=True)
 class MentalRolled(Event):
-    """Packet 0.14.0: mental force roll for a Mental Defense spell (no crits)."""
+    """Packet 0.14.0: mental force roll for a Mental Defense spell (crits widened by odd CUN)."""
 
     caster: str
     spell: str
     target: str
     faces: tuple[int, ...]
     total: int
+    crit_dice: int = 0
 
 
 @dataclass(frozen=True)

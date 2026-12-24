@@ -502,7 +502,7 @@ export class CharacterCreator {
     if (key === "attributes") {
       const lines = [
         "EP (0–6): governs combat stats, gear requirements, and ability prerequisites (Nth point costs N EP)",
-        "Odd / even breakpoints matter: e.g. even STR (+2 HP), even AGI (+MD/RD), odd AGI (+Move/Dash), odd FIN (+crit/OA cap/band), even FIN (+MD)",
+        "Odd / even breakpoints matter: e.g. even STR (+2 HP), even AGI (+MD/RD), odd AGI (+Move/Dash), odd FIN (+phys crit/OA cap/band), even FIN (+MD), odd CUN (+mental crit)",
       ];
       if (spEnabled) {
         lines.push(
@@ -549,7 +549,7 @@ export class CharacterCreator {
           "Utility spells cost 1 SP each and require any unlocked category in that school",
           "Casting hands: 1H/2H spells need that many free hands (War Caster waives held weapons; FIN 3 covers 2H)",
           "Armor spell tax: +1 / +2 / +3 stamina per spell action in light / medium / heavy armor",
-          "Sustain: held stamina maintaining ongoing spells; breaks on HP loss exceeding odd-WIL resilience",
+          "Sustain: held stamina maintaining ongoing spells; multi-sustain adds +2 per extra spell (+0/+2/+6/+12); breaks on HP loss exceeding odd-WIL resilience",
         ],
       };
     }
@@ -1259,12 +1259,15 @@ export class CharacterCreator {
         const st = utStates[u.id] || { status: ownedUt.has(u.id) ? "selected" : "locked", sp_cost: 1 };
         const isSel = st.status === "selected";
         const isLocked = st.status === "locked";
-        return `<div class="ab-card ${isSel ? "is-selected" : ""} ${isLocked ? "is-locked" : ""}" data-toggle-util="${esc(u.id)}">
+        const utBadge = (u.schools || []).length
+        ? `${u.schools.join(" / ")} · ${u.hands}H`
+        : `${u.tree ? u.tree[0].toUpperCase() + u.tree.slice(1) + " Core" : "general"} · ${u.hands}H`;
+      return `<div class="ab-card ${isSel ? "is-selected" : ""} ${isLocked ? "is-locked" : ""}" data-toggle-util="${esc(u.id)}">
           <div class="ab-card-head">
             <span class="ab-card-name">${isSel ? "✓ " : isLocked ? "🔒 " : ""}${esc(u.name)}</span>
             <span class="ab-card-cost">${isSel ? "Known" : "1 SP"}</span>
           </div>
-          <div class="ab-card-tags"><span class="badge">${esc(u.school)} · ${u.hands}H</span></div>
+          <div class="ab-card-tags"><span class="badge">${esc(utBadge)}</span></div>
           <div class="ab-card-sum">${esc(u.summary)}</div>
           ${isLocked && st.reason ? `<div class="ab-lock-reason">${esc(st.reason)}</div>` : ""}
         </div>`;
@@ -1278,7 +1281,7 @@ export class CharacterCreator {
       <div class="tiers-stack">
         ${combatHtml}
         <div class="tier-block">
-          <div class="tier-label">Utility Spells (1 SP each · requires any category in that school)</div>
+          <div class="tier-label">Utility Spells (1 SP each · Core-only or Tier 1 school category)</div>
           <div class="ab-grid">${utilCards}</div>
         </div>
       </div>

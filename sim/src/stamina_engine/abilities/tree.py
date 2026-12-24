@@ -36,9 +36,11 @@ LEGACY_CANDIDATE_ABILITIES: frozenset[str] = frozenset(
 )
 
 
-def core_trees_for(version: str) -> tuple[str, ...]:
-    """Class trees available in `version` (4 martial through 0.13.5, +Wizard/Cleric in 0.14.0)."""
+def core_trees_for(version: str, *, spell_catalog: str = "all") -> tuple[str, ...]:
+    """Class trees available in `version` (Wizard-only in `v0_14_0` catalog; +Cleric in `all`)."""
     if _ABILITY_VERSIONS.get(version, 0) >= _ABILITY_VERSIONS["v0_14_0"]:
+        if spell_catalog == "v0_14_0":
+            return CORE_TREES + ("wizard",)
         return ALL_CORE_TREES
     return CORE_TREES
 
@@ -276,8 +278,8 @@ def core_ability_spec(tree: str, rules: RuleSet) -> CoreAbilitySpec:
             ),
             details=(
                 "Casting attribute: Intelligence (STAT = INT).",
-                "Grants 2 free Tier-1 Wizard spell categories (Basic Blasts, Close AoE, or "
-                "Basic Wards) and 1 free spell from each category.",
+                "Grants 2 free Tier-1 Wizard spell categories (Evocation, Conjuration, Abjuration, "
+                "or Enchantment) and 1 spell from each category.",
                 "Spells pay spent stamina + escalation (+ armor casting surcharge) and use "
                 "held stamina for Sustain (see Magic & Spells).",
             ),
@@ -1259,16 +1261,83 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         added_in="v0_14_0",
     ),
     TreeAbilitySpec(
+        id="phase_steps",
+        name="Phase Steps",
+        trees=(("wizard", 1),),
+        summary="Conjuration Tier 1 category: Flicker (teleport up to 2 sq).",
+        details=(
+            "Unlocks Flicker.",
+            "Also unlocks Conjuration utility spells (Mage Hand, Light) for 1 SP each.",
+        ),
+        spell_category=True,
+        school="conjuration",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="conjured_terrain",
+        name="Conjured Terrain",
+        trees=(("wizard", 1),),
+        summary="Conjuration Tier 1 category: Stone Pillar (1-sq destructible cover).",
+        details=(
+            "Unlocks Stone Pillar.",
+            "Also unlocks Conjuration utility spells (Mage Hand, Light) for 1 SP each.",
+        ),
+        spell_category=True,
+        school="conjuration",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="reactive_wards",
+        name="Reactive Wards",
+        trees=(("wizard", 1),),
+        summary="Abjuration Tier 1 category: Arcane Shield.",
+        details=(
+            "Unlocks Arcane Shield.",
+            "Also unlocks Abjuration utility spells (Alarm, Arcane Lock) for 1 SP each.",
+        ),
+        spell_category=True,
+        school="abjuration",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="sustained_wards",
+        name="Sustained Wards",
+        trees=(("wizard", 1),),
+        summary="Abjuration Tier 1 category: Mage Ward.",
+        details=(
+            "Unlocks Mage Ward (Self only).",
+            "Also unlocks Abjuration utility spells (Alarm, Arcane Lock) for 1 SP each.",
+        ),
+        spell_category=True,
+        school="abjuration",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="phantasms",
+        name="Phantasms",
+        trees=(("wizard", 1),),
+        summary="Enchantment Tier 1 category: Rebuke.",
+        details=(
+            "Unlocks Rebuke (1 / 2-3 / 4+ mental thresholds).",
+            "Also unlocks Enchantment utility spells (Minor Illusion) for 1 SP each.",
+        ),
+        spell_category=True,
+        school="enchantment",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
         id="evocation_specialist",
         name="Evocation Specialist",
         trees=(("wizard", 1),),
         any_prereqs=("basic_blasts", "close_aoe"),
         keystone=True,
-        summary="Keystone: chosen creatures in your Evocation AoEs add +INT to Ranged Defense.",
+        summary=(
+            "Keystone: chosen creatures in Evocation AoEs gain +INT Ranged Def and ignore crits."
+        ),
         details=(
             "Prerequisite: Basic Blasts or Close AoE. Keystone ability (exemptible by odd INT).",
             "Whenever you cast an AoE Evocation spell, choose any number of creatures in the area "
-            "to add your Intelligence to their Ranged Defense against that spell.",
+            "to add your Intelligence to their Ranged Defense and ignore its critical dice.",
         ),
         school="evocation",
         added_in="v0_14_0",
@@ -1277,18 +1346,19 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         id="abjuration_specialist",
         name="Abjuration Specialist",
         trees=(("wizard", 1),),
-        prereqs=("basic_wards",),
+        any_prereqs=("reactive_wards", "sustained_wards"),
         keystone=True,
         summary=(
-            "Keystone: cast and maintain Self / Self-or-adj Abjuration wards "
-            "on allies within INT sq."
+            "Keystone: drain held Sustain pips (1, 2, 3... + armor/shield) for 2 + even INT "
+            "ward blocks."
         ),
         details=(
-            "Prerequisite: Basic Wards. Keystone ability (exemptible by odd INT).",
-            "Cast reactive (Arcane Shield) and sustained (Mage Ward) Self / Self-or-adjacent "
-            "Abjuration wards targeting an ally within your Intelligence in squares.",
-            "Sustained wards on allies are suppressed without breaking Sustain if the ally moves "
-            "beyond INT squares, resuming when back within range.",
+            "Prerequisite: Reactive Wards or Sustained Wards. Keystone (exemptible by odd INT).",
+            "When you or a visible ally within INT squares would lose HP on a Melee or Ranged "
+            "attack, drain held Sustain pips (1, 2, 3... + spell armor tax + 2 shield per block) "
+            "for ward blocks preventing 2 + even INT damage each.",
+            "Spells stay active down to 1 pip; draining to 0 ends them before Resolve. Refill "
+            "partially-drained kept spells at Step 2 of end of turn or drop them.",
         ),
         school="abjuration",
         added_in="v0_14_0",
@@ -1297,17 +1367,39 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         id="conjuration_specialist",
         name="Conjuration Specialist",
         trees=(("wizard", 1),),
+        any_prereqs=("phase_steps", "conjured_terrain"),
         keystone=True,
         summary=(
             "Keystone: once between turns in a dash phase, cast a Conjuration spell "
-            "(cap 2 + INT)."
+            "(spent cap 2 + INT)."
         ),
         details=(
-            "Keystone ability (exemptible by odd INT). Once between each of your turns during a "
-            "dash phase, cast a Conjuration spell spending up to 2 + INT stamina on its actions "
-            "(carries escalation until your next turn ends). Conjuration spell list TBD.",
+            "Prerequisite: Phase Steps or Conjured Terrain. Keystone (exemptible by odd INT).",
+            "Once between each of your turns during a dash phase, cast a Conjuration spell "
+            "spending up to 2 + INT stamina on its actions (excludes Sustain held stamina; "
+            "carries escalation until your next turn ends).",
         ),
         school="conjuration",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="enchantment_specialist",
+        name="Enchantment Specialist",
+        trees=(("wizard", 1),),
+        any_prereqs=("words_of_command", "phantasms"),
+        keystone=True,
+        summary=(
+            "Keystone: +2 stamina to echo a single-target Enchantment onto a 2nd target "
+            "within INT sq."
+        ),
+        details=(
+            "Prerequisite: Words of Command or Phantasms. Keystone (exemptible by odd INT).",
+            "At INT 1+, spend +2 non-action stamina to echo a single-target Enchantment onto a "
+            "second valid target within spell range and within INT squares of the first target.",
+            "Roll once; each target blocks and resolves separately (sustained echoes hold "
+            "separate Sustain instances).",
+        ),
+        school="enchantment",
         added_in="v0_14_0",
     ),
     TreeAbilitySpec(
@@ -1317,6 +1409,32 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         unlocks_tier=2,
         summary="Wizard Tier 2 unlock (placeholder).",
         details=("Unlocks Wizard Tier 2 features and spell categories (mini-ability TBD).",),
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="dimensional_step",
+        name="Dimensional Step",
+        trees=(("wizard", 2),),
+        any_prereqs=("phase_steps", "conjured_terrain"),
+        summary="Conjuration Tier 2 category: Misty Step (teleport 4 sq, +0 esc once/turn).",
+        details=(
+            "Prerequisite: Phase Steps or Conjured Terrain. Unlocks Misty Step.",
+        ),
+        spell_category=True,
+        school="conjuration",
+        added_in="v0_14_0",
+    ),
+    TreeAbilitySpec(
+        id="bindings",
+        name="Bindings",
+        trees=(("wizard", 2),),
+        any_prereqs=("words_of_command", "phantasms"),
+        summary="Enchantment Tier 2 category: Bind Person (progressive Bind track max 12).",
+        details=(
+            "Prerequisite: Words of Command or Phantasms. Unlocks Bind Person.",
+        ),
+        spell_category=True,
+        school="enchantment",
         added_in="v0_14_0",
     ),
     TreeAbilitySpec(
@@ -1337,11 +1455,10 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         id="aegis",
         name="Aegis",
         trees=(("wizard", 2),),
-        prereqs=("basic_wards",),
-        summary="Abjuration Tier 2 category: Warding Shell, Spellbreak (1 free; extra 1 SP).",
+        any_prereqs=("reactive_wards", "sustained_wards", "basic_wards"),
+        summary="Abjuration Tier 2 category: Warding Shell.",
         details=(
-            "Prerequisite: Basic Wards. Choose 1 spell from Warding Shell or Spellbreak; the "
-            "other costs 1 SP.",
+            "Prerequisite: Reactive Wards or Sustained Wards. Unlocks Warding Shell.",
         ),
         spell_category=True,
         school="abjuration",
@@ -1359,13 +1476,10 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
     TreeAbilitySpec(
         id="area_blasts",
         name="Area Blasts",
-        trees=(("wizard", 3),),
-        prereqs=("focused_rays",),
-        summary="Evocation Tier 3 category: Fireball, Shatterburst (1 free; extra 1 SP).",
-        details=(
-            "Prerequisite: Focused Rays. Choose 1 spell from Fireball or Shatterburst; the "
-            "other costs 1 SP.",
-        ),
+        trees=(("wizard", 2),),
+        any_prereqs=("basic_blasts", "close_aoe", "focused_rays"),
+        summary="Evocation Tier 2 category: Fireball.",
+        details=("Prerequisite: Basic Blasts or Close AoE. Unlocks Fireball.",),
         spell_category=True,
         school="evocation",
         added_in="v0_14_0",
@@ -1449,14 +1563,14 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
     TreeAbilitySpec(
         id="words_of_command",
         name="Words of Command",
-        trees=(("cleric", 1),),
-        summary="Judgment Tier 1 category: Rebuke, Compel Step (1 free; extra 1 SP).",
+        trees=(("wizard", 1), ("cleric", 1)),
+        summary="Enchantment Tier 1 category: Compel Step.",
         details=(
-            "Choose 1 spell from Rebuke or Compel Step; the other costs 1 SP.",
-            "Also unlocks Judgment utility spells for 1 SP each.",
+            "Unlocks Compel Step (1 / 2-3 / 4+ mental thresholds).",
+            "Also unlocks Enchantment utility spells (Minor Illusion) for 1 SP each.",
         ),
         spell_category=True,
-        school="judgment",
+        school="enchantment",
         added_in="v0_14_0",
     ),
     TreeAbilitySpec(
@@ -1653,6 +1767,12 @@ def resolve_spec(
                 "Unlocks Spirit Guardians.",
             ),
         )
+    if spell_catalog == "all" and out.id == "area_blasts":
+        out = replace(out, trees=(("wizard", 3),), prereqs=("focused_rays",), any_prereqs=())
+    if spell_catalog == "all" and out.id == "abjuration_specialist":
+        out = replace(out, prereqs=("basic_wards",), any_prereqs=())
+    if spell_catalog == "all" and out.id == "words_of_command":
+        out = replace(out, trees=(("cleric", 1),), school="judgment")
     return out
 
 
@@ -1892,7 +2012,7 @@ def validate_tree_abilities(
 
 def tree_schema(version: str = "v0_13_5", *, spell_catalog: str = "all") -> dict[str, object]:
     """Structured class-tree catalog for UI / API consumers."""
-    trees = core_trees_for(version)
+    trees = core_trees_for(version, spell_catalog=spell_catalog)
     max_t = max_tier_for(version)
 
     def _empty_tree() -> dict[str, list[dict[str, object]]]:

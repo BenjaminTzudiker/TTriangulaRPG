@@ -142,9 +142,10 @@ def _quote(b: "Battle", c: "CombatantState", a: Ability, strain: int) -> Quote:
                 a.stamina
                 + b.rules.surcharge.surcharge(c.trackers.actions_this_turn)
                 + c.gear.armor_action_extra
+                + c.bind_action_extra
             )
             return Quote((cost,), Track.ON_TURN)
-        return Quote((a.stamina,), Track.ON_TURN)
+        return Quote((a.stamina + c.bind_action_extra,), Track.ON_TURN)
     if not b.rules.resources.uses_strain():
         return Quote((a.stamina,)) if a.stamina else Quote(())
     return b.pricing.strain_ability(a.stamina, strain, c.trackers, c.profile.strain_max)
@@ -157,7 +158,7 @@ def options(
     _load()
     facts = facts or {}
     out = []
-    if not c.active:
+    if not c.active or (c.is_paralyzed and window != "stay_up"):
         return ()
     for name in effective_abilities(b, c):
         a = REGISTRY.get(name)

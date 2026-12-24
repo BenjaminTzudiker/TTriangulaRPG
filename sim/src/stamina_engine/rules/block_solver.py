@@ -97,6 +97,7 @@ def best_mental_block(
     rules: RuleSet,
     spell: str | None = None,
     *,
+    crit_dice: int = 0,
     has_holds: bool = False,
     prior_perfect: int = 0,
     block_extra: int = 0,
@@ -117,13 +118,31 @@ def best_mental_block(
             if unblocked <= 4:
                 return Fraction(5) + hold_tax
             return Fraction(8) + hold_tax
+        if spell == "bind_person":
+            if unblocked <= 4:
+                return Fraction(2 * unblocked) + hold_tax
+            if unblocked <= 9:
+                return Fraction(9 + unblocked) + hold_tax
+            return Fraction(24) + hold_tax
         if spell == "compel_step":
+            if rules.resources.spell_catalog_version() == "v0_14_0":
+                if unblocked == 1:
+                    return Fraction(2)
+                if unblocked <= 3:
+                    return Fraction(4)
+                return Fraction(9)
             if unblocked <= 2:
                 return Fraction(2)
             if unblocked <= 4:
                 return Fraction(4)
             return Fraction(9)
         # Rebuke (and default progressive mental spell)
+        if rules.resources.spell_catalog_version() == "v0_14_0":
+            if unblocked == 1:
+                return Fraction(3, 2)
+            if unblocked <= 3:
+                return Fraction(5) + hold_tax
+            return Fraction(9) + hold_tax
         if unblocked <= 2:
             return Fraction(3, 2)
         if unblocked <= 4:
@@ -137,7 +156,7 @@ def best_mental_block(
         g = 0
         while perfect_cost + g * graze <= stamina:
             blocks = Blocks(p, g)
-            out = resolve(total, 0, defense, mental_armor, blocks, rules, None)
+            out = resolve(total, crit_dice, defense, mental_armor, blocks, rules, None)
             cost = perfect_cost + g * graze
             score = _mental_penalty(out.injury) + cost
             choice = BlockChoice(blocks, cost, out.injury, False, score)

@@ -43,6 +43,11 @@ class SustainedView:
     stat_value: int = 0
     barrier_id: str | None = None
     suppressed: bool = False
+    held: int = -1  # Remaining held Sustain pips (< sustain_cost after Elastic Ward drain)
+
+    def __post_init__(self) -> None:
+        if self.held < 0:
+            object.__setattr__(self, "held", self.sustain_cost)
 
 
 @dataclass(frozen=True)
@@ -84,6 +89,9 @@ class CombatantView:
     guiding_bolt_marked: bool = False
     dazzling_rebuke: bool = False
     rebuke_no_free_move: bool = False
+    sustain_surcharge: int = 0
+    bind_score: int = 0
+    bind_caster: str | None = None
 
 
 @dataclass(frozen=True)
@@ -190,6 +198,9 @@ class SpellOption:
     line_targets: tuple[Cell, ...] = ()  # legal Line 6 aim squares (Lightning Line)
     wall_valid: bool = False  # Force Wall can be placed on 3 contiguous empty squares within 5
     max_targets: int = 1  # >1 for Bless (1 + odd STAT) or Scorching Ray (up to 3 rays)
+    can_echo: bool = False  # Enchantment Specialist: +2 stamina for a 2nd target within INT sq
+    echo_range: int = 0  # INT squares from first target
+    echo_sustain_extra: int = 0  # Extra held stamina required to echo a sustained spell
 
 
 @dataclass(frozen=True)
@@ -206,6 +217,7 @@ class CastSpell:
     split_targets: tuple[str, ...] = ()  # Scorching Ray: 3 ray targets (may repeat)
     stat_ray: int = 0  # Scorching Ray split: index 0..2 receiving +STAT
     evoker_protect: tuple[str, ...] = ()  # Evocation Specialist: creatures given +INT RD
+    echo_target: str | None = None  # Enchantment Specialist: optional 2nd target (+2 stam)
 
 
 @dataclass(frozen=True)
@@ -377,6 +389,7 @@ MoveAnswer = (
     | Attack
     | Shoot
     | SandInTheEyes
+    | CastSpell
     | ShiftHold
     | DropProne
     | StandUp
@@ -415,6 +428,7 @@ class OffTurnMove:
     opportunist_shot_slip_targets: Mapping[Cell, tuple[str, ...]] = field(default_factory=dict)
     fluid_sources: Mapping[str, int] = field(default_factory=dict)  # Fluid Reserve enemy holds >=2
     fluid_targets: tuple[str, ...] = ()  # Fluid Reserve visible active enemies
+    spells: tuple[SpellOption, ...] = ()  # Conjuration Specialist (0.14.0): dash-phase spells
 
     @property
     def option_count(self) -> int:
@@ -435,6 +449,7 @@ class OffTurnMove:
             + len(self.targets)
             + len(self.shots)
             + len(self.sand_targets)
+            + len(self.spells)
             + hold_opts
             + fluid_opts
             + int(self.can_drop_prone)
@@ -590,6 +605,7 @@ class AvoidOA:
     extras: tuple[int, ...] = ()  # the hold rule: tokens each enemy holds on the mover
     tear_free_str: int = 0  # Tear Free (Barbarian T3): each 1 HP covers up to STR stamina
     max_hp_pay: int = 0  # max HP spendable without incapacitating yourself
+    hold_only: bool = False  # Teleport (0.14.0): pay held stamina only, no +1 base cost
 
     @property
     def option_count(self) -> int:

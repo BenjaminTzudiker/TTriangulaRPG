@@ -32,7 +32,7 @@ class CombatSpellDef:
 
     id: str
     name: str
-    school: str  # "evocation", "abjuration", "benediction", "judgment"
+    school: str  # "evocation", "conjuration", "abjuration", "enchantment", etc.
     # Mapping of (class_tree, category_ability_id, tier) granting this spell.
     # Shared spells (Warding Shell) list both granting trees/categories.
     categories: tuple[tuple[str, str, int], ...]
@@ -46,7 +46,8 @@ class CombatSpellDef:
     # "self" | "self_or_adj" | "melee" | "range" | "band" | "cone" | "burst" | "line" | "aura"
     range_kind: str = "band"
     range_value: int = 3  # band width, max range squares, cone/line length, burst/aura radius
-    aoe_kind: str | None = None  # None | "3x3" | "cone3" | "burst1" | "line6" | "wall3" | "aura2"
+    # None | "3x3" | "cone3" | "burst1" | "line6" | "wall3" | "pillar1" | "aura2"
+    aoe_kind: str | None = None
     defense: str = "none"  # "none" | "melee" | "ranged" | "mental"
     dice: tuple[Dice, ...] = ()  # damage or mental roll dice (per step if variable_steps)
     flat: int = 0  # flat bonus before +STAT (per step if variable_steps)
@@ -58,6 +59,11 @@ class CombatSpellDef:
     provokes_oa: bool = True  # ranged and 2H spells provoke; 1H melee/reaction spells don't
     hits_allies: bool = False
     push_on_hp_loss: int = 0  # forced movement squares pushed on >=1 HP loss
+    teleport_range: int = 0  # Flicker (2), Misty Step (4)
+    free_escalation_once_turn: bool = False  # Misty Step: +0 escalation once on your turn
+    range_wil_rider: bool = False  # Bind Person: Range 4 + odd Will
+    barrier_hp: int = 24  # Force Wall (24), Stone Pillar (12)
+    barrier_armor: int = 3  # Force Wall (3), Stone Pillar (2)
     summary: str = ""
     mental_thresholds: tuple[tuple[int, str], ...] = ()
 
@@ -76,7 +82,8 @@ class CombatSpellDef:
 
 @dataclass(frozen=True)
 class UtilitySpellDef:
-    """Non-combat SP spell (1 SP each with any category in its school)."""
+    """Non-combat SP spell (1 SP each; Core-only if `schools` is empty, else any T1 category
+    in `schools`)."""
 
     id: str
     name: str
@@ -84,6 +91,7 @@ class UtilitySpellDef:
     tree: str  # "wizard" or "cleric"
     hands: int
     sustain: int = 0
+    schools: tuple[str, ...] = ()  # empty = Core-only; non-empty = OR-gated matching schools
     summary: str = ""
 
 
@@ -96,16 +104,16 @@ _COMBAT_SPELLS: tuple[CombatSpellDef, ...] = (
         categories=(("wizard", "basic_blasts", 1),),
         hands=1,
         actions=0,
-        base_per_action=2,
+        base_per_action=3,
         range_kind="band",
-        range_value=3,
+        range_value=2,
         defense="ranged",
         dice=(Dice(1, 6),),
         flat=1,
         adds_stat=True,
         variable_steps=True,
         provokes_oa=True,
-        summary="1+ steps (2 base/step): 1d6+1 per step + STAT once, Ranged band 3.",
+        summary="1+ steps (3 base/step): 1d6+1 per step + STAT once, Ranged band 2.",
     ),
     CombatSpellDef(
         id="acid_bolt",
@@ -211,7 +219,7 @@ _COMBAT_SPELLS: tuple[CombatSpellDef, ...] = (
         id="fireball",
         name="Fireball",
         school="evocation",
-        categories=(("wizard", "area_blasts", 3),),
+        categories=(("wizard", "area_blasts", 2),),
         hands=2,
         actions=3,
         base_per_action=3,
@@ -272,12 +280,68 @@ _COMBAT_SPELLS: tuple[CombatSpellDef, ...] = (
             "(action-compressed Fireball)."
         ),
     ),
+    # --- Wizard: Conjuration ---
+    CombatSpellDef(
+        id="flicker",
+        name="Flicker",
+        school="conjuration",
+        categories=(("wizard", "phase_steps", 1),),
+        hands=1,
+        actions=1,
+        base_per_action=2,
+        range_kind="self",
+        range_value=2,
+        defense="none",
+        provokes_oa=False,
+        teleport_range=2,
+        summary="1 action (2 base), 1H, Self: teleport up to 2 visible empty sq (respects Holds).",
+    ),
+    CombatSpellDef(
+        id="stone_pillar",
+        name="Stone Pillar",
+        school="conjuration",
+        categories=(("wizard", "conjured_terrain", 1),),
+        hands=1,
+        actions=1,
+        base_per_action=3,
+        sustain=3,
+        range_kind="range",
+        range_value=4,
+        aoe_kind="pillar1",
+        defense="none",
+        provokes_oa=True,
+        barrier_hp=12,
+        barrier_armor=2,
+        summary=(
+            "1 action (3 base, Sustain 3), 1H, Range 4: "
+            "1-sq pillar (12 HP, Armor 2, no crits, full cover)."
+        ),
+    ),
+    CombatSpellDef(
+        id="misty_step",
+        name="Misty Step",
+        school="conjuration",
+        categories=(("wizard", "dimensional_step", 2),),
+        hands=1,
+        actions=1,
+        base_per_action=4,
+        range_kind="self",
+        range_value=4,
+        defense="none",
+        provokes_oa=False,
+        teleport_range=4,
+        free_escalation_once_turn=True,
+        summary=(
+            "1 action (4 base), 1H, Self: teleport up to 4 visible empty sq; "
+            "+0 escalation once on your turn."
+        ),
+    ),
     # --- Wizard: Abjuration ---
     CombatSpellDef(
         id="arcane_shield",
         name="Arcane Shield",
         school="abjuration",
-        categories=(("wizard", "basic_wards", 1),),
+        categories=(("wizard", "reactive_wards", 1), ("wizard", "basic_wards", 1)),
         hands=1,
         actions=1,
         base_per_action=2,
@@ -292,16 +356,16 @@ _COMBAT_SPELLS: tuple[CombatSpellDef, ...] = (
         id="mage_ward",
         name="Mage Ward",
         school="abjuration",
-        categories=(("wizard", "basic_wards", 1),),
+        categories=(("wizard", "sustained_wards", 1), ("wizard", "basic_wards", 1)),
         hands=1,
         actions=1,
         base_per_action=1,
         sustain=3,
-        range_kind="self_or_adj",
-        range_value=1,
+        range_kind="self",
+        range_value=0,
         defense="none",
         provokes_oa=False,
-        summary="1 action (1 base, Sustain 3), 1H, Self/adjacent: physical Armor is at least 1.",
+        summary="1 action (1 base, Sustain 3), 1H, Self: physical Armor is at least 1.",
     ),
     CombatSpellDef(
         id="warding_shell",
@@ -311,12 +375,12 @@ _COMBAT_SPELLS: tuple[CombatSpellDef, ...] = (
         hands=1,
         actions=1,
         base_per_action=2,
-        sustain=4,
+        sustain=3,
         range_kind="range",
         range_value=4,
         defense="none",
         provokes_oa=True,
-        summary="1 action (2 base, Sustain 4), 1H, Range 4: +1 MD/RD (+1 Mental Def at STAT 3+).",
+        summary="1 action (2 base, Sustain 3), 1H, Range 4: +1 Melee, Ranged, and Mental Def.",
     ),
     CombatSpellDef(
         id="spellbreak",
@@ -468,8 +532,8 @@ _COMBAT_SPELLS: tuple[CombatSpellDef, ...] = (
     CombatSpellDef(
         id="rebuke",
         name="Rebuke",
-        school="judgment",
-        categories=(("cleric", "words_of_command", 1),),
+        school="enchantment",
+        categories=(("wizard", "phantasms", 1), ("cleric", "words_of_command", 1)),
         hands=1,
         actions=1,
         base_per_action=4,
@@ -482,19 +546,19 @@ _COMBAT_SPELLS: tuple[CombatSpellDef, ...] = (
         provokes_oa=True,
         summary=(
             "1 action (4 base), 1H, Range 4, Mental Def: "
-            "1d8+2+STAT -> esc / break holds / no FM."
+            "1d8+2+STAT -> 1: +1 esc / 2-3: +2 & break / 4+: +3 & break."
         ),
         mental_thresholds=(
             (1, "+1 escalation"),
-            (3, "+2 escalation & break active holds"),
-            (5, "+2 escalation, break holds & no Free Movement next turn"),
+            (2, "+2 escalation & break active holds"),
+            (4, "+3 escalation & break active holds"),
         ),
     ),
     CombatSpellDef(
         id="compel_step",
         name="Compel Step",
-        school="judgment",
-        categories=(("cleric", "words_of_command", 1),),
+        school="enchantment",
+        categories=(("wizard", "words_of_command", 1), ("cleric", "words_of_command", 1)),
         hands=1,
         actions=1,
         base_per_action=4,
@@ -505,11 +569,38 @@ _COMBAT_SPELLS: tuple[CombatSpellDef, ...] = (
         flat=2,
         adds_stat=True,
         provokes_oa=True,
-        summary="1 action (4 base), 1H, Range 4, Mental Def: 1d8+2+STAT -> 1-2 sq FM / OA step.",
+        summary="1 action (4 base), 1H, Range 4, Mental Def: 1d8+2+STAT -> 1 / 2-3 / 4+ move.",
         mental_thresholds=(
             (1, "Forced move 1 sq"),
-            (3, "Forced move 2 sq"),
-            (5, "Forced 1-sq step provoking OAs"),
+            (2, "Forced move 2 sq"),
+            (4, "Forced 1-sq step provoking OAs"),
+        ),
+    ),
+    CombatSpellDef(
+        id="bind_person",
+        name="Bind Person",
+        school="enchantment",
+        categories=(("wizard", "bindings", 2),),
+        hands=2,
+        actions=2,
+        base_per_action=3,
+        sustain=3,
+        range_kind="range",
+        range_value=4,
+        range_wil_rider=True,
+        defense="mental",
+        dice=(Dice(2, 6),),
+        flat=2,
+        adds_stat=True,
+        provokes_oa=True,
+        summary=(
+            "2 actions (3 base/act, Sustain 3), 2H, Range 4 + odd WIL, Mental Def: "
+            "2d6+2+STAT -> Bind (max 12; -3/turn)."
+        ),
+        mental_thresholds=(
+            (1, "Slowed (Bind 1-4)"),
+            (5, "Restrained (Bind 5-9)"),
+            (10, "Paralyzed (Bind 10-12)"),
         ),
     ),
     CombatSpellDef(
@@ -577,21 +668,44 @@ _COMBAT_SPELLS: tuple[CombatSpellDef, ...] = (
 )
 
 _UTILITY_SPELLS: tuple[UtilitySpellDef, ...] = (
-    # Evocation
+    # General Arcane (Wizard Core only)
+    UtilitySpellDef(
+        id="prestidigitation",
+        name="Prestidigitation",
+        school="general",
+        tree="wizard",
+        hands=1,
+        schools=(),
+        summary="Minor harmless arcane tricks (clean/soil, flavor, sparks, brief mark).",
+    ),
+    UtilitySpellDef(
+        id="detect_magic",
+        name="Detect Magic",
+        school="general",
+        tree="wizard",
+        hands=1,
+        sustain=1,
+        schools=(),
+        summary="Sustain 1: sense the presence and general school of nearby active magic.",
+    ),
+    # Evocation or Conjuration
     UtilitySpellDef(
         id="light",
         name="Light",
         school="evocation",
         tree="wizard",
         hands=1,
+        schools=("evocation", "conjuration"),
         summary="Touch an object or point for bright light in radius 2 + STAT squares.",
     ),
+    # Evocation
     UtilitySpellDef(
         id="flare",
         name="Flare",
         school="evocation",
         tree="wizard",
         hands=1,
+        schools=("evocation",),
         summary="Signal spark or ignite unattended dry flammables within 3 + STAT squares.",
     ),
     UtilitySpellDef(
@@ -600,7 +714,18 @@ _UTILITY_SPELLS: tuple[UtilitySpellDef, ...] = (
         school="evocation",
         tree="wizard",
         hands=1,
+        schools=("evocation",),
         summary="Brief wind burst to clear smoke/mist, snuff small flames, or nudge light objects.",
+    ),
+    # Conjuration
+    UtilitySpellDef(
+        id="mage_hand",
+        name="Mage Hand",
+        school="conjuration",
+        tree="wizard",
+        hands=1,
+        schools=("conjuration",),
+        summary="Spectral floating hand within 3 + STAT sq for light unattended objects.",
     ),
     # Abjuration
     UtilitySpellDef(
@@ -609,6 +734,7 @@ _UTILITY_SPELLS: tuple[UtilitySpellDef, ...] = (
         school="abjuration",
         tree="wizard",
         hands=1,
+        schools=("abjuration",),
         summary="Ward a doorway or small area to alert you when a creature crosses it.",
     ),
     UtilitySpellDef(
@@ -617,19 +743,21 @@ _UTILITY_SPELLS: tuple[UtilitySpellDef, ...] = (
         school="abjuration",
         tree="wizard",
         hands=1,
+        schools=("abjuration",),
         summary=(
             "Reinforce a door, chest, or latch, raising the "
             "skill-check DC to force or pick it."
         ),
     ),
+    # Enchantment
     UtilitySpellDef(
-        id="detect_magic",
-        name="Detect Magic",
-        school="abjuration",
+        id="minor_illusion",
+        name="Minor Illusion",
+        school="enchantment",
         tree="wizard",
         hands=1,
-        sustain=1,
-        summary="Sustain 1: sense the presence and general school of nearby active magic.",
+        schools=("enchantment",),
+        summary="Static 1-sq visual figment or faint sound within 3 + STAT sq.",
     ),
     # Benediction
     UtilitySpellDef(
@@ -638,6 +766,7 @@ _UTILITY_SPELLS: tuple[UtilitySpellDef, ...] = (
         school="benediction",
         tree="cleric",
         hands=1,
+        schools=("benediction",),
         summary="Cleanse non-magical poison, rot, or spoilage from food and water within reach.",
     ),
     UtilitySpellDef(
@@ -646,6 +775,7 @@ _UTILITY_SPELLS: tuple[UtilitySpellDef, ...] = (
         school="benediction",
         tree="cleric",
         hands=1,
+        schools=("benediction",),
         summary="Grant +2 to rolls made to help a dying creature (does not restore HP).",
     ),
     UtilitySpellDef(
@@ -654,6 +784,7 @@ _UTILITY_SPELLS: tuple[UtilitySpellDef, ...] = (
         school="benediction",
         tree="cleric",
         hands=2,
+        schools=("benediction",),
         summary="Repair a small tear, snap, or crack in an ordinary mundane object.",
     ),
     # Judgment
@@ -663,6 +794,7 @@ _UTILITY_SPELLS: tuple[UtilitySpellDef, ...] = (
         school="judgment",
         tree="cleric",
         hands=1,
+        schools=("judgment",),
         summary="Project your voice clearly across a battlefield or produce minor dramatic signs.",
     ),
     UtilitySpellDef(
@@ -672,6 +804,7 @@ _UTILITY_SPELLS: tuple[UtilitySpellDef, ...] = (
         tree="cleric",
         hands=1,
         sustain=1,
+        schools=("judgment",),
         summary="Sustain 1: +2 on skill checks to detect deceit or sense broken sworn oaths.",
     ),
 )
@@ -679,36 +812,43 @@ _UTILITY_SPELLS: tuple[UtilitySpellDef, ...] = (
 COMBAT_SPELLS: dict[str, CombatSpellDef] = {s.id: s for s in _COMBAT_SPELLS}
 UTILITY_SPELLS: dict[str, UtilitySpellDef] = {s.id: s for s in _UTILITY_SPELLS}
 
-# Packet 0.14.0 active combat spells (15 active spells: 10 vetted + 5 revised); the remaining 10
-# remain implemented in the engine under `resources.spell_catalog = "all"` while shelved in
-# `Not in This Version`.
+# Packet 0.14.0 active combat spells (12 Wizard T1-T2 spells); Cleric and sidegrade/extra
+# spells remain implemented in the engine under `resources.spell_catalog = "all"`.
 ACTIVE_SPELLS_V0_14_0: frozenset[str] = frozenset(
     {
         "fire_bolt",
-        "acid_bolt",
         "burning_hands",
-        "thunderwave",
-        "scorching_ray",
-        "lightning_line",
         "fireball",
-        "shatterburst",
+        "flicker",
+        "stone_pillar",
+        "misty_step",
         "arcane_shield",
         "mage_ward",
-        "spellbreak",
-        "force_wall",
-        "bless",
+        "warding_shell",
         "compel_step",
-        "spirit_guardians",
+        "rebuke",
+        "bind_person",
     }
 )
 SHELVED_SPELLS_V0_14_0: frozenset[str] = frozenset(COMBAT_SPELLS) - ACTIVE_SPELLS_V0_14_0
 SHELVED_CATEGORIES_V0_14_0: frozenset[str] = frozenset(
     {
+        "basic_wards",
+        "focused_rays",
+        "barriers",
         "quickened_blasts",
+        "basic_blessings",
         "radiant_strikes",
+        "frontline_casting",
         "aegis_prayers",
         "radiant_judgment",
         "consecration",
+        "wrath",
+        "cleric_tier2_unlock",
+        "cleric_tier3_unlock",
+        "cleric_tier4_unlock",
+        "cleric_tier5_unlock",
+        "cleric_tier6_unlock",
     }
 )
 

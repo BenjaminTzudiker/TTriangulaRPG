@@ -106,6 +106,11 @@ def view(v: CombatantView) -> dict[str, Any]:
         out["returning"] = v.parked
     if v.sustained:
         out["sustained"] = to_wire(v.sustained)
+    if v.sustain_surcharge:
+        out["sustain_surcharge"] = v.sustain_surcharge
+    if v.bind_score:
+        out["bind_score"] = v.bind_score
+        out["bind_caster"] = v.bind_caster
     if g.mental_defense:
         out["mental_defense"] = g.mental_defense
         out["mental_armor"] = g.mental_armor

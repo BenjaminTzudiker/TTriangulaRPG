@@ -8,7 +8,7 @@ next: "[[Attributes]]"
 *Status: Locked (principle); Exploratory (conditions); TODO (control effects and grappling)*
 
 Anything that takes away a character's agency (grapples, holds, charms, paralysis) must be **progressive and resistible with stamina**. It should never be an instant, all-or-nothing save.
-- **Control effects and grappling:** **TODO**.
+- **Control effects and grappling:** **TODO** ([[Spells#Bind Person|Bind Person]] is the first exploratory progressive, stamina-resistible control effect in 0.14.0, self-described on its spell card while playtested).
 
 ## Conditions
 

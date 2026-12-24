@@ -24,7 +24,7 @@ next: "[[Defined Terms]]"
 | Melee attack step | Weapon base + escalation (unarmed: base 1, requires a free hand) | Yes |
 | Ranged shot | Shot cost + escalation (includes one free aim die) | Yes |
 | Aim step | 1 + escalation | Yes |
-| Spell action | Spell base + escalation (+1 / +2 / +3 per action in light / medium / heavy armor); ongoing spells also hold Sustain stamina (see [[Magic]]) | Yes |
+| Spell action | Spell base + escalation (+1 / +2 / +3 per action in light / medium / heavy armor); ongoing spells also hold Sustain stamina, with `+2` per extra sustained spell (`+0 / +2 / +6 / +12`; see [[Magic]]) | Yes |
 | Dash | 1 + escalation (2 + escalation in medium armor, 3 + escalation in heavy armor) | Yes |
 | Help the dying | 5 + escalation | Yes |
 | Draw a normal weapon (outside your turn) | Weapon base + escalation (only if you haven't attacked, shot or cast since turn start) | Yes |
@@ -64,9 +64,10 @@ The running totals for perfect blocks, attribute costs and skill ranks.
 - **Odd-value bonuses:**
   - Strength: +1 HP recovered per night.
   - Agility: free movement squares, squares per dash.
-  - Finesse: critical range, squares of band width on range-band attacks, opportunity attack cap.
+  - Finesse: targeted physical/damage critical range (not AoE damage spells or mental attacks), squares of band width on range-band attacks, opportunity attack cap.
   - Intelligence: exempts 1 non-core Keystone per odd value from escalating Keystone costs (see [[Intelligence]]).
   - Will: hold resilience (single attacks dealing HP no greater than this don't end holds).
+  - Cunning: mental critical range (see [[Critical Hits]]).
 - **Even-value bonuses:**
   - Strength: +2 maximum HP each (and unlocks Agility's defense bonus in medium and heavy armor; see [[Armor]]).
   - Agility: Melee and Ranged Defense. In medium armor, capped at your even Strength bonuses; in heavy armor, capped at one less than your even Strength bonuses (minimum 0; see [[Armor]]).
@@ -78,9 +79,9 @@ The running totals for perfect blocks, attribute costs and skill ranks.
 
 ## Critical Range Table
 
-*Restates [[Critical Hits]] and [[Finesse]].*
+*Restates [[Critical Hits]], [[Finesse]], and [[Cunning]]. Use **Finesse** for targeted physical/damage attacks (AoE damage spells crit on natural maximum only) and **Cunning** for mental attacks.*
 
-| Die | Finesse 0 | Finesse 1–2 | Finesse 3–4 | Finesse 5–6 |
+| Die | Stat 0 | Stat 1–2 | Stat 3–4 | Stat 5–6 |
 |---|---|---|---|---|
 | d4 | 4 | 3–4 | 2–4 | Always |
 | d6 | 6 | 5–6 | 4–6 | 3–6 |

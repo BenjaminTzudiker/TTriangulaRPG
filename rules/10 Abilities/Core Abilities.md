@@ -19,7 +19,6 @@ Each core ability is a [[Class Trees|Keystone]] that opens its class tree (costi
 | **Barbarian** | [[#Press the Wound]] |
 | **Monk** | [[#Poised Guard]] |
 | **Wizard** | [[#Spellcasting|Wizard Core]] (Spellcasting; `STAT` = [[Intelligence]]) |
-| **Cleric** | [[#Spellcasting|Cleric Core]] (Spellcasting; `STAT` = [[Will]]) |
 
 ## Second Wind
 
@@ -76,6 +75,6 @@ When an enemy you hold makes a melee attack on you (including an opportunity att
 
 *Status: Exploratory (Core grants 2 free Tier-1 spell categories and sets casting STAT)*
 
-**Classes:** Wizard (`STAT` = [[Intelligence]]) and Cleric (`STAT` = [[Will]]).
+**Class:** Wizard (`STAT` = [[Intelligence]]). *(Cleric is shelved in [[Not in This Version]] while 0.14.0 focuses on Wizard Tiers 1–2.)*
 
-Each caster class's Core ability (a [[Class Trees|Keystone]]) opens its class tree, sets your casting attribute (`STAT`) for spells cast from that tree, and grants **2 free Tier-1 spell categories** that have that Core as their prerequisite (including 1 spell from each category; see [[Magic]], [[Abilities]], and [[Spells]]). Caster Tier 2–6 unlock abilities open higher tiers on the shared trunk without granting free spell categories (their tier-unlock mini-benefits are **TBD**; see [[Magic]] and [[Abilities]]). Wizard's initial Tier 1 Keystone school specializations live in [[Abilities]] (Cleric specializations are **TODO**).
+Each caster class's Core ability (a [[Class Trees|Keystone]]) opens its class tree, sets your casting attribute (`STAT`) for spells cast from that tree, and grants **2 free Tier-1 spell categories** that have that Core as their prerequisite (including 1 spell from each category; see [[Magic]], [[Abilities]], and [[Spells]]). Caster Tier 2–6 unlock abilities open higher tiers on the shared trunk without granting free spell categories (their tier-unlock mini-benefits are **TBD**; see [[Magic]] and [[Abilities]]). Wizard's four Tier 1 Keystone school specializations live in [[Abilities]].

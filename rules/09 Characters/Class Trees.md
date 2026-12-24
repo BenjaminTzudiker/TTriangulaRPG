@@ -7,7 +7,7 @@ next: "[[Magic]]"
 
 *Status: Locked (structure: core ability first, refunds, the martial/caster principle); Mechanism open (6-tier layout, tier and Keystone costs)*
 
-Each class is a tree of purchasable features, organized into **up to 6 tiers** (Tiers 1–6; higher tiers are still being filled in).
+Each class is a tree of purchasable features, organized into **up to 6 tiers** (Tiers 1–6; higher tiers are still being filled in). Active class trees in 0.14.0 are **Fighter**, **Rogue**, **Barbarian**, **Monk**, and **Wizard** (`Cleric` is shelved in [[Not in This Version]], and Wizard Tiers 3–6 unlock abilities are **TBD**).
 
 **Keystone abilities and Core abilities.** **Keystones** share a single rising AP cost: your first Keystone costs 1 AP, and each additional Keystone you already own makes the next cost 1 AP more (`1, 2, 3…`; see [[Costs]]).
 - **Core ability (Class Core):** you open a class tree by buying its core ability. Every Class Core is a **Keystone**—it grants the tree's signature feature and is the prerequisite for the tree's Tier 1 features. Because every Class Core is a Keystone, opening a second tree costs more than going deeper in one.

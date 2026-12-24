@@ -24,7 +24,7 @@ Setting holds is how you end your turn: say who you're holding and with how much
 
 ## While Your Stamina Is Held or Returning
 
-- **Held stamina** stays attached to its hold until it is spent, the hold ends, or it returns at the end of your next turn. You can't spend it on blocks, normal actions, or anything else except what its hold allows (by default, opportunity attacks against that enemy; some abilities add other uses).
+- **Held stamina** stays attached to its hold until it is spent, the hold ends, or it returns at the end of your next turn. You can't spend it on blocks, normal actions, or anything else except what its hold allows (by default, opportunity attacks against that enemy; some abilities add other uses—for example, [[Abilities#Abjuration Specialist|Abjuration Specialist]] may drain held Sustain pips for ward blocks, and sustaining multiple spells at once adds an escalating held-stamina surcharge; see [[Magic#Stamina Costs and Sustain|Magic]]).
 - **Returning stamina** is unspent stamina left over from a hold that **ended** (or from a creature that went down). It is no longer attached to any hold and can't be spent or used for anything, and it stays unavailable until it **returns** to your ready stamina at the end of your next turn.
 - Both held and returning stamina count toward your maximum stamina (see [[Stamina]]).
 

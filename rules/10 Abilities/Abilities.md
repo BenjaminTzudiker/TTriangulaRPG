@@ -12,74 +12,76 @@ next: "[[Spells]]"
 
 Abilities purchasable through class trees (organized into up to 6 tiers; see [[Class Trees]] and [[Core Abilities]]), plus general **classless abilities** that belong to no tree (costing 1 AP; see [[Costs]]). Where each one sits is part of the design. A Tier 1 feature needs the tree's core ability, and a Tier N feature (Tiers 2–6) needs the tree's Tier N ability. An ability listed in two trees can be bought through either. Earlier and shelved abilities are kept in [[Not in This Version#Earlier and Shelved Abilities|Earlier and Shelved Abilities]].
 
-| Ability | Fighter | Rogue | Barbarian | Monk | Wizard | Cleric |
-|---|---|---|---|---|---|---|
-| [[#Great Weapon Training]] | Tier 1 | | | | | |
-| [[#Interpose]] | Tier 1 | | | | | |
-| [[#Quick Throw]] | Tier 1 | Tier 1 | | | | |
-| [[#Duelist]] | Tier 1 | Tier 1 | | | | |
-| [[#Battle-Ready]] | Tier 2 ability | | | | | |
-| [[#Sweep]] | Tier 2 | | Tier 1 | | | |
-| [[#Hard to Shake]] | Tier 2 | | | | | |
-| [[#Intercept]] | Tier 2 | | | | | |
-| [[#Steady Aim]] | Tier 2 | Tier 1 | | | | |
-| [[#Heavy Impact]] | Tier 2 | | Tier 2 | | | |
-| [[#War Caster]] | Tier 2 | Tier 2 | | Tier 2 | | |
-| [[#Armored Casting]] | Tier 2 | | | | | |
-| [[#Stand Your Ground]] | Tier 3 ability | | | | | |
-| [[#Unshaken]] | Tier 3 | | | | | |
-| [[#Bind the Blade]] | Tier 3 | | | | | |
-| [[#Last Stand]] | Tier 4 ability | | | | | |
-| [[#Hold the Line]] | Tier 4 | | | | | |
-| [[#Lock Down]] | Tier 4 | | | | | |
-| [[#Shield Wall]] | Tier 4 | | | | | |
-| [[#Measured Tempo]] | Tier 4 | | | | | |
-| [[#Riposte]] | | Tier 1 | | Tier 2 | | |
-| [[#Tumble]] | | Tier 1 | | Tier 1 | | |
-| [[#Sand in the Eyes]] | | Tier 1 | | | | |
-| [[#Quick Hands]] | | Tier 2 ability | | | | |
-| [[#Off-Balance]] | | Tier 2 | | | | |
-| [[#Slip Away]] | | Tier 2 | | | | |
-| [[#Duck and Roll]] | | Tier 3 ability | | | | |
-| [[#Hit and Run]] | | Tier 3 | | | | |
-| [[#Pinpoint Aim]] | | Tier 3 | | | | |
-| [[#Merciless]] | | Tier 3 | Tier 3 | | | |
-| [[#Clean Escape]] | | Tier 4 | | | | |
-| [[#Circle the Guard]] | | Tier 4 | | | | |
-| [[#Many Hands]] | | | | Tier 1 | | |
-| [[#Long Stride]] | | | Tier 2 | Tier 1 | | |
-| [[#Martial Artist]] | | | | Tier 2 ability | | |
-| [[#Deflect Missiles]] | | | | Tier 2 | | |
-| [[#Swift Step]] | | | | Tier 2 | | |
-| [[#Ready Poise]] | | | | Tier 3 ability | | |
-| [[#Trained Guard]] | | | | Tier 3 | | |
-| [[#Fluid Reserve]] | | | | Tier 3 | | |
-| [[#Release the Breath]] | | | | Tier 4 ability | | |
-| [[#Disrupting Strike]] | | | | Tier 4 | | |
-| [[#Shove]] | | | Tier 1 | Tier 2 | | |
-| [[#Brawler]] | | | Tier 2 ability | | | |
-| [[#Closing Charge]] | | | Tier 2 | | | |
-| [[#Tear Free]] | | | Tier 3 ability | | | |
-| [[#Drive Through]] | | | Tier 3 | | | |
-| [[#Unbroken]] | | | Tier 4 ability | | | |
-| [[#Relentless Fury]] | | | Tier 4 | | | |
-| [[#Cornered]] | | | Tier 5 ability | | | |
-| [[#Basic Blasts]] | | | | | Tier 1 | |
-| [[#Close AoE]] | | | | | Tier 1 | |
-| [[#Basic Wards]] | | | | | Tier 1 | |
-| [[#Evocation Specialist]] | | | | | Tier 1 (Keystone) | |
-| [[#Abjuration Specialist]] | | | | | Tier 1 (Keystone) | |
-| [[#Conjuration Specialist]] | | | | | Tier 1 (Keystone) | |
-| [[#Focused Rays]] | | | | | Tier 2 | |
-| [[#Aegis]] | | | | | Tier 2 | |
-| [[#Area Blasts]] | | | | | Tier 3 | |
-| [[#Barriers]] | | | | | Tier 3 | |
-| [[#Basic Blessings]] | | | | | | Tier 1 |
-| [[#Words of Command]] | | | | | | Tier 1 |
-| [[#Frontline Casting]] | | | | | | Tier 2 |
-| [[#Wrath]] | | | | | | Tier 3 |
+| Ability | Fighter | Rogue | Barbarian | Monk | Wizard |
+|---|---|---|---|---|---|
+| [[#Great Weapon Training]] | Tier 1 | | | | |
+| [[#Interpose]] | Tier 1 | | | | |
+| [[#Quick Throw]] | Tier 1 | Tier 1 | | | |
+| [[#Duelist]] | Tier 1 | Tier 1 | | | |
+| [[#Battle-Ready]] | Tier 2 ability | | | | |
+| [[#Sweep]] | Tier 2 | | Tier 1 | | |
+| [[#Hard to Shake]] | Tier 2 | | | | |
+| [[#Intercept]] | Tier 2 | | | | |
+| [[#Steady Aim]] | Tier 2 | Tier 1 | | | |
+| [[#Heavy Impact]] | Tier 2 | | Tier 2 | | |
+| [[#War Caster]] | Tier 2 | Tier 2 | | Tier 2 | |
+| [[#Armored Casting]] | Tier 2 | | | | |
+| [[#Stand Your Ground]] | Tier 3 ability | | | | |
+| [[#Unshaken]] | Tier 3 | | | | |
+| [[#Bind the Blade]] | Tier 3 | | | | |
+| [[#Last Stand]] | Tier 4 ability | | | | |
+| [[#Hold the Line]] | Tier 4 | | | | |
+| [[#Lock Down]] | Tier 4 | | | | |
+| [[#Shield Wall]] | Tier 4 | | | | |
+| [[#Measured Tempo]] | Tier 4 | | | | |
+| [[#Riposte]] | | Tier 1 | | Tier 2 | |
+| [[#Tumble]] | | Tier 1 | | Tier 1 | |
+| [[#Sand in the Eyes]] | | Tier 1 | | | |
+| [[#Quick Hands]] | | Tier 2 ability | | | |
+| [[#Off-Balance]] | | Tier 2 | | | |
+| [[#Slip Away]] | | Tier 2 | | | |
+| [[#Duck and Roll]] | | Tier 3 ability | | | |
+| [[#Hit and Run]] | | Tier 3 | | | |
+| [[#Pinpoint Aim]] | | Tier 3 | | | |
+| [[#Merciless]] | | Tier 3 | Tier 3 | | |
+| [[#Clean Escape]] | | Tier 4 | | | |
+| [[#Circle the Guard]] | | Tier 4 | | | |
+| [[#Many Hands]] | | | | Tier 1 | |
+| [[#Long Stride]] | | | Tier 2 | Tier 1 | |
+| [[#Martial Artist]] | | | | Tier 2 ability | |
+| [[#Deflect Missiles]] | | | | Tier 2 | |
+| [[#Swift Step]] | | | | Tier 2 | |
+| [[#Ready Poise]] | | | | Tier 3 ability | |
+| [[#Trained Guard]] | | | | Tier 3 | |
+| [[#Fluid Reserve]] | | | | Tier 3 | |
+| [[#Release the Breath]] | | | | Tier 4 ability | |
+| [[#Disrupting Strike]] | | | | Tier 4 | |
+| [[#Shove]] | | | Tier 1 | Tier 2 | |
+| [[#Brawler]] | | | Tier 2 ability | | |
+| [[#Closing Charge]] | | | Tier 2 | | |
+| [[#Tear Free]] | | | Tier 3 ability | | |
+| [[#Drive Through]] | | | Tier 3 | | |
+| [[#Unbroken]] | | | Tier 4 ability | | |
+| [[#Relentless Fury]] | | | Tier 4 | | |
+| [[#Cornered]] | | | Tier 5 ability | | |
+| [[#Evocation Specialist]] | | | | | Tier 1 (Keystone) |
+| [[#Conjuration Specialist]] | | | | | Tier 1 (Keystone) |
+| [[#Abjuration Specialist]] | | | | | Tier 1 (Keystone) |
+| [[#Enchantment Specialist]] | | | | | Tier 1 (Keystone) |
+| [[#Basic Blasts]] | | | | | Tier 1 |
+| [[#Close AoE]] | | | | | Tier 1 |
+| [[#Phase Steps]] | | | | | Tier 1 |
+| [[#Conjured Terrain]] | | | | | Tier 1 |
+| [[#Reactive Wards]] | | | | | Tier 1 |
+| [[#Sustained Wards]] | | | | | Tier 1 |
+| [[#Words of Command]] | | | | | Tier 1 |
+| [[#Phantasms]] | | | | | Tier 1 |
+| [[#Area Blasts]] | | | | | Tier 2 |
+| [[#Dimensional Step]] | | | | | Tier 2 |
+| [[#Aegis]] | | | | | Tier 2 |
+| [[#Bindings]] | | | | | Tier 2 |
 
-Each class's **Tier 2 ability** ([[#Battle-Ready]], [[#Quick Hands]], [[#Brawler]], [[#Martial Artist]], Wizard **TBD**, Cleric **TBD**), **Tier 3 ability** ([[#Stand Your Ground]], [[#Duck and Roll]], [[#Tear Free]], [[#Ready Poise]], Wizard **TBD**, Cleric **TBD**), **Tier 4 ability** ([[#Last Stand]], Rogue **TBD**, [[#Unbroken]], [[#Release the Breath]], Wizard **TBD**, Cleric **TBD**), and **Tier 5 ability** (Barbarian [[#Cornered]]; Fighter, Rogue, Monk, Wizard, Cleric **TBD**) are the 1-AP unlock abilities you buy to reach those tiers, not standalone tier features. **Tier 6** unlock abilities and Tier 5–6 features are **TBD** across all classes (Wizard and Cleric Tier 2–6 unlock abilities are empty **TBD** placeholders for now and do not grant free spell categories; see [[Magic]]). Spell cards for the caster categories below live in [[Spells]].
+Each class's **Tier 2 ability** ([[#Battle-Ready]], [[#Quick Hands]], [[#Brawler]], [[#Martial Artist]], Wizard **TBD**), **Tier 3 ability** ([[#Stand Your Ground]], [[#Duck and Roll]], [[#Tear Free]], [[#Ready Poise]], Wizard **TBD**), **Tier 4 ability** ([[#Last Stand]], Rogue **TBD**, [[#Unbroken]], [[#Release the Breath]], Wizard **TBD**), and **Tier 5 ability** (Barbarian [[#Cornered]]; Fighter, Rogue, Monk, Wizard **TBD**) are the 1-AP unlock abilities you buy to reach those tiers, not standalone tier features. **Tier 6** unlock abilities and Tier 5–6 features are **TBD** across all classes (Wizard Tier 2–6 unlock abilities are empty **TBD** placeholders for now and do not grant free spell categories; see [[Magic]]). `Cleric` is currently shelved in [[Not in This Version]]. Spell cards for the caster categories below live in [[Spells]].
 
 **Classless abilities** (no class tree required; 1 AP each):
 - [[#Iron Mind]] (prerequisite: [[Will]] 3)
@@ -264,7 +266,7 @@ When you make a melee attack with a heavy melee weapon (base cost 3) that commit
 > [!note] Intent
 > Hybrid gish bridge inside Fighter, Rogue, and Monk so martial-caster multiclasses (sword-and-shield, spellswords, shadow-mages, weapon-monk casters, and two-handed battlemages) can weave spells alongside melee weapons without dropping weapons or letting single-class casters grab free melee-weapon defense via a classless feat. Requiring `Finesse 2` asks for real weapon dexterity, adding `Finesse 3` for two-handed melee weapons rewards nimble glaive/greatsword spellswords without breaking defense (they carry no shield), and keeping two-handed spells incompatible with shields preserves the shield-vs.-two-handed hand economy.
 >
-> **Open:** Whether Cleric should also carry a parallel weapon-hand ability later.
+> **Open:** Whether future divine/spiritual caster trees should carry a parallel weapon-hand ability later.
 
 ## Armored Casting
 
@@ -274,10 +276,9 @@ When you make a melee attack with a heavy melee weapon (base cost 3) that commit
 
 Reduce the **armor casting surcharge** on spells you cast by **1 stamina per spell action** (minimum 0: Light armor +0, Medium armor +1, Heavy armor +2; see [[Magic]] and [[Armor]]).
 - Does not reduce armor Strength-shortfall penalties if you are below your armor's Strength requirement.
-- **Stacks** with Cleric's [[#Frontline Casting]] (for example, owning both reduces Medium armor's casting surcharge to +0 and Heavy armor's to +1 per spell action).
 
 > [!note] Intent
-> Gives Fighter/Caster multiclasses a dedicated armor-casting bridge inside Fighter's tree—requiring real Fighter investment (`2+` AP Keystone + Tier 2 unlock + `1` AP) rather than letting single-class Wizards grab zero-downside Light Armor for 1 AP classlessly. Stacking with Cleric's [[#Frontline Casting]] rewards heavy Fighter/Cleric armored-caster builds.
+> Gives Fighter/Caster multiclasses a dedicated armor-casting bridge inside Fighter's tree—requiring real Fighter investment (`2+` AP Keystone + Tier 2 unlock + `1` AP) rather than letting single-class Wizards grab zero-downside Light Armor for 1 AP classlessly. *(Previously stacked with Cleric's `Frontline Casting`, currently shelved in [[Not in This Version]].)*
 
 ## Stand Your Ground
 
@@ -788,17 +789,69 @@ Your Barbarian core ability (**Press the Wound**; see [[Core Abilities]]) recove
 >
 > **Open:** In duel testing it gained more with a medium weapon (longsword) than a heavy one (greatsword), because multi-step escalation makes the final step large either way—worth checking whether it still leans toward heavy weapons as intended.
 
+## Evocation Specialist
+
+*Status: Exploratory (name, idea, mechanism, and Tier 1 vs. Tier 2 Keystone placement)*
+
+**Where:** Wizard Tier 1 (**[[Class Trees|Keystone]]**). **Prerequisite:** any Tier 1 Evocation category ([[#Basic Blasts]] or [[#Close AoE]]).
+
+Whenever you cast an area-of-effect **Evocation** spell (such as [[Spells#Burning Hands|Burning Hands]] or [[Spells#Fireball|Fireball]]), choose any number of creatures in the area: each chosen creature adds **your [[Intelligence]]** to its **[[Ranged Defense]]** against that spell **and ignores its critical dice**.
+
+> [!note] Intent
+> First school-specialization Keystone acting as a subclass foundation without binary auto-exemption: fresh frontline allies block an Evoker's AoE cheaply and cleanly (`+INT` Ranged Defense, zero natural-max crit spikes), while drained `0`-stamina or downed allies remain genuinely at risk—preserving tactical friendly-fire tension while rewarding [[Intelligence]] investment and serving as a future prerequisite for deeper Evocation specialist abilities.
+>
+> **Open:** Whether school specialization Keystones settle at Tier 1 or Tier 2 once playtesting tests early progression alongside odd [[Intelligence]]'s non-core Keystone exemption.
+
+## Conjuration Specialist
+
+*Status: Exploratory (name, idea, mechanism, and Tier 1 vs. Tier 2 Keystone placement); Numbers placeholder (2 + Intelligence cap)*
+
+**Where:** Wizard Tier 1 (**[[Class Trees|Keystone]]**). **Prerequisite:** any Tier 1 Conjuration category ([[#Phase Steps]] or [[#Conjured Terrain]]).
+
+Once between each of your turns—including in the **opening dash phase** before the first turn of a fight—during a **dash phase** (in normal dash-phase initiative order, combinable with dashes, weapon draws, or other dash-phase actions in the same uninterrupted activation; see [[Dash#The Dash Phase|The Dash Phase]]), you may cast a **Conjuration** spell, spending at most **2 + your [[Intelligence]]** stamina in total on its spell actions (including escalation and any armor surcharge, **excluding Sustain held stamina**). Every action you take counts toward your escalation as usual until your next turn ends.
+
+> [!note] Intent
+> Subclass-foundation Keystone paralleling Rogue's [[Core Abilities#Opportunist|Opportunist]] (`2 + INT` cap, once between turns, carrying escalation) for Conjuration spells—letting a Conjurer blink with [[Spells#Flicker|Flicker]] or drop a sudden [[Spells#Stone Pillar|Stone Pillar]] in a dash phase, and creating a strong future hook for multi-turn split-action casting.
+>
+> **Open:** Watch interaction with Sustain holds when Conjuration drops sustained terrain in dash phases (and whether Tier 1 or Tier 2 is the right slot).
+
+## Abjuration Specialist
+
+*Status: Exploratory (Elastic Arcane Ward rework); Numbers placeholder (2 + even Intelligence per ward block; 1, 2, 3… + armor/shield pip cost)*
+
+**Where:** Wizard Tier 1 (**[[Class Trees|Keystone]]**). **Prerequisite:** any Tier 1 Abjuration category ([[#Reactive Wards]] or [[#Sustained Wards]]).
+
+When you—or a visible ally within **your [[Intelligence]] in squares** (`Self` only at `Intelligence 0`)—would lose HP from damage past blocks on a **Melee or Ranged attack** while you are sustaining at least one spell, you may drain held **Sustain pips** from your active sustained spells (not the multi-sustain surcharge) to add non-escalating **ward blocks**:
+- Each ward block prevents **`2 + even Intelligence`** damage (`2` at `INT 0–1`, `3` at `INT 2–3`, `4` at `INT 4–5`, `5` at `INT 6`).
+- On that attack, ward blocks cost **`1, 2, 3…` held Sustain pips** (resetting each attack), **plus** your spellcasting **armor surcharge** (`+1` light, `+2` medium, `+3` heavy; reduced by `1` with [[#Armored Casting]]) **and `+2` while wielding a shield** on each ward block (paralleling [[Core Abilities#Poised Guard|Poised Guard]]'s armor/shield gradient).
+- A drained sustained spell stays active as long as at least **`1` pip** of its own Sustain remains. Draining a spell's **last (`0`th) pip** immediately ends that spell **before Step 6 (Resolve)**, releasing any freed multi-sustain surcharge into returning stamina.
+- At **Step 2 of the end of your turn** (before recovery), each partially-drained sustained spell you keep must be **refilled back to its full Sustain** from your ready stamina, or it ends (returning its remaining pips and freed surcharge to ready stamina).
+
+> [!note] Intent
+> Gives Abjurers a distinctive "elastic ward" defense inspired by 5e's Abjuration ward while staying 100% native to held Sustain stamina: an Abjurer can spend a spell's spare pips down to `1` to soften blows on themselves or nearby allies, then choose whether to burn ready stamina refilling at turn end or let the spell lapse—and pays a steeper pip gradient in armor or with a shield.
+>
+> **Open:** Whether ward pips are too forgiving or too punishing in sustained group fights, and whether Tier 1 or Tier 2 is the right slot.
+
+## Enchantment Specialist
+
+*Status: Exploratory (Phantasmal Echo); Numbers placeholder (+2 stamina, Intelligence range)*
+
+**Where:** Wizard Tier 1 (**[[Class Trees|Keystone]]**). **Prerequisite:** any Tier 1 Enchantment category ([[#Words of Command]] or [[#Phantasms]]).
+
+When you cast a **single-target Enchantment spell** (whether a compulsion/phantasm against an enemy, or a future illusory glamour/decoy on yourself or an ally), if your **[[Intelligence]] is 1 or higher**, you may spend **+2 stamina** (not an action; once per cast) to project a mirrored echo onto a **second valid target** that is both within the spell's range of you (with line of sight) and within **your [[Intelligence]] in squares of the first target**.
+- Roll once; each target blocks and resolves separately.
+- If the spell is sustained (such as [[Spells#Bind Person|Bind Person]]), sustaining it on both targets creates **two sustained spell instances** (each holding its own Sustain and counting toward multi-sustain escalation; see [[Magic#Stamina Costs and Sustain|Magic]]).
+
+> [!note] Intent
+> Gives Enchantment—framed around compulsions, mental disruption, and illusions/glamours—a clean, thematic twin-echo Keystone that fits both mind-control spells and future illusion spells without changing core action economy.
+
 ## Basic Blasts
 
 *Status: Exploratory (Wizard Evocation Tier 1 category)*
 
 **Where:** Wizard Tier 1. **School:** Evocation.
 
-Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
-- [[Spells#Fire Bolt|Fire Bolt]]
-- [[Spells#Acid Bolt|Acid Bolt]]
-
-Owning any Evocation category also lets you buy Evocation utility spells for **1 SP** each ([[Spells#Evocation Utility Spells|Evocation Utility Spells]]).
+Unlocks [[Spells#Fire Bolt|Fire Bolt]] (`1 SP` combat sidegrades are temporarily shelved in [[Not in This Version#Shelved 0.14.0 Spells|Not in This Version]]). Owning any Tier 1 Evocation category lets you buy Evocation-gated utility spells for **1 SP** each ([[Spells#Utility Spells|Utility Spells]]).
 
 ## Close AoE
 
@@ -806,139 +859,87 @@ Owning any Evocation category also lets you buy Evocation utility spells for **1
 
 **Where:** Wizard Tier 1. **School:** Evocation.
 
-Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
-- [[Spells#Burning Hands|Burning Hands]]
-- [[Spells#Thunderwave|Thunderwave]]
+Unlocks [[Spells#Burning Hands|Burning Hands]] (`1 SP` combat sidegrades are temporarily shelved in [[Not in This Version#Shelved 0.14.0 Spells|Not in This Version]]).
 
-## Basic Wards
+## Phase Steps
+
+*Status: Exploratory (Wizard Conjuration Tier 1 category)*
+
+**Where:** Wizard Tier 1. **School:** Conjuration.
+
+Unlocks [[Spells#Flicker|Flicker]]. Owning any Tier 1 Conjuration category lets you buy Conjuration-gated utility spells for **1 SP** each ([[Spells#Utility Spells|Utility Spells]]).
+
+## Conjured Terrain
+
+*Status: Exploratory (Wizard Conjuration Tier 1 category)*
+
+**Where:** Wizard Tier 1. **School:** Conjuration.
+
+Unlocks [[Spells#Stone Pillar|Stone Pillar]].
+
+## Reactive Wards
 
 *Status: Exploratory (Wizard Abjuration Tier 1 category)*
 
 **Where:** Wizard Tier 1. **School:** Abjuration.
 
-Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
-- [[Spells#Arcane Shield|Arcane Shield]]
-- [[Spells#Mage Ward|Mage Ward]]
+Unlocks [[Spells#Arcane Shield|Arcane Shield]]. Owning any Tier 1 Abjuration category lets you buy Abjuration-gated utility spells for **1 SP** each ([[Spells#Utility Spells|Utility Spells]]).
 
-Owning any Abjuration category also lets you buy Abjuration utility spells for **1 SP** each ([[Spells#Abjuration Utility Spells|Abjuration Utility Spells]]).
+## Sustained Wards
 
-## Evocation Specialist
+*Status: Exploratory (Wizard Abjuration Tier 1 category)*
 
-*Status: Exploratory (name, idea, mechanism, and Tier 1 vs. Tier 2 Keystone placement)*
+**Where:** Wizard Tier 1. **School:** Abjuration.
 
-**Where:** Wizard Tier 1 (**[[Class Trees|Keystone]]**). **Prerequisite:** any Tier 1 Evocation category ([[#Basic Blasts]] or [[#Close AoE]]).
+Unlocks [[Spells#Mage Ward|Mage Ward]].
 
-Whenever you cast an area-of-effect **Evocation** spell (such as [[Spells#Burning Hands|Burning Hands]], [[Spells#Thunderwave|Thunderwave]], [[Spells#Lightning Line|Lightning Line]], [[Spells#Fireball|Fireball]], or [[Spells#Shatterburst|Shatterburst]]), choose any number of creatures in the area: each chosen creature adds **your [[Intelligence]]** to its **[[Ranged Defense]]** against that spell.
+## Words of Command
 
-> [!note] Intent
-> First school-specialization Keystone acting as a subclass foundation without binary auto-exemption: fresh frontline allies block an Evoker's AoE cheaply and cleanly (`+INT` Ranged Defense), while drained `0`-stamina or downed allies remain genuinely at risk—preserving tactical friendly-fire tension while rewarding [[Intelligence]] investment and serving as a future prerequisite for deeper Evocation specialist abilities.
->
-> **Open:** Whether school specialization Keystones settle at Tier 1 or Tier 2 once playtesting tests early progression alongside odd [[Intelligence]]'s non-core Keystone exemption.
+*Status: Exploratory (Wizard Enchantment Tier 1 category)*
 
-## Abjuration Specialist
+**Where:** Wizard Tier 1. **School:** Enchantment.
 
-*Status: Exploratory (name, idea, mechanism, and Tier 1 vs. Tier 2 Keystone placement)*
+Unlocks [[Spells#Compel Step|Compel Step]]. Owning any Tier 1 Enchantment category lets you buy Enchantment-gated utility spells for **1 SP** each ([[Spells#Utility Spells|Utility Spells]]).
 
-**Where:** Wizard Tier 1 (**[[Class Trees|Keystone]]**). **Prerequisite:** any Tier 1 Abjuration category ([[#Basic Wards]]).
+## Phantasms
 
-You may cast **Self** (and **Self or adjacent**) **Abjuration** spells—both reactive wards such as [[Spells#Arcane Shield|Arcane Shield]] and sustained wards such as [[Spells#Mage Ward|Mage Ward]]—targeting an **ally within your [[Intelligence]] in squares** instead of only yourself.
-- For a sustained self ward maintained on an ally this way, the ward's effect applies only while that ally remains within **your Intelligence in squares** of you. If the ally moves farther away, the ward's benefit is suppressed until it returns within range, without ending your Sustain hold.
-- At Intelligence 0, this gives no range beyond your own square.
+*Status: Exploratory (Wizard Enchantment Tier 1 category)*
 
-> [!note] Intent
-> Subclass-foundation Keystone turning personal Abjuration wards into a protective midline leash: lets an Abjurer throw reactive [[Spells#Arcane Shield|Arcane Shield]] onto nearby allies (paying carried escalation) and keep [[Spells#Mage Ward|Mage Ward]] on skirmishing teammates within `INT` squares, using suppression rather than hold-shattering out of range so forced movement doesn't unfairly break concentration.
->
-> **Open:** Whether school specialization Keystones settle at Tier 1 or Tier 2.
+**Where:** Wizard Tier 1. **School:** Enchantment.
 
-## Conjuration Specialist
+Unlocks [[Spells#Rebuke|Rebuke]].
 
-*Status: Exploratory (name, idea, mechanism, and Tier 1 vs. Tier 2 Keystone placement); Numbers placeholder (2 + Intelligence cap); TODO (Conjuration spell list)*
-
-**Where:** Wizard Tier 1 (**[[Class Trees|Keystone]]**). **Prerequisite:** Wizard Core *(will require a Tier 1 Conjuration category once Conjuration spells are written)*.
-
-Once between each of your turns—including in the **opening dash phase** before the first turn of a fight—during a **dash phase** (in normal dash-phase initiative order, combinable with dashes, weapon draws, or other dash-phase actions in the same uninterrupted activation; see [[Dash#The Dash Phase|The Dash Phase]]), you may cast a **Conjuration** spell, spending at most **2 + your [[Intelligence]]** stamina in total on its spell actions (including escalation and any armor surcharge). Every action you take counts toward your escalation as usual until your next turn ends.
-
-> [!note] Intent
-> Subclass-foundation Keystone paralleling Rogue's [[Core Abilities#Opportunist|Opportunist]] (`2 + INT` cap, once between turns, carrying escalation) for Conjuration spells—letting a Conjurer drop sudden off-turn terrain, hazards, or summons in a dash phase, and creating a strong future hook if multi-turn split-action casting lets a Conjurer sneak a spell's final action into a dash phase right after an escalation reset.
->
-> **Open:** Conjuration spell list is **TODO**; watch interaction with Sustain holds if Conjuration includes sustained spells cast in dash phases (and whether Tier 1 or Tier 2 is the right slot).
-
-## Focused Rays
+## Area Blasts
 
 *Status: Exploratory (Wizard Evocation Tier 2 category)*
 
 **Where:** Wizard Tier 2. **School:** Evocation. **Prerequisite:** any Tier 1 Evocation category ([[#Basic Blasts]] or [[#Close AoE]]).
 
-Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
-- [[Spells#Scorching Ray|Scorching Ray]]
-- [[Spells#Lightning Line|Lightning Line]]
+Unlocks [[Spells#Fireball|Fireball]] (`1 SP` combat sidegrades are temporarily shelved in [[Not in This Version#Shelved 0.14.0 Spells|Not in This Version]]).
+
+## Dimensional Step
+
+*Status: Exploratory (Wizard Conjuration Tier 2 category)*
+
+**Where:** Wizard Tier 2. **School:** Conjuration. **Prerequisite:** any Tier 1 Conjuration category ([[#Phase Steps]] or [[#Conjured Terrain]]).
+
+Unlocks [[Spells#Misty Step|Misty Step]].
 
 ## Aegis
 
 *Status: Exploratory (Wizard Abjuration Tier 2 category)*
 
-**Where:** Wizard Tier 2. **School:** Abjuration. **Prerequisite:** any Tier 1 Abjuration category ([[#Basic Wards]]).
+**Where:** Wizard Tier 2. **School:** Abjuration. **Prerequisite:** any Tier 1 Abjuration category ([[#Reactive Wards]] or [[#Sustained Wards]]).
 
-Unlocks [[Spells#Spellbreak|Spellbreak]] (additional Aegis spells added later will cost **1 SP**; see [[Magic]], [[Spells]], and [[Not in This Version#Shelved 0.14.0 Spells|Not in This Version]]).
+Unlocks [[Spells#Warding Shell|Warding Shell]].
 
-## Area Blasts
+## Bindings
 
-*Status: Exploratory (Wizard Evocation Tier 3 category)*
+*Status: Exploratory (Wizard Enchantment Tier 2 category)*
 
-**Where:** Wizard Tier 3. **School:** Evocation. **Prerequisite:** any Tier 2 Evocation category ([[#Focused Rays]]).
+**Where:** Wizard Tier 2. **School:** Enchantment. **Prerequisite:** any Tier 1 Enchantment category ([[#Words of Command]] or [[#Phantasms]]).
 
-Choose **1** spell from this category; any other spell in this category costs **1 SP** (see [[Magic]] and [[Spells]]):
-- [[Spells#Fireball|Fireball]]
-- [[Spells#Shatterburst|Shatterburst]]
-
-## Barriers
-
-*Status: Exploratory (Wizard Abjuration Tier 3 category)*
-
-**Where:** Wizard Tier 3. **School:** Abjuration. **Prerequisite:** any Tier 2 Abjuration category ([[#Aegis]]).
-
-Unlocks [[Spells#Force Wall|Force Wall]] (additional Barrier spells added later will cost **1 SP**; see [[Magic]] and [[Spells]]).
-
-## Basic Blessings
-
-*Status: Exploratory (Cleric Benediction Tier 1 category)*
-
-**Where:** Cleric Tier 1. **School:** Benediction.
-
-Unlocks [[Spells#Bless|Bless]] (additional Basic Blessings spells added later will cost **1 SP**; see [[Magic]], [[Spells]], and [[Not in This Version#Shelved 0.14.0 Spells|Not in This Version]]).
-
-Owning any Benediction category also lets you buy Benediction utility spells for **1 SP** each ([[Spells#Benediction Utility Spells|Benediction Utility Spells]]).
-
-## Words of Command
-
-*Status: Exploratory (Cleric Judgment Tier 1 category)*
-
-**Where:** Cleric Tier 1. **School:** Judgment.
-
-Unlocks [[Spells#Compel Step|Compel Step]] (additional Words of Command spells added later will cost **1 SP**; see [[Magic]], [[Spells]], and [[Not in This Version#Shelved 0.14.0 Spells|Not in This Version]]).
-
-Owning any Judgment category also lets you buy Judgment utility spells for **1 SP** each ([[Spells#Judgment Utility Spells|Judgment Utility Spells]]).
-
-## Frontline Casting
-
-*Status: Exploratory (name, idea, stacking armor-surcharge reduction, and placement at Cleric Tier 2)*
-
-**Where:** Cleric Tier 2.
-
-Reduce the **armor casting surcharge** on spells you cast by **1 stamina per spell action** (minimum 0: Light armor +0, Medium armor +1, Heavy armor +2; see [[Magic]] and [[Armor]]).
-- Does not reduce armor Strength-shortfall penalties if you are below your armor's Strength requirement.
-- **Stacks** with Fighter's [[#Armored Casting]] (owning both reduces Medium armor's casting surcharge to +0 and Heavy armor's to +1 per spell action).
-
-> [!note] Intent
-> Cleric counterpart to Fighter's [[#Armored Casting]], giving armored frontline Clerics a native way to ease the universal armor casting surcharge without building special armor exemptions into Cleric's Core or making zero-downside Light Armor available to single-class Wizards for 1 AP. Stacking with [[#Armored Casting]] rewards dedicated Fighter/Cleric heavy-armor caster builds.
-
-## Wrath
-
-*Status: Exploratory (Cleric Judgment Tier 3 category)*
-
-**Where:** Cleric Tier 3. **School:** Judgment. **Prerequisite:** any Tier 1 Judgment category ([[#Words of Command]]) *(will require a Tier 2 Judgment category once Tier 2 Judgment spells return from [[Not in This Version#Shelved 0.14.0 Spells|Not in This Version]])*.
-
-Unlocks [[Spells#Spirit Guardians|Spirit Guardians]] (additional Wrath spells added later will cost **1 SP**; see [[Magic]] and [[Spells]]).
+Unlocks [[Spells#Bind Person|Bind Person]].
 
 ## Iron Mind
 

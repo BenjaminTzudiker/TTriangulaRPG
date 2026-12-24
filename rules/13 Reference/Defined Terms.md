@@ -16,11 +16,12 @@ next: "[[Open Questions]]"
 | Escalation | +1 per action you've taken since your last turn ended. It resets when your turn ends. | [[Actions and Escalation]] |
 | Perfect block | Subtract your defense; costs 1, 2, 3… within one attack. | [[Blocking]] |
 | Grazing block | Subtract your defense; costs 1; 1 of the damage it stopped leaks through. | [[Blocking]] |
-| Critical die | A weapon or spell damage die (never an aim die or non-damage roll) rolling within its critical range; ignores 1 armor; adds 1 damage if any gets past blocks and armor. | [[Critical Hits]] |
+| Critical die | A weapon damage die, spell damage die, or mental attack die (never an aim die unless an ability says otherwise) rolling within its critical range (widened by odd Finesse for targeted physical/damage attacks, natural maximum only for AoE damage spells, or odd Cunning for mental attacks); ignores 1 armor; adds 1 to the unblocked total if any gets past blocks and armor. | [[Critical Hits]] |
 | Threatened square | A square within an enemy's melee reach. | [[Opportunity Attacks]] |
 | Opportunity attack cap | The most one opportunity attack can cost: 1, +1 per odd Finesse, plus any stamina you hold on the target. | [[Opportunity Attacks]] |
 | Ready stamina | Stamina in your active pool, available to spend now. Unqualified "stamina" means ready stamina. | [[Stamina]] |
-| Hold / held stamina | Ready stamina placed on an enemy, an ally, your reach, or a sustained spell. Enemy holds raise exit avoidance and opportunity attack cap; sustained spells stay active while held. Returns at the end of your next turn unless spent or kept sustained. | [[Holds]] |
+| Hold / held stamina | Ready stamina placed on an enemy, an ally, your reach, or a sustained spell (multiple sustained spells add `+2` held stamina per extra spell beyond the first: `+0 / +2 / +6 / +12`). Enemy holds raise exit avoidance and opportunity attack cap; sustained spells stay active while held. Returns at the end of your next turn unless spent or kept sustained. | [[Holds]] |
+| Teleport | Moving directly to an empty visible square within range without crossing intervening squares or spending Movement. Avoids standard OAs, but enemies holding stamina on you within reach must be paid off (held stamina only, no `+1` base) or may make an OA first. | [[Magic]] |
 | Returning stamina | Unspent stamina left over from a hold or sustained spell that ended (or a target that went down). Can't be used, counts toward your maximum, and returns at the end of your next turn. | [[Holds]] |
 | Forced movement | Moving a creature against its will (1 square, empty, not closer to the mover, wall corners apply). Doesn't provoke opportunity attacks or trigger/end holds. | [[Forced Movement]] |
 | Dash | Movement you buy: on your turn, in a dash phase, or when targeted by a ranged attack. It's an action. | [[Dash]] |

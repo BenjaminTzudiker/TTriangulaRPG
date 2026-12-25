@@ -422,7 +422,11 @@ export class TabletopSheetView {
         const tags = [
           sp.school,
           `${sp.hands}H`,
-          sp.variable_steps ? "1+ steps" : `${sp.actions} act`,
+          sp.uses_aim
+            ? `${sp.actions} act + Aim`
+            : sp.variable_steps
+              ? "1+ steps"
+              : `${sp.actions} act`,
           `${sp.cost_esc0}s (esc 0)`,
           sp.sustain ? `Sustain ${sp.sustain}` : null,
         ].filter(Boolean);

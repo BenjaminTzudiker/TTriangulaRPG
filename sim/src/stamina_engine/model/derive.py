@@ -10,7 +10,7 @@ from stamina_engine.core.mathx import odd_count
 from stamina_engine.model.build import Attributes, Build, Loadout, core_proficiencies, validate
 from stamina_engine.model.equipment import DamageExpr, EquipmentTable, Weapon, load_table
 from stamina_engine.rules.ruleset import RuleSet
-from stamina_engine.spells.catalog import COMBAT_SPELLS
+from stamina_engine.spells.catalog import COMBAT_SPELLS, CombatSpellDef
 
 cites = (
     "Packet: Armor",
@@ -90,6 +90,29 @@ class SpellProfile:
     stat_value: int
     band_width: int = 0  # odd-FIN widened range band width for band spells
     crit_widen: int = 0  # odd-FIN for damage spells; odd-CUN for mental spells (mental_can_crit)
+
+
+def aimed_spell_weapon_profile(
+    sp: CombatSpellDef, sprof: SpellProfile, bless: int = 0
+) -> WeaponProfile:
+    """Resolve a spell that uses standard Aim into a ranged WeaponProfile (Packet: Aim)."""
+    tot_flat = sp.flat + (sprof.stat_value if sp.adds_stat else 0) + bless
+    chosen = (sprof.stat_name,) if sp.adds_stat else ()
+    damage = Damage(dice=sp.dice, flat=tot_flat, chosen=chosen, limit_flat=tot_flat)
+    return WeaponProfile(
+        name=sp.name,
+        grip="one" if sp.hands == 1 else "two",
+        base=sp.base_per_action,
+        reach=1,
+        ranged=True,
+        quick_draw=False,
+        proficient=True,
+        damage=damage,
+        crit_widen=sprof.crit_widen,
+        band_width=sprof.band_width,
+        piercing=sp.piercing,
+        precise=False,
+    )
 
 
 @dataclass(frozen=True)

@@ -19,7 +19,7 @@ Spells follow the generalized combat procedures in [[Attack Procedure]], [[Range
 
 | Spell | School / Category | Hands | Cost | Range / Area | Defense | Summary |
 |---|---|---|---|---|---|---|
-| [[#Fire Bolt]] | Evocation · Basic Blasts (T1) | 1H | 1+ steps (3 base/step) | Ranged, band 2 | Ranged | `1d6 + 1`/step, `+STAT` once (targeted) |
+| [[#Fire Bolt]] | Evocation · Basic Blasts (T1) | 1H | 2 actions (1 base/act; 3 at esc 0) + Aim | Ranged, band 2 | Ranged | `1d8 + STAT`, uses [[Aim]] (targeted) |
 | [[#Burning Hands]] | Evocation · Close AoE (T1) | 2H | 2 actions (2 base/act; 5 at esc 0) | Cone 3 | Ranged | `2d6 + STAT` (hits allies; natural-max crits) |
 | [[#Fireball]] | Evocation · Area Blasts (T2) | 2H | 3 actions (3 base/act; 12 at esc 0) | Ranged, band 4, 3×3 | Ranged | `3d6 + 2 + STAT` (hits allies; natural-max crits) |
 | [[#Flicker]] | Conjuration · Phase Steps (T1) | 1H | 1 action (2 base) | Self (up to 2 sq) | — | No OA (respects Holds); teleport up to 2 sq |
@@ -38,14 +38,14 @@ Spells follow the generalized combat procedures in [[Attack Procedure]], [[Range
 
 ### Fire Bolt
 
-*Status: Exploratory (step-based spell benchmark); Numbers placeholder (3 base/step, 1d6 + 1, +STAT once, band 2)*
+*Status: Exploratory (Aim-based ranged spell blast); Numbers placeholder (2 actions, 1 base/action, 1d8 + STAT, band 2, uses Aim)*
 
-*Evocation ([[Abilities#Basic Blasts|Basic Blasts]], Tier 1) · **1H** · **1+ steps** · **3 base/step** · **Ranged, band 2** · **Ranged Defense***
+*Evocation ([[Abilities#Basic Blasts|Basic Blasts]], Tier 1) · **1H** · **2 actions** · **1 base/action** (3 spent at esc 0) · **Uses [[Aim]]** · **Ranged, band 2** · **Ranged Defense***
 
-Commit 1 or more steps. Each step adds **1d6 + 1** fire damage; add **+STAT** once to the total. Because it is a targeted damage spell, odd [[Finesse]] widens both its range band and its critical range.
+Deals **1d8 + STAT** fire damage and uses standard [[Aim]]: includes **1 free 1d6 aim die**, optional **aim steps** (1 base/step; each aim step is a spell action, paying escalation and any [[Armor]] casting surcharge), and an **aim limit** equal to its damage roll (**1d8 + STAT**, before critical bonuses). Odd [[Finesse]] widens both its range band and its 1d8 critical range (aim dice are never critical).
 
 > [!note] Intent
-> Baseline single-target ranged Evocation spell, tuned intentionally distinct from bows: at `3 base/step` and `band 2` (shorter range than a bow's `band 3+`), it hits harder per step than aim dice without an aim limit, rewarding close-to-mid-range blasting while leaving long-range sniping to bows. Adding `STAT` once per spell prevents unbounded multi-step spells from eclipsing weapons against Ranged Defense.
+> Follows the standard [[Aim]] ranged attack model (`1d8 + STAT` damage roll and aim limit, `1` free `1d6` aim die, optional `base 1` aim steps) instead of a separate variable-step blast model. Pricing the cast as `2` actions at `1 base/action` (`3` spent at escalation 0) keeps a lone undisturbed bolt cheap while taxing multi-bolt and high-aim burst turns (`6` with 1 aim, `10` with 2 aims or two plain casts), carried escalation from reactions or disruption, and armored casting (`+2 / +4 / +6` on the cast). At `band 2`, an unscreened target within `2` squares can close in to block with Melee Defense or walk into melee on its turn, while `3–4` squares pay range penalties—so Fire Bolt wants a frontline screen, hold, or [[#Stone Pillar]] to operate unpenalized at `2` squares, leaving open-field long-range sniping to `2H` `band 3+` bows while keeping an off-hand free (for example, for a dagger).
 
 ### Burning Hands
 

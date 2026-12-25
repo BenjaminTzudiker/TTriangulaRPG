@@ -209,6 +209,7 @@ def builder_schema(ruleset_name: str | None = None) -> dict[str, Any]:
                     "defense": sp.defense,
                     "piercing": sp.piercing,
                     "variable_steps": sp.variable_steps,
+                    "uses_aim": sp.uses_aim,
                     "split_rays": sp.split_rays,
                     "provokes_oa": sp.provokes_oa,
                     "teleport_range": sp.teleport_range,

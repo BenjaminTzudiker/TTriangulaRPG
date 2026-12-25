@@ -201,6 +201,7 @@ class SpellOption:
     can_echo: bool = False  # Enchantment Specialist: +2 stamina for a 2nd target within INT sq
     echo_range: int = 0  # INT squares from first target
     echo_sustain_extra: int = 0  # Extra held stamina required to echo a sustained spell
+    max_aims: int = 0  # Max affordable aim steps for Aim-based spells (Fire Bolt)
 
 
 @dataclass(frozen=True)
@@ -218,6 +219,7 @@ class CastSpell:
     stat_ray: int = 0  # Scorching Ray split: index 0..2 receiving +STAT
     evoker_protect: tuple[str, ...] = ()  # Evocation Specialist: creatures given +INT RD
     echo_target: str | None = None  # Enchantment Specialist: optional 2nd target (+2 stam)
+    aims: int = 0  # Standard Aim steps bought on an Aim-based spell (Fire Bolt)
 
 
 @dataclass(frozen=True)

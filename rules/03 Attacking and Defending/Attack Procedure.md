@@ -22,7 +22,7 @@ This is the whole sequence for one attack—melee, ranged, or spell (see [[Melee
 **Resolution**
 
 6. Armor reduces what's left (if armor applies to that defense; see [[Armor]] and [[Defenses]]). Each critical die and each point of Piercing ignores 1 armor (see [[Weapons#Weapon Properties|Weapon Properties]]).
-7. If the attack uses Aim (bows and thrown weapons), the aim limit caps what's left at the weapon's damage roll (see [[Aim]]).
+7. If the attack uses Aim (bows, thrown weapons, and spells that use Aim), the aim limit caps what's left at the attack's damage roll (see [[Aim]]).
 8. If any damage or mental force is left, add 1 for each critical die.
 9. Apply the result: for damage attacks, the defender loses that much HP; for mental or other non-damage effects, apply what the effect specifies for the remaining unblocked total.
 

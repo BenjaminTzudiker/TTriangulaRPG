@@ -235,24 +235,71 @@ class Pricing:
         armor_spell_tax: int = 0,
         sustain: int = 0,
         advance_escalation: bool = True,
+        aims: int = 0,
     ) -> Quote:
-        """Spell casting cost (Packet 0.14.0: Magic, Spells): `actions` actions each paying
-        base_per_action + current escalation + armor_shortfall + armor_spell_tax.
-        When `advance_escalation=False` (Misty Step once on your turn), escalation is paid but
-        does not increment. When `stamina` is given, ensures `quote.total + sustain <= stamina`."""
+        """Spell casting cost (Packet 0.14.0: Magic, Spells, Aim): `actions` actions each paying
+        base_per_action + current escalation + armor_shortfall + armor_spell_tax, followed by
+        `aims` spell aim steps (each paying aim_base + escalation + armor_shortfall +
+        armor_spell_tax). When `advance_escalation=False` (Misty Step once on your turn),
+        escalation is paid but does not increment. When `stamina` is given, ensures
+        `quote.total + sustain <= stamina`."""
         prior = trackers.actions_this_turn
         extra = armor_shortfall + armor_spell_tax
-        parts = tuple(
+        cast_parts = tuple(
             base_per_action + extra + self.rules.surcharge.surcharge(prior + i)
             for i in range(actions)
         )
-        quote = Quote(parts, Track.ON_TURN, free_parts=0 if advance_escalation else actions)
+        aim_parts = tuple(self.aim_step(prior + actions + j, extra) for j in range(aims))
+        parts = (*cast_parts, *aim_parts)
+        quote = Quote(parts, Track.ON_TURN, free_parts=0 if advance_escalation else len(parts))
         if stamina is not None and quote.total + sustain > stamina:
             raise Unaffordable(
                 f"spell costs {quote.total} spent + {sustain} sustain = "
                 f"{quote.total + sustain}, {stamina} stamina available"
             )
         return quote
+
+    def max_spell_aims(
+        self,
+        actions: int,
+        base_per_action: int,
+        stamina: int,
+        trackers: Trackers = FRESH,
+        *,
+        armor_shortfall: int = 0,
+        armor_spell_tax: int = 0,
+        sustain: int = 0,
+    ) -> int:
+        """Largest `k >= 0` affordable aim steps for an Aim-based spell, or -1 if base cast
+        itself is unaffordable."""
+        if (
+            self.spell_cast(
+                actions,
+                base_per_action,
+                trackers,
+                armor_shortfall=armor_shortfall,
+                armor_spell_tax=armor_spell_tax,
+                aims=0,
+            ).total
+            + sustain
+            > stamina
+        ):
+            return -1
+        k = 0
+        while (
+            self.spell_cast(
+                actions,
+                base_per_action,
+                trackers,
+                armor_shortfall=armor_shortfall,
+                armor_spell_tax=armor_spell_tax,
+                aims=k + 1,
+            ).total
+            + sustain
+            <= stamina
+        ):
+            k += 1
+        return k
 
     def max_spell_steps(
         self,

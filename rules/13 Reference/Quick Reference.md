@@ -11,7 +11,7 @@ next: "[[Defined Terms]]"
 
 **Melee:** Declare target → declare steps and pay → roll → target reacts (draw a weapon) → blocks → armor (less Piercing and critical dice) → +1 per critical die if any damage is left → lose HP
 
-**Ranged (weapon shots and ranged spells):** Declare target or area (if you're in an enemy's reach, its opportunity attacks come now, before you pay) → pay or cancel → buy aim (weapon shots only) → roll & range penalty → targets react (dive, close in, draw a weapon) → blocks → armor (if applicable, less Piercing and critical dice) → aim limit (weapon shots only) → +1 per critical die if any damage is left → apply HP loss or effect
+**Ranged (weapon shots and ranged spells):** Declare target or area (if you're in an enemy's reach, its opportunity attacks come now, before you pay) → pay or cancel → buy aim (attacks that use Aim) → roll & range penalty → targets react (dive, close in, draw a weapon) → blocks → armor (if applicable, less Piercing and critical dice) → aim limit (attacks that use Aim) → +1 per critical die if any damage is left → apply HP loss or effect
 
 ## Stamina Costs
 
@@ -23,7 +23,7 @@ next: "[[Defined Terms]]"
 |---|---|---|
 | Melee attack step | Weapon base + escalation (unarmed: base 1, requires a free hand) | Yes |
 | Ranged shot | Shot cost + escalation (includes one free aim die) | Yes |
-| Aim step | 1 + escalation | Yes |
+| Aim step | 1 + escalation (on a spell, counts as a spell action for armor casting surcharge) | Yes |
 | Spell action | Spell base + escalation (+1 / +2 / +3 per action in light / medium / heavy armor); ongoing spells also hold Sustain stamina, with `+2` per extra sustained spell (`+0 / +2 / +6 / +12`; see [[Magic]]) | Yes |
 | Dash | 1 + escalation (2 + escalation in medium armor, 3 + escalation in heavy armor) | Yes |
 | Help the dying | 5 + escalation | Yes |

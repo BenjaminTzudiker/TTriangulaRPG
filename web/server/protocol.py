@@ -79,7 +79,13 @@ from stamina_engine.grid.battlefield import Battlefield, Cell
 from stamina_engine.grid.geometry import distance
 from stamina_engine.grid.los import Cover, cover
 from stamina_engine.grid.threat import primary_melee_weapon, ranged_weapon_for, threatened_by
-from stamina_engine.model.derive import CombatProfile, LoadoutProfile, WeaponProfile, equipment_for
+from stamina_engine.model.derive import (
+    CombatProfile,
+    LoadoutProfile,
+    WeaponProfile,
+    aimed_spell_weapon_profile,
+    equipment_for,
+)
 from stamina_engine.model.equipment import EquipmentTable, load_table
 from stamina_engine.model.state import incap_hp_threshold, min_active_hp
 from stamina_engine.rules.components.defenses import V09Defenses
@@ -1320,7 +1326,12 @@ def combatant_explanations(
         sp = COMBAT_SPELLS.get(sp_prof.id)
         if sp is None:
             continue
-        act_txt = "1+ steps" if sp.variable_steps else f"{sp.actions} act"
+        if sp.uses_aim:
+            act_txt = f"{sp.actions} act + Aim"
+        elif sp.variable_steps:
+            act_txt = "1+ steps"
+        else:
+            act_txt = f"{sp.actions} act"
         sust_txt = f" · Sustain {sp.sustain}" if sp.sustain else ""
         tax_txt = f" (+{g.spell_armor_tax} armor tax/act)" if g.spell_armor_tax else ""
         crit_lines: list[str] = []
@@ -1350,6 +1361,19 @@ def combatant_explanations(
                 f"Range: {sp.range_value} + odd WIL ({odd_count(g.attributes.WIL)}) "
                 f"= {sp.range_value + odd_count(g.attributes.WIL)} sq."
             )
+        if sp.uses_aim:
+            dice_expr = " + ".join(f"{d.count}d{d.size}" for d in sp.dice)
+            flat_tot = sp.flat + (sp_prof.stat_value if sp.adds_stat else 0)
+            lim_txt = f"{dice_expr} + {flat_tot}" if flat_tot else dice_expr
+            extra_lines.append(
+                f"Uses Aim: {rules.ranged.free_aims()} free 1d{rules.ranged.aim_dice()} aim die, "
+                f"optional {rules.ranged.aim_base()}-base aim steps (spell actions), "
+                f"aim limit {lim_txt} before crits."
+            )
+            if "pinpoint_aim" in v.profile.abilities and sp.aoe_kind is None:
+                extra_lines.append(
+                    "Pinpoint Aim: up to 1 aim die per attack can also crit (d6 crit table)."
+                )
         if sp.barrier_hp > 0:
             extra_lines.append(
                 f"Barrier: {sp.barrier_hp} HP, Armor {sp.barrier_armor} (crit-immune, full cover)."
@@ -1953,6 +1977,8 @@ def _spell_previews_hint(
             "defense": sp.defense,
             "piercing": sp.piercing,
             "variable_steps": sp.variable_steps,
+            "uses_aim": sp.uses_aim,
+            "max_aims": opt.max_aims,
             "split_rays": sp.split_rays,
             "hits_allies": sp.hits_allies,
             "provokes_oa": sp.provokes_oa,
@@ -1975,8 +2001,59 @@ def _spell_previews_hint(
             "centers": [[cx, cy] for cx, cy in opt.centers] if opt.centers else [],
         }
 
-        # Step quotes for variable-step spells (Fire Bolt, Acid Bolt)
-        if sp.variable_steps:
+        # Aim quotes for Aim-based spells (Fire Bolt)
+        if sp.uses_aim and sprof is not None:
+            free_aims = rules.ranged.free_aims()
+            aim_size = rules.ranged.aim_dice()
+            dice_expr = " + ".join(f"{d.count}d{d.size}" for d in sp.dice)
+            flat_tot = sp.flat + (stat_val if sp.adds_stat else 0)
+            base_formula = f"{dice_expr} + {flat_tot}" if flat_tot else dice_expr
+            wp = aimed_spell_weapon_profile(sp, sprof)
+            aim_quotes: list[dict[str, Any]] = []
+            for k in range(0, opt.max_aims + 1):
+                try:
+                    q = pricing.spell_cast(
+                        sp.actions,
+                        sp.base_per_action,
+                        trackers,
+                        obs.me.stamina,
+                        armor_shortfall=gear.armor_action_extra,
+                        armor_spell_tax=gear.spell_armor_tax,
+                        sustain=opt.sustain,
+                        aims=k,
+                    )
+                except Unaffordable:
+                    break
+                pinpoint_sp = (
+                    "pinpoint_aim" in obs.me.profile.abilities and sp.aoe_kind is None
+                )
+                dmg_summary = _damage_summary(
+                    ranged_totals(
+                        ranged_shot_dist(
+                            wp,
+                            k,
+                            gear.attributes.FIN,
+                            "band 1",
+                            rules,
+                            0,
+                            pinpoint_aim=pinpoint_sp,
+                        )
+                    )
+                )
+                aim_quotes.append(
+                    {
+                        "aims": k,
+                        "total": q.total,
+                        "parts": list(q.parts),
+                        "formula": f"{base_formula} + {free_aims + k}d{aim_size} aim",
+                        "aim_limit": base_formula,
+                        "damage": dmg_summary,
+                    }
+                )
+            entry["formula"] = f"{base_formula} (+{free_aims}d{aim_size} aim)"
+            entry["aim_quotes"] = aim_quotes
+        # Step quotes for variable-step spells (Acid Bolt)
+        elif sp.variable_steps:
             step_quotes: list[dict[str, Any]] = []
             for k in range(1, opt.max_steps + 1):
                 try:
@@ -2391,6 +2468,8 @@ def encode_answer(kind: str, answer: object) -> dict[str, Any]:
                 out_sp["wall_cells"] = [[x, y] for x, y in answer.wall_cells]
             if answer.steps != 1:
                 out_sp["steps"] = answer.steps
+            if answer.aims != 0:
+                out_sp["aims"] = answer.aims
             if answer.split_targets:
                 out_sp["split_targets"] = list(answer.split_targets)
             if answer.stat_ray != 0:
@@ -2616,6 +2695,7 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
                 raise RulesError("cast_spell 'wall_cells' must be a list of [x, y] squares")
             wall_cells = tuple(_cell(c, "wall_cells") for c in raw_wall)
             steps = _int(payload.get("steps", 1), "steps")
+            aims = _int(payload.get("aims", 0), "aims")
             raw_split = payload.get("split_targets") or []
             if not isinstance(raw_split, list):
                 raise RulesError("cast_spell 'split_targets' must be a list")
@@ -2638,6 +2718,7 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
                 line_target=line_target,
                 wall_cells=wall_cells,
                 steps=steps,
+                aims=aims,
                 split_targets=split_targets,
                 stat_ray=stat_ray,
                 evoker_protect=evoker_protect,
@@ -3187,6 +3268,13 @@ def tabletop_sheet(
         dice_expr = " + ".join(f"{d.count}d{d.size}" for d in sp.dice) if sp.dice else ""
         flat_tot = sp.flat + (sp_prof.stat_value if sp.adds_stat else 0)
         formula = f"{dice_expr} + {flat_tot}" if (dice_expr and flat_tot) else (dice_expr or "—")
+        dice_sides = [d.size for d in sp.dice for _ in range(d.count)]
+        if sp.uses_aim:
+            free_aims = rules.ranged.free_aims()
+            aim_size = rules.ranged.aim_dice()
+            if free_aims:
+                formula = f"{formula} (+{free_aims}d{aim_size} aim)"
+                dice_sides.extend([aim_size] * free_aims)
         spells_sheet.append(
             {
                 "id": sp.id,
@@ -3195,11 +3283,12 @@ def tabletop_sheet(
                 "hands": sp.hands,
                 "actions": sp.actions,
                 "variable_steps": sp.variable_steps,
+                "uses_aim": sp.uses_aim,
                 "cost_esc0": q0.total,
                 "sustain": sp.sustain,
                 "defense": sp.defense,
                 "formula": formula,
-                "dice_sides": [d.size for d in sp.dice for _ in range(d.count)],
+                "dice_sides": dice_sides,
                 "summary": sp.summary,
             }
         )

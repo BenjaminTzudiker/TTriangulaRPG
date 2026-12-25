@@ -763,12 +763,13 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         id="pinpoint_aim",
         name="Pinpoint Aim",
         trees=(("rogue", 3),),
-        summary="Up to 1 ranged aim die per shot can crit (using the d6 Critical Range Table).",
+        summary="Up to 1 aim die per targeted ranged attack can crit (d6 Critical Range Table).",
         details=(
-            "Your ranged aim dice (free aim die and bought aim steps) can be critical dice using "
-            "the d6 row of the Critical Range Table.",
-            "At most one aim die can count as a critical die per shot (in addition to any crit on "
-            "the weapon's damage die). Ignores 1 armor and adds +1 HP if damage gets through.",
+            "On targeted ranged attacks that use Aim (ranged/thrown weapon shots and targeted Aim "
+            "spells; not AoEs), your aim dice (free aim die and bought aim steps) can be critical "
+            "dice using the d6 row of the Critical Range Table.",
+            "At most one aim die can count as a critical die per attack (in addition to any crit "
+            "on the attack's damage die). Ignores 1 armor and adds +1 HP if damage gets through.",
         ),
         added_in="v0_13_5",
     ),

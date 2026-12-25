@@ -810,7 +810,9 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
             tgt_txt = f" at {d['center']}"
         sust = int(d.get("sustain", 0))
         sust_txt = f", Sustain {sust}" if sust > 0 else ""
-        return f"{d['caster']} casts {sp_name}{tgt_txt} ({d['cost']} stam{sust_txt})."
+        aims = int(d.get("aims", 0))
+        aim_txt = f" +{aims} aim" if aims > 0 else ""
+        return f"{d['caster']} casts {sp_name}{tgt_txt}{aim_txt} ({d['cost']} stam{sust_txt})."
     if kind == "SpellCancelled":
         sp_id = str(d.get("spell", ""))
         sp_name = COMBAT_SPELLS[sp_id].name if sp_id in COMBAT_SPELLS else sp_id

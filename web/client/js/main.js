@@ -722,6 +722,7 @@ const board = new TacticalBoard(els.canvas, els.canvasTooltip, {
     }
     const payload = { action: "cast_spell", spell: ds.spell, targets: [tid] };
     if (ds.steps && ds.steps > 1) payload.steps = ds.steps;
+    if (ds.aims && ds.aims > 0) payload.aims = ds.aims;
     actions.submit(payload);
   },
   onClickSpellCenter: (cell) => {

@@ -452,6 +452,7 @@ class SpellDeclared(Event):
     cost: int
     sustain: int = 0
     center: tuple[int, int] | None = None
+    aims: int = 0
 
 
 @dataclass(frozen=True)

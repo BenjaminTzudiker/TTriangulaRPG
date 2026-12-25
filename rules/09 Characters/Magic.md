@@ -31,7 +31,7 @@ Magic should be optional for anyone and never required. In 0.14.0, magic focuses
 ## Spell Resolution
 
 Spells use the general combat rules in [[Attack Procedure]], [[Ranged Attacks]], [[Range Bands]], [[Cover]], [[Defenses]], [[Blocking]], and [[Critical Hits]]—with only these spell-specific rules:
-- **Aim:** ranged spells do not include a free aim die, aim steps, or an aim limit unless a spell says otherwise (see [[Aim]]).
+- **Aim:** ranged spells do not include a free aim die, aim steps, or an aim limit unless a spell says otherwise (such as [[Spells#Fire Bolt|Fire Bolt]]; when a spell uses [[Aim]], each aim step is a spell action and pays your escalation plus any armor casting surcharge).
 - **Defenses and non-damage effects:** each spell states which defense targets block with (Melee, Ranged, or Mental) and whether it deals HP damage or applies another effect on unblocked totals. Attack dice crit under [[Critical Hits]]: **targeted damage spells** widen critical range on odd [[Finesse]], **area-of-effect damage spells** crit only on a die's **natural maximum** (odd Finesse does not widen them, though it still widens band width), and **mental attacks** (single-target or area) widen critical range on odd [[Cunning]].
 - **Casting in melee:** ranged spells and two-handed spells provoke [[Opportunity Attacks]] before you pay; melee, Self, and reaction spells do not unless stated otherwise.
 

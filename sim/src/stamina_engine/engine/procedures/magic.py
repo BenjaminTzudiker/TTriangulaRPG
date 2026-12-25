@@ -45,12 +45,18 @@ from stamina_engine.engine.procedures.opportunity import (
     can_make_oa,
     opportunity_attack,
 )
-from stamina_engine.engine.procedures.ranged import point_blank_oas, react_draw
+from stamina_engine.engine.procedures.ranged import (
+    blocks_in_melee,
+    point_blank,
+    point_blank_oas,
+    react_draw,
+    shot_defense,
+)
 from stamina_engine.grid.battlefield import Cell
 from stamina_engine.grid.geometry import distance, neighbours
 from stamina_engine.grid.los import can_see, cover
 from stamina_engine.grid.threat import primary_melee_weapon, ranged_weapon_for
-from stamina_engine.model.derive import SpellProfile
+from stamina_engine.model.derive import SpellProfile, aimed_spell_weapon_profile
 from stamina_engine.model.state import CombatantState
 from stamina_engine.rules.exchange import AttackRoll, StepRoll, resolve, roll_attack, roll_shot
 from stamina_engine.rules.pricing import Quote, Track, sustain_surcharge_for_count
@@ -81,6 +87,7 @@ cites = (
     "Packet: Will",
     "Packet: Attack Procedure",
     "Packet: Ranged Attacks",
+    "Packet: Aim",
     "Packet: Range Bands",
     "Packet: Cover",
     "Packet: Blocking",
@@ -102,6 +109,7 @@ def _spell_quote(
     sp: CombatSpellDef,
     *,
     steps: int = 1,
+    aims: int = 0,
     sustain: int | None = None,
     on_turn: bool = True,
 ) -> Quote | None:
@@ -118,9 +126,15 @@ def _spell_quote(
             armor_spell_tax=caster.gear.spell_armor_tax,
             sustain=sust,
             advance_escalation=adv,
+            aims=aims if sp.uses_aim else 0,
         )
     except Unaffordable:
         return None
+
+
+def _purchases(target: CombatantState, squares: int) -> int:
+    per = max(1, target.gear.squares_per_purchase)
+    return -(-squares // per)
 
 
 def _spell_range(caster: CombatantState, sp: CombatSpellDef) -> int:
@@ -275,6 +289,22 @@ def spell_options(
             )
             if sp.variable_steps
             else sp.actions
+        )
+        max_aims = (
+            max(
+                0,
+                b.pricing.max_spell_aims(
+                    sp.actions,
+                    sp.base_per_action,
+                    caster.stamina,
+                    caster.trackers,
+                    armor_shortfall=caster.gear.armor_action_extra + caster.bind_action_extra,
+                    armor_spell_tax=caster.gear.spell_armor_tax,
+                    sustain=base_sust,
+                ),
+            )
+            if sp.uses_aim
+            else 0
         )
         targets: tuple[str, ...] = ()
         centers: tuple[Cell, ...] = ()
@@ -486,6 +516,7 @@ def spell_options(
                 can_echo=can_echo,
                 echo_range=echo_range,
                 echo_sustain_extra=echo_sustain_extra,
+                max_aims=max_aims,
             )
         )
     return tuple(out)
@@ -829,13 +860,17 @@ def _dive_reaction_for_spell(
     aoe_cells: frozenset[Cell] | None = None,
     cover_origin: Cell | None = None,
     ignores_cover: bool = False,
-) -> tuple[bool, int]:
-    """1-dash dive reaction against a ranged/AoE spell. Returns `(dived, cover_level)`."""
+    declared_melee: bool = False,
+) -> tuple[bool, int, int]:
+    """1-dash dive reaction against a ranged/AoE spell. Returns `(dived, cover_level, moved_sq)`."""
     if b.field is None or not target.active or target.pos is None or caster.pos is None:
-        return False, 0
+        return False, 0, 0
     origin = cover_origin or caster.pos
     barriers = b.state.barrier_cells()
-    creatures = tuple(c.pos for c in b.state.combatants if c.active and c.pos is not None)
+    skip_ids = (caster.id, target.id) if aoe_cells is None else ()
+    creatures = tuple(
+        c.pos for c in b.state.combatants if c.active and c.pos is not None and c.id not in skip_ids
+    )
     cur_cov = (
         0
         if ignores_cover
@@ -845,15 +880,26 @@ def _dive_reaction_for_spell(
     max_sq = cap * target.gear.squares_per_purchase if cap else None
     moves: MoveOptions | None = move_options(b, target, on_turn=False, max_squares=max_sq)
     if moves is None:
-        return False, cur_cov
+        return False, cur_cov, 0
     cov_by_dest: dict[Cell, int] = {}
     def_by_dest: dict[Cell, int] = {}
-    _, rd_spell_bonus, _ = effective_defense_bonuses(b.state, b.field, b.rules.grid, target)
+    md_spell_bonus, rd_spell_bonus, _ = effective_defense_bonuses(
+        b.state, b.field, b.rules.grid, target
+    )
     rx_base = b.rules.ranged.reaction_defense()
     if rx_base and "clean_escape" in target.profile.abilities:
         rx_base += 1
     if aoe_cells is not None and not b.rules.ranged.aoe_dive_gives_reaction_bonus():
         rx_base = 0
+    if aoe_cells is None:
+        stand_melee = blocks_in_melee(b, caster, target, declared_melee, 0, target.pos)
+        stand_def = shot_defense(b, caster, target, cur_cov, False, stand_melee) + (
+            md_spell_bonus if stand_melee else rd_spell_bonus
+        )
+    else:
+        stand_def = (
+            target.gear.ranged_defense + rd_spell_bonus + b.rules.ranged.cover_bonus(cur_cov)
+        )
     for cell in moves.destinations:
         if aoe_cells is not None and cell not in aoe_cells:
             c_lvl = 2  # Diving out of an AoE grants three-quarters cover (+2).
@@ -865,12 +911,21 @@ def _dive_reaction_for_spell(
             if c_lvl == 0 and "duck_and_roll" in target.profile.abilities:
                 c_lvl = 1
         cov_by_dest[cell] = c_lvl
-        def_by_dest[cell] = (
-            target.gear.ranged_defense
-            + rd_spell_bonus
-            + b.rules.ranged.cover_bonus(c_lvl)
-            + rx_base
-        )
+        if aoe_cells is None:
+            n_sq = moves.destinations[cell]
+            cell_melee = blocks_in_melee(
+                b, caster, target, declared_melee, _purchases(target, n_sq), cell
+            )
+            def_by_dest[cell] = shot_defense(b, caster, target, c_lvl, True, cell_melee) + (
+                md_spell_bonus if cell_melee else rd_spell_bonus
+            )
+        else:
+            def_by_dest[cell] = (
+                target.gear.ranged_defense
+                + rd_spell_bonus
+                + b.rules.ranged.cover_bonus(c_lvl)
+                + rx_base
+            )
     req = DiveRequest(
         target.id,
         b.observe(target.id),
@@ -881,7 +936,7 @@ def _dive_reaction_for_spell(
         cur_cov,
         moves,
         cov_by_dest,
-        defense=target.gear.ranged_defense + rd_spell_bonus + b.rules.ranged.cover_bonus(cur_cov),
+        defense=stand_def,
         damage_after={cell: attack.total for cell in moves.destinations},
         defense_after=def_by_dest,
         armor=effective_armor(b.state, target),
@@ -889,7 +944,9 @@ def _dive_reaction_for_spell(
     )
     ans = b.broker.dive(req)
     if isinstance(ans, Move):
-        move(b, target, ans.path, on_turn=False)
+        moved_sq = move(b, target, ans.path, on_turn=False)
+        if moved_sq <= 0:
+            return False, cur_cov, 0
         if target.pos is not None:
             if aoe_cells is not None and target.pos not in aoe_cells:
                 final_cov = 2
@@ -903,8 +960,8 @@ def _dive_reaction_for_spell(
                 if final_cov == 0 and "duck_and_roll" in target.profile.abilities:
                     final_cov = 1
             b.ops.emit(Dived(target.id, final_cov))
-            return True, final_cov
-    return False, cur_cov
+            return True, final_cov, moved_sq
+    return False, cur_cov, 0
 
 
 def _resolve_damage_spell_on_target(
@@ -927,9 +984,13 @@ def _resolve_damage_spell_on_target(
         return 0
     dived = False
     cov_level = 0
+    moved_sq = 0
+    declared_melee = (
+        point_blank(b, target, caster) if (not use_melee and aoe_cells is None) else False
+    )
     if not use_melee:
         if allow_dive:
-            dived, cov_level = _dive_reaction_for_spell(
+            dived, cov_level, moved_sq = _dive_reaction_for_spell(
                 b,
                 caster,
                 target,
@@ -937,12 +998,16 @@ def _resolve_damage_spell_on_target(
                 aoe_cells=aoe_cells,
                 cover_origin=cover_origin,
                 ignores_cover=sp.ignores_cover,
+                declared_melee=declared_melee,
             )
         elif not sp.ignores_cover and b.field is not None and target.pos is not None:
             origin = cover_origin or caster.pos
             if origin is not None:
+                skip_ids = (caster.id, target.id) if aoe_cells is None else ()
                 creatures = tuple(
-                    c.pos for c in b.state.combatants if c.active and c.pos is not None
+                    c.pos
+                    for c in b.state.combatants
+                    if c.active and c.pos is not None and c.id not in skip_ids
                 )
                 cov_level = int(
                     cover(
@@ -960,16 +1025,22 @@ def _resolve_damage_spell_on_target(
     react_draw(b, caster, target, attack, ranged=not use_melee)
     if not target.active or b.outcome is not None:
         return 0
+    in_melee_now = (
+        not use_melee
+        and aoe_cells is None
+        and blocks_in_melee(b, caster, target, declared_melee, _purchases(target, moved_sq))
+    )
+    eff_melee = use_melee or in_melee_now
     ignore_cov_now = sp.ignores_cover and not (dived and aoe_cells is not None)
     cov_bonus = 0 if (use_melee or ignore_cov_now) else b.rules.ranged.cover_bonus(cov_level)
     md_delta, rd_delta, _ = effective_defense_bonuses(b.state, b.field, b.rules.grid, target)
     interpose_bonus = offer_interpose_and_intercept(
-        b, caster, target, attack, use_melee=use_melee
+        b, caster, target, attack, use_melee=eff_melee
     )
     attack = offer_shield_wall(
-        b, caster, target, attack, use_melee=use_melee, cover_bonus=cov_bonus
+        b, caster, target, attack, use_melee=eff_melee, cover_bonus=cov_bonus
     )
-    arcane_bonus = offer_arcane_shield(b, caster, target, attack, use_melee=use_melee)
+    arcane_bonus = offer_arcane_shield(b, caster, target, attack, use_melee=eff_melee)
     # Aura of Protection: -2 to first incoming attack/spell damage each round before blocks.
     aura_red = aura_damage_reduction(b.state, b.field, b.rules.grid, target)
     if aura_red > 0 and attack.total > 0:
@@ -989,6 +1060,16 @@ def _resolve_damage_spell_on_target(
             + md_delta
             + interpose_bonus
             + arcane_bonus
+            + spellbreak_bonus,
+        )
+    elif in_melee_now:
+        defense = max(
+            0,
+            shot_defense(b, caster, target, 0 if ignore_cov_now else cov_level, dived, True)
+            + md_delta
+            + interpose_bonus
+            + arcane_bonus
+            + evoker_bonus
             + spellbreak_bonus,
         )
     else:
@@ -1014,7 +1095,7 @@ def _resolve_damage_spell_on_target(
         cover=cov_bonus,
         armor=eff_arm,
         limit=attack.limit,
-        defense_kind="melee" if use_melee else "ranged",
+        defense_kind="melee" if eff_melee else "ranged",
         spell=sp.id,
     )
     outcome = armor_and_crits(
@@ -1393,6 +1474,7 @@ def cast_spell(
     if sprof is None or not caster.active:
         return
     sp = COMBAT_SPELLS[cmd.spell]
+    aims = cmd.aims if sp.uses_aim else 0
     steps = cmd.steps if sp.variable_steps else sp.actions
     extra_sustain = (
         (len(cmd.targets) - 1) * sp.sustain_extra_per_target
@@ -1413,6 +1495,7 @@ def cast_spell(
         total_sustain = 0
     spend_sustain = sp.sustain + extra_sustain
     adv = not (on_turn and sp.free_escalation_once_turn and not caster.misty_step_free_used)
+    start_loadout = caster.loadout
     with b.context.frame(f"spell {caster.id} {sp.id}"):
         # Step 1: Point-blank OAs at declaration for ranged & 2H spells before paying!
         if sp.provokes_oa and b.field is not None and caster.pos is not None:
@@ -1420,12 +1503,18 @@ def cast_spell(
             if not caster.active or b.outcome is not None:
                 b.ops.emit(SpellCancelled(caster.id, sp.id, "downed by point-blank OA"))
                 return
+            if caster.gear.casting_free_hands < sp.hands or (
+                sp.range_kind == "band" and caster.loadout != start_loadout
+            ):
+                b.ops.emit(SpellCancelled(caster.id, sp.id, "drew a weapon"))
+                return
             if (
                 _spell_quote(
                     b,
                     caster,
                     sp,
                     steps=steps,
+                    aims=aims,
                     sustain=total_sustain + echo_cost,
                     on_turn=on_turn,
                 )
@@ -1443,6 +1532,7 @@ def cast_spell(
             armor_spell_tax=caster.gear.spell_armor_tax,
             sustain=total_sustain + echo_cost,
             advance_escalation=adv,
+            aims=aims,
         )
         b.ops.spend(caster, quote, "spell")
         if echo_cost > 0:
@@ -1460,10 +1550,11 @@ def cast_spell(
                 caster.id,
                 sp.id,
                 decl_targets,
-                steps,
+                steps + aims,
                 quote.total + echo_cost,
                 spend_sustain,
                 cmd.center,
+                aims=aims,
             )
         )
         # Step 3: Spellbreak reaction window (for offensive/targeted spells with a Defense).
@@ -1552,7 +1643,41 @@ def cast_spell(
             )
             return
         bless = bless_damage_bonus(b.state, caster)
-        # Single-target variable-step ranged spells (Fire Bolt, Acid Bolt).
+        # Single-target Aim-based ranged spells (Fire Bolt).
+        if sp.uses_aim:
+            target = b.state.get(cmd.targets[0])
+            wp = aimed_spell_weapon_profile(sp, sprof, bless)
+            dist = (
+                distance(caster.pos, target.pos, b.rules.grid)
+                if (b.field is not None and caster.pos is not None and target.pos is not None)
+                else 1
+            )
+            band = b.rules.ranged.band(dist, (), sprof.band_width)
+            rolled = roll_shot(
+                wp,
+                aims,
+                caster.gear.attributes.FIN,
+                band,
+                b.rules,
+                b.dice.dice("attack"),
+                pinpoint_aim=("pinpoint_aim" in caster.profile.abilities and sp.aoe_kind is None),
+            )
+            pen = _band_penalty(b, caster, target.pos, sprof.band_width)
+            atk = replace(rolled, penalty=rolled.penalty + pen) if pen > 0 else rolled
+            faces = tuple(f for st in atk.steps for f in st.faces)
+            b.ops.emit(AttackRolled(caster.id, faces, atk.total, atk.crit_dice))
+            _resolve_damage_spell_on_target(
+                b,
+                caster,
+                target,
+                sp,
+                atk,
+                use_melee=False,
+                allow_dive=True,
+                spellbreak_bonus=spellbreak_bonus,
+            )
+            return
+        # Single-target variable-step ranged spells (Acid Bolt).
         if sp.variable_steps:
             target = b.state.get(cmd.targets[0])
             dice = tuple(Dice(d.count * steps, d.size) for d in sp.dice)

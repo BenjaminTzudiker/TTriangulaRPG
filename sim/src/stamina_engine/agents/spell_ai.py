@@ -28,10 +28,13 @@ from stamina_engine.agents.decisions import (
     UseAbility,
 )
 from stamina_engine.agents.grid_view import Board, block_score
+from stamina_engine.analysis.ranged import respond as ranged_respond
+from stamina_engine.analysis.ranged import shot as ranged_shot_dist
 from stamina_engine.core.errors import Unaffordable
 from stamina_engine.grid.battlefield import Cell
 from stamina_engine.grid.geometry import distance
 from stamina_engine.grid.los import Cover
+from stamina_engine.model.derive import aimed_spell_weapon_profile
 from stamina_engine.rules.block_solver import best_block, best_mental_block
 from stamina_engine.rules.pricing import FRESH, Pricing
 from stamina_engine.rules.ruleset import RuleSet
@@ -425,7 +428,53 @@ def _score_best_cast(
                 _consider(val, CastSpell(sp.id, targets=(tid,), echo_target=echo_tid))
             continue
 
-        # --- Variable-step single-target spells (Fire Bolt, Acid Bolt) ---
+        # --- Aim-based single-target ranged spells (Fire Bolt) ---
+        if sp.uses_aim:
+            wp = aimed_spell_weapon_profile(sp, sprof, bless_add)
+            for tid in opt.targets:
+                tv = obs.view(tid)
+                in_melee = tv.id in threateners
+                cov_b = (
+                    0
+                    if in_melee
+                    else _cover_bonus_for(board, me, tv, rules, ignores_cover=sp.ignores_cover)
+                )
+                md_t, rd_t, _ = _eff_def_view(all_views, tv)
+                defense = md_t if in_melee else rd_t + cov_b
+                armor = max(0, _eff_armor_view(all_views, tv) - sp.piercing)
+                pen = _band_pen_for(board, me.pos, tv.pos, sprof.band_width, rules)
+                for k in range(0, min(opt.max_aims, 3) + 1):
+                    q = pricing.spell_cast(
+                        sp.actions,
+                        sp.base_per_action,
+                        me.trackers or FRESH,
+                        armor_shortfall=me.gear.armor_action_extra,
+                        armor_spell_tax=me.gear.spell_armor_tax,
+                        aims=k,
+                    )
+                    if q.total > me.stamina:
+                        break
+                    joint = ranged_shot_dist(
+                        wp,
+                        k,
+                        me.gear.attributes.FIN,
+                        "band 1",
+                        rules,
+                        pen,
+                        pinpoint_aim=(
+                            "pinpoint_aim" in me.profile.abilities and sp.aoe_kind is None
+                        ),
+                    )
+                    resp = ranged_respond(joint, defense, armor, tv.stamina, tv.hp, rules, w)
+                    press = w * resp.injury + Fraction(5, 4) * resp.stamina + 8 * w * resp.p_down
+                    low_res = me.stamina - q.total < 3 and press < 8 * w
+                    reserve_pen = Fraction(3) if low_res else Fraction(0)
+                    e_tax = esc_weight * max(0, q.advances - 1) if q.advances > 1 else Fraction(0)
+                    val = press - Fraction(q.total) - e_tax - oa_tax - reserve_pen
+                    _consider(val, CastSpell(sp.id, targets=(tid,), aims=k))
+            continue
+
+        # --- Variable-step single-target spells (Acid Bolt) ---
         if sp.variable_steps:
             for tid in opt.targets:
                 tv = obs.view(tid)

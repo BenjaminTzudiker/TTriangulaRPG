@@ -19,6 +19,7 @@ cites = (
     "Packet: Mental Defense",
     "Packet: Attack Procedure",
     "Packet: Ranged Attacks",
+    "Packet: Aim",
     "Packet: Range Bands",
     "Packet: Cover",
     "Packet: Critical Hits",
@@ -52,7 +53,8 @@ class CombatSpellDef:
     dice: tuple[Dice, ...] = ()  # damage or mental roll dice (per step if variable_steps)
     flat: int = 0  # flat bonus before +STAT (per step if variable_steps)
     adds_stat: bool = False  # adds casting STAT once to roll total
-    variable_steps: bool = False  # 1+ steps (Fire Bolt, Acid Bolt)
+    variable_steps: bool = False  # 1+ steps (Acid Bolt)
+    uses_aim: bool = False  # Standard Aim rules (Fire Bolt): 1 free 1d6, base-1 aim steps, limit
     split_rays: int = 0  # Scorching Ray: 3 rays (1d6+1 each) or concentrated (3d6+2+STAT)
     piercing: int = 0
     ignores_cover: bool = False
@@ -103,17 +105,18 @@ _COMBAT_SPELLS: tuple[CombatSpellDef, ...] = (
         school="evocation",
         categories=(("wizard", "basic_blasts", 1),),
         hands=1,
-        actions=0,
-        base_per_action=3,
+        actions=2,
+        base_per_action=1,
         range_kind="band",
         range_value=2,
         defense="ranged",
-        dice=(Dice(1, 6),),
-        flat=1,
+        dice=(Dice(1, 8),),
+        flat=0,
         adds_stat=True,
-        variable_steps=True,
+        variable_steps=False,
+        uses_aim=True,
         provokes_oa=True,
-        summary="1+ steps (3 base/step): 1d6+1 per step + STAT once, Ranged band 2.",
+        summary="2 actions (1 base/act; 3 at esc 0) + Aim, 1H, Ranged band 2: 1d8 + STAT fire.",
     ),
     CombatSpellDef(
         id="acid_bolt",

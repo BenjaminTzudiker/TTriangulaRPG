@@ -514,8 +514,8 @@ When you use [[Core Abilities#Opportunist|Opportunist]] to take **any** Opportun
 
 **Where:** Rogue Tier 3.
 
-When you make a ranged attack, your **aim dice** (including the free aim die and any bought aim steps; see [[Aim]]) can be **critical dice** using the **d6** row of the [[Critical Hits|Critical Range Table]]—an exception to the rule that aim dice are never critical.
-- At most **one** aim die can count as a critical die per shot (even if multiple aim dice roll within your critical range). This is in addition to any critical die rolled on the weapon's own damage die.
+When you make a targeted ranged attack that uses [[Aim]] (a ranged or thrown weapon shot, or a targeted spell that uses Aim—not an area-of-effect attack), your **aim dice** (including the free aim die and any bought aim steps; see [[Aim]]) can be **critical dice** using the **d6** row of the [[Critical Hits|Critical Range Table]]—an exception to the rule that aim dice are never critical.
+- At most **one** aim die can count as a critical die per attack (even if multiple aim dice roll within your critical range). This is in addition to any critical die rolled on the attack's own damage die.
 - As usual, each critical die ignores 1 armor and adds +1 to HP lost if any damage gets past blocks and armor (on top of the aim limit; see [[Aim]]).
 
 > [!note] Intent

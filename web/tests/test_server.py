@@ -1059,7 +1059,10 @@ def test_v0_14_0_magic_room_spell_cast_and_sustain_keep(tmp_path: Path) -> None:
             spells = req["fields"].get("spells") or []
             fb = next((o for o in spells if o["spell"] == "fire_bolt"), None)
             if fb and fb["targets"]:
-                assert "fire_bolt" in req["hints"].get("spell_previews", {})
+                fb_prev = req["hints"].get("spell_previews", {}).get("fire_bolt")
+                assert fb_prev is not None
+                assert fb_prev["uses_aim"] is True
+                assert fb_prev["aim_quotes"]
                 room.submit_answer(
                     "alice",
                     [
@@ -1070,7 +1073,7 @@ def test_v0_14_0_magic_room_spell_cast_and_sustain_keep(tmp_path: Path) -> None:
                                 "action": "cast_spell",
                                 "spell": "fire_bolt",
                                 "targets": [fb["targets"][0]],
-                                "steps": 1,
+                                "aims": 1 if fb.get("max_aims", 0) >= 1 else 0,
                             },
                         }
                     ],

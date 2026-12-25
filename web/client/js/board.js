@@ -808,7 +808,11 @@ export class TacticalBoard {
       const sp = req.hints?.spell_previews?.[ds.spell] || {};
       if (opt) {
         let baseCost = opt.quote?.total ?? 0;
-        if (sp.variable_steps && (sp.step_quotes || []).length) {
+        if (sp.uses_aim && (sp.aim_quotes || []).length) {
+          const curAims = Math.max(0, Math.min(opt.max_aims || 0, ds.aims || 0));
+          const curQ = sp.aim_quotes.find((q) => q.aims === curAims) || sp.aim_quotes[0];
+          baseCost = curQ?.total ?? baseCost;
+        } else if (sp.variable_steps && (sp.step_quotes || []).length) {
           const curSteps = Math.max(1, Math.min(opt.max_steps || 1, ds.steps || 1));
           const curQ = sp.step_quotes.find((q) => q.steps === curSteps) || sp.step_quotes[0];
           baseCost = curQ?.total ?? baseCost;

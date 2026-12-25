@@ -9,8 +9,8 @@ next: "[[Open Questions]]"
 |---|---|---|
 | Action | A melee attack step, a ranged shot, an aim step, a dash, helping the dying, drawing a weapon (other than free drawing on your turn), equipping/removing a shield, or a spell action. Each costs its base + your escalation. | [[Actions and Escalation]] |
 | Attack step | One unit of commitment in a melee attack, adding one weapon damage roll. | [[Melee Attacks]] |
-| Aim step | Adds 1d6 to a ranged attack's total; it's an action. Every shot also comes with one free aim die, also 1d6. | [[Aim]] |
-| Aim limit | The HP a shot takes can't exceed the weapon's damage roll; critical bonuses add on top. | [[Aim]] |
+| Aim step | Adds 1d6 to the total of a ranged attack that uses Aim; it's an action (a spell action, on a spell). Every attack that uses Aim also comes with one free aim die, also 1d6. | [[Aim]] |
+| Aim limit | The HP an attack using Aim takes can't exceed its damage roll; critical bonuses add on top. | [[Aim]] |
 | Band width | How many squares each range band covers on a ranged weapon or range-band spell. Each band beyond the first is −2 to the attack's total. | [[Range Bands]] |
 | Piercing N | The weapon ignores N armor. | [[Weapons]] |
 | Escalation | +1 per action you've taken since your last turn ended. It resets when your turn ends. | [[Actions and Escalation]] |

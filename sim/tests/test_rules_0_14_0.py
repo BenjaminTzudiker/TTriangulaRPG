@@ -465,7 +465,7 @@ def test_bolts_and_scorching_ray_split() -> None:
     )
     wiz_agent = ListedAgent(
         turns=[
-            CastSpell("fire_bolt", targets=("F1",), steps=2),
+            CastSpell("fire_bolt", targets=("F1",), aims=1),
             EndTurn(),
             CastSpell("acid_bolt", targets=("F1",), steps=1),
             EndTurn(),
@@ -615,7 +615,7 @@ def test_abjurer_ally_ward_suppression_arcane_shield_spellbreak_and_force_wall()
         block_answers=[Blocks(0, 0)] * 4,
     )
     evk_agent = ListedAgent(
-        turns=[CastSpell("fire_bolt", targets=("AL",), steps=1), EndTurn(), EndTurn()]
+        turns=[CastSpell("fire_bolt", targets=("AL",)), EndTurn(), EndTurn()]
     )
     res = _run_battle(
         [
@@ -1967,6 +1967,180 @@ def test_utility_spell_prerequisites_v0_14_0() -> None:
     assert RULES.resources.spell_catalog_version() == "v0_14_0"
     from stamina_engine.spells.catalog import COMBAT_SPELLS
 
-    assert COMBAT_SPELLS["fire_bolt"].base_per_action == 3
+    assert COMBAT_SPELLS["fire_bolt"].actions == 2
+    assert COMBAT_SPELLS["fire_bolt"].base_per_action == 1
+    assert COMBAT_SPELLS["fire_bolt"].uses_aim is True
     assert COMBAT_SPELLS["fire_bolt"].range_value == 2
+
+
+def test_fire_bolt_aim_pricing_limit_pinpoint_and_melee_dive() -> None:
+    """Fire Bolt (2 actions, 1 base/act + Aim, 1d8 + STAT, band 2, 1H):
+    1) Unarmored and light-armor spell-action pricing (aim steps pay armor casting surcharge).
+    2) Aim limit caps unblocked damage at 1d8 + STAT before +1 crit bonuses; aim dice do not
+       crit normally, and Pinpoint Aim allows up to 1 aim die crit on targeted Aim spells.
+    3) At 2 sq, a melee-armed target who dives 1 sq into melee reach blocks with Melee Defense.
+    """
+    from stamina_engine.core.dice import ScriptedDice
+    from stamina_engine.engine.timeline import take_turn
+    from stamina_engine.rules.pricing import FRESH, Pricing
+
+    pricing = Pricing(RULES)
+    # Unarmored: (1, 2)=3, (1, 2, 3)=6, (1, 2, 3, 4)=10, (1, 2, 3, 4, 5)=15.
+    assert pricing.spell_cast(2, 1, FRESH, aims=0).parts == (1, 2)
+    assert pricing.spell_cast(2, 1, FRESH, aims=1).parts == (1, 2, 3)
+    assert pricing.spell_cast(2, 1, FRESH, aims=2).parts == (1, 2, 3, 4)
+    assert pricing.spell_cast(2, 1, FRESH, aims=3).parts == (1, 2, 3, 4, 5)
+    # Light armor (+1 per spell action) taxes both cast actions and aim steps.
+    assert pricing.spell_cast(2, 1, FRESH, armor_spell_tax=1, aims=0).parts == (2, 3)
+    assert pricing.spell_cast(2, 1, FRESH, armor_spell_tax=1, aims=1).parts == (2, 3, 4)
+
+    class _RollStreams:
+        def __init__(self, faces: list[int]) -> None:
+            self._src = ScriptedDice(faces)
+
+        def dice(self, name: str) -> ScriptedDice:
+            return self._src
+
+    # Aim limit without Pinpoint Aim: FIN 6 -> d8 crits on 5-8, aim d6s never crit.
+    # Roll d8=8 (crit!), free d6=6, bought d6=6. With INT 2, damage roll = 8 + 2 = 10;
+    # total = 10 + 6 + 6 = 22. Unblocked on Armor 0 target -> limit 10 + 1 crit = 11 HP.
+    wiz_plain = _profile(
+        "wiz_plain",
+        level=20,
+        attrs=Attributes(INT=2, FIN=6),
+        cores=("wizard",),
+        abilities=("basic_blasts",),
+        spells=("fire_bolt",),
+    )
+    foe_p = _profile("foe", level=20, attrs=Attributes(STR=2, AGI=2), cores=("fighter",))
+    b0 = Battle(
+        RULES,
+        [
+            Entrant(
+                "W",
+                "A",
+                wiz_plain,
+                ListedAgent(turns=[CastSpell("fire_bolt", targets=("F",), aims=1)]),
+                pos=(2, 4),
+            ),
+            Entrant(
+                "F",
+                "B",
+                foe_p,
+                ListedAgent(turns=[EndTurn()], block_answers=[Blocks(0, 0)]),
+                pos=(4, 4),
+            ),
+        ],
+        _RollStreams([8, 6, 6]),  # type: ignore[arg-type]
+        seed=1,
+        round_cap=1,
+        check=True,
+        field=OPEN_MAP,
+    )
+    b0.ops.place(b0.state.get("W"), (2, 4))
+    b0.ops.place(b0.state.get("F"), (4, 4))
+    take_turn(b0, b0.state.get("W"))
+    rolled0 = [e for e in b0.log if isinstance(e, AttackRolled) and e.attacker == "W"]
+    resolved0 = [e for e in b0.log if isinstance(e, AttackResolved) and e.attacker == "W"]
+    assert len(rolled0) == 1 and rolled0[0].crit_dice == 1
+    assert len(resolved0) == 1 and resolved0[0].injury == 11
+
+    # With Pinpoint Aim on a targeted Aim spell: at most 1 aim d6 crits (+ d8 crit = 2 crits)
+    # -> limit 10 + 2 crits = 12 HP (not 3 crits).
+    wiz_p = _profile(
+        "wiz_pinpoint",
+        level=20,
+        attrs=Attributes(INT=2, FIN=6),
+        cores=("wizard", "rogue"),
+        abilities=("basic_blasts", "quick_hands", "duck_and_roll", "pinpoint_aim"),
+        spells=("fire_bolt",),
+    )
+    b1 = Battle(
+        RULES,
+        [
+            Entrant(
+                "W",
+                "A",
+                wiz_p,
+                ListedAgent(turns=[CastSpell("fire_bolt", targets=("F",), aims=1)]),
+                pos=(2, 4),
+            ),
+            Entrant(
+                "F",
+                "B",
+                foe_p,
+                ListedAgent(turns=[EndTurn()], block_answers=[Blocks(0, 0)]),
+                pos=(4, 4),
+            ),
+        ],
+        _RollStreams([8, 6, 6]),  # type: ignore[arg-type]
+        seed=1,
+        round_cap=1,
+        check=True,
+        field=OPEN_MAP,
+    )
+    b1.ops.place(b1.state.get("W"), (2, 4))
+    b1.ops.place(b1.state.get("F"), (4, 4))  # dist 2 (within band 2)
+    take_turn(b1, b1.state.get("W"))
+    rolled = [e for e in b1.log if isinstance(e, AttackRolled) and e.attacker == "W"]
+    resolved = [e for e in b1.log if isinstance(e, AttackResolved) and e.attacker == "W"]
+    assert len(rolled) == 1 and rolled[0].crit_dice == 2
+    assert len(resolved) == 1 and resolved[0].injury == 12
+
+    # Melee-dive check: W casts Fire Bolt from (2,4) at sword-armed F at (4,4) (dist 2).
+    # F dives 1 sq to (3,4) (adjacent to W) and should block with Melee Defense (3 vs RD 1).
+    armed_p = _profile(
+        "armed",
+        level=1,
+        attrs=Attributes(STR=2, AGI=0),
+        loadout=Loadout(weapon="longsword"),
+        cores=("fighter",),
+    )
+    assert armed_p.main.melee_defense == 3
+    assert armed_p.main.ranged_defense == 1
+    fb_p = _profile(
+        "fb_wiz",
+        level=1,
+        attrs=Attributes(INT=2),
+        cores=("wizard",),
+        abilities=("basic_blasts",),
+        spells=("fire_bolt",),
+    )
+    b2 = Battle(
+        RULES,
+        [
+            Entrant(
+                "W",
+                "A",
+                fb_p,
+                ListedAgent(turns=[CastSpell("fire_bolt", targets=("F",), aims=0)]),
+                pos=(2, 4),
+            ),
+            Entrant(
+                "F",
+                "B",
+                armed_p,
+                ListedAgent(
+                    turns=[EndTurn()],
+                    dives=[Move(((3, 4),))],
+                    block_answers=[Blocks(2, 0)],
+                ),
+                pos=(4, 4),
+            ),
+        ],
+        _RollStreams([4, 2]),  # type: ignore[arg-type]  # d8=4+2=6, free d6=2 -> total 8
+        seed=2,
+        round_cap=1,
+        check=True,
+        field=OPEN_MAP,
+    )
+    b2.ops.place(b2.state.get("W"), (2, 4))
+    b2.ops.place(b2.state.get("F"), (4, 4))
+    take_turn(b2, b2.state.get("W"))
+    res2 = [e for e in b2.log if isinstance(e, AttackResolved) and e.attacker == "W"]
+    assert len(res2) == 1
+    # 2 perfect blocks at Melee Defense 3 = 6 stopped -> 2 HP left (at RD 1 it would be 6 HP left).
+    # Note: dive into melee gets NO +1 dive RD bonus; armed 1H longsword MD = 2 + 1 = 3.
+    assert b2.state.get("F").pos == (3, 4)
+    assert res2[0].injury == 2
 

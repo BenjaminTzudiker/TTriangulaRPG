@@ -210,6 +210,13 @@ class Broker:
             raise RulesError(
                 f"{req.who}: {sp.name} steps {answer.steps} outside 1..{opt.max_steps}"
             )
+        if sp.uses_aim:
+            if not 0 <= answer.aims <= opt.max_aims:
+                raise RulesError(
+                    f"{req.who}: {sp.name} aims {answer.aims} outside 0..{opt.max_aims}"
+                )
+        elif answer.aims != 0:
+            raise RulesError(f"{req.who}: {sp.name} does not use Aim")
         if sp.aoe_kind in ("3x3", "pillar1") or sp.teleport_range > 0:
             if answer.center not in opt.centers:
                 raise RulesError(f"{req.who}: {sp.name} invalid square {answer.center}")

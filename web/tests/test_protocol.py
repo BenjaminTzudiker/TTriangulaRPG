@@ -1074,7 +1074,15 @@ def test_v0_14_0_magic_protocol_roundtrips_hints_mental_blocks_and_events() -> N
         context=("turn W",),
         targets=(),
         spells=(
-            SpellOption("fire_bolt", "Fire Bolt", "evocation", q2, max_steps=3, targets=("F",)),
+            SpellOption(
+                "fire_bolt",
+                "Fire Bolt",
+                "evocation",
+                Quote(3, (1, 2)),
+                max_aims=2,
+                targets=("F",),
+            ),
+            SpellOption("acid_bolt", "Acid Bolt", "evocation", q2, max_steps=3, targets=("F",)),
             SpellOption(
                 "fireball", "Fireball", "evocation", q12, centers=((5, 2),)
             ),
@@ -1098,7 +1106,14 @@ def test_v0_14_0_magic_protocol_roundtrips_hints_mental_blocks_and_events() -> N
     )
     th = decision_hints(tc, rules)
     sp_prev = th["spell_previews"]
-    assert len(sp_prev["fire_bolt"]["step_quotes"]) == 3
+    assert len(sp_prev["acid_bolt"]["step_quotes"]) == 3
+    assert sp_prev["fire_bolt"]["uses_aim"] is True
+    assert len(sp_prev["fire_bolt"]["aim_quotes"]) == 3
+    assert sp_prev["fire_bolt"]["aim_quotes"][0]["total"] == 3
+    assert sp_prev["fire_bolt"]["aim_quotes"][1]["total"] == 6
+    assert sp_prev["fire_bolt"]["aim_quotes"][2]["total"] == 10
+    cast_fbolt = CastSpell("fire_bolt", targets=("F",), aims=2)
+    assert decode_answer(tc, encode_answer("turn", cast_fbolt), rules) == cast_fbolt
     assert "5,2" in sp_prev["fireball"]["center_cells"]
     assert "1,0" in sp_prev["burning_hands"]["cone_cells"]
     assert sp_prev["thunderwave"]["burst_cells"]

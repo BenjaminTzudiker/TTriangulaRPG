@@ -26,7 +26,7 @@ const ABILITY_NOTES = {
   measured_tempo: "first Duelist melee step on turn doesn't escalate",
   sand_in_the_eyes: "base-1 action on adjacent foe: +1 escalation (free hand, 1/round)",
   hit_and_run: "free dash-distance slip before/after/split around any Opportunist action",
-  pinpoint_aim: "up to 1 aim die per shot can also crit (d6 table)",
+  pinpoint_aim: "up to 1 aim die per targeted ranged attack can also crit (d6 table)",
   merciless: "follow-up OA after melee HP damage (immediately ends turn)",
   circle_the_guard: "circling a foe waives escalation on first melee step vs it",
   swift_step: "+1 dash square on turn, in dash phases, and on dives",
@@ -1034,7 +1034,25 @@ function _renderSpellDraftBar(req, f, hints, me, ui, snap) {
   const baseCost = opt.quote?.total ?? 0;
   const sustainTxt = opt.sustain ? ` + ${opt.sustain} sus` : "";
 
-  if (sp.variable_steps && (sp.step_quotes || []).length) {
+  if (sp.uses_aim && (sp.aim_quotes || []).length) {
+    const curAims = Math.max(0, Math.min(opt.max_aims || 0, ds.aims || 0));
+    const curQ = sp.aim_quotes.find((q) => q.aims === curAims) || sp.aim_quotes[0];
+    const aimBtns = sp.aim_quotes
+      .map(
+        (q) =>
+          `<button class="btn btn-sm ${q.aims === curAims ? "btn-teal" : "btn-ghost"}" data-sp-aims="${q.aims}" data-preview-stam="${q.total + (opt.sustain || 0)}" title="${esc(q.formula)} (limit ${esc(q.aim_limit || "")})">${q.aims} aim · ${q.total} stam (${esc(q.formula)})</button>`
+      )
+      .join("");
+    const tgtBtns = (opt.targets || [])
+      .map(
+        (tid) =>
+          `<button class="btn btn-sm btn-primary" data-sp-cast-tgt="${esc(tid)}" data-preview-stam="${curQ.total + (opt.sustain || 0)}">→ ${esc(tid)}</button>`
+      )
+      .join("");
+    bodyHtml = `
+      <div class="spell-subrow"><span class="preblock-label">Aim:</span>${aimBtns}</div>
+      <div class="spell-subrow"><span class="preblock-label">Target (or click board):</span>${tgtBtns}</div>`;
+  } else if (sp.variable_steps && (sp.step_quotes || []).length) {
     const curSteps = Math.max(1, Math.min(opt.max_steps || 1, ds.steps || 1));
     const curQ = sp.step_quotes.find((q) => q.steps === curSteps) || sp.step_quotes[0];
     const stepBtns = sp.step_quotes
@@ -1353,6 +1371,7 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions, snap) {
         ui.draftSpell = {
           spell: sid,
           steps: 1,
+          aims: 0,
           splitMode: false,
           splitTargets: [],
           statRay: 0,
@@ -1377,6 +1396,13 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions, snap) {
       if (set.has(aid)) set.delete(aid);
       else set.add(aid);
       ui.draftSpell.evokerProtect = [...set];
+      actions.rerender?.();
+    });
+  });
+  deck.querySelectorAll("[data-sp-aims]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!ui.draftSpell) return;
+      ui.draftSpell.aims = Number(btn.dataset.spAims);
       actions.rerender?.();
     });
   });
@@ -1457,6 +1483,7 @@ function _renderTurnDeck(deck, req, f, hints, me, ui, actions, snap) {
         targets: [btn.dataset.spCastTgt],
       };
       if (ui.draftSpell.steps && ui.draftSpell.steps > 1) payload.steps = ui.draftSpell.steps;
+      if (ui.draftSpell.aims && ui.draftSpell.aims > 0) payload.aims = ui.draftSpell.aims;
       actions.submit(payload);
     });
   });

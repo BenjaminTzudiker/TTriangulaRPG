@@ -565,6 +565,7 @@ def resolve_match_spec(
             "ai_delay_ms",
             "player_id",
             "player_name",
+            "precast_overrides",
         ):
             if spec.get(k) is not None:
                 merged[k] = spec[k]
@@ -625,6 +626,23 @@ def resolve_match_spec(
     return out
 
 
+def _apply_precast_overrides(sc: Scenario, raw: Any) -> Scenario:
+    if not isinstance(raw, Mapping):
+        return sc
+    updated: list[CombatantSpec] = []
+    changed = False
+    for c in sc.combatants:
+        if c.id in raw:
+            val = raw[c.id]
+            if not isinstance(val, list | tuple):
+                raise ConfigError(f"{c.id}: precast_overrides entry must be a list")
+            updated.append(replace(c, precast_spells=tuple(str(s) for s in val if str(s))))
+            changed = True
+        else:
+            updated.append(c)
+    return replace(sc, combatants=tuple(updated)) if changed else sc
+
+
 def scenario_from_match_spec(
     spec: Mapping[str, Any],
     library: CustomLibrary | None = None,
@@ -652,6 +670,7 @@ def scenario_from_match_spec(
             rc = max(1, min(200, int(spec["round_cap"])))
             sc = replace(sc, round_cap=rc)
         seed = int(spec["seed"]) if spec.get("seed") is not None else sc.seed
+        sc = _apply_precast_overrides(sc, spec.get("precast_overrides"))
         return sc, seed
 
     # Custom inline Match Spec
@@ -754,4 +773,5 @@ def scenario_from_match_spec(
         zones=tuple(zones),
         objectives=tuple(objectives),
     )
+    sc = _apply_precast_overrides(sc, spec.get("precast_overrides"))
     return sc, seed

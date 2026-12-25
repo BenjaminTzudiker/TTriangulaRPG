@@ -11,7 +11,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +22,7 @@ from stamina_engine.agents.wire import to_wire
 from stamina_engine.core.errors import ConfigError, RulesError
 from stamina_engine.engine.battle import Battle, BattleResult
 from stamina_engine.engine.events import Event
+from stamina_engine.engine.procedures.magic import apply_precast_spells
 from stamina_engine.engine.timeline import place_everyone
 from stamina_engine.experiments.metrics import attack_rows, decision_rows
 from stamina_engine.experiments.runner import battle_for
@@ -33,7 +34,7 @@ from stamina_engine.model.state import Status
 from stamina_engine.provenance import collect
 from stamina_engine.rules.pricing import Pricing
 from stamina_engine.rules.ruleset import RuleSet
-from stamina_engine.spells.catalog import COMBAT_SPELLS
+from stamina_engine.spells.catalog import COMBAT_SPELLS, precast_mode_for
 
 from web.server.catalog import (
     _normalized_map_text,
@@ -1075,6 +1076,7 @@ class Room:
     def _build_lobby_preview_locked(self) -> None:
         battle = battle_for(self.scenario, self.seed, check=True)
         place_everyone(battle)
+        apply_precast_spells(battle)
         self._battle = battle
         self._pending = None
         self._result = None
@@ -1335,6 +1337,7 @@ class Room:
         clear_player: bool = False,
         ai_agent: str | Mapping[str, Any] | None = None,
         auto_pass_off_turn: bool | None = None,
+        precast_spells: Sequence[str] | None = None,
         requester_id: str | None = None,
     ) -> dict[str, Any]:
         with self.lock:
@@ -1363,6 +1366,58 @@ class Room:
                 seat.ai_agent = spec_val
             if auto_pass_off_turn is not None:
                 seat.auto_pass_off_turn = bool(auto_pass_off_turn)
+            if precast_spells is not None:
+                if self.phase != "lobby":
+                    raise RoomError("pre-cast spells can only be changed in the lobby", 409)
+                comb = next(c for c in self.scenario.combatants if c.id == combatant_id)
+                cat_ver = self.scenario.rules.resources.spell_catalog_version()
+                known = set(comb.build.spells)
+                teammates = {c.id for c in self.scenario.combatants if c.team == comb.team}
+                normalized: list[str] = []
+                for raw_item in precast_spells:
+                    item = str(raw_item).strip()
+                    if not item:
+                        continue
+                    sid, _, raw_tgt = item.partition(":")
+                    mode = precast_mode_for(sid, cat_ver)
+                    if mode == "none":
+                        raise RoomError(
+                            f"{sid!r} cannot be pre-cast under {self.scenario.rules.name}"
+                        )
+                    if sid not in known:
+                        raise RoomError(f"{combatant_id} does not know spell {sid!r}")
+                    if mode == "ally" and raw_tgt:
+                        if raw_tgt not in teammates:
+                            raise RoomError(
+                                f"pre-cast target {raw_tgt!r} is not on {combatant_id}'s team"
+                            )
+                        entry_str = sid if raw_tgt == combatant_id else f"{sid}:{raw_tgt}"
+                    else:
+                        entry_str = sid
+                    if entry_str not in normalized:
+                        normalized.append(entry_str)
+                new_combs = tuple(
+                    replace(c, precast_spells=tuple(normalized)) if c.id == combatant_id else c
+                    for c in self.scenario.combatants
+                )
+                self.scenario = replace(self.scenario, combatants=new_combs)
+                raw_ov = self.spec.get("precast_overrides")
+                ov_map: dict[str, list[str]] = (
+                    {str(k): list(v) for k, v in raw_ov.items() if isinstance(v, list | tuple)}
+                    if isinstance(raw_ov, Mapping)
+                    else {}
+                )
+                ov_map[combatant_id] = list(normalized)
+                self.spec["precast_overrides"] = ov_map
+                raw_sc_combs = self.spec.get("combatants")
+                if isinstance(raw_sc_combs, list):
+                    for raw_c in raw_sc_combs:
+                        if isinstance(raw_c, dict) and str(raw_c.get("id")) == combatant_id:
+                            if normalized:
+                                raw_c["precast_spells"] = list(normalized)
+                            else:
+                                raw_c.pop("precast_spells", None)
+                self._build_lobby_preview_locked()
 
             self._reset_dash_state_locked()
             self._dash_must_commit_who = None
@@ -2537,6 +2592,10 @@ class Room:
                     "ai_paused": self._ai_paused,
                     "players": dict(self.players),
                     "seats": {cid: s.to_dict() for cid, s in self.seats.items()},
+                    "precast_spells": {
+                        c.id: list(c.precast_spells) for c in self.scenario.combatants
+                    },
+                    "multi_sustain_step": self.scenario.rules.resources.sustain_escalation_step(),
                     "can_undo": bool(self.answers),
                     "answers_count": len(self.answers),
                     "undo_count": len(self.undos),
@@ -2681,6 +2740,11 @@ class Room:
                             seat.ai_agent
                             if seat is not None
                             else (c.agent if isinstance(c.agent, str) else dict(c.agent))
+                        ),
+                        **(
+                            {"precast_spells": list(c.precast_spells)}
+                            if c.precast_spells
+                            else {}
                         ),
                     }
                 )

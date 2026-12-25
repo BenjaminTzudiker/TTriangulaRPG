@@ -64,6 +64,7 @@ from stamina_engine.spells.catalog import (
     COMBAT_SPELLS,
     CombatSpellDef,
     is_active_combat_spell,
+    precast_mode_for,
 )
 from stamina_engine.spells.effects import (
     active_spirit_guardians,
@@ -1910,7 +1911,8 @@ def trigger_spirit_guardians(b: Battle, target: CombatantState) -> None:
 
 def apply_precast_spells(b: Battle) -> None:
     """Activate optional `Entrant.precast_spells` sustained wards before round 1 (deducting
-    Sustain from starting ready stamina at escalation 0; Packet 0.14.0: Magic)."""
+    Sustain + multi-sustain surcharge from starting ready stamina at escalation 0; Packet 0.14.0:
+    Magic). Entries accept `"spell_id"` or `"spell_id:target_id"` for ally-targetable wards."""
     if not b.rules.resources.allows_spells():
         return
     for entrant in b.entrants:
@@ -1918,28 +1920,49 @@ def apply_precast_spells(b: Battle) -> None:
             continue
         caster = b.state.get(entrant.id)
         cat_ver = b.rules.resources.spell_catalog_version()
-        for sid in entrant.precast_spells:
-            if not is_active_combat_spell(sid, cat_ver):
+        for raw_entry in entrant.precast_spells:
+            sid, _, raw_target = raw_entry.partition(":")
+            mode = precast_mode_for(sid, cat_ver)
+            if mode == "none":
                 continue
-            sp = COMBAT_SPELLS.get(sid)
+            sp = COMBAT_SPELLS[sid]
             sprof = caster.profile.spell(sid)
-            if sp is None or sprof is None or sp.sustain <= 0:
+            if sprof is None:
                 continue
-            if caster.stamina < sp.sustain:
-                continue
+            marg_sur = _marginal_sustain_surcharge(b, caster)
             targets: tuple[str, ...] = ()
             cost = sp.sustain
-            if sp.id in ("mage_ward", "warding_shell"):
+            abj_ally = False
+            if mode == "self":
                 targets = (caster.id,)
+            elif mode == "ally":
+                if raw_target:
+                    tgt = next((o for o in b.state.combatants if o.id == raw_target), None)
+                    if tgt is None or not tgt.active or tgt.team != caster.team:
+                        continue
+                    targets = (tgt.id,)
+                else:
+                    targets = (caster.id,)
+                abj_ally = (
+                    sp.id == "mage_ward"
+                    and cat_ver == "all"
+                    and targets[0] != caster.id
+                    and "abjuration_specialist" in caster.profile.abilities
+                )
             elif sp.id == "bless":
                 allies = [
                     o.id
                     for o in b.state.combatants
                     if o.active and o.team == caster.team and _in_range(b, caster, o, 4)
                 ]
+                if raw_target and raw_target in allies:
+                    allies = [raw_target, *(aid for aid in allies if aid != raw_target)]
                 max_n = 1 + min(
                     odd_count(sprof.stat_value),
-                    max(0, (caster.stamina - sp.sustain) // sp.sustain_extra_per_target),
+                    max(
+                        0,
+                        (caster.stamina - sp.sustain - marg_sur) // sp.sustain_extra_per_target,
+                    ),
                 )
                 chosen = tuple(allies[:max_n]) if allies else (caster.id,)
                 targets = chosen
@@ -1948,4 +1971,15 @@ def apply_precast_spells(b: Battle) -> None:
                 targets = ()
             else:
                 continue
-            b.ops.sustain_spell(caster, sp.id, cost, targets, sprof.stat_value)
+            if any(s.spell_id == sp.id and s.targets == targets for s in caster.sustained):
+                continue
+            if caster.stamina < cost + marg_sur:
+                continue
+            b.ops.sustain_spell(
+                caster,
+                sp.id,
+                cost,
+                targets,
+                sprof.stat_value,
+                abjurer_ally_ward=abj_ally,
+            )

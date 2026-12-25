@@ -95,7 +95,7 @@ from stamina_engine.rules.components.resources import V09Resources
 from stamina_engine.rules.exchange import Blocks, resolve
 from stamina_engine.rules.pricing import FRESH, Pricing
 from stamina_engine.rules.ruleset import RuleSet
-from stamina_engine.spells.catalog import COMBAT_SPELLS, UTILITY_SPELLS
+from stamina_engine.spells.catalog import COMBAT_SPELLS, UTILITY_SPELLS, precast_mode_for
 from stamina_engine.spells.geometry import area_3x3, aura_cells, burst_1, cone_3, line_6
 
 cites = ("Packet: Starting Combat and Turn Structure", "Review F11")
@@ -1540,6 +1540,10 @@ def combatant_card(
                     "hands": COMBAT_SPELLS[sp.id].hands if sp.id in COMBAT_SPELLS else 1,
                     "sustain": COMBAT_SPELLS[sp.id].sustain if sp.id in COMBAT_SPELLS else 0,
                     "timing": COMBAT_SPELLS[sp.id].timing if sp.id in COMBAT_SPELLS else "turn",
+                    "precast_mode": precast_mode_for(
+                        sp.id,
+                        rules.resources.spell_catalog_version() if rules is not None else "v0_14_0",
+                    ),
                     "summary": COMBAT_SPELLS[sp.id].summary if sp.id in COMBAT_SPELLS else "",
                 }
                 for sp in v.profile.spells

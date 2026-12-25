@@ -1175,3 +1175,99 @@ def test_v0_14_0_last_stand_and_unbroken_web_protocol(tmp_path: Path) -> None:
         "AbilityUsed", {"who": "TK", "ability": "last_stand", "window": "stay_up"}
     ) == "TK stays active via Last Stand!"
 
+
+def test_lobby_precast_spells_toggle_preview_persist_and_start(tmp_path: Path) -> None:
+    """Lobby pre-cast toggles update live stamina/sustained preview, support ally targeting
+    (`warding_shell:F`), persist across Room reload, export in editor spec, validate errors,
+    and remain active after Start Battle."""
+    from web.server.match import Room, RoomError
+
+    abj_build = {
+        "name": "test_abj",
+        "level": 20,
+        "attributes": {"STR": 0, "AGI": 1, "FIN": 0, "INT": 4, "WIL": 1, "CUN": 0},
+        "cores": ["wizard"],
+        "abilities": ["sustained_wards", "wizard_tier2_unlock", "aegis"],
+        "spells": ["mage_ward", "warding_shell"],
+        "loadouts": {"main": {"armor": "none", "weapon": "dagger"}},
+    }
+    mgr = RoomManager(tmp_path)
+    room = mgr.create(
+        {
+            "name": "precast-lobby-test",
+            "ruleset": "v0.14.0",
+            "map_name": "arena_6x5",
+            "map_text": "######\n#....#\n#....#\n#....#\n######",
+            "seed": 7,
+            "ai_delay_ms": 0,
+            "player_id": "alice",
+            "player_name": "Alice",
+            "combatants": [
+                {
+                    "id": "W",
+                    "team": "party",
+                    "build": abj_build,
+                    "spawn": [1, 2],
+                    "default_controller": "human",
+                },
+                {
+                    "id": "F",
+                    "team": "party",
+                    "build": "l1_sample",
+                    "spawn": [2, 2],
+                    "default_controller": "human",
+                },
+                {
+                    "id": "E",
+                    "team": "foes",
+                    "build": "l1_sample",
+                    "spawn": [4, 2],
+                    "default_controller": "ai",
+                },
+            ],
+        }
+    )
+
+    snap0 = room.snapshot("alice")
+    assert snap0["room"]["phase"] == "lobby"
+    w0 = next(c for c in snap0["combatants"] if c["id"] == "W")
+    sp_modes = {sp["id"]: sp["precast_mode"] for sp in w0["spells"]}
+    assert sp_modes == {"mage_ward": "self", "warding_shell": "ally"}
+    assert w0["stamina"] == w0["stamina_max"]
+
+    # Toggle Mage Ward (self) + Warding Shell on ally F in lobby -> live preview deducts 8 stam
+    # (3 + 3 + 2 multi-sustain surcharge) and shows both sustained wards.
+    snap1 = room.update_seat(
+        "W", precast_spells=["mage_ward", "warding_shell:F"], requester_id="alice"
+    )
+    assert snap1["room"]["precast_spells"]["W"] == ["mage_ward", "warding_shell:F"]
+    w1 = next(c for c in snap1["combatants"] if c["id"] == "W")
+    assert len(w1["sustained"]) == 2
+    assert w1["stamina"] == w1["stamina_max"] - 8
+
+    # Validation checks: enemy target rejected, non-known spell rejected.
+    with pytest.raises(RoomError, match="team"):
+        room.update_seat("W", precast_spells=["warding_shell:E"], requester_id="alice")
+    with pytest.raises(RoomError, match="cannot be pre-cast"):
+        room.update_seat("W", precast_spells=["fire_bolt"], requester_id="alice")
+
+    # Editor export & reload from disk both keep the lobby pre-casts.
+    ed = room.export_editor_spec()
+    w_ed = next(c for c in ed["spec"]["combatants"] if c["id"] == "W")
+    assert w_ed["precast_spells"] == ["mage_ward", "warding_shell:F"]
+
+    reloaded = Room.load_file(tmp_path / f"{room.room_id}.json", tmp_path)
+    r_snap = reloaded.snapshot("alice")
+    assert r_snap["room"]["precast_spells"]["W"] == ["mage_ward", "warding_shell:F"]
+    rw = next(c for c in r_snap["combatants"] if c["id"] == "W")
+    assert len(rw["sustained"]) == 2
+
+    # Starting the battle keeps the pre-cast wards active and locks further lobby edits.
+    started = room.start("alice")
+    assert started["room"]["phase"] in ("active", "over")
+    sw = next(c for c in started["combatants"] if c["id"] == "W")
+    assert len(sw["sustained"]) == 2
+    with pytest.raises(RoomError, match="lobby"):
+        room.update_seat("W", precast_spells=[], requester_id="alice")
+
+

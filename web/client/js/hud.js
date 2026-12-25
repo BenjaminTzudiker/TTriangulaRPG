@@ -730,6 +730,42 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
           ? `<span class="badge badge-enemy-human" title="${esc(own.controlLabel)}">👤 ${esc(own.ownerName)}</span>`
           : "";
 
+      const isLobby = snap.room.phase === "lobby";
+      const precastable = isLobby
+        ? (u.spells || []).filter((sp) => sp.precast_mode && sp.precast_mode !== "none")
+        : [];
+      let precastBarHtml = "";
+      if (precastable.length) {
+        const curPrecast = snap.room.precast_spells?.[u.id] || [];
+        const teammates = units.filter((t) => t.team === u.team).map((t) => t.id);
+        const chipsHtml = precastable
+          .map((sp) => {
+            const match = curPrecast.find((e) => e === sp.id || e.startsWith(`${sp.id}:`));
+            const isOn = Boolean(match);
+            const curTarget =
+              match && match.includes(":") ? match.slice(match.indexOf(":") + 1) : u.id;
+            const tgtSel =
+              isOn && sp.precast_mode === "ally" && teammates.length > 1
+                ? `<select class="precast-target" data-precast-target-unit="${esc(u.id)}" data-precast-target-spell="${esc(sp.id)}" title="Pre-cast target">
+                    ${teammates
+                      .map(
+                        (tid) =>
+                          `<option value="${esc(tid)}" ${curTarget === tid ? "selected" : ""}>→ ${tid === u.id ? `Self (${esc(tid)})` : esc(tid)}</option>`
+                      )
+                      .join("")}
+                  </select>`
+                : "";
+            return `<span class="precast-item">
+              <button type="button" class="precast-chip ${isOn ? "is-on" : ""}" data-precast-unit="${esc(u.id)}" data-precast-spell="${esc(sp.id)}" title="Toggle pre-cast before Round 1 (${sp.sustain} held stam)">✧ ${esc(sp.name)} · ${sp.sustain}s</button>${tgtSel}
+            </span>`;
+          })
+          .join("");
+        precastBarHtml = `<div class="precast-bar">
+          <span class="precast-label">Pre-cast:</span>
+          <div class="precast-chips">${chipsHtml}</div>
+        </div>`;
+      }
+
       html.push(`
         <div class="${cls}" style="border-left-color:${col}" data-roster-unit="${esc(u.id)}">
           <div class="unit-top has-tip" data-tip-unit="${esc(u.id)}" data-tip-key="build">
@@ -779,6 +815,7 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
                 : ""
             }
           </div>
+          ${precastBarHtml}
         </div>
       `);
     }
@@ -799,6 +836,20 @@ export function renderRoster(snap, ui, catalog, playerId, els, handlers) {
   els.rosterList.querySelectorAll("[data-autopass]").forEach((cb) => {
     cb.addEventListener("change", (e) => {
       handlers.onAutoPassToggle(cb.dataset.autopass, e.target.checked);
+    });
+  });
+  els.rosterList.querySelectorAll("[data-precast-spell]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      handlers.onPrecastToggle?.(btn.dataset.precastUnit, btn.dataset.precastSpell);
+    });
+  });
+  els.rosterList.querySelectorAll("[data-precast-target-spell]").forEach((sel) => {
+    sel.addEventListener("change", (e) => {
+      handlers.onPrecastTarget?.(
+        sel.dataset.precastTargetUnit,
+        sel.dataset.precastTargetSpell,
+        e.target.value
+      );
     });
   });
 }

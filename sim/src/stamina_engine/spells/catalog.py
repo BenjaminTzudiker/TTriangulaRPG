@@ -874,6 +874,26 @@ def is_active_combat_spell(spell_id: str, catalog_version: str = "all") -> bool:
     return True
 
 
+def precast_mode_for(spell_id: str, catalog_version: str = "v0_14_0") -> str:
+    """Pre-combat sustained ward targeting mode for `spell_id`:
+    'self' (Self-only ward), 'ally' (Self or willing ally), 'aura' (self/auto-allies aura),
+    or 'none' (not eligible for pre-casting before combat)."""
+    if not is_active_combat_spell(spell_id, catalog_version):
+        return "none"
+    sp = COMBAT_SPELLS.get(spell_id)
+    if sp is None or sp.sustain <= 0 or sp.defense != "none":
+        return "none"
+    if sp.aoe_kind in ("pillar1", "wall3"):
+        return "none"
+    if sp.id == "mage_ward":
+        return "ally" if catalog_version == "all" else "self"
+    if sp.id == "warding_shell":
+        return "ally"
+    if sp.id in ("bless", "aura_of_protection", "spirit_guardians"):
+        return "aura"
+    return "none"
+
+
 def active_combat_spells(catalog_version: str = "all") -> dict[str, CombatSpellDef]:
     if catalog_version == "v0_14_0":
         return {sid: sp for sid, sp in COMBAT_SPELLS.items() if sid in ACTIVE_SPELLS_V0_14_0}

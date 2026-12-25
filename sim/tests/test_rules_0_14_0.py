@@ -2144,3 +2144,54 @@ def test_fire_bolt_aim_pricing_limit_pinpoint_and_melee_dive() -> None:
     assert b2.state.get("F").pos == (3, 4)
     assert res2[0].injury == 2
 
+
+def test_precast_spells_ally_targeting_and_multi_sustain_surcharge() -> None:
+    """`precast_spells` supports `"spell_id:target_id"` for ally wards and checks multi-sustain
+    surcharge (`+2` for a 2nd sustained spell) cleanly before Round 1."""
+    from stamina_engine.engine.procedures.magic import apply_precast_spells
+    from stamina_engine.engine.timeline import place_everyone
+    from stamina_engine.spells.effects import effective_armor, effective_defense_bonuses
+
+    abj_p = _profile(
+        "abj_pre",
+        level=20,
+        attrs=Attributes(INT=4, WIL=2),
+        cores=("wizard",),
+        abilities=("sustained_wards", "wizard_tier2_unlock", "aegis"),
+        spells=("mage_ward", "warding_shell"),
+    )
+    ally_p = _profile("ally_pre", level=1, attrs=Attributes(STR=2, AGI=2), cores=("fighter",))
+    foe_p = _profile("foe_pre", level=1, attrs=Attributes(STR=2, AGI=2), cores=("fighter",))
+    b = Battle(
+        RULES,
+        [
+            Entrant(
+                "W",
+                "A",
+                abj_p,
+                ListedAgent(turns=[EndTurn()]),
+                pos=(2, 4),
+                precast_spells=("mage_ward", "warding_shell:F"),
+            ),
+            Entrant("F", "A", ally_p, ListedAgent(turns=[EndTurn()]), pos=(3, 4)),
+            Entrant("E", "B", foe_p, ListedAgent(turns=[EndTurn()]), pos=(6, 4)),
+        ],
+        Streams(1),
+        seed=1,
+        round_cap=1,
+        check=True,
+        field=OPEN_MAP,
+    )
+    place_everyone(b)
+    apply_precast_spells(b)
+    w = b.state.get("W")
+    f = b.state.get("F")
+    assert len(w.sustained) == 2
+    assert w.sustain_surcharge == 2
+    # 3 (Mage Ward) + 3 (Warding Shell) + 2 (multi-sustain) = 8 held stamina deducted.
+    assert w.stamina == abj_p.stamina_max - 8
+    assert effective_armor(b.state, w) == 1
+    assert effective_defense_bonuses(b.state, b.field, RULES.grid, f) == (1, 1, 1)
+    assert effective_defense_bonuses(b.state, b.field, RULES.grid, w) == (0, 0, 0)
+
+

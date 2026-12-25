@@ -483,6 +483,12 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     cid = str(body.get("combatant_id") or "")
                     if not cid:
                         raise RoomError("missing combatant_id")
+                    precast_arg: list[str] | None = None
+                    if "precast_spells" in body:
+                        raw_pc = body.get("precast_spells")
+                        if not isinstance(raw_pc, list):
+                            raise RoomError("precast_spells must be a list")
+                        precast_arg = [str(s) for s in raw_pc]
                     snap = room.update_seat(
                         cid,
                         controller=str(body["controller"]) if body.get("controller") else None,
@@ -502,6 +508,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                             if "auto_pass_off_turn" in body
                             else None
                         ),
+                        precast_spells=precast_arg,
                         requester_id=pid,
                     )
                     self._send_json(snap)

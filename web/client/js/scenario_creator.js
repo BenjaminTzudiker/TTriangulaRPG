@@ -1154,6 +1154,41 @@ export class ScenarioCreator {
           ? `<div class="unit-derived">HP ${card.hp_max} · Stam ${card.stamina_max_full} · MD ${card.melee_defense} · RD ${card.ranged_defense} · ${esc(card.weapon || "unarmed")} (${esc(card.weapon_damage || "—")})</div>`
           : "";
 
+        const precastable = (card?.spells || []).filter(
+          (sp) => sp.precast_mode && sp.precast_mode !== "none"
+        );
+        let precastFieldHtml = "";
+        if (isSel && precastable.length) {
+          const curPrecast = Array.isArray(c.precast_spells) ? c.precast_spells : [];
+          const teammates = combs.filter((x) => x.team === c.team).map((x) => x.id);
+          const chips = precastable
+            .map((sp) => {
+              const match = curPrecast.find((e) => e === sp.id || e.startsWith(`${sp.id}:`));
+              const isOn = Boolean(match);
+              const curTarget =
+                match && match.includes(":") ? match.slice(match.indexOf(":") + 1) : c.id;
+              const tgtSel =
+                isOn && sp.precast_mode === "ally" && teammates.length > 1
+                  ? `<select class="precast-target" data-sc-precast-target-idx="${idx}" data-sc-precast-target-spell="${esc(sp.id)}" title="Pre-cast target">
+                      ${teammates
+                        .map(
+                          (tid) =>
+                            `<option value="${esc(tid)}" ${curTarget === tid ? "selected" : ""}>→ ${tid === c.id ? `Self (${esc(tid)})` : esc(tid)}</option>`
+                        )
+                        .join("")}
+                    </select>`
+                  : "";
+              return `<span class="precast-item">
+                <button type="button" class="precast-chip ${isOn ? "is-on" : ""}" data-sc-precast-idx="${idx}" data-sc-precast-spell="${esc(sp.id)}" title="Start combat with ${esc(sp.name)} sustained (${sp.sustain} held stam)">✧ ${esc(sp.name)} · ${sp.sustain}s</button>${tgtSel}
+              </span>`;
+            })
+            .join("");
+          precastFieldHtml = `<div class="field">
+            <label>Pre-cast Wards (before Round 1)</label>
+            <div class="precast-chips">${chips}</div>
+          </div>`;
+        }
+
         return `<div class="sc-unit-card ${isSel ? "is-selected" : ""}" data-u-select="${esc(c.id)}">
           <div class="sc-unit-head">
             <span class="team-dot team-dot-${teamIdx % 4}"></span>
@@ -1200,6 +1235,7 @@ export class ScenarioCreator {
                           </div>`
                     }
                   </div>
+                  ${precastFieldHtml}
                 </div>`
               : ""
           }
@@ -1408,9 +1444,19 @@ export class ScenarioCreator {
         if (!u) return;
         if (field === "id") {
           const clean = ctrl.value.trim().replace(/\s+/g, "_");
-          if (clean) {
-            if (this.selectedUnitId === u.id) this.selectedUnitId = clean;
+          if (clean && clean !== u.id) {
+            const oldId = u.id;
+            if (this.selectedUnitId === oldId) this.selectedUnitId = clean;
             u.id = clean;
+            for (const other of combs) {
+              if (Array.isArray(other.precast_spells)) {
+                other.precast_spells = other.precast_spells.map((entry) =>
+                  entry.endsWith(`:${oldId}`)
+                    ? `${entry.slice(0, entry.length - oldId.length)}${clean}`
+                    : entry
+                );
+              }
+            }
           }
         } else if (field === "team") {
           u.team = ctrl.value.trim() || "party";
@@ -1418,6 +1464,7 @@ export class ScenarioCreator {
           if (ctrl.value !== "__inline__") {
             u.build = ctrl.value;
             u.loadout = "";
+            u.precast_spells = [];
           }
         } else if (field === "loadout") {
           u.loadout = ctrl.value;
@@ -1430,6 +1477,39 @@ export class ScenarioCreator {
         this.dirty = true;
         this._renderInspector();
         this._syncCanvas(false);
+        this.schedulePreview(80);
+      })
+    );
+    el.querySelectorAll("[data-sc-precast-spell]").forEach((btn) =>
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const idx = Number(btn.dataset.scPrecastIdx);
+        const spId = btn.dataset.scPrecastSpell;
+        const u = combs[idx];
+        if (!u || !spId) return;
+        const cur = Array.isArray(u.precast_spells) ? [...u.precast_spells] : [];
+        const has = cur.some((entry) => entry === spId || entry.startsWith(`${spId}:`));
+        u.precast_spells = has
+          ? cur.filter((entry) => entry !== spId && !entry.startsWith(`${spId}:`))
+          : [...cur, spId];
+        this.dirty = true;
+        this._renderInspector();
+        this.schedulePreview(80);
+      })
+    );
+    el.querySelectorAll("[data-sc-precast-target-spell]").forEach((sel) =>
+      sel.addEventListener("change", (e) => {
+        e.stopPropagation();
+        const idx = Number(sel.dataset.scPrecastTargetIdx);
+        const spId = sel.dataset.scPrecastTargetSpell;
+        const u = combs[idx];
+        if (!u || !spId) return;
+        const tgt = e.target.value;
+        const cur = Array.isArray(u.precast_spells) ? [...u.precast_spells] : [];
+        const filtered = cur.filter((entry) => entry !== spId && !entry.startsWith(`${spId}:`));
+        u.precast_spells = [...filtered, tgt && tgt !== u.id ? `${spId}:${tgt}` : spId];
+        this.dirty = true;
+        this._renderInspector();
         this.schedulePreview(80);
       })
     );

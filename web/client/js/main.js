@@ -893,6 +893,41 @@ const rosterHandlers = {
       showToast(err.message);
     }
   },
+  onPrecastToggle: async (cid, spellId) => {
+    const cur = [...(snapshot?.room?.precast_spells?.[cid] || [])];
+    const has = cur.some((e) => e === spellId || e.startsWith(`${spellId}:`));
+    const next = has
+      ? cur.filter((e) => e !== spellId && !e.startsWith(`${spellId}:`))
+      : [...cur, spellId];
+    try {
+      applySnapshot(
+        await api.updateSeat(currentRoomId, {
+          combatant_id: cid,
+          precast_spells: next,
+          player_id: identity.id,
+        })
+      );
+    } catch (err) {
+      showToast(err.message);
+    }
+  },
+  onPrecastTarget: async (cid, spellId, targetId) => {
+    const cur = [...(snapshot?.room?.precast_spells?.[cid] || [])];
+    const entry = targetId && targetId !== cid ? `${spellId}:${targetId}` : spellId;
+    const filtered = cur.filter((e) => e !== spellId && !e.startsWith(`${spellId}:`));
+    const next = [...filtered, entry];
+    try {
+      applySnapshot(
+        await api.updateSeat(currentRoomId, {
+          combatant_id: cid,
+          precast_spells: next,
+          player_id: identity.id,
+        })
+      );
+    } catch (err) {
+      showToast(err.message);
+    }
+  },
 };
 
 function redrawRosterOnly() {
@@ -1375,12 +1410,18 @@ els.rematchBtn.addEventListener("click", async () => {
           ai_delay_ms: snapshot.room.ai_delay_ms,
           player_id: identity.id,
           player_name: identity.name,
+          ...(snapshot.room.precast_spells
+            ? { precast_overrides: snapshot.room.precast_spells }
+            : {}),
         }
       : {
           scenario: catalog?.scenarios[0]?.id || "party_3v3",
           seed: Math.floor(Math.random() * 1_000_000) + 1,
           player_id: identity.id,
           player_name: identity.name,
+          ...(snapshot.room.precast_spells
+            ? { precast_overrides: snapshot.room.precast_spells }
+            : {}),
         };
     const next = await api.createRoom(payload);
     await openRoom(next.room.room_id);

@@ -1352,6 +1352,70 @@ kbd {
   padding: 0;
 }
 
+.precast-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 5px;
+  margin-top: 4px;
+  border-top: 1px dashed rgba(174, 134, 255, 0.22);
+  font-size: 11px;
+}
+
+.precast-label {
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.precast-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.precast-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.precast-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(174, 134, 255, 0.32);
+  background: rgba(174, 134, 255, 0.08);
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.precast-chip:hover {
+  border-color: rgba(174, 134, 255, 0.6);
+  color: var(--text);
+}
+
+.precast-chip.is-on {
+  border-color: rgba(174, 134, 255, 0.85);
+  background: rgba(174, 134, 255, 0.26);
+  color: #efe5ff;
+  font-weight: 600;
+}
+
+.precast-target {
+  width: auto !important;
+  padding: 1px 4px !important;
+  font-size: 10.5px !important;
+  border-radius: 6px;
+  max-width: 105px;
+}
+
 /* CENTER STAGE */
 .center-stage {
   display: flex;

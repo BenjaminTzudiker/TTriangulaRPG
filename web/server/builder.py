@@ -49,6 +49,7 @@ from stamina_engine.spells.catalog import (
     is_active_combat_spell,
     is_known_combat_spell,
     is_known_utility_spell,
+    precast_mode_for,
 )
 
 from web.server.catalog import (
@@ -210,6 +211,7 @@ def builder_schema(ruleset_name: str | None = None) -> dict[str, Any]:
                     "piercing": sp.piercing,
                     "variable_steps": sp.variable_steps,
                     "uses_aim": sp.uses_aim,
+                    "precast_mode": precast_mode_for(sp.id, spell_cat),
                     "split_rays": sp.split_rays,
                     "provokes_oa": sp.provokes_oa,
                     "teleport_range": sp.teleport_range,
@@ -891,6 +893,7 @@ def preview_scenario(
             )
             card["pos"] = list(c.pos) if c.pos is not None else None
             card["loadouts"] = [lo.name for lo in profile.loadouts]
+            card["precast_spells"] = list(c.precast_spells)
             comb_cards.append(card)
         except (ConfigError, BudgetError) as exc:
             errors.append(f"{c.id}: {exc}")

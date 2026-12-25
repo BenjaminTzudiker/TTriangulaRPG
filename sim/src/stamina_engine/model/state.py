@@ -55,7 +55,7 @@ class SustainedSpell:
     barrier_id: str | None = None
     abjurer_ally_ward: bool = False  # Abjuration Specialist: ally self-ward with INT-sq range
     suppressed: bool = False  # True while ally moved beyond INT squares (Sustain still held)
-    held: int = -1  # Remaining held Sustain pips (< sustain_cost after Elastic Ward drain)
+    held: int = -1  # Held Sustain stamina (equals sustain_cost)
 
     def __post_init__(self) -> None:
         if self.held < 0:
@@ -162,6 +162,7 @@ class CombatantState:
     aura_prot_used_round: bool = False  # Aura of Protection: -2 first incoming dmg/round used
     spirit_guardians_hit_turn: set[str] = field(default_factory=set)  # SG sustain IDs hit this turn
     conjuration_opp_used: bool = False  # Conjuration Specialist: used between turns
+    abj_free_esc_used: int = 0  # Abjuration Specialist: waived escalation actions since turn end
     incapacitated: bool = False  # True once downed at/below threshold, 0 max stam, or collapsed
 
     @property

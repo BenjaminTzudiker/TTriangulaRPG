@@ -721,9 +721,9 @@ def v0_14_0() -> RuleSet:
     (12 active combat spells + 9 utility spells across Evocation, Conjuration, Abjuration, and
     Enchantment under resources.spell_catalog = "v0_14_0"; Cleric and sidegrades retained under
     "all"), Sustain +2 escalating multi-sustain (+0/+2/+6/+12), Teleportation, Bind Person
-    progressive track, Elastic Arcane Ward, AoE natural-max damage crits, Mental Defense
-    3 + even WIL, Mental Crits widened by odd CUN, Mental Armor classless trio, War Caster /
-    Armored Casting, Will odd hold resilience, reworked Unshaken, Intelligence 0/30/60/90 AP &
+    progressive track, Abjuration Specialist escalation waiver, AoE natural-max damage crits,
+    Mental Defense 3 + even WIL, Mental Crits widened by odd CUN, Mental Armor classless trio,
+    War Caster / Armored Casting, Will odd hold resilience, reworked Unshaken, Intelligence
     odd non-core Keystone exemption, 1/2/4/8 SP attributes, AP 1/4/7 & EP 0/2/6/9, unfloored
     negative-HP Max Stamina, Last Stand & Unbroken (T4, Cornered T5), and Martial Artist /
     Brawler T2 shifts."""

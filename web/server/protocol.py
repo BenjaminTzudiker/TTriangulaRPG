@@ -155,6 +155,7 @@ def _ability_details(
     measured_tempo_used: bool = False,
     closing_charge_used: bool = False,
     circle_guard_used: bool = False,
+    abj_free_esc_used: int = 0,
 ) -> list[dict[str, Any]]:
     """Structured character abilities and rule-accurate explanations for the active RuleSet."""
     g = v.gear
@@ -385,6 +386,24 @@ def _ability_details(
             ):
                 spent = True
                 status_note = "used"
+            elif raw == "abjuration_specialist":
+                cap = odd_count(attrs.INT)
+                used = max(abj_free_esc_used, v.abj_free_esc_used)
+                rem = max(0, cap - used)
+                if cap <= 0:
+                    spent = True
+                    status_note = "INT 0"
+                    lines.append(
+                        "Current cycle budget at INT 0: 0 waived Abjuration actions "
+                        "(gains 1/2/3 at INT 1/3/5)."
+                    )
+                else:
+                    spent = rem <= 0
+                    status_note = f"{rem}/{cap} free esc" if rem > 0 else "used"
+                    lines.append(
+                        f"Current cycle budget at INT {attrs.INT}: {rem} of {cap} "
+                        "non-escalating Abjuration actions left (resets at end of your turn)."
+                    )
             elif raw in ("last_stand", "unbroken"):
                 wil = attrs.WIL
                 thresh = incap_hp_threshold(v.profile.abilities, wil)
@@ -502,6 +521,7 @@ def combatant_explanations(
     measured_tempo_used: bool = False,
     closing_charge_used: bool = False,
     circle_guard_used: bool = False,
+    abj_free_esc_used: int = 0,
 ) -> dict[str, dict[str, Any]]:
     """Rule-accurate mouseover breakdown for every number and item on a character sheet."""
     eq = table or load_table(equipment_for(rules))
@@ -1033,6 +1053,7 @@ def combatant_explanations(
         measured_tempo_used=measured_tempo_used,
         closing_charge_used=closing_charge_used,
         circle_guard_used=circle_guard_used,
+        abj_free_esc_used=abj_free_esc_used,
     )
     if rules.off_turn.unified():
         esc_summary = (
@@ -1456,6 +1477,7 @@ def combatant_card(
     measured_tempo_used: bool = False,
     closing_charge_used: bool = False,
     circle_guard_used: bool = False,
+    abj_free_esc_used: int = 0,
     main_thrown: bool = False,
     off_thrown: bool = False,
 ) -> dict[str, Any]:
@@ -1579,6 +1601,7 @@ def combatant_card(
             measured_tempo_used=measured_tempo_used,
             closing_charge_used=closing_charge_used,
             circle_guard_used=circle_guard_used,
+            abj_free_esc_used=abj_free_esc_used,
         )
         out["ability_cards"] = [
             {
@@ -1601,6 +1624,7 @@ def combatant_card(
             measured_tempo_used=measured_tempo_used,
             closing_charge_used=closing_charge_used,
             circle_guard_used=circle_guard_used,
+            abj_free_esc_used=abj_free_esc_used,
         )
     return out
 
@@ -2005,6 +2029,11 @@ def _spell_previews_hint(
             "centers": [[cx, cy] for cx, cy in opt.centers] if opt.centers else [],
         }
 
+        abj_waived = (
+            max(0, odd_count(gear.attributes.INT) - obs.me.abj_free_esc_used)
+            if (sp.school == "abjuration" and "abjuration_specialist" in obs.me.profile.abilities)
+            else 0
+        )
         # Aim quotes for Aim-based spells (Fire Bolt)
         if sp.uses_aim and sprof is not None:
             free_aims = rules.ranged.free_aims()
@@ -2024,6 +2053,7 @@ def _spell_previews_hint(
                         armor_shortfall=gear.armor_action_extra,
                         armor_spell_tax=gear.spell_armor_tax,
                         sustain=opt.sustain,
+                        waived_escalation=abj_waived,
                         aims=k,
                     )
                 except Unaffordable:
@@ -2069,6 +2099,7 @@ def _spell_previews_hint(
                         armor_shortfall=gear.armor_action_extra,
                         armor_spell_tax=gear.spell_armor_tax,
                         sustain=opt.sustain,
+                        waived_escalation=abj_waived,
                     )
                 except Unaffordable:
                     break
@@ -2405,28 +2436,6 @@ def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
         sp_id = req.facts.get("spell")
         if isinstance(sp_id, str) and sp_id in COMBAT_SPELLS:
             hints["spell_name"] = COMBAT_SPELLS[sp_id].name
-        if req.window == "abjuration_ward":
-            bval = int(req.facts.get("block_val", 0))
-            hints["abjuration_ward"] = {
-                "target": req.facts.get("target"),
-                "attacker": req.facts.get("attacker"),
-                "damage": req.facts.get("damage"),
-                "injury_before": req.facts.get("injury_before"),
-                "block_val": bval,
-                "tax": int(req.facts.get("tax", 0)),
-                "avail_pips": int(req.facts.get("avail_pips", 0)),
-                "options": [
-                    {
-                        "name": o.name,
-                        "pips": o.quote.total,
-                        "blocks": int(o.name.split(":", 1)[1]) if ":" in o.name else 0,
-                        "prevented": (
-                            (int(o.name.split(":", 1)[1]) if ":" in o.name else 0) * bval
-                        ),
-                    }
-                    for o in req.options
-                ],
-            }
     return hints
 
 
@@ -3268,6 +3277,11 @@ def tabletop_sheet(
             armor_shortfall=main.armor_action_extra,
             armor_spell_tax=main.spell_armor_tax,
             sustain=sp.sustain,
+            waived_escalation=(
+                odd_count(main.attributes.INT)
+                if (sp.school == "abjuration" and "abjuration_specialist" in profile.abilities)
+                else 0
+            ),
         )
         dice_expr = " + ".join(f"{d.count}d{d.size}" for d in sp.dice) if sp.dice else ""
         flat_tot = sp.flat + (sp_prof.stat_value if sp.adds_stat else 0)

@@ -773,8 +773,6 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
         if d.get("window") == "stay_up":
             lbl = str(d["ability"]).replace("_", " ").title()
             return f"{d['who']} stays active via {lbl}!"
-        if d.get("window") == "abjuration_ward":
-            return f"{d['who']} drains Arcane Ward ({d['ability']})."
         return f"{d['who']} uses {d['ability']} ({d['window']})."
     if kind == "ProneChanged":
         return f"{d['who']} drops prone." if d.get("prone") else f"{d['who']} stands up."
@@ -1688,6 +1686,7 @@ class Room:
                     measured_tempo_used=c.measured_tempo_used,
                     closing_charge_used=c.closing_charge_used,
                     circle_guard_used=(c.circle_guard_turn_used or c.circle_guard_opp_used),
+                    abj_free_esc_used=c.abj_free_esc_used,
                     main_thrown=c.main_thrown,
                     off_thrown=c.off_thrown,
                 )

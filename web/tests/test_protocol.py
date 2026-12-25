@@ -1137,7 +1137,7 @@ def test_v0_14_0_magic_protocol_roundtrips_hints_mental_blocks_and_events() -> N
     assert decode_answer(tc, encode_answer("turn", atk_b), rules) == atk_b
 
     # New v0.14.0 Wizard T1-T2 hints: pillar/teleport cells, echo flags, bind badge, OffTurn spell
-    from stamina_engine.agents.decisions import AbilityOption, AbilityRequest, OffTurnMove
+    from stamina_engine.agents.decisions import OffTurnMove
 
     tc_new = TurnCommand(
         who="W",
@@ -1167,14 +1167,38 @@ def test_v0_14_0_magic_protocol_roundtrips_hints_mental_blocks_and_events() -> N
     assert decode_answer(
         ot_req, {"action": "cast_spell", "spell": "flicker", "center": [2, 2]}, rules_14
     ) == CastSpell("flicker", center=(2, 2))
-    ab_req = AbilityRequest(
-        "W", obs, ("rx",), "abjuration_ward",
-        (AbilityOption("abjuration_ward:1", Quote((1,)), 0),),
-        {"target": "W", "attacker": "F", "damage": 10, "injury_before": 10,
-         "block_val": 6, "tax": 0, "avail_pips": 3},
+    abj_b = Build(
+        "abj",
+        20,
+        Attributes(INT=4, WIL=1),
+        (("main", Loadout(armor="none", weapon="dagger", grip="one")),),
+        cores=("wizard",),
+        abilities=("abjuration_specialist", "reactive_wards", "sustained_wards"),
+        spells=("arcane_shield", "mage_ward"),
     )
-    ab_hint = decision_hints(ab_req, rules_14)["abjuration_ward"]
-    assert ab_hint["options"][0]["prevented"] == 6
+    abj_prof = derive(abj_b, rules_14)
+    abj_view = CombatantView(
+        id="A",
+        team="A",
+        profile=abj_prof,
+        gear=abj_prof.main,
+        hp=abj_prof.hp_max,
+        max_stamina=abj_prof.stamina_max,
+        stamina=abj_prof.start_stamina,
+        stamina_exact=True,
+        status="active",
+        trackers=FRESH,
+        pos=(1, 2),
+    )
+    abj_c0 = combatant_card(abj_view, rules=rules_14, abj_free_esc_used=0)
+    abj_entry0 = next(a for a in abj_c0["ability_cards"] if a["id"] == "abjuration_specialist")
+    assert abj_entry0["status_note"] == "2/2 free esc" and abj_entry0["spent"] is False
+    abj_c1 = combatant_card(abj_view, rules=rules_14, abj_free_esc_used=1)
+    abj_entry1 = next(a for a in abj_c1["ability_cards"] if a["id"] == "abjuration_specialist")
+    assert abj_entry1["status_note"] == "1/2 free esc" and abj_entry1["spent"] is False
+    abj_c2 = combatant_card(abj_view, rules=rules_14, abj_free_esc_used=2)
+    abj_entry2 = next(a for a in abj_c2["ability_cards"] if a["id"] == "abjuration_specialist")
+    assert abj_entry2["status_note"] == "used" and abj_entry2["spent"] is True
 
     # SustainKeep & Unshaken round-trips
     sk_req = SustainKeepRequest("W", obs, ("end W",), (sus_mw,))

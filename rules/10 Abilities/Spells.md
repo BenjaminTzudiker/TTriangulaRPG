@@ -25,7 +25,7 @@ Spells follow the generalized combat procedures in [[Attack Procedure]], [[Range
 | [[#Flicker]] | Conjuration · Phase Steps (T1) | 1H | 1 action (2 base) | Self (up to 2 sq) | — | No OA (respects Holds); teleport up to 2 sq |
 | [[#Stone Pillar]] | Conjuration · Conjured Terrain (T1) | 1H | 1 action (3 base, Sustain 3) | Range 4, 1 sq | — | Blocks movement & full cover; 12 HP, Armor 2, no crits |
 | [[#Misty Step]] | Conjuration · Dimensional Step (T2) | 1H | 1 action (4 base) | Self (up to 4 sq) | — | No OA (respects Holds); teleport up to 4 sq; +0 esc once/turn |
-| [[#Arcane Shield]] | Abjuration · Reactive Wards (T1) | 1H | 1 action (Step-4 reaction; 2 base) | Self | — | `+2` Melee or Ranged Def vs. that attack |
+| [[#Arcane Shield]] | Abjuration · Reactive Wards (T1) | 1H | 1 action (Step-4 reaction; 2 base) | Self | — | `+2` Melee or Ranged Def vs. that attack (max once/attack) |
 | [[#Mage Ward]] | Abjuration · Sustained Wards (T1) | 1H | 1 action (1 base, Sustain 3) | Self | — | No OA; Physical Armor is at least 1 |
 | [[#Warding Shell]] | Abjuration · Aegis (T2) | 1H | 1 action (2 base, Sustain 3) | Range 4 (Self or ally) | — | `+1` Melee, Ranged, and Mental Def |
 | [[#Compel Step]] | Enchantment · Words of Command (T1) | 1H | 1 action (4 base) | Range 4 | Mental | `1d8 + 2 + STAT` → `1`: push 1 / `2–3`: push 2 / `4+`: OA step 1 |
@@ -116,10 +116,10 @@ Summon a solid 1-square stone pillar in an empty square you can see within Range
 
 *Abjuration ([[Abilities#Reactive Wards|Reactive Wards]], Tier 1) · **1H** · **1 action (Step-4 reaction)** · **2 base** · **Self** · **No OA***
 
-When you are targeted by a melee or ranged attack, after damage is rolled and before you declare blocks, gain **+2 Defense** (Melee or Ranged) against that attack.
+When you are targeted by a melee or ranged attack, after damage is rolled and before you declare blocks, gain **+2 Defense** (Melee or Ranged) against that attack (**at most once per attack**).
 
 > [!note] Intent
-> Gives unarmored Wizards a reactive Step-4 survival answer against heavy bursts (paralleling Rogue's [[Abilities#Slip Away|Slip Away]]) with zero pre-combat pre-buffing: paying `2` stamina + `+1` carried escalation is strong against a `12+` damage burst and unprofitable against a light poke.
+> Gives unarmored Wizards a reactive Step-4 survival answer against heavy bursts (paralleling Rogue's [[Abilities#Slip Away|Slip Away]]) with zero pre-combat pre-buffing: paying `2` stamina + `+1` carried escalation is strong against a `12+` damage burst and unprofitable against a light poke. Limiting it to once per attack prevents stacking multiple casts to push Defense past intended bounds.
 
 ### Mage Ward
 
@@ -130,7 +130,7 @@ When you are targeted by a melee or ranged attack, after damage is rolled and be
 While sustained, your physical **Armor is at least 1** (does not stack with worn armor; applies to Melee and Ranged attacks as usual).
 
 > [!note] Intent
-> Iconic unarmored-caster ward that grants `0`-HP grazing blocks without letting heavy-armor multiclasses stack to `Armor 4`, and prevents free pre-combat pre-buffing by requiring `3` held stamina (at risk of breaking if holds shatter or draining via [[Abilities#Abjuration Specialist|Abjuration Specialist]]).
+> Iconic unarmored-caster ward that grants `0`-HP grazing blocks without letting heavy-armor multiclasses stack to `Armor 4`, and prevents free pre-combat pre-buffing by requiring `3` held stamina (at risk of breaking if holds shatter).
 >
 > **Open:** Kept **`Self` only** for now rather than `Self or adjacent`, because granting `Armor 1` (without worn-armor tags) to an unarmored Monk alongside `1`-held-stamina [[Core Abilities#Poised Guard|Poised Guard]] would meaningfully shift Monk's balance. Subject to change after playtesting.
 
@@ -196,7 +196,7 @@ Roll **2d6 + 2 + STAT** mental force (odd [[Cunning]] widens critical range). Th
 - Moving beyond `Range 4 + odd Will` or out of line of sight after `Bind` is applied **does not end the spell** (`Range 4 + odd Will` and line of sight are required only when casting).
 - At the **start of each of your turns**, `Bind` on each target you are binding drops by **`3`** (minimum `0`). If you **end your turn (at Step 2, before recovery)** with a target's `Bind` at **`0`**, `Bind Person` on that target ends (returning its `Sustain 3` and any freed multi-sustain surcharge directly to ready stamina).
 - While you are already sustaining `Bind Person` on a target, casting `Bind Person` on that same target again adds the new unblocked total to its current `Bind` (maximum `12`) and **reuses that spell's existing `Sustain 3` hold** instead of requiring a second Sustain.
-- If your `Bind Person` sustain ends mid-round for any reason (holds broken, drained to `0` by [[Abilities#Abjuration Specialist|Abjuration Specialist]], replaced, or going down), `Bind` from it immediately clears to `0`.
+- If your `Bind Person` sustain ends mid-round for any reason (holds broken, replaced, or going down), `Bind` from it immediately clears to `0`.
 
 > [!note] Intent
 > First exploratory progressive, stamina-resistible control spell answering [[Conditions and Control Effects]]: instead of a binary 5e *Hold Person* save, paralyzing someone takes a sustained back-and-forth (usually two casts) or overwhelming a drained target. Adding `+odd Will` to range gives Will a thematic tether rider without shrinking baseline `Range 4` at `Will 0`. Reusing the existing `Sustain 3` when recasting avoids punishing double-sustain bookkeeping during the caster's turn.

@@ -66,6 +66,7 @@ def _view(
         sustain_surcharge=c.sustain_surcharge if c.sustained else 0,
         bind_score=c.bind_score,
         bind_caster=c.bind.caster_id if c.bind is not None else None,
+        abj_free_esc_used=c.abj_free_esc_used if own else 0,
     )
 
 

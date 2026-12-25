@@ -50,21 +50,20 @@ const ABILITY_NOTES = {
   armored_casting: "reduce armor spellcasting tax by 1 per action",
   frontline_casting: "reduce armor spellcasting tax by 1 per action (stacks)",
   evocation_specialist: "Keystone: +INT RD & crit immunity vs your AoE spells for chosen creatures",
-  abjuration_specialist: "Keystone: Elastic Arcane Ward — drain held Sustain pips for 2+even INT blocks within INT sq",
+  abjuration_specialist: "Keystone: first odd INT Abjuration spell actions per escalation cycle do not increase escalation",
   conjuration_specialist: "Keystone: cast Conjuration spells during dash phases (2 + INT cap; req. T1 Conjuration)",
   enchantment_specialist: "Keystone: Phantasmal Echo (+2 stam at INT 1+ to echo single-target Enchantment within INT sq)",
-  abjuration_ward: "drain held Sustain pips to reduce incoming damage by 2 + even INT per block",
   phase_steps: "Conjuration T1: Flicker (1 act, 2 base, teleport up to 2 sq)",
   conjured_terrain: "Conjuration T1: Stone Pillar (1 act, 3 base, Sustain 3, 12 HP / Armor 2)",
   dimensional_step: "Conjuration T2: Misty Step (1 act, 4 base, teleport up to 4 sq, +0 esc once/turn)",
-  reactive_wards: "Abjuration T1: Arcane Shield (Step-4 reaction, +2 MD/RD, Self)",
+  reactive_wards: "Abjuration T1: Arcane Shield (Step-4 reaction, +2 MD/RD, Self, max once/attack)",
   sustained_wards: "Abjuration T1: Mage Ward (1 act, 1 base, Sustain 3, Armor >= 1, Self)",
   phantasms: "Enchantment T1: Rebuke (1 act, 2 base, Mental 1/2-3/4+)",
   bindings: "Enchantment T2: Bind Person (2 act, 3 base/act, Sustain 3, progressive Bind 1-12)",
   iron_mind: "+1 Mental Armor (WIL 3)",
   clear_mind: "+1 Mental Armor (INT 3)",
   guarded_mind: "+1 Mental Armor (CUN 3)",
-  arcane_shield: "+2 MD/RD vs this attack",
+  arcane_shield: "+2 MD/RD vs this attack (max once/attack)",
   spellbreak: "+2 Def to all targets (Range 6)",
   last_stand: "stay active down to −WIL + 1 HP (if Max Stamina > 0)",
   unbroken: "stay active down to −WIL + 1 HP (if Max Stamina > 0)",
@@ -3122,8 +3121,6 @@ function _renderAbilityDeck(deck, req, f, hints, actions) {
       ? `Arcane Shield · ${req.who} shielding ${fMap.target || req.who} (+2 ${fMap.use_melee ? "MD" : "RD"} vs ${fMap.damage ?? "?"} dmg)`
       : f.window === "spellbreak"
       ? `Spellbreak · ${req.who} countering ${fMap.caster || "caster"}'s ${hints?.spell_name || abilLabel(fMap.spell || "spell")} (+2 Def to ${fMap.target_count ?? "?"})`
-      : f.window === "abjuration_ward"
-      ? `Arcane Ward · ${req.who} protecting ${fMap.target || req.who} (${fMap.injury_before ?? "?"} injury, ${fMap.avail_pips ?? 0} held pips, ${fMap.block_val ?? 0} blk)`
       : isStayUp
       ? `${abilLabel(f.options?.[0]?.name || "last_stand")} · ${req.who} at ${fMap.hp ?? "?"} HP (Max Stam ${fMap.max_stamina ?? "?"}, down at ${fMap.threshold ?? "?"} HP)`
       : `Ability Window (${f.window}) · ${req.who}`;

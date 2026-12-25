@@ -353,7 +353,10 @@ _COMBAT_SPELLS: tuple[CombatSpellDef, ...] = (
         range_value=0,
         defense="none",
         provokes_oa=False,
-        summary="Step-4 reaction (1 act, 2 base), 1H, Self: +2 Melee or Ranged Def vs that attack.",
+        summary=(
+            "Step-4 reaction (1 act, 2 base), 1H, Self: +2 Melee or Ranged Def vs that attack "
+            "(max once/attack)."
+        ),
     ),
     CombatSpellDef(
         id="mage_ward",

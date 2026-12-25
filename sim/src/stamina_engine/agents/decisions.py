@@ -43,7 +43,7 @@ class SustainedView:
     stat_value: int = 0
     barrier_id: str | None = None
     suppressed: bool = False
-    held: int = -1  # Remaining held Sustain pips (< sustain_cost after Elastic Ward drain)
+    held: int = -1  # Held Sustain stamina (equals sustain_cost)
 
     def __post_init__(self) -> None:
         if self.held < 0:
@@ -92,6 +92,7 @@ class CombatantView:
     sustain_surcharge: int = 0
     bind_score: int = 0
     bind_caster: str | None = None
+    abj_free_esc_used: int = 0
 
 
 @dataclass(frozen=True)

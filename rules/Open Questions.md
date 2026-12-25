@@ -66,7 +66,6 @@ next: "[[Not in This Version]]"
   - **Object / barrier durability and targeting:** [[Spells#Stone Pillar|Stone Pillar]] (`12 HP, Armor 2`) and shelved `Force Wall` (`24 HP, Armor 3`) make destructible magical barriers immune to critical hits; still open whether damage spells can target barriers alongside weapon attacks and how general object durability should work.
   - **Progressive control tracks ([[Spells#Bind Person|Bind Person]]):** watch whether permanent paralysis lockdowns on `0`-stamina targets feel tense or frustrating, and whether `−3` decay / `Bind 1–4 / 5–9 / 10–12` thresholds need tuning after playtesting.
   - **[[Spells#Mage Ward|Mage Ward]] targeting (`Self` vs. `Self or adjacent`):** kept `Self`-only for now because granting `Armor 1` (without worn-armor tags) to an unarmored Monk alongside `1`-held-stamina [[Core Abilities#Poised Guard|Poised Guard]] would meaningfully shift Monk's balance.
-  - **[[Abilities#Abjuration Specialist|Abjuration Specialist]] elastic ward pacing:** watch whether draining Sustain pips down to `1` and refilling at end of turn is too forgiving or too punishing in group fights.
   - **`Unshaken` vs. indivisible Sustain costs:** keeping sustained spells whole inside `Unshaken`'s `Will` held-stamina budget prevents `Unshaken` from preserving Sustain `4+` spells (or multiple sustained spells with multi-sustain surcharge) until higher `Will`.
 
 **GM material**

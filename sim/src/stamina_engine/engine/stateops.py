@@ -406,6 +406,7 @@ class StateOps:
     def end_turn(self, c: CombatantState) -> None:
         if self.rules.off_turn.unified():
             c.trackers = Trackers(0, 0, c.trackers.strain)
+        c.abj_free_esc_used = 0
         c.opportunist_used = False
         c.opportunist_spent = 0
         c.sand_in_the_eyes_hit = False
@@ -592,63 +593,6 @@ class StateOps:
             c.stamina,
         )
 
-    def drain_sustain_for_ward(
-        self, c: CombatantState, pips_cost: int, *, protect_target: str
-    ) -> tuple[str, ...]:
-        """Abjuration Specialist (Elastic Arcane Ward): drain `pips_cost` held Sustain pips
-        from `c.sustained` (never draining multi-sustain surcharge). Keeps spells >= 1 pip first
-        and saves `mage_ward` on `protect_target` for last. Ends any spell drained to 0 pips
-        immediately into returning stamina (releasing freed multi-sustain surcharge). Returns IDs
-        of ended sustains."""
-        if pips_cost <= 0:
-            return ()
-        total_avail = sum(s.held for s in c.sustained)
-        if pips_cost > total_avail:
-            raise Unaffordable(f"{c.id}: elastic ward needs {pips_cost} pips, has {total_avail}")
-        remaining = pips_cost
-        # Pass 1: drain spare pips (leaving >= 1 pip on every spell), highest held first.
-        def _sort_key(s: SustainedSpell) -> tuple[int, int]:
-            keep_last = 1 if (s.spell_id == "mage_ward" and protect_target in s.targets) else 0
-            return (keep_last, -s.held)
-
-        for s in sorted(c.sustained, key=_sort_key):
-            if remaining <= 0:
-                break
-            spare = max(0, s.held - 1)
-            take = min(remaining, spare)
-            if take > 0:
-                s.held -= take
-                remaining -= take
-        # Pass 2: if still short, drain final pips (ending those spells immediately!).
-        ended: list[str] = []
-        if remaining > 0:
-            for s in sorted(list(c.sustained), key=_sort_key):
-                if remaining <= 0:
-                    break
-                take = min(remaining, s.held)
-                if take > 0:
-                    s.held -= take
-                    remaining -= take
-                if s.held <= 0:
-                    self.end_sustain(c, s.id, "ward_drained", to_ready=False)
-                    ended.append(s.id)
-        self._bump()
-        return tuple(ended)
-
-    def refill_sustain(self, c: CombatantState, sustain_id: str) -> None:
-        """Step 2 of end-of-turn: top up a partially drained sustained spell from ready stamina."""
-        entry = next((s for s in c.sustained if s.id == sustain_id), None)
-        if entry is None:
-            return
-        needed = max(0, entry.sustain_cost - entry.held)
-        if needed <= 0:
-            return
-        if needed > c.stamina:
-            raise Unaffordable(f"{c.id}: refill {entry.spell_id} costs {needed}, has {c.stamina}")
-        c.stamina -= needed
-        entry.held = entry.sustain_cost
-        self._bump()
-
     def teleport_to(self, c: CombatantState, dest: Cell) -> None:
         """Teleport (Flicker, Misty Step): move directly to an empty visible square without
         crossing intervening squares or spending Movement."""
@@ -677,6 +621,12 @@ class StateOps:
         """Conjuration Specialist: mark the once-between-turns dash-phase cast used."""
         if not c.conjuration_opp_used:
             c.conjuration_opp_used = True
+            self._bump()
+
+    def mark_abj_free_esc(self, c: CombatantState, actions: int) -> None:
+        """Abjuration Specialist: record waived escalation on Abjuration spell actions."""
+        if actions > 0:
+            c.abj_free_esc_used += actions
             self._bump()
 
     def apply_bind(

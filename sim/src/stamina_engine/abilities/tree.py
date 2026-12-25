@@ -1350,16 +1350,17 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         any_prereqs=("reactive_wards", "sustained_wards"),
         keystone=True,
         summary=(
-            "Keystone: drain held Sustain pips (1, 2, 3... + armor/shield) for 2 + even INT "
-            "ward blocks."
+            "Keystone: your first odd INT Abjuration spell actions per escalation cycle "
+            "do not increase escalation."
         ),
         details=(
             "Prerequisite: Reactive Wards or Sustained Wards. Keystone (exemptible by odd INT).",
-            "When you or a visible ally within INT squares would lose HP on a Melee or Ranged "
-            "attack, drain held Sustain pips (1, 2, 3... + spell armor tax + 2 shield per block) "
-            "for ward blocks preventing 2 + even INT damage each.",
-            "Spells stay active down to 1 pip; draining to 0 ends them before Resolve. Refill "
-            "partially-drained kept spells at Step 2 of end of turn or drop them.",
+            "Since your last turn ended (or since the fight began, before your first turn), your "
+            "first odd Intelligence (0 / 1 / 2 / 3 at INT 0 / 1-2 / 3-4 / 5-6) Abjuration spell "
+            "actions do not increase your escalation (resets when your turn ends).",
+            "Each waived action still pays your current escalation and any armor casting "
+            "surcharge as usual; works both on your turn and on reactive off-turn Abjuration "
+            "spells (such as Arcane Shield).",
         ),
         school="abjuration",
         added_in="v0_14_0",

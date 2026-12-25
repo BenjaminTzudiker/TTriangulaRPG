@@ -104,6 +104,20 @@ def _marginal_sustain_surcharge(b: Battle, caster: CombatantState) -> int:
     return max(0, new_sur - caster.sustain_surcharge)
 
 
+def _abj_free_esc_remaining(caster: CombatantState) -> int:
+    """Abjuration Specialist (Packet 0.14.0): remaining non-escalating Abjuration spell
+    actions since your last turn ended (or start of fight); resets at end of your turn."""
+    if "abjuration_specialist" not in caster.profile.abilities:
+        return 0
+    return max(0, odd_count(caster.gear.attributes.INT) - caster.abj_free_esc_used)
+
+
+def _abj_waived(caster: CombatantState, sp: CombatSpellDef, total_actions: int) -> int:
+    if sp.school != "abjuration":
+        return 0
+    return min(total_actions, _abj_free_esc_remaining(caster))
+
+
 def _spell_quote(
     b: Battle,
     caster: CombatantState,
@@ -115,8 +129,10 @@ def _spell_quote(
     on_turn: bool = True,
 ) -> Quote | None:
     actions = steps if sp.variable_steps else sp.actions
+    eff_aims = aims if sp.uses_aim else 0
     sust = sp.sustain if sustain is None else sustain
     adv = not (on_turn and sp.free_escalation_once_turn and not caster.misty_step_free_used)
+    waived = 0 if not adv else _abj_waived(caster, sp, actions + eff_aims)
     try:
         return b.pricing.spell_cast(
             actions,
@@ -127,7 +143,8 @@ def _spell_quote(
             armor_spell_tax=caster.gear.spell_armor_tax,
             sustain=sust,
             advance_escalation=adv,
-            aims=aims if sp.uses_aim else 0,
+            waived_escalation=waived,
+            aims=eff_aims,
         )
     except Unaffordable:
         return None
@@ -280,6 +297,7 @@ def spell_options(
         )
         if quote is None:
             continue
+        abj_rem = _abj_free_esc_remaining(caster) if sp.school == "abjuration" else 0
         max_steps = (
             b.pricing.max_spell_steps(
                 sp.base_per_action,
@@ -287,6 +305,7 @@ def spell_options(
                 caster.trackers,
                 armor_shortfall=caster.gear.armor_action_extra + caster.bind_action_extra,
                 armor_spell_tax=caster.gear.spell_armor_tax,
+                waived_escalation=abj_rem,
             )
             if sp.variable_steps
             else sp.actions
@@ -302,6 +321,7 @@ def spell_options(
                     armor_shortfall=caster.gear.armor_action_extra + caster.bind_action_extra,
                     armor_spell_tax=caster.gear.spell_armor_tax,
                     sustain=base_sust,
+                    waived_escalation=abj_rem,
                 ),
             )
             if sp.uses_aim
@@ -721,7 +741,10 @@ def offer_arcane_shield(
         )
         ans = b.broker.ability(req)
         if isinstance(ans, UseAbility):
+            waived = _abj_waived(caster, sp, sp.actions)
             b.ops.spend(caster, quote, "spell")
+            if waived > 0:
+                b.ops.mark_abj_free_esc(caster, waived)
             b.ops.emit(SpellDeclared(caster.id, "arcane_shield", (target.id,), 1, quote.total, 0))
             b.ops.ability_used(caster, opt_name, "arcane_shield", 0)
             return 2
@@ -825,7 +848,10 @@ def offer_spellbreak(
         )
         ans = b.broker.ability(req)
         if isinstance(ans, UseAbility):
+            waived = _abj_waived(reactor, sp, sp.actions)
             b.ops.spend(reactor, quote, "spell")
+            if waived > 0:
+                b.ops.mark_abj_free_esc(reactor, waived)
             b.ops.emit(SpellDeclared(reactor.id, "spellbreak", targets, 1, quote.total, 0))
             b.ops.ability_used(reactor, "spellbreak", "spellbreak", 0)
             return 2
@@ -1524,6 +1550,7 @@ def cast_spell(
                 b.ops.emit(SpellCancelled(caster.id, sp.id, "unaffordable after point-blank OA"))
                 return
         # Step 2: Pay spent stamina (+ optional Phantasmal Echo +2; Sustain checked against ready).
+        waived = 0 if not adv else _abj_waived(caster, sp, steps + aims)
         quote = b.pricing.spell_cast(
             steps,
             sp.base_per_action,
@@ -1533,9 +1560,12 @@ def cast_spell(
             armor_spell_tax=caster.gear.spell_armor_tax,
             sustain=total_sustain + echo_cost,
             advance_escalation=adv,
+            waived_escalation=waived,
             aims=aims,
         )
         b.ops.spend(caster, quote, "spell")
+        if waived > 0:
+            b.ops.mark_abj_free_esc(caster, waived)
         if echo_cost > 0:
             b.ops.spend(caster, Quote((echo_cost,), Track.NONE), "phantasmal_echo")
         if on_turn and sp.free_escalation_once_turn and not caster.misty_step_free_used:

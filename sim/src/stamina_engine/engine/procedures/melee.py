@@ -10,8 +10,6 @@ from stamina_engine.abilities import framework as abilities
 from stamina_engine.abilities.candidates_tree import effective_hold_on
 from stamina_engine.abilities.tree import heavy_impact_min_steps
 from stamina_engine.agents.decisions import (
-    AbilityOption,
-    AbilityRequest,
     BlocksRequest,
     CommitChoice,
     Commitment,
@@ -23,7 +21,6 @@ from stamina_engine.agents.decisions import (
     SustainedView,
     SweepArc,
     UnshakenRequest,
-    UseAbility,
 )
 from stamina_engine.engine.arena import bodies
 from stamina_engine.engine.battle import Battle
@@ -1287,102 +1284,6 @@ def declare_blocks(
     return blocks
 
 
-def _offer_abjuration_ward(
-    b: Battle,
-    attacker: CombatantState,
-    target: CombatantState,
-    attack: AttackRoll,
-    blocks: Blocks,
-    defense: int,
-    armor: int,
-    limit: int | None,
-) -> int:
-    """Abjuration Specialist (Elastic Arcane Ward, Packet 0.14.0): when you or a visible ally
-    within INT squares would lose HP from a Melee or Ranged attack while you sustain at least
-    one spell, drain held Sustain pips (1, 2, 3... + spell armor tax + 2 shield per block) to
-    prevent `2 + even INT` damage per ward block. Any spell drained to 0 pips ends BEFORE Step 6
-    (Resolve)."""
-    if not b.rules.resources.allows_spells() or b.outcome is not None or not target.active:
-        return 0
-    pre = resolve(attack.total, attack.crit_dice, defense, armor, blocks, b.rules, limit)
-    if pre.injury <= 0:
-        return 0
-    from stamina_engine.grid.los import can_see
-
-    barriers = b.state.barrier_cells()
-    order = b.state.order or tuple(c.id for c in b.state.combatants)
-    total_reduction = 0
-    for cid in order:
-        caster = b.state.get(cid)
-        if (
-            not caster.active
-            or caster.team != target.team
-            or "abjuration_specialist" not in caster.profile.abilities
-            or not caster.sustained
-        ):
-            continue
-        if (
-            caster.id != target.id
-            and b.field is not None
-            and (
-                caster.pos is None
-                or target.pos is None
-                or distance(caster.pos, target.pos, b.rules.grid) > caster.gear.attributes.INT
-                or not can_see(b.field, b.rules.grid, caster.pos, target.pos, barriers=barriers)
-            )
-        ):
-            continue
-        avail_pips = sum(s.held for s in caster.sustained)
-        if avail_pips <= 0:
-            continue
-        int_val = caster.gear.attributes.INT
-        block_val = 2 + 2 * (int_val // 2)
-        tax = caster.gear.spell_armor_tax + (2 if caster.gear.shield is not None else 0)
-        rem_through = max(0, pre.through_blocks + pre.leaked - total_reduction)
-        if rem_through <= 0:
-            break
-        opts: list[AbilityOption] = []
-        costs: dict[int, int] = {}
-        n = 1
-        cum = 0
-        while True:
-            cum += n + tax
-            if cum > avail_pips:
-                break
-            opts.append(AbilityOption(f"abjuration_ward:{n}", Quote((cum,)), 0))
-            costs[n] = cum
-            if n * block_val >= rem_through:
-                break
-            n += 1
-        if not opts:
-            continue
-        req = AbilityRequest(
-            caster.id,
-            b.observe(caster.id),
-            b.context.path(),
-            "abjuration_ward",
-            tuple(opts),
-            {
-                "attacker": attacker.id,
-                "target": target.id,
-                "damage": attack.total,
-                "injury_before": pre.injury,
-                "block_val": block_val,
-                "tax": tax,
-                "avail_pips": avail_pips,
-            },
-        )
-        ans = b.broker.ability(req)
-        if isinstance(ans, UseAbility) and ans.name.startswith("abjuration_ward:"):
-            chosen_n = int(ans.name.split(":", 1)[1])
-            pips = costs[chosen_n]
-            b.ops.drain_sustain_for_ward(caster, pips, protect_target=target.id)
-            b.ops.ability_used(caster, ans.name, "abjuration_ward", 0)
-            total_reduction += chosen_n * block_val
-            break
-    return total_reduction
-
-
 def armor_and_crits(
     b: Battle,
     attacker: CombatantState,
@@ -1392,14 +1293,10 @@ def armor_and_crits(
     defense: int | None = None,
     pierce: int = 0,
 ) -> Outcome:
-    """Steps 6-8: optional Elastic Arcane Ward drain (Abjuration Specialist), armor (including
-    Mage Ward, less 1 per critical die, less pierce), a shot's aim limit, then the crit effect."""
+    """Steps 6-8: armor (including Mage Ward, less 1 per critical die, less pierce), a shot's
+    aim limit, then the crit effect."""
     gear = target.gear
     defense = gear.melee_defense if defense is None else defense
-    pre_armor = max(0, effective_armor(b.state, target) - pierce)
-    ward_red = _offer_abjuration_ward(
-        b, attacker, target, attack, blocks, defense, pre_armor, attack.limit
-    )
     armor = max(0, effective_armor(b.state, target) - pierce)
     outcome = resolve(
         attack.total,
@@ -1409,7 +1306,6 @@ def armor_and_crits(
         blocks,
         b.rules,
         attack.limit,
-        ward_reduction=ward_red,
     )
     b.ops.emit(
         AttackResolved(

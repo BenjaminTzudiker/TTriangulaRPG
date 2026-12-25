@@ -1810,57 +1810,185 @@ def test_flicker_misty_step_and_stone_pillar() -> None:
     assert decls[1].cost == 2
 
 
-def test_abjuration_specialist_elastic_ward_and_enchantment_bind_echo() -> None:
-    """Elastic Arcane Ward drains held Sustain pips (1+ stays active, 0 ends before Resolve)
-    and Enchantment Specialist echoes Bind Person (+2 stamina, single roll, twin sustains)
-    with progressive Slowed/Restrained/Paralyzed tiers and EOT 0 expiry."""
+def test_abjuration_specialist_escalation_waiver_and_enchantment_bind_echo() -> None:
+    """Abjuration Specialist waives escalation on the first odd INT Abjuration spell actions
+    per escalation cycle (resetting at end of turn alongside escalation), Arcane Shield applies
+    at most once per attack, and Enchantment Specialist echoes Bind Person (+2 stamina, single
+    roll, twin sustains) with progressive Slowed/Restrained/Paralyzed tiers and EOT 0 expiry."""
     from stamina_engine.core.dice import ScriptedDice
     from stamina_engine.engine.events import MentalRolled, RecoverySkipped
     from stamina_engine.engine.timeline import take_turn
+    from stamina_engine.rules.pricing import Pricing, Trackers
 
-    # 1) Elastic Arcane Ward: Abjurer with Mage Ward (3 held pips) absorbs damage, keeping spell
-    # active while >=1 pip remains.
-    abj_p = _profile(
-        "abj",
+    # 1a) Pricing.spell_cast waived_escalation arithmetic (1-action, multi-action, armor tax).
+    pr = Pricing(RULES)
+    t1 = Trackers(actions_this_turn=1)
+    q_no_waive = pr.spell_cast(2, 3, t1)
+    assert q_no_waive.parts == (4, 5) and q_no_waive.advances == 2
+    q_one_of_one = pr.spell_cast(1, 2, t1, armor_spell_tax=1, waived_escalation=1)
+    assert q_one_of_one.parts == (4,) and q_one_of_one.advances == 0
+    q_one_of_two = pr.spell_cast(2, 3, t1, waived_escalation=1)
+    assert q_one_of_two.parts == (4, 4) and q_one_of_two.advances == 1
+    q_two_of_two = pr.spell_cast(2, 3, t1, waived_escalation=2)
+    assert q_two_of_two.parts == (4, 4) and q_two_of_two.advances == 0
+
+    # 1b) INT 0 Abjuration Specialist waives 0 actions: Mage Ward escalates 0 -> 1.
+    abj0_p = _profile(
+        "abj0",
         level=20,
-        attrs=Attributes(INT=4, STR=2),
+        attrs=Attributes(INT=0, STR=2),
         cores=("wizard",),
-        abilities=("abjuration_specialist", "sustained_wards"),
-        spells=("mage_ward",),
+        abilities=("abjuration_specialist", "sustained_wards", "basic_blasts"),
+        spells=("mage_ward", "fire_bolt"),
         rules=RULES,
     )
-    atk_p = _profile(
-        "atk",
+    foe_p = _profile(
+        "foe",
         level=20,
         attrs=Attributes(STR=3),
         cores=("fighter",),
         loadout=Loadout(weapon="longsword", grip="one", armor="none"),
         rules=RULES,
     )
-    abj_a = ListedAgent(
-        turns=[EndTurn()],
-        block_answers=[Blocks(0, 0)],
-        uses=[UseAbility("abjuration_ward:1")],
-    )
-    atk_a = ListedAgent(turns=[Attack("AB"), EndTurn()], commit=[1])
-    res_ward = _run_battle(
-        [
-            Entrant("AB", "A", abj_p, abj_a, pos=(5, 4), precast_spells=("mage_ward",)),
-            Entrant("AT", "B", atk_p, atk_a, pos=(6, 4)),
+    abj0_a = ListedAgent(
+        turns=[
+            CastSpell("mage_ward", targets=("AB",)),
+            CastSpell("fire_bolt", targets=("AT",)),
+            EndTurn(),
         ],
-        round_cap=1,
+        sustain_keeps=[SustainKeep()],
+    )
+    b0 = Battle(
+        RULES,
+        [
+            Entrant("AB", "A", abj0_p, abj0_a, pos=(2, 4)),
+            Entrant("AT", "B", foe_p, ListedAgent(turns=[EndTurn()]), pos=(4, 4)),
+        ],
+        Streams(7),
         seed=7,
+        field=OPEN_MAP,
+    )
+    b0.ops.place(b0.state.get("AB"), (2, 4))
+    b0.ops.place(b0.state.get("AT"), (4, 4))
+    b0.state.order = ("AB", "AT")
+    take_turn(b0, b0.state.get("AB"))
+    d0 = [e for e in b0.log if isinstance(e, SpellDeclared)]
+    assert [e.spell for e in d0] == ["mage_ward", "fire_bolt"]
+    assert d0[0].cost == 1
+    assert d0[1].cost == 5  # esc 1: (1+1) + (1+2) = 5 (no waiver at INT 0)
+
+    # 1c) INT 2 (odd=1) Abjuration Specialist: off-turn Arcane Shield is waived (esc stays 0,
+    # applied at most once on that attack), on-turn Mage Ward then escalates 0 -> 1, Fire Bolt
+    # pays esc 1 (5 stam); at end of turn abj_free_esc_used resets to 0 so Round 2 Warding
+    # Shell is waived again and Fire Bolt pays esc 0 (3 stam)!
+    abj2_p = _profile(
+        "abj2",
+        level=20,
+        attrs=Attributes(INT=2, STR=2),
+        cores=("wizard",),
+        abilities=(
+            "abjuration_specialist",
+            "reactive_wards",
+            "sustained_wards",
+            "basic_blasts",
+            "wizard_tier2_unlock",
+            "aegis",
+        ),
+        spells=("arcane_shield", "mage_ward", "warding_shell", "fire_bolt"),
         rules=RULES,
     )
-    from stamina_engine.engine.events import AbilityUsed
+    abj2_a = ListedAgent(
+        turns=[
+            CastSpell("mage_ward", targets=("AB",)),
+            CastSpell("fire_bolt", targets=("AT",)),
+            EndTurn(),
+            CastSpell("warding_shell", targets=("AB",)),
+            CastSpell("fire_bolt", targets=("AT",)),
+            EndTurn(),
+        ],
+        block_answers=[Blocks(2, 0), Blocks(2, 0)],
+        uses=[UseAbility("arcane_shield"), UseAbility("arcane_shield")],
+        sustain_keeps=[SustainKeep(), SustainKeep()],
+    )
+    atk_a = ListedAgent(turns=[Attack("AB"), EndTurn(), EndTurn()], commit=[1])
+    b2 = Battle(
+        RULES,
+        [
+            Entrant("AT", "B", foe_p, atk_a, pos=(5, 4)),
+            Entrant("AB", "A", abj2_p, abj2_a, pos=(6, 4)),
+        ],
+        Streams(7),
+        seed=7,
+        field=OPEN_MAP,
+    )
+    b2.ops.place(b2.state.get("AT"), (5, 4))
+    b2.ops.place(b2.state.get("AB"), (6, 4))
+    b2.state.order = ("AT", "AB")
+    take_turn(b2, b2.state.get("AT"))
+    ab2 = b2.state.get("AB")
+    # Arcane Shield triggered once (at most once/attack), waived escalation -> esc 0, used 1.
+    assert ab2.trackers.actions_this_turn == 0
+    assert ab2.abj_free_esc_used == 1
+    take_turn(b2, ab2)
+    # After turn ends, escalation and abj_free_esc_used both reset to 0.
+    assert ab2.trackers.actions_this_turn == 0
+    assert ab2.abj_free_esc_used == 0
+    take_turn(b2, b2.state.get("AT"))
+    take_turn(b2, ab2)
+    d2 = [e for e in b2.log if isinstance(e, SpellDeclared)]
+    assert [(e.spell, e.cost) for e in d2] == [
+        ("arcane_shield", 2),  # waived (1/1): esc stays 0
+        ("mage_ward", 1),      # not waived: esc 0 -> 1
+        ("fire_bolt", 5),      # esc 1 -> 3: (1+1) + (1+2) = 5
+        ("warding_shell", 2),  # fresh cycle (1/1 waived): esc stays 0
+        ("fire_bolt", 3),      # esc 0 -> 2: 1 + 2 = 3
+    ]
 
-    used = [e for e in res_ward.log if isinstance(e, AbilityUsed)]
-    assert len(used) == 1 and used[0].ability == "abjuration_ward:1"
-    atk_res = next(e for e in res_ward.log if isinstance(e, AttackResolved))
-    # 13 dmg + 1 crit - 6 ward block = 8 injury (ward reduced damage by 2 + even INT(4) = 6).
-    assert atk_res.injury == 8
-    ended = [e for e in res_ward.log if isinstance(e, SpellSustainEnded)]
-    assert ended and ended[0].reason != "abjuration_ward"
+    # 1d) INT 4 (odd=2) Abjuration Specialist waives both off-turn Arcane Shield and on-turn
+    # Mage Ward in the same cycle, so Fire Bolt still starts at escalation 0 (3 stam).
+    abj4_p = _profile(
+        "abj4",
+        level=20,
+        attrs=Attributes(INT=4, STR=2),
+        cores=("wizard",),
+        abilities=("abjuration_specialist", "reactive_wards", "sustained_wards", "basic_blasts"),
+        spells=("arcane_shield", "mage_ward", "fire_bolt"),
+        rules=RULES,
+    )
+    abj4_a = ListedAgent(
+        turns=[
+            CastSpell("mage_ward", targets=("AB",)),
+            CastSpell("fire_bolt", targets=("AT",)),
+            EndTurn(),
+        ],
+        block_answers=[Blocks(2, 0)],
+        uses=[UseAbility("arcane_shield")],
+        sustain_keeps=[SustainKeep()],
+    )
+    b4 = Battle(
+        RULES,
+        [
+            Entrant(
+                "AT", "B", foe_p, ListedAgent(turns=[Attack("AB"), EndTurn()], commit=[1]),
+                pos=(5, 4),
+            ),
+            Entrant("AB", "A", abj4_p, abj4_a, pos=(6, 4)),
+        ],
+        Streams(7),
+        seed=7,
+        field=OPEN_MAP,
+    )
+    b4.ops.place(b4.state.get("AT"), (5, 4))
+    b4.ops.place(b4.state.get("AB"), (6, 4))
+    b4.state.order = ("AT", "AB")
+    take_turn(b4, b4.state.get("AT"))
+    take_turn(b4, b4.state.get("AB"))
+    d4 = [e for e in b4.log if isinstance(e, SpellDeclared)]
+    assert [(e.spell, e.cost) for e in d4] == [
+        ("arcane_shield", 2),  # waived (1/2)
+        ("mage_ward", 1),      # waived (2/2)
+        ("fire_bolt", 3),      # esc still 0 -> 1 + 2 = 3!
+    ]
 
     # 2) Bind Person Range 4 + odd WIL(3)=2 -> Range 6, echoed onto 2nd target at INT(2).
     enc_p = _profile(

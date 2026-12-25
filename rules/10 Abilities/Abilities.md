@@ -817,20 +817,19 @@ Once between each of your turns—including in the **opening dash phase** before
 
 ## Abjuration Specialist
 
-*Status: Exploratory (Elastic Arcane Ward rework); Numbers placeholder (2 + even Intelligence per ward block; 1, 2, 3… + armor/shield pip cost)*
+*Status: Exploratory (odd-Intelligence escalation waiver); Numbers placeholder (odd Intelligence actions per escalation cycle)*
 
 **Where:** Wizard Tier 1 (**[[Class Trees|Keystone]]**). **Prerequisite:** any Tier 1 Abjuration category ([[#Reactive Wards]] or [[#Sustained Wards]]).
 
-When you—or a visible ally within **your [[Intelligence]] in squares** (`Self` only at `Intelligence 0`)—would lose HP from damage past blocks on a **Melee or Ranged attack** while you are sustaining at least one spell, you may drain held **Sustain pips** from your active sustained spells (not the multi-sustain surcharge) to add non-escalating **ward blocks**:
-- Each ward block prevents **`2 + even Intelligence`** damage (`2` at `INT 0–1`, `3` at `INT 2–3`, `4` at `INT 4–5`, `5` at `INT 6`).
-- On that attack, ward blocks cost **`1, 2, 3…` held Sustain pips** (resetting each attack), **plus** your spellcasting **armor surcharge** (`+1` light, `+2` medium, `+3` heavy; reduced by `1` with [[#Armored Casting]]) **and `+2` while wielding a shield** on each ward block (paralleling [[Core Abilities#Poised Guard|Poised Guard]]'s armor/shield gradient).
-- A drained sustained spell stays active as long as at least **`1` pip** of its own Sustain remains. Draining a spell's **last (`0`th) pip** immediately ends that spell **before Step 6 (Resolve)**, releasing any freed multi-sustain surcharge into returning stamina.
-- At **Step 2 of the end of your turn** (before recovery), each partially-drained sustained spell you keep must be **refilled back to its full Sustain** from your ready stamina, or it ends (returning its remaining pips and freed surcharge to ready stamina).
+Since your last turn ended (or since the fight began, before your first turn), the first **odd [[Intelligence]]** (`0` at `INT 0`, `1` at `INT 1–2`, `2` at `INT 3–4`, `3` at `INT 5–6`) **Abjuration spell actions** you take do **not** increase your [[Actions and Escalation|escalation]].
+- This count resets when your turn ends, alongside your escalation.
+- Each waived Abjuration spell action still pays your current escalation and any [[Armor]] casting surcharge as usual—it simply leaves your escalation unchanged afterward (on a multi-action Abjuration spell, each waived action leaves escalation unchanged for the next action too).
+- Works both on your turn and on reactive off-turn Abjuration spells (such as [[Spells#Arcane Shield|Arcane Shield]]).
 
 > [!note] Intent
-> Gives Abjurers a distinctive "elastic ward" defense inspired by 5e's Abjuration ward while staying 100% native to held Sustain stamina: an Abjurer can spend a spell's spare pips down to `1` to soften blows on themselves or nearby allies, then choose whether to burn ready stamina refilling at turn end or let the spell lapse—and pays a steeper pip gradient in armor or with a shield.
+> Gives Abjurers a clean, zero-extra-prompt tempo advantage across both reactive and sustained wards: casting [[Spells#Arcane Shield|Arcane Shield]] off-turn no longer taxes your upcoming turn's first action, and re-casting [[Spells#Mage Ward|Mage Ward]] or [[Spells#Warding Shell|Warding Shell]] mid-fight after holds break doesn't inflate your turn's escalation—scaling naturally with odd [[Intelligence]] (`1 / 2 / 3` waived actions per escalation cycle) without adding post-roll calculations, off-turn ally prompts, or turning Sustain into a free defense pool.
 >
-> **Open:** Whether ward pips are too forgiving or too punishing in sustained group fights, and whether Tier 1 or Tier 2 is the right slot.
+> **Open:** Watch whether `1 / 2 / 3` non-escalating Abjuration actions per escalation cycle feels strong enough on its own at `INT 1–2` or too generous once higher-tier multi-action Abjuration spells arrive, and whether Tier 1 or Tier 2 is the right slot.
 
 ## Enchantment Specialist
 

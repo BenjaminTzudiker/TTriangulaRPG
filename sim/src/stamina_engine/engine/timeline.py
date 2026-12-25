@@ -191,9 +191,8 @@ def take_turn(b: Battle, c: CombatantState) -> None:
 
 
 def _sustain_keep_step(b: Battle, c: CombatantState) -> None:
-    """End-of-turn Step 2 (Packet 0.14.0): expire Bind Person sustains at 0 Bind, let caster
-    voluntarily drop sustained spells before recovery, and refill any Elastic-Ward-drained
-    sustained spells from ready stamina (or end them to ready stamina)."""
+    """End-of-turn Step 2 (Packet 0.14.0): expire Bind Person sustains at 0 Bind and let the
+    caster voluntarily drop sustained spells before recovery."""
     for s in list(c.sustained):
         if s.spell_id != "bind_person":
             continue
@@ -226,13 +225,6 @@ def _sustain_keep_step(b: Battle, c: CombatantState) -> None:
     )
     for sid in ans.drop:
         b.ops.end_sustain(c, sid, "dropped_end_turn", to_ready=True)
-    for s in list(c.sustained):
-        needed = s.sustain_cost - s.held
-        if needed > 0:
-            if c.stamina >= needed:
-                b.ops.refill_sustain(c, s.id)
-            else:
-                b.ops.end_sustain(c, s.id, "unpaid_refill", to_ready=True)
 
 
 def set_holds(b: Battle, c: CombatantState) -> None:

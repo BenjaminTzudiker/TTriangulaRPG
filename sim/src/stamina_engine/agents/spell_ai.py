@@ -1090,26 +1090,6 @@ def choose_spell_reaction(
         if stay - after > cost_pen:
             return UseAbility(opt.name)
         return Pass()
-    if request.window == "abjuration_ward":
-        inj_before = int(request.facts.get("injury_before", 0))
-        block_val = int(request.facts.get("block_val", 2))
-        avail_pips = int(request.facts.get("avail_pips", 0))
-        # Spend spare pips (>=1 remaining per spell) when it saves real HP.
-        spare_pips = sum(max(0, s.held - 1) for s in me.sustained)
-        for o in reversed(request.options):
-            pips = o.quote.total
-            n_blk = int(o.name.split(":", 1)[1]) if ":" in o.name else 1
-            prevented = min(inj_before, n_blk * block_val)
-            if pips <= spare_pips and w * prevented > pips:
-                return UseAbility(o.name)
-            if (
-                pips <= avail_pips
-                and prevented >= inj_before
-                and int(request.facts.get("target", "") == me.id)
-                and me.hp - inj_before <= 0
-            ):
-                return UseAbility(o.name)
-        return Pass()
     if request.window == "spellbreak":
         sp_id = str(request.facts.get("spell", ""))
         t_cnt = int(request.facts.get("target_count", 1))

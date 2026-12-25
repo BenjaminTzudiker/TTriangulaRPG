@@ -195,5 +195,6 @@ In order to keep `0.14.0` focused on testing a clean, intentional core magic loo
 - **Lightning Line** *(Evocation · Focused Rays · `2H`, `2` actions `3` base/act, Line 6, `2d8 + STAT`, Piercing 1)*
 - **Shatterburst** *(Evocation · Area Blasts sidegrade · `2H`, `3` actions `3` base/act, band 3 3×3, `2d8 + 2 + STAT`, Piercing 2, push 1 on HP loss)*
 - **Flashfire** *(Evocation · Quickened Blasts T4 · `2H`, `1` action `16` base, band 4 3×3, `3d6 + 2 + STAT`)* — candidate fix: `14` base or pair with T4–T6 damage scaling.
+- **Warding Shell** *(Abjuration · Aegis T2 / Cleric Aegis Prayers T2 · `1H`, `1` action `2` base, Sustain `3`, Range `4`, `+1` Melee, Ranged, and Mental Def)* — shelved in favor of [[Spells#Projected Shield|Projected Shield]] because passive pre-castable stacking `+1` Defense multiplied with blocks to make frontline tanks far tougher while doing little for fragile targets.
 - **Spellbreak** *(Abjuration · Aegis T2 extra · `1H`, `1` action reaction `4` base, Range 6 to caster or target/center, `+2` Def to all targets of that spell)*
 - **Force Wall** *(Abjuration · Barriers T3 · `2H`, `2` actions `1` base/act, Sustain 4, Range 5, 3-sq line, `24 HP, Armor 3`, immune to crits)*

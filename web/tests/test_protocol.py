@@ -1173,8 +1173,14 @@ def test_v0_14_0_magic_protocol_roundtrips_hints_mental_blocks_and_events() -> N
         Attributes(INT=4, WIL=1),
         (("main", Loadout(armor="none", weapon="dagger", grip="one")),),
         cores=("wizard",),
-        abilities=("abjuration_specialist", "reactive_wards", "sustained_wards"),
-        spells=("arcane_shield", "mage_ward"),
+        abilities=(
+            "abjuration_specialist",
+            "reactive_wards",
+            "sustained_wards",
+            "wizard_tier2_unlock",
+            "aegis",
+        ),
+        spells=("arcane_shield", "mage_ward", "projected_shield"),
     )
     abj_prof = derive(abj_b, rules_14)
     abj_view = CombatantView(
@@ -1193,6 +1199,19 @@ def test_v0_14_0_magic_protocol_roundtrips_hints_mental_blocks_and_events() -> N
     abj_c0 = combatant_card(abj_view, rules=rules_14, abj_free_esc_used=0)
     abj_entry0 = next(a for a in abj_c0["ability_cards"] if a["id"] == "abjuration_specialist")
     assert abj_entry0["status_note"] == "2/2 free esc" and abj_entry0["spent"] is False
+    proj_lines = abj_c0["explanations"]["spell:projected_shield"]["lines"]
+    assert any("Range: 2 + WIL (1) = 3 sq." in ln for ln in proj_lines)
+    from stamina_engine.agents.decisions import AbilityOption, AbilityRequest
+
+    ps_req = AbilityRequest(
+        "A",
+        obs,
+        ("rx",),
+        "arcane_shield",
+        (AbilityOption("projected_shield:F", Quote((2, 2)), 0),),
+        {"spell": "projected_shield", "target": "F", "attacker": "E", "damage": 15},
+    )
+    assert decision_hints(ps_req, rules_14)["spell_name"] == "Projected Shield"
     abj_c1 = combatant_card(abj_view, rules=rules_14, abj_free_esc_used=1)
     abj_entry1 = next(a for a in abj_c1["ability_cards"] if a["id"] == "abjuration_specialist")
     assert abj_entry1["status_note"] == "1/2 free esc" and abj_entry1["spent"] is False

@@ -217,6 +217,7 @@ def builder_schema(ruleset_name: str | None = None) -> dict[str, Any]:
                     "teleport_range": sp.teleport_range,
                     "free_escalation_once_turn": sp.free_escalation_once_turn,
                     "range_wil_rider": sp.range_wil_rider,
+                    "range_wil_full": sp.range_wil_full,
                     "barrier_hp": sp.barrier_hp,
                     "barrier_armor": sp.barrier_armor,
                     "summary": sp.summary,

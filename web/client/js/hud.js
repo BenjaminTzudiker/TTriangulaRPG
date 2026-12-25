@@ -56,14 +56,16 @@ const ABILITY_NOTES = {
   phase_steps: "Conjuration T1: Flicker (1 act, 2 base, teleport up to 2 sq)",
   conjured_terrain: "Conjuration T1: Stone Pillar (1 act, 3 base, Sustain 3, 12 HP / Armor 2)",
   dimensional_step: "Conjuration T2: Misty Step (1 act, 4 base, teleport up to 4 sq, +0 esc once/turn)",
-  reactive_wards: "Abjuration T1: Arcane Shield (Step-4 reaction, +2 MD/RD, Self, max once/attack)",
+  reactive_wards: "Abjuration T1: Arcane Shield (Step-4 reaction, +2 MD/RD, Self, no stack w/ Projected Shield)",
   sustained_wards: "Abjuration T1: Mage Ward (1 act, 1 base, Sustain 3, Armor >= 1, Self)",
+  aegis: "Abjuration T2: Projected Shield (2 acts Step-4 reaction, Range 2 + WIL, +2 MD/RD)",
   phantasms: "Enchantment T1: Rebuke (1 act, 2 base, Mental 1/2-3/4+)",
   bindings: "Enchantment T2: Bind Person (2 act, 3 base/act, Sustain 3, progressive Bind 1-12)",
   iron_mind: "+1 Mental Armor (WIL 3)",
   clear_mind: "+1 Mental Armor (INT 3)",
   guarded_mind: "+1 Mental Armor (CUN 3)",
-  arcane_shield: "+2 MD/RD vs this attack (max once/attack)",
+  arcane_shield: "+2 MD/RD vs this attack (no stack w/ Projected Shield)",
+  projected_shield: "+2 MD/RD vs this attack (Range 2 + WIL, no stack w/ Arcane Shield)",
   spellbreak: "+2 Def to all targets (Range 6)",
   last_stand: "stay active down to −WIL + 1 HP (if Max Stamina > 0)",
   unbroken: "stay active down to −WIL + 1 HP (if Max Stamina > 0)",
@@ -3118,7 +3120,7 @@ function _renderAbilityDeck(deck, req, f, hints, actions) {
       : f.window === "bind_the_blade"
       ? `Bind the Blade · ${req.who} vs ${fMap.attacker || "attacker"} (+1 MD)`
       : f.window === "arcane_shield"
-      ? `Arcane Shield · ${req.who} shielding ${fMap.target || req.who} (+2 ${fMap.use_melee ? "MD" : "RD"} vs ${fMap.damage ?? "?"} dmg)`
+      ? `${hints?.spell_name || "Arcane Shield"} · ${req.who} shielding ${fMap.target || req.who} (+2 ${fMap.use_melee ? "MD" : "RD"} vs ${fMap.damage ?? "?"} dmg)`
       : f.window === "spellbreak"
       ? `Spellbreak · ${req.who} countering ${fMap.caster || "caster"}'s ${hints?.spell_name || abilLabel(fMap.spell || "spell")} (+2 Def to ${fMap.target_count ?? "?"})`
       : isStayUp

@@ -64,6 +64,7 @@ class CombatSpellDef:
     teleport_range: int = 0  # Flicker (2), Misty Step (4)
     free_escalation_once_turn: bool = False  # Misty Step: +0 escalation once on your turn
     range_wil_rider: bool = False  # Bind Person: Range 4 + odd Will
+    range_wil_full: bool = False  # Projected Shield: Range 2 + Will
     barrier_hp: int = 24  # Force Wall (24), Stone Pillar (12)
     barrier_armor: int = 3  # Force Wall (3), Stone Pillar (2)
     summary: str = ""
@@ -355,7 +356,7 @@ _COMBAT_SPELLS: tuple[CombatSpellDef, ...] = (
         provokes_oa=False,
         summary=(
             "Step-4 reaction (1 act, 2 base), 1H, Self: +2 Melee or Ranged Def vs that attack "
-            "(max once/attack)."
+            "(no stack w/ Projected Shield)."
         ),
     ),
     CombatSpellDef(
@@ -372,6 +373,26 @@ _COMBAT_SPELLS: tuple[CombatSpellDef, ...] = (
         defense="none",
         provokes_oa=False,
         summary="1 action (1 base, Sustain 3), 1H, Self: physical Armor is at least 1.",
+    ),
+    CombatSpellDef(
+        id="projected_shield",
+        name="Projected Shield",
+        school="abjuration",
+        categories=(("wizard", "aegis", 2),),
+        hands=1,
+        actions=2,
+        base_per_action=2,
+        timing="reaction_step4",
+        range_kind="range",
+        range_value=2,
+        range_wil_full=True,
+        defense="none",
+        provokes_oa=False,
+        summary=(
+            "Step-4 reaction (2 acts, 2 base/act; 5 at esc 0), 1H, Range 2 + WIL "
+            "(Self or visible ally): +2 Melee or Ranged Def vs that attack "
+            "(no stack w/ Arcane Shield)."
+        ),
     ),
     CombatSpellDef(
         id="warding_shell",
@@ -830,7 +851,7 @@ ACTIVE_SPELLS_V0_14_0: frozenset[str] = frozenset(
         "misty_step",
         "arcane_shield",
         "mage_ward",
-        "warding_shell",
+        "projected_shield",
         "compel_step",
         "rebuke",
         "bind_person",

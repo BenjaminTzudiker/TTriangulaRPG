@@ -827,7 +827,7 @@ Since your last turn ended (or since the fight began, before your first turn), t
 - Works both on your turn and on reactive off-turn Abjuration spells (such as [[Spells#Arcane Shield|Arcane Shield]]).
 
 > [!note] Intent
-> Gives Abjurers a clean, zero-extra-prompt tempo advantage across both reactive and sustained wards: casting [[Spells#Arcane Shield|Arcane Shield]] off-turn no longer taxes your upcoming turn's first action, and re-casting [[Spells#Mage Ward|Mage Ward]] or [[Spells#Warding Shell|Warding Shell]] mid-fight after holds break doesn't inflate your turn's escalation—scaling naturally with odd [[Intelligence]] (`1 / 2 / 3` waived actions per escalation cycle) without adding post-roll calculations, off-turn ally prompts, or turning Sustain into a free defense pool.
+> Gives Abjurers a clean, zero-extra-prompt tempo advantage across both reactive and sustained wards: casting [[Spells#Arcane Shield|Arcane Shield]] or [[Spells#Projected Shield|Projected Shield]] off-turn no longer taxes your upcoming turn as heavily (waiving both actions of `Projected Shield` at `INT 3+`), and re-casting [[Spells#Mage Ward|Mage Ward]] mid-fight after holds break doesn't inflate your turn's escalation—scaling naturally with odd [[Intelligence]] (`1 / 2 / 3` waived actions per escalation cycle) without adding post-roll calculations or turning Sustain into a free defense pool.
 >
 > **Open:** Watch whether `1 / 2 / 3` non-escalating Abjuration actions per escalation cycle feels strong enough on its own at `INT 1–2` or too generous once higher-tier multi-action Abjuration spells arrive, and whether Tier 1 or Tier 2 is the right slot.
 
@@ -932,7 +932,7 @@ Unlocks [[Spells#Misty Step|Misty Step]].
 
 **Where:** Wizard Tier 2. **School:** Abjuration. **Prerequisite:** any Tier 1 Abjuration category ([[#Reactive Wards]] or [[#Sustained Wards]]).
 
-Unlocks [[Spells#Warding Shell|Warding Shell]].
+Unlocks [[Spells#Projected Shield|Projected Shield]].
 
 ## Bindings
 

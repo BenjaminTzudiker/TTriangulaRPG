@@ -25,9 +25,9 @@ Spells follow the generalized combat procedures in [[Attack Procedure]], [[Range
 | [[#Flicker]] | Conjuration · Phase Steps (T1) | 1H | 1 action (2 base) | Self (up to 2 sq) | — | No OA (respects Holds); teleport up to 2 sq |
 | [[#Stone Pillar]] | Conjuration · Conjured Terrain (T1) | 1H | 1 action (3 base, Sustain 3) | Range 4, 1 sq | — | Blocks movement & full cover; 12 HP, Armor 2, no crits |
 | [[#Misty Step]] | Conjuration · Dimensional Step (T2) | 1H | 1 action (4 base) | Self (up to 4 sq) | — | No OA (respects Holds); teleport up to 4 sq; +0 esc once/turn |
-| [[#Arcane Shield]] | Abjuration · Reactive Wards (T1) | 1H | 1 action (Step-4 reaction; 2 base) | Self | — | `+2` Melee or Ranged Def vs. that attack (max once/attack) |
+| [[#Arcane Shield]] | Abjuration · Reactive Wards (T1) | 1H | 1 action (Step-4 reaction; 2 base) | Self | — | `+2` Melee or Ranged Def vs. that attack (no stack w/ Projected Shield) |
 | [[#Mage Ward]] | Abjuration · Sustained Wards (T1) | 1H | 1 action (1 base, Sustain 3) | Self | — | No OA; Physical Armor is at least 1 |
-| [[#Warding Shell]] | Abjuration · Aegis (T2) | 1H | 1 action (2 base, Sustain 3) | Range 4 (Self or ally) | — | `+1` Melee, Ranged, and Mental Def |
+| [[#Projected Shield]] | Abjuration · Aegis (T2) | 1H | 2 actions (Step-4 reaction; 2 base/act; 5 at esc 0) | Range `2 + Will` (Self or ally) | — | `+2` Melee or Ranged Def vs. that attack (no stack w/ Arcane Shield) |
 | [[#Compel Step]] | Enchantment · Words of Command (T1) | 1H | 1 action (4 base) | Range 4 | Mental | `1d8 + 2 + STAT` → `1`: push 1 / `2–3`: push 2 / `4+`: OA step 1 |
 | [[#Rebuke]] | Enchantment · Phantasms (T1) | 1H | 1 action (4 base) | Range 4 | Mental | `1d8 + 2 + STAT` → `1`: +1 esc / `2–3`: +2 & break / `4+`: +3 & break |
 | [[#Bind Person]] | Enchantment · Bindings (T2) | 2H | 2 actions (3 base/act; 7 at esc 0; Sustain 3) | Range `4 + odd Will` | Mental | `2d6 + 2 + STAT` → `Bind` track (max 12; `−3`/turn) |
@@ -116,7 +116,7 @@ Summon a solid 1-square stone pillar in an empty square you can see within Range
 
 *Abjuration ([[Abilities#Reactive Wards|Reactive Wards]], Tier 1) · **1H** · **1 action (Step-4 reaction)** · **2 base** · **Self** · **No OA***
 
-When you are targeted by a melee or ranged attack, after damage is rolled and before you declare blocks, gain **+2 Defense** (Melee or Ranged) against that attack (**at most once per attack**).
+When you are targeted by a melee or ranged attack, after damage is rolled and before you declare blocks, gain **+2 Defense** (Melee or Ranged) against that attack. Does **not** stack with itself or with [[#Projected Shield]] (**at most once per attack** across both spells).
 
 > [!note] Intent
 > Gives unarmored Wizards a reactive Step-4 survival answer against heavy bursts (paralleling Rogue's [[Abilities#Slip Away|Slip Away]]) with zero pre-combat pre-buffing: paying `2` stamina + `+1` carried escalation is strong against a `12+` damage burst and unprofitable against a light poke. Limiting it to once per attack prevents stacking multiple casts to push Defense past intended bounds.
@@ -134,16 +134,18 @@ While sustained, your physical **Armor is at least 1** (does not stack with worn
 >
 > **Open:** Kept **`Self` only** for now rather than `Self or adjacent`, because granting `Armor 1` (without worn-armor tags) to an unarmored Monk alongside `1`-held-stamina [[Core Abilities#Poised Guard|Poised Guard]] would meaningfully shift Monk's balance. Subject to change after playtesting.
 
-### Warding Shell
+### Projected Shield
 
-*Status: Exploratory (Tier 2 sustained defense aura); Numbers placeholder (1 action, 2 base, Sustain 3, Range 4)*
+*Status: Exploratory (Tier 2 projected Step-4 spell ward); Numbers placeholder (2 actions, 2 base/action, Range 2 + Will, +2 Defense)*
 
-*Abjuration ([[Abilities#Aegis|Aegis]], Tier 2) · **1H** · **1 action** · **2 base** · **Sustain 3** · **Range 4 (Self or willing ally)***
+*Abjuration ([[Abilities#Aegis|Aegis]], Tier 2) · **1H** · **2 actions (Step-4 reaction)** · **2 base/action** (5 spent at esc 0) · **Range `2 + Will` (Self or visible ally)** · **No OA***
 
-Choose yourself or a willing ally within Range 4. While sustained, that target gains **+1 Melee, Ranged, and Mental Defense**.
+When you or a visible ally within **`2 + your [[Will]]`** squares is targeted by a melee or ranged attack, after damage is rolled and before blocks are declared, grant **+2 Defense** (Melee or Ranged) against that attack. Does **not** stack with itself or with [[#Arcane Shield]] (**at most once per attack** across both spells).
 
 > [!note] Intent
-> Lowered from `Sustain 4` → `Sustain 3` to match [[#Mage Ward]] and fit comfortably inside [[Abilities#Unshaken|Unshaken]] at `Will 3`, while folding `+1` Mental Defense into the base ward so it shines on both frontline defenders and casters resisting mental attacks.
+> Replaces passive sustained `Warding Shell` (`+1` Defense—shelved in [[Not in This Version#Shelved 0.14.0 Spells|Not in This Version]]) with an active, zero-pre-cast clutch ally protector: paying `2` actions at `2 base/action` (`5` spent and `+2` escalation normal, or `4` spent and `+1`/`+0` escalation with [[Abilities#Abjuration Specialist|Abjuration Specialist]]) makes it unprofitable on routine hits against a healthy tank (`MD 5 → 7`) while turning into a dramatic save for fragile or drained allies—naturally curbing double-casting in a round, taxing armored dips twice, and giving `INT 3+` Abjuration Specialists a genuine `2`-action escalation-waiver payoff while keeping Tier 1 [[#Arcane Shield]] much cheaper for self-defense.
+>
+> **Open:** Watch Step-4 ally-reaction prompt frequency in group play, whether `Range 2 + Will` stays tight enough at mid-to-high Will, and whether `Projected Shield` (or a separate spell) should later cover Mental Defense.
 
 ---
 

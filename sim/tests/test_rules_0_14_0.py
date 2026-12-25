@@ -1057,15 +1057,17 @@ def test_caster_dagger_free_sheathe_and_emergency_quick_draw() -> None:
 
 
 def test_all_25_combat_spells_cataloged() -> None:
-    assert len(COMBAT_SPELLS) == 29
+    assert len(COMBAT_SPELLS) == 30
     assert len(ACTIVE_SPELLS_V0_14_0) == 12
-    assert len(SHELVED_SPELLS_V0_14_0) == 17
+    assert len(SHELVED_SPELLS_V0_14_0) == 18
     assert len(SHELVED_CATEGORIES_V0_14_0) == 16
+    assert "projected_shield" in ACTIVE_SPELLS_V0_14_0
+    assert "warding_shell" in SHELVED_SPELLS_V0_14_0
 
 
 def test_v0_14_0_spell_catalog_shelving_and_wrath_prereq() -> None:
-    """Preset v0.14.0 gates out the 17 shelved spells & 16 shelved categories (keeping only the
-    12 Wizard T1-T2 combat spells), while all 29 spell implementations remain usable under
+    """Preset v0.14.0 gates out the 18 shelved spells & 16 shelved categories (keeping only the
+    12 Wizard T1-T2 combat spells), while all 30 spell implementations remain usable under
     `spell_catalog = "all"`."""
     assert RULES.resources.spell_catalog_version() == "v0_14_0"
     assert RULES_ALL.resources.spell_catalog_version() == "all"
@@ -1648,9 +1650,9 @@ def test_multi_sustain_surcharge_and_refunds() -> None:
         cores=("wizard",),
         abilities=("sustained_wards", "aegis", "conjured_terrain"),
         spells=("mage_ward", "warding_shell", "stone_pillar"),
-        rules=RULES,
+        rules=RULES_ALL,
     )
-    foe_p = _profile("foe", attrs=Attributes(STR=1), cores=("fighter",), rules=RULES)
+    foe_p = _profile("foe", attrs=Attributes(STR=1), cores=("fighter",), rules=RULES_ALL)
     # Cast Mage Ward (S3, total 3, sur 0), Stone Pillar (S3, total 8, sur 2),
     # then Warding Shell (S3, total 15, sur 6). Mid-turn drop Stone Pillar -> sur drops 6->2
     # (returned_to_ready=False). EOT drop Warding Shell -> sur drops 2->0 (returned_to_ready=True).
@@ -1674,7 +1676,7 @@ def test_multi_sustain_surcharge_and_refunds() -> None:
         ],
         round_cap=2,
         seed=5,
-        rules=RULES,
+        rules=RULES_ALL,
     )
     ended = {e.sustain_id: e for e in res.log if isinstance(e, SpellSustainEnded)}
     assert ended["W:stone_pillar:2"].returned_to_ready is False
@@ -1879,8 +1881,8 @@ def test_abjuration_specialist_escalation_waiver_and_enchantment_bind_echo() -> 
 
     # 1c) INT 2 (odd=1) Abjuration Specialist: off-turn Arcane Shield is waived (esc stays 0,
     # applied at most once on that attack), on-turn Mage Ward then escalates 0 -> 1, Fire Bolt
-    # pays esc 1 (5 stam); at end of turn abj_free_esc_used resets to 0 so Round 2 Warding
-    # Shell is waived again and Fire Bolt pays esc 0 (3 stam)!
+    # pays esc 1 (5 stam); at end of turn abj_free_esc_used resets to 0 so Round 2 Mage Ward
+    # (recast after dropping at EOT 1) is waived again and Fire Bolt pays esc 0 (3 stam)!
     abj2_p = _profile(
         "abj2",
         level=20,
@@ -1891,10 +1893,8 @@ def test_abjuration_specialist_escalation_waiver_and_enchantment_bind_echo() -> 
             "reactive_wards",
             "sustained_wards",
             "basic_blasts",
-            "wizard_tier2_unlock",
-            "aegis",
         ),
-        spells=("arcane_shield", "mage_ward", "warding_shell", "fire_bolt"),
+        spells=("arcane_shield", "mage_ward", "fire_bolt"),
         rules=RULES,
     )
     abj2_a = ListedAgent(
@@ -1902,13 +1902,13 @@ def test_abjuration_specialist_escalation_waiver_and_enchantment_bind_echo() -> 
             CastSpell("mage_ward", targets=("AB",)),
             CastSpell("fire_bolt", targets=("AT",)),
             EndTurn(),
-            CastSpell("warding_shell", targets=("AB",)),
+            CastSpell("mage_ward", targets=("AB",)),
             CastSpell("fire_bolt", targets=("AT",)),
             EndTurn(),
         ],
         block_answers=[Blocks(2, 0), Blocks(2, 0)],
         uses=[UseAbility("arcane_shield"), UseAbility("arcane_shield")],
-        sustain_keeps=[SustainKeep(), SustainKeep()],
+        sustain_keeps=[SustainKeep(drop=("AB:mage_ward:1",)), SustainKeep()],
     )
     atk_a = ListedAgent(turns=[Attack("AB"), EndTurn(), EndTurn()], commit=[1])
     b2 = Battle(
@@ -1940,7 +1940,7 @@ def test_abjuration_specialist_escalation_waiver_and_enchantment_bind_echo() -> 
         ("arcane_shield", 2),  # waived (1/1): esc stays 0
         ("mage_ward", 1),      # not waived: esc 0 -> 1
         ("fire_bolt", 5),      # esc 1 -> 3: (1+1) + (1+2) = 5
-        ("warding_shell", 2),  # fresh cycle (1/1 waived): esc stays 0
+        ("mage_ward", 1),      # fresh cycle (1/1 waived): esc stays 0
         ("fire_bolt", 3),      # esc 0 -> 2: 1 + 2 = 3
     ]
 
@@ -2278,7 +2278,13 @@ def test_precast_spells_ally_targeting_and_multi_sustain_surcharge() -> None:
     surcharge (`+2` for a 2nd sustained spell) cleanly before Round 1."""
     from stamina_engine.engine.procedures.magic import apply_precast_spells
     from stamina_engine.engine.timeline import place_everyone
+    from stamina_engine.spells.catalog import precast_mode_for
     from stamina_engine.spells.effects import effective_armor, effective_defense_bonuses
+
+    assert precast_mode_for("mage_ward", "v0_14_0") == "self"
+    assert precast_mode_for("projected_shield", "v0_14_0") == "none"
+    assert precast_mode_for("warding_shell", "v0_14_0") == "none"
+    assert precast_mode_for("warding_shell", "all") == "ally"
 
     abj_p = _profile(
         "abj_pre",
@@ -2287,11 +2293,16 @@ def test_precast_spells_ally_targeting_and_multi_sustain_surcharge() -> None:
         cores=("wizard",),
         abilities=("sustained_wards", "wizard_tier2_unlock", "aegis"),
         spells=("mage_ward", "warding_shell"),
+        rules=RULES_ALL,
     )
-    ally_p = _profile("ally_pre", level=1, attrs=Attributes(STR=2, AGI=2), cores=("fighter",))
-    foe_p = _profile("foe_pre", level=1, attrs=Attributes(STR=2, AGI=2), cores=("fighter",))
+    ally_p = _profile(
+        "ally_pre", level=1, attrs=Attributes(STR=2, AGI=2), cores=("fighter",), rules=RULES_ALL
+    )
+    foe_p = _profile(
+        "foe_pre", level=1, attrs=Attributes(STR=2, AGI=2), cores=("fighter",), rules=RULES_ALL
+    )
     b = Battle(
-        RULES,
+        RULES_ALL,
         [
             Entrant(
                 "W",
@@ -2319,7 +2330,184 @@ def test_precast_spells_ally_targeting_and_multi_sustain_surcharge() -> None:
     # 3 (Mage Ward) + 3 (Warding Shell) + 2 (multi-sustain) = 8 held stamina deducted.
     assert w.stamina == abj_p.stamina_max - 8
     assert effective_armor(b.state, w) == 1
-    assert effective_defense_bonuses(b.state, b.field, RULES.grid, f) == (1, 1, 1)
-    assert effective_defense_bonuses(b.state, b.field, RULES.grid, w) == (0, 0, 0)
+    assert effective_defense_bonuses(b.state, b.field, RULES_ALL.grid, f) == (1, 1, 1)
+    assert effective_defense_bonuses(b.state, b.field, RULES_ALL.grid, w) == (0, 0, 0)
+
+
+def test_projected_shield_range_waiver_and_no_stack() -> None:
+    """Projected Shield (Abjuration T2 Aegis): 2 actions (2 base/act; 5 at esc 0), Range 2 + WIL
+    (Self or visible ally), +2 Melee/Ranged Def, pairs with Abjuration Specialist odd-INT waivers,
+    and never stacks with Arcane Shield or another Projected Shield on the same attack."""
+    from stamina_engine.engine.timeline import place_everyone, take_turn
+
+    foe_p = _profile(
+        "foe",
+        level=20,
+        attrs=Attributes(STR=3),
+        cores=("fighter",),
+        loadout=Loadout(weapon="longsword", grip="one", armor="none"),
+        rules=RULES,
+    )
+    ally_p = _profile(
+        "ally",
+        level=20,
+        attrs=Attributes(STR=2, AGI=2),
+        cores=("fighter",),
+        loadout=Loadout(weapon="longsword", grip="one", armor="none"),
+        rules=RULES,
+    )
+    # 1) Range 2 + WIL(1) = 3: out of range at dist 4 -> not offered; in range at dist 3 -> fires!
+    #    Non-specialist pays 2 + 3 = 5 stam and advances escalation 0 -> 2.
+    wiz_ns = _profile(
+        "wiz_ns",
+        level=20,
+        attrs=Attributes(INT=2, WIL=1),
+        cores=("wizard",),
+        abilities=("sustained_wards", "wizard_tier2_unlock", "aegis"),
+        spells=("mage_ward", "projected_shield"),
+        rules=RULES,
+    )
+    b_far = Battle(
+        RULES,
+        [
+            Entrant("AT", "B", foe_p, ListedAgent(turns=[Attack("AL"), EndTurn()], commit=[1]),
+                    pos=(6, 4)),
+            Entrant("AL", "A", ally_p, ListedAgent(turns=[EndTurn()], block_answers=[Blocks(1, 0)]),
+                    pos=(5, 4)),
+            Entrant("W", "A", wiz_ns, ListedAgent(turns=[EndTurn()],
+                    uses=[UseAbility("projected_shield:AL")]), pos=(1, 4)),  # dist 4 > 2+WIL(1)=3
+        ],
+        Streams(7),
+        seed=7,
+        field=OPEN_MAP,
+    )
+    place_everyone(b_far)
+    b_far.state.order = ("AT", "AL", "W")
+    take_turn(b_far, b_far.state.get("AT"))
+    assert not [e for e in b_far.log if isinstance(e, SpellDeclared)]
+
+    b_in = Battle(
+        RULES,
+        [
+            Entrant("AT", "B", foe_p, ListedAgent(turns=[Attack("AL"), EndTurn()], commit=[1]),
+                    pos=(6, 4)),
+            Entrant("AL", "A", ally_p, ListedAgent(turns=[EndTurn()], block_answers=[Blocks(1, 0)]),
+                    pos=(5, 4)),
+            Entrant("W", "A", wiz_ns, ListedAgent(turns=[EndTurn()],
+                    uses=[UseAbility("projected_shield:AL")]), pos=(2, 4)),  # dist 3 == 2+WIL(1)
+        ],
+        Streams(7),
+        seed=7,
+        field=OPEN_MAP,
+    )
+    place_everyone(b_in)
+    b_in.state.order = ("AT", "AL", "W")
+    take_turn(b_in, b_in.state.get("AT"))
+    decls_in = [e for e in b_in.log if isinstance(e, SpellDeclared)]
+    assert len(decls_in) == 1
+    assert decls_in[0].spell == "projected_shield"
+    assert decls_in[0].actions == 2 and decls_in[0].cost == 5
+    assert b_in.state.get("W").trackers.actions_this_turn == 2
+
+    # 2) Abjuration Specialist INT 2 (1 waiver -> 4 stam, esc 0->1) & INT 4 (2 waivers -> 4 stam,
+    #    esc 0->0) + no-stacking: when W1 projects shield on AL, W2 is NOT offered a second shield!
+    wiz_sp2 = _profile(
+        "wiz_sp2",
+        level=20,
+        attrs=Attributes(INT=2, WIL=1),
+        cores=("wizard",),
+        abilities=("abjuration_specialist", "sustained_wards", "wizard_tier2_unlock", "aegis"),
+        spells=("mage_ward", "projected_shield"),
+        rules=RULES,
+    )
+    wiz_sp4 = _profile(
+        "wiz_sp4",
+        level=20,
+        attrs=Attributes(INT=4, WIL=1),
+        cores=("wizard",),
+        abilities=("abjuration_specialist", "sustained_wards", "wizard_tier2_unlock", "aegis"),
+        spells=("mage_ward", "projected_shield"),
+        rules=RULES,
+    )
+    b_sp = Battle(
+        RULES,
+        [
+            Entrant("AT", "B", foe_p, ListedAgent(turns=[Attack("AL"), EndTurn()], commit=[1]),
+                    pos=(6, 4)),
+            Entrant("AL", "A", ally_p, ListedAgent(turns=[EndTurn()], block_answers=[Blocks(1, 0)]),
+                    pos=(5, 4)),
+            Entrant("W1", "A", wiz_sp2, ListedAgent(turns=[EndTurn()],
+                    uses=[UseAbility("projected_shield:AL")]), pos=(3, 4)),
+            Entrant("W2", "A", wiz_sp4, ListedAgent(turns=[EndTurn()],
+                    uses=[UseAbility("projected_shield:AL")]), pos=(4, 5)),
+        ],
+        Streams(7),
+        seed=7,
+        field=OPEN_MAP,
+    )
+    place_everyone(b_sp)
+    b_sp.state.order = ("AT", "AL", "W1", "W2")
+    take_turn(b_sp, b_sp.state.get("AT"))
+    decls_sp = [e for e in b_sp.log if isinstance(e, SpellDeclared)]
+    assert len(decls_sp) == 1 and decls_sp[0].caster == "W1" and decls_sp[0].cost == 4
+    assert b_sp.state.get("W1").trackers.actions_this_turn == 1
+    assert b_sp.state.get("W1").abj_free_esc_used == 1
+    assert b_sp.state.get("W2").trackers.actions_this_turn == 0
+
+    # 3) Self-cast fallback (no Arcane Shield known, only Projected Shield) with INT 4 Specialist:
+    #    both actions waived -> 4 stam, esc stays 0!
+    b_self = Battle(
+        RULES,
+        [
+            Entrant("AT", "B", foe_p, ListedAgent(turns=[Attack("W4"), EndTurn()], commit=[1]),
+                    pos=(5, 4)),
+            Entrant("W4", "A", wiz_sp4, ListedAgent(turns=[EndTurn()],
+                    block_answers=[Blocks(1, 0)], uses=[UseAbility("projected_shield")]),
+                    pos=(6, 4)),
+        ],
+        Streams(7),
+        seed=7,
+        field=OPEN_MAP,
+    )
+    place_everyone(b_self)
+    b_self.state.order = ("AT", "W4")
+    take_turn(b_self, b_self.state.get("AT"))
+    decls_self = [e for e in b_self.log if isinstance(e, SpellDeclared)]
+    assert len(decls_self) == 1
+    assert decls_self[0].spell == "projected_shield" and decls_self[0].cost == 4
+    assert b_self.state.get("W4").trackers.actions_this_turn == 0
+    assert b_self.state.get("W4").abj_free_esc_used == 2
+
+    # 4) Cross-spell no-stack: target uses Arcane Shield -> ally with Projected Shield not offered.
+    arc_p = _profile(
+        "arc",
+        level=20,
+        attrs=Attributes(INT=2, WIL=1),
+        cores=("wizard",),
+        abilities=("reactive_wards",),
+        spells=("arcane_shield",),
+        rules=RULES,
+    )
+    b_xs = Battle(
+        RULES,
+        [
+            Entrant("AT", "B", foe_p, ListedAgent(turns=[Attack("AR"), EndTurn()], commit=[1]),
+                    pos=(5, 4)),
+            Entrant("AR", "A", arc_p, ListedAgent(turns=[EndTurn()],
+                    block_answers=[Blocks(1, 0)], uses=[UseAbility("arcane_shield")]),
+                    pos=(6, 4)),
+            Entrant("W4", "A", wiz_sp4, ListedAgent(turns=[EndTurn()],
+                    uses=[UseAbility("projected_shield:AR")]), pos=(7, 4)),
+        ],
+        Streams(7),
+        seed=7,
+        field=OPEN_MAP,
+    )
+    place_everyone(b_xs)
+    b_xs.state.order = ("AT", "AR", "W4")
+    take_turn(b_xs, b_xs.state.get("AT"))
+    decls_xs = [e for e in b_xs.log if isinstance(e, SpellDeclared)]
+    assert [(e.caster, e.spell) for e in decls_xs] == [("AR", "arcane_shield")]
+    assert b_xs.state.get("W4").trackers.actions_this_turn == 0
 
 

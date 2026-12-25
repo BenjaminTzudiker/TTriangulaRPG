@@ -156,7 +156,11 @@ def _purchases(target: CombatantState, squares: int) -> int:
 
 
 def _spell_range(caster: CombatantState, sp: CombatSpellDef) -> int:
-    return sp.range_value + (odd_count(caster.gear.attributes.WIL) if sp.range_wil_rider else 0)
+    if sp.range_wil_full:
+        return sp.range_value + caster.gear.attributes.WIL
+    if sp.range_wil_rider:
+        return sp.range_value + odd_count(caster.gear.attributes.WIL)
+    return sp.range_value
 
 
 def _find_existing_bind(caster: CombatantState, target_id: str) -> str | None:
@@ -694,36 +698,58 @@ def offer_arcane_shield(
     *,
     use_melee: bool,
 ) -> int:
-    """Step-4 reaction (Arcane Shield, Wizard Abjuration T1): +2 Melee or Ranged Def vs this
-    attack. Polls `target` first, then any Abjuration Specialist ally within INT squares."""
+    """Step-4 reaction (Arcane Shield T1 / Projected Shield T2): +2 Melee or Ranged Def vs this
+    attack (at most once per attack across both spells). Polls `target` first (Arcane Shield if
+    known, else Projected Shield), then eligible allies in initiative order."""
     if not b.rules.resources.allows_spells() or b.outcome is not None or not target.active:
         return 0
     if attack.total <= 0:
         return 0
-    sp = COMBAT_SPELLS["arcane_shield"]
-    candidates: list[CombatantState] = [target]
-    if b.rules.resources.spell_catalog_version() == "all":
-        order = b.state.order or tuple(c.id for c in b.state.combatants)
-        for aid in order:
-            ally = b.state.get(aid)
-            if (
-                ally.id != target.id
-                and ally.team == target.team
-                and ally.active
-                and not ally.is_paralyzed
-                and "abjuration_specialist" in ally.profile.abilities
-                and _in_range(b, ally, target, ally.gear.attributes.INT)
-            ):
-                candidates.append(ally)
-    for caster in candidates:
-        if caster.is_paralyzed or caster.profile.spell("arcane_shield") is None:
+    cat_ver = b.rules.resources.spell_catalog_version()
+    sp_arc = COMBAT_SPELLS["arcane_shield"]
+    sp_proj = COMBAT_SPELLS["projected_shield"]
+    arc_active = is_active_combat_spell("arcane_shield", cat_ver)
+    proj_active = is_active_combat_spell("projected_shield", cat_ver)
+    candidates: list[tuple[CombatantState, CombatSpellDef]] = []
+    if not target.is_paralyzed:
+        if (
+            arc_active
+            and target.profile.spell("arcane_shield") is not None
+            and target.gear.casting_free_hands >= sp_arc.hands
+        ):
+            candidates.append((target, sp_arc))
+        elif (
+            proj_active
+            and target.profile.spell("projected_shield") is not None
+            and target.gear.casting_free_hands >= sp_proj.hands
+        ):
+            candidates.append((target, sp_proj))
+    order = b.state.order or tuple(c.id for c in b.state.combatants)
+    for aid in order:
+        ally = b.state.get(aid)
+        if ally.id == target.id or ally.team != target.team or not ally.active or ally.is_paralyzed:
             continue
-        if caster.gear.casting_free_hands < sp.hands:
-            continue
-        quote = _spell_quote(b, caster, sp)
+        if (
+            cat_ver == "all"
+            and arc_active
+            and "abjuration_specialist" in ally.profile.abilities
+            and ally.profile.spell("arcane_shield") is not None
+            and ally.gear.casting_free_hands >= sp_arc.hands
+            and _in_range(b, ally, target, ally.gear.attributes.INT)
+        ):
+            candidates.append((ally, sp_arc))
+        elif (
+            proj_active
+            and ally.profile.spell("projected_shield") is not None
+            and ally.gear.casting_free_hands >= sp_proj.hands
+            and _in_range(b, ally, target, _spell_range(ally, sp_proj))
+        ):
+            candidates.append((ally, sp_proj))
+    for caster, sp in candidates:
+        quote = _spell_quote(b, caster, sp, on_turn=(b.state.turn_of == caster.id))
         if quote is None:
             continue
-        opt_name = "arcane_shield" if caster.id == target.id else f"arcane_shield:{target.id}"
+        opt_name = sp.id if caster.id == target.id else f"{sp.id}:{target.id}"
         req = AbilityRequest(
             caster.id,
             b.observe(caster.id),
@@ -731,6 +757,7 @@ def offer_arcane_shield(
             "arcane_shield",
             (AbilityOption(opt_name, quote, 0),),
             {
+                "spell": sp.id,
                 "attacker": attacker.id,
                 "target": target.id,
                 "damage": attack.total,
@@ -745,7 +772,9 @@ def offer_arcane_shield(
             b.ops.spend(caster, quote, "spell")
             if waived > 0:
                 b.ops.mark_abj_free_esc(caster, waived)
-            b.ops.emit(SpellDeclared(caster.id, "arcane_shield", (target.id,), 1, quote.total, 0))
+            b.ops.emit(
+                SpellDeclared(caster.id, sp.id, (target.id,), sp.actions, quote.total, 0)
+            )
             b.ops.ability_used(caster, opt_name, "arcane_shield", 0)
             return 2
     return 0

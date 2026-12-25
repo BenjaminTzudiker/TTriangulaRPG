@@ -1458,9 +1458,9 @@ _SPECS: tuple[TreeAbilitySpec, ...] = (
         name="Aegis",
         trees=(("wizard", 2),),
         any_prereqs=("reactive_wards", "sustained_wards", "basic_wards"),
-        summary="Abjuration Tier 2 category: Warding Shell.",
+        summary="Abjuration Tier 2 category: Projected Shield.",
         details=(
-            "Prerequisite: Reactive Wards or Sustained Wards. Unlocks Warding Shell.",
+            "Prerequisite: Reactive Wards or Sustained Wards. Unlocks Projected Shield.",
         ),
         spell_category=True,
         school="abjuration",

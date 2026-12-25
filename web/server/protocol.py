@@ -1377,7 +1377,12 @@ def combatant_explanations(
             )
         if sp.free_escalation_once_turn:
             extra_lines.append("+0 escalation once on your turn.")
-        if sp.range_wil_rider:
+        if sp.range_wil_full:
+            extra_lines.append(
+                f"Range: {sp.range_value} + WIL ({g.attributes.WIL}) "
+                f"= {sp.range_value + g.attributes.WIL} sq."
+            )
+        elif sp.range_wil_rider:
             extra_lines.append(
                 f"Range: {sp.range_value} + odd WIL ({odd_count(g.attributes.WIL)}) "
                 f"= {sp.range_value + odd_count(g.attributes.WIL)} sq."

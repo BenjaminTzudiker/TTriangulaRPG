@@ -183,7 +183,9 @@ def _score_best_cast(
         return None
     pricing = Pricing(rules)
     has_evoker = "evocation_specialist" in me.profile.abilities
-    has_rxn = any(s.id in ("arcane_shield", "spellbreak") for s in me.profile.spells)
+    has_rxn = any(
+        s.id in ("arcane_shield", "projected_shield", "spellbreak") for s in me.profile.spells
+    )
     # Escalation lingers through off-turn reactions (Arcane Shield / Spellbreak)!
     esc_weight = Fraction(1) if has_rxn else Fraction(1, 2)
     bless_add = _bless_bonus_view(all_views, me.id)

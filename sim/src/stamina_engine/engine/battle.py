@@ -31,6 +31,7 @@ class Entrant:
     agent: Agent
     loadout: str = ""
     pos: Cell | None = None  # its starting square, on a map
+    precast_spells: tuple[str, ...] = ()  # sustained wards active at battle start (0.14.0)
 
 
 @dataclass(frozen=True)

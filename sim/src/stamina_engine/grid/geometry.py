@@ -38,15 +38,22 @@ def distance(a: Cell, b: Cell, rule: GridRule) -> int:
     return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
 
 
-def step_allowed(field: Battlefield, a: Cell, b: Cell, corners: str) -> bool:
-    """One square from a to b over terrain alone (occupancy is checked elsewhere)."""
+def step_allowed(
+    field: Battlefield,
+    a: Cell,
+    b: Cell,
+    corners: str,
+    barriers: frozenset[Cell] = frozenset(),
+) -> bool:
+    """One square from a to b over terrain plus dynamic barriers (occupancy checked elsewhere)."""
     dx, dy = b[0] - a[0], b[1] - a[1]
-    if max(abs(dx), abs(dy)) != 1 or not field.walkable(b):
+    if max(abs(dx), abs(dy)) != 1 or not field.walkable(b) or b in barriers:
         return False
     if dx == 0 or dy == 0 or corners == "free":
         return True
-    side_a = field.tall((a[0] + dx, a[1]))
-    side_b = field.tall((a[0], a[1] + dy))
+    ca, cb = (a[0] + dx, a[1]), (a[0], a[1] + dy)
+    side_a = field.tall(ca) or ca in barriers
+    side_b = field.tall(cb) or cb in barriers
     if corners == "no_cut":
         return not (side_a or side_b)
     return not (side_a and side_b)  # no_squeeze
@@ -64,15 +71,41 @@ def _neighbour_table(field: Battlefield, corners: str) -> dict[Cell, tuple[Cell,
     return table
 
 
-def neighbours(field: Battlefield, cell: Cell, rule: GridRule) -> tuple[Cell, ...]:
+def neighbours(
+    field: Battlefield,
+    cell: Cell,
+    rule: GridRule,
+    barriers: frozenset[Cell] = frozenset(),
+) -> tuple[Cell, ...]:
     """Squares one legal step from cell, in STEPS order."""
     _check_metric(rule)
+    if barriers:
+        corners = rule.corner_mode()
+        return tuple(
+            (cell[0] + dx, cell[1] + dy)
+            for dx, dy in STEPS
+            if step_allowed(field, cell, (cell[0] + dx, cell[1] + dy), corners, barriers)
+        )
     return _neighbour_table(field, rule.corner_mode()).get(cell, ())
 
 
-def neighbour_table(field: Battlefield, rule: GridRule) -> dict[Cell, tuple[Cell, ...]]:
+def neighbour_table(
+    field: Battlefield,
+    rule: GridRule,
+    barriers: frozenset[Cell] = frozenset(),
+) -> dict[Cell, tuple[Cell, ...]]:
     """neighbours() for every square at once, for searches that visit many squares."""
     _check_metric(rule)
+    if barriers:
+        corners = rule.corner_mode()
+        return {
+            cell: tuple(
+                (cell[0] + dx, cell[1] + dy)
+                for dx, dy in STEPS
+                if step_allowed(field, cell, (cell[0] + dx, cell[1] + dy), corners, barriers)
+            )
+            for cell in field.cells()
+        }
     return _neighbour_table(field, rule.corner_mode())
 
 
@@ -82,13 +115,14 @@ def forced_move_squares(
     mover: Cell,
     target: Cell,
     occupied: frozenset[Cell],
+    barriers: frozenset[Cell] = frozenset(),
 ) -> tuple[Cell, ...]:
     """Legal 1-square destinations for Forced Movement (packet 0.11.6): adjacent, walkable,
-    respects wall corners, empty, and no closer to mover than target is."""
+    respects wall/barrier corners, empty, and no closer to mover than target is."""
     before = distance(mover, target, rule)
     return tuple(
         cell
-        for cell in neighbours(field, target, rule)
+        for cell in neighbours(field, target, rule, barriers)
         if cell not in occupied and distance(mover, cell, rule) >= before
     )
 
@@ -192,8 +226,44 @@ def _clear(field: Battlefield, a: Cell, b: Cell) -> bool:
     return True
 
 
-def clear_line(field: Battlefield, a: Cell, b: Cell) -> bool:
-    """A clear line for reach from square a to square b (terrain only)."""
+def _clear_with_barriers(
+    field: Battlefield, a: Cell, b: Cell, barriers: frozenset[Cell]
+) -> bool:
+    if a == b:
+        return True
+    p = (2 * a[0] + 1, 2 * a[1] + 1)
+    q = (2 * b[0] + 1, 2 * b[1] + 1)
+
+    def tall(c: Cell) -> bool:
+        return field.tall(c) or c in barriers
+
+    for x in range(min(a[0], b[0]), max(a[0], b[0]) + 1):
+        for y in range(min(a[1], b[1]), max(a[1], b[1]) + 1):
+            if (x, y) in (a, b) or not tall((x, y)):
+                continue
+            if crosses_inside(p, q, (2 * x, 2 * x + 2, 2 * y, 2 * y + 2)):
+                return False
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    if dx and dy:
+        sx, sy = (1 if dx > 0 else -1), (1 if dy > 0 else -1)
+        for cx in range(min(p[0], q[0]) + 1, max(p[0], q[0])):
+            for cy in range(min(p[1], q[1]) + 1, max(p[1], q[1])):
+                if cx % 2 or cy % 2 or (cx - p[0]) * dy != (cy - p[1]) * dx:
+                    continue
+                i, j = cx // 2, cy // 2
+                side1 = (i if sx > 0 else i - 1, j - 1 if sy > 0 else j)
+                side2 = (i - 1 if sx > 0 else i, j if sy > 0 else j - 1)
+                if tall(side1) and tall(side2):
+                    return False
+    return True
+
+
+def clear_line(
+    field: Battlefield, a: Cell, b: Cell, barriers: frozenset[Cell] = frozenset()
+) -> bool:
+    """A clear line for reach from square a to square b (terrain plus dynamic barriers)."""
+    if barriers:
+        return _clear_with_barriers(field, a, b, barriers)
     return _clear(field, a, b) if a <= b else _clear(field, b, a)
 
 
@@ -211,10 +281,33 @@ def _reach_cells(field: Battlefield, cell: Cell, reach: int, needs_line: bool) -
     return frozenset(out)
 
 
-def reach_cells(field: Battlefield, cell: Cell, reach: int, rule: GridRule) -> frozenset[Cell]:
+def reach_cells(
+    field: Battlefield,
+    cell: Cell,
+    reach: int,
+    rule: GridRule,
+    barriers: frozenset[Cell] = frozenset(),
+) -> frozenset[Cell]:
     """Squares a weapon of this reach threatens from cell. Squares no creature can stand on
-    (walls, crates) are left out: nothing there to threaten."""
+    (walls, crates, barriers) are left out: nothing there to threaten."""
     _check_metric(rule)
     if reach <= 0:
         return frozenset()
-    return _reach_cells(field, cell, reach, rule.reach_line())
+    if not barriers:
+        return _reach_cells(field, cell, reach, rule.reach_line())
+    needs_line = rule.reach_line()
+    out = set()
+    for x in range(cell[0] - reach, cell[0] + reach + 1):
+        for y in range(cell[1] - reach, cell[1] + reach + 1):
+            target = (x, y)
+            if (
+                target == cell
+                or not field.in_bounds(target)
+                or not field.walkable(target)
+                or target in barriers
+            ):
+                continue
+            if needs_line and not clear_line(field, cell, target, barriers):
+                continue
+            out.add(target)
+    return frozenset(out)

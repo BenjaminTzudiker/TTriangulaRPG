@@ -11,9 +11,11 @@ from stamina_engine.agents.decisions import (
     AimChoice,
     AimRequest,
     Attack,
+    AttackBarrier,
     Avoid,
     AvoidOA,
     BlocksRequest,
+    CastSpell,
     CommitAnswer,
     CommitChoice,
     Commitment,
@@ -22,6 +24,7 @@ from stamina_engine.agents.decisions import (
     Draw,
     DrawOption,
     DropProne,
+    DropSustain,
     EndTurn,
     Flee,
     ForcedMoveAnswer,
@@ -40,19 +43,26 @@ from stamina_engine.agents.decisions import (
     SandInTheEyes,
     ShiftHold,
     Shoot,
+    SpellOption,
     StandUp,
     Surrender,
+    SustainKeep,
+    SustainKeepRequest,
     TakeOA,
     Timed,
     TurnAnswer,
     TurnCommand,
+    UnshakenKeep,
+    UnshakenRequest,
     UseAbility,
 )
 from stamina_engine.core.errors import RulesError
 from stamina_engine.grid.battlefield import Battlefield, Cell
-from stamina_engine.grid.geometry import neighbours
+from stamina_engine.grid.geometry import distance, neighbours
 from stamina_engine.rules.exchange import Blocks
-from stamina_engine.rules.pricing import Pricing
+from stamina_engine.rules.pricing import Pricing, Quote, sustain_surcharge_for_count
+from stamina_engine.spells.catalog import COMBAT_SPELLS
+from stamina_engine.spells.geometry import wall_cells_valid
 
 cites = (
     "Packet: Commitment",
@@ -134,6 +144,26 @@ class Broker:
             if answer.slip_path:
                 raise RulesError(f"{req.who} can't use an Opportunist slip on its own turn")
             text, acted = f"shoot {answer.target}", True
+        elif isinstance(answer, CastSpell):
+            self._check_cast_spell(req, answer)
+            text, acted = f"cast {answer.spell}", True
+        elif isinstance(answer, DropSustain):
+            if answer.sustain_id not in req.sustained_ids:
+                raise RulesError(
+                    f"{req.who} can't drop sustain {answer.sustain_id}; options {req.sustained_ids}"
+                )
+            text, acted = f"drop {answer.sustain_id}", True
+        elif isinstance(answer, AttackBarrier):
+            valid = req.ranged_barrier_targets if answer.ranged else req.barrier_targets
+            if answer.barrier_id not in valid:
+                raise RulesError(
+                    f"{req.who} can't attack barrier {answer.barrier_id}; options {valid}"
+                )
+            if not answer.ranged and answer.steps < 1:
+                raise RulesError(f"{req.who}: barrier attack needs >= 1 step")
+            if answer.ranged and answer.aims < 0:
+                raise RulesError(f"{req.who}: barrier shot aims must be >= 0")
+            text, acted = f"attack_barrier {answer.barrier_id}", True
         elif isinstance(answer, Draw):
             self._check_draw(req.who, req.draws, answer)
             text, acted = f"draw {answer.loadout}", True
@@ -166,6 +196,199 @@ class Broker:
             None,
             text,
             acted,
+            req.context,
+        )
+        return answer
+
+    def _check_cast_spell(self, req: TurnCommand | OffTurnMove, answer: CastSpell) -> None:
+        opt: SpellOption | None = next((o for o in req.spells if o.spell == answer.spell), None)
+        if opt is None:
+            opts = tuple(o.spell for o in req.spells)
+            raise RulesError(f"{req.who} can't cast {answer.spell!r}; options {opts}")
+        sp = COMBAT_SPELLS[answer.spell]
+        if sp.variable_steps and not 1 <= answer.steps <= opt.max_steps:
+            raise RulesError(
+                f"{req.who}: {sp.name} steps {answer.steps} outside 1..{opt.max_steps}"
+            )
+        if sp.uses_aim:
+            if not 0 <= answer.aims <= opt.max_aims:
+                raise RulesError(
+                    f"{req.who}: {sp.name} aims {answer.aims} outside 0..{opt.max_aims}"
+                )
+        elif answer.aims != 0:
+            raise RulesError(f"{req.who}: {sp.name} does not use Aim")
+        if sp.aoe_kind in ("3x3", "pillar1") or sp.teleport_range > 0:
+            if answer.center not in opt.centers:
+                raise RulesError(f"{req.who}: {sp.name} invalid square {answer.center}")
+        elif sp.aoe_kind == "cone3":
+            if answer.direction not in opt.directions:
+                raise RulesError(f"{req.who}: {sp.name} invalid direction {answer.direction}")
+        elif sp.aoe_kind == "line6":
+            if answer.line_target not in opt.line_targets:
+                raise RulesError(f"{req.who}: {sp.name} invalid line target {answer.line_target}")
+        elif sp.aoe_kind == "wall3":
+            field = req.observation.field
+            origin = req.observation.me.pos
+            if field is None or origin is None or not opt.wall_valid:
+                raise RulesError(f"{req.who}: {sp.name} needs a grid map")
+            occupied = frozenset(
+                v.pos
+                for v in (req.observation.me, *req.observation.others)
+                if v.pos is not None and (v.status == "active")
+            )
+            if not wall_cells_valid(
+                field,
+                origin,
+                answer.wall_cells,
+                self.pricing.rules.grid,
+                occupied,
+                barriers=req.observation.barrier_cells(),
+            ):
+                raise RulesError(f"{req.who}: invalid Force Wall cells {answer.wall_cells}")
+        elif sp.aoe_kind in ("burst1", "aura2"):
+            pass
+        elif sp.split_rays > 0 and answer.split_targets:
+            if len(answer.split_targets) != sp.split_rays:
+                raise RulesError(
+                    f"{req.who}: {sp.name} split_targets needs {sp.split_rays} entries"
+                )
+            for tid in answer.split_targets:
+                if tid not in opt.targets:
+                    raise RulesError(f"{req.who}: {sp.name} invalid ray target {tid!r}")
+            if not 0 <= answer.stat_ray < sp.split_rays:
+                raise RulesError(f"{req.who}: {sp.name} invalid stat_ray {answer.stat_ray}")
+        elif sp.id == "bless":
+            if not answer.targets or len(answer.targets) > opt.max_targets:
+                raise RulesError(
+                    f"{req.who}: Bless requires 1..{opt.max_targets} targets, got {answer.targets}"
+                )
+            if len(set(answer.targets)) != len(answer.targets):
+                raise RulesError(f"{req.who}: Bless target listed twice")
+            for tid in answer.targets:
+                if tid not in opt.targets:
+                    raise RulesError(f"{req.who}: Bless invalid target {tid!r}")
+            extra_sustain = (len(answer.targets) - 1) * sp.sustain_extra_per_target
+            if opt.quote.total + opt.sustain + extra_sustain > req.observation.me.stamina:
+                raise RulesError(
+                    f"{req.who}: can't afford Bless on {len(answer.targets)} targets"
+                )
+        else:
+            if len(answer.targets) != 1 or answer.targets[0] not in opt.targets:
+                raise RulesError(
+                    f"{req.who}: {sp.name} invalid target {answer.targets}; options {opt.targets}"
+                )
+        if answer.echo_target is not None:
+            if not opt.can_echo:
+                raise RulesError(f"{req.who}: {sp.name} cannot use Phantasmal Echo")
+            if answer.echo_target not in opt.targets or answer.echo_target == answer.targets[0]:
+                raise RulesError(
+                    f"{req.who}: invalid echo target {answer.echo_target!r}"
+                )
+            t1 = req.observation.view(answer.targets[0])
+            t2 = req.observation.view(answer.echo_target)
+            if (
+                t1.pos is not None
+                and t2.pos is not None
+                and distance(t1.pos, t2.pos, self.pricing.rules.grid) > opt.echo_range
+            ):
+                raise RulesError(
+                    f"{req.who}: echo target {answer.echo_target!r} beyond INT range"
+                )
+            need = opt.quote.total + 2 + opt.sustain + opt.echo_sustain_extra
+            if need > req.observation.me.stamina:
+                raise RulesError(
+                    f"{req.who}: can't afford Phantasmal Echo ({need} > "
+                    f"{req.observation.me.stamina})"
+                )
+
+    def sustain_keep(self, req: SustainKeepRequest) -> SustainKeep:
+        """End-of-turn Step 1 sustain drop choice. Agents without sustain_keep keep all."""
+        fn = getattr(self.agents[req.who], "sustain_keep", None)
+        answer: object = fn(req) if fn is not None else SustainKeep()
+        if not isinstance(answer, SustainKeep):
+            raise RulesError(f"{req.who} gave {answer!r} to a SustainKeepRequest")
+        valid_ids = {s.id for s in req.sustained}
+        for sid in answer.drop:
+            if sid not in valid_ids:
+                raise RulesError(f"{req.who} can't drop unknown sustain {sid!r}")
+        if len(set(answer.drop)) != len(answer.drop):
+            raise RulesError(f"{req.who} listed sustain drop twice")
+        text = "drop " + ",".join(answer.drop) if answer.drop else "keep all"
+        self._record(
+            req.observation.round,
+            req.who,
+            "sustain_keep",
+            req.option_count,
+            None,
+            text,
+            bool(answer.drop),
+            req.context,
+        )
+        return answer
+
+    def unshaken(self, req: UnshakenRequest) -> UnshakenKeep:
+        """Reworked Unshaken (0.14.0): choose up to `budget` (Will) held stamina to preserve."""
+        fn = getattr(self.agents[req.who], "unshaken", None)
+        if fn is not None:
+            answer: object = fn(req)
+        else:
+            # Deterministic default for agents without unshaken(): preserve whole sustains
+            # first, then reach hold, then largest individual holds up to budget.
+            step = self.pricing.rules.resources.sustain_escalation_step()
+            rem = req.budget
+            keep_sustains: list[str] = []
+            for s in req.sustained:
+                new_cnt = len(keep_sustains) + 1
+                prev_sur = sustain_surcharge_for_count(len(keep_sustains), step)
+                new_sur = sustain_surcharge_for_count(new_cnt, step)
+                need = s.held + (new_sur - prev_sur)
+                if need <= rem:
+                    keep_sustains.append(s.id)
+                    rem -= need
+            keep_reach = min(req.reach_hold, rem)
+            rem -= keep_reach
+            keep_holds: dict[str, int] = {}
+            for tid, amt in sorted(req.holds.items(), key=lambda kv: (-kv[1], kv[0])):
+                take = min(amt, rem)
+                if take > 0:
+                    keep_holds[tid] = take
+                    rem -= take
+            answer = UnshakenKeep(keep_holds, keep_reach, tuple(keep_sustains))
+        if not isinstance(answer, UnshakenKeep):
+            raise RulesError(f"{req.who} gave {answer!r} to an UnshakenRequest")
+        total = 0
+        if not isinstance(answer.reach, int) or isinstance(answer.reach, bool) or answer.reach < 0:
+            raise RulesError(f"{req.who}: invalid Unshaken reach {answer.reach!r}")
+        if answer.reach > req.reach_hold:
+            raise RulesError(f"{req.who}: Unshaken reach {answer.reach} > {req.reach_hold}")
+        total += answer.reach
+        for tid, n in answer.holds.items():
+            if tid not in req.holds or not isinstance(n, int) or isinstance(n, bool) or n < 0:
+                raise RulesError(f"{req.who}: invalid Unshaken hold {tid!r}:{n!r}")
+            if n > req.holds[tid]:
+                raise RulesError(f"{req.who}: Unshaken hold {tid} {n} > {req.holds[tid]}")
+            total += n
+        sustain_map = {s.id: s.held for s in req.sustained}
+        if len(set(answer.sustains)) != len(answer.sustains):
+            raise RulesError(f"{req.who}: duplicate Unshaken sustain")
+        for sid in answer.sustains:
+            if sid not in sustain_map:
+                raise RulesError(f"{req.who}: unknown Unshaken sustain {sid!r}")
+            total += sustain_map[sid]
+        step = self.pricing.rules.resources.sustain_escalation_step()
+        total += sustain_surcharge_for_count(len(answer.sustains), step)
+        if total > req.budget:
+            raise RulesError(
+                f"{req.who}: Unshaken kept {total} held stamina, budget is {req.budget}"
+            )
+        self._record(
+            req.observation.round,
+            req.who,
+            "unshaken",
+            req.option_count,
+            None,
+            f"keep {total}/{req.budget}",
+            total > 0,
             req.context,
         )
         return answer
@@ -266,6 +489,8 @@ class Broker:
             text = f"{req.ability} {req.target} {answer.dest[0]},{answer.dest[1]}"
             acted = True
         elif isinstance(answer, Pass):
+            if not req.allow_pass:
+                raise RulesError(f"{req.who} must choose a square for {req.ability}")
             text, acted = "pass", False
         else:
             raise RulesError(f"{req.who} gave {answer!r} to a ForcedMoveRequest")
@@ -401,6 +626,9 @@ class Broker:
                         f"options {req.sand_targets}"
                     )
                 text, acted = f"sand {answer.target}", True
+        elif isinstance(answer, CastSpell):
+            self._check_cast_spell(req, answer)
+            text, acted = f"cast {answer.spell}", True
         elif isinstance(answer, ShiftHold):
             if answer.source not in req.fluid_sources:
                 raise RulesError(
@@ -504,13 +732,19 @@ class Broker:
                     f"(max {req.max_hp_pay}, STR {req.tear_free_str})"
                 )
         if answer.enemies:
-            caps = [req.caps[req.enemies.index(e)] for e in answer.enemies]
-            extras = (
-                [req.extras[req.enemies.index(e)] for e in answer.enemies] if req.extras else None
-            )
-            quote = self.pricing.avoid_opportunity(
-                len(caps), caps=caps, trackers=req.trackers, on_turn=req.on_turn, extras=extras
-            )
+            if req.hold_only:
+                total_held = sum(req.extras[req.enemies.index(e)] for e in answer.enemies)
+                quote = Quote((total_held,))
+            else:
+                caps = [req.caps[req.enemies.index(e)] for e in answer.enemies]
+                extras = (
+                    [req.extras[req.enemies.index(e)] for e in answer.enemies]
+                    if req.extras
+                    else None
+                )
+                quote = self.pricing.avoid_opportunity(
+                    len(caps), caps=caps, trackers=req.trackers, on_turn=req.on_turn, extras=extras
+                )
             if answer.hp_pay > 0 and (answer.hp_pay - 1) * req.tear_free_str >= quote.total:
                 raise RulesError(
                     f"{req.who} overpaid {answer.hp_pay} HP for {quote.total} avoidance "

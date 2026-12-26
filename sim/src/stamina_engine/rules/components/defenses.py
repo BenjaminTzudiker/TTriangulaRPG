@@ -15,12 +15,16 @@ class DefenseRule(Component):
         "ranged_mode": frozenset({"v0_9", "dodge_folded"}),
         "armor_agility_mode": frozenset({"step", "str_gate"}),
         "armor_penalty_mode": frozenset({"attribute", "action_tax"}),
+        "martial_artist_mode": frozenset({"v0_13_3", "v0_14_0"}),
     }
     cites = (
         "Packet: Defenses",
         "Packet: Melee Defense",
         "Packet: Ranged Defense",
+        "Packet: Mental Defense",
+        "Packet: Will",
         "Packet: Armor",
+        "Packet: Magic",
         "Packet: Dash",
         "Packet: Unarmed Strikes",
         "Packet: Not in This Version",
@@ -55,6 +59,29 @@ class DefenseRule(Component):
         """Packet 0.12.4: an unarmed opportunity attack is paid entirely from stamina held
         on the creature that provoked it (no ready stamina, no 1 + odd FIN cap)."""
         return False
+
+    def mental_defense_base(self) -> int:
+        """Packet 0.14.0: base Mental Defense (3; 0 before 0.14.0)."""
+        return 0
+
+    def mental(self, will: int) -> int:
+        """Packet 0.14.0: Mental Defense = base (3) + 1 per even Will."""
+        base = self.mental_defense_base()
+        return base + even_count(will) if base > 0 else 0
+
+    def has_armor_spell_tax(self) -> bool:
+        """Packet 0.14.0: Light/Medium/Heavy armor add +1/+2/+3 stamina per spell action."""
+        return False
+
+    def armor_spell_tax_amount(self, armor_name: str) -> int:
+        if not self.has_armor_spell_tax():
+            return 0
+        return {"light": 1, "medium": 2, "heavy": 3}.get(armor_name, 0)
+
+    def martial_artist_variant(self) -> str:
+        """'v0_13_3' (1d4+1+max(STR,AGI,FIN), 1+FIN OA cap) or 'v0_14_0' (1d4+1+max(STR,FIN),
+        normal OA cap)."""
+        return "v0_13_3"
 
     def melee(
         self,
@@ -133,6 +160,11 @@ class V09Defenses(DefenseRule):
     # Packet 0.12.4: unarmed OAs are paid only from stamina held on the provoking creature.
     # Default False keeps earlier digests.
     unarmed_oa_held_only: bool = False
+    # Packet 0.14.0: Mental Defense (base 3 + even WIL), armor spellcasting tax (+1/+2/+3 per
+    # spell action), and revised Martial Artist (STR/FIN only, normal OA cap).
+    mental_base: int = 0
+    armor_spell_tax: bool = False
+    martial_artist_mode: str = "v0_13_3"
 
     def requires_proficiency(self) -> bool:
         return self.require_proficiency
@@ -155,6 +187,15 @@ class V09Defenses(DefenseRule):
 
     def unarmed_oa_needs_hold(self) -> bool:
         return self.unarmed_oa_held_only
+
+    def mental_defense_base(self) -> int:
+        return self.mental_base
+
+    def has_armor_spell_tax(self) -> bool:
+        return self.armor_spell_tax
+
+    def martial_artist_variant(self) -> str:
+        return self.martial_artist_mode
 
     def _agi_bonus(
         self, agility: int, agility_step: int, armor_name: str, strength: int, *, fine: bool = False

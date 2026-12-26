@@ -68,6 +68,7 @@ export class TacticalBoard {
     this.floatNextAt = new Map(); // unitId -> timestamp (ms)
     this.lastEventCount = 0;
     this._lastHoverCellKey = null;
+    this._wasInCanvas = false;
 
     this._bindEvents();
     this._resizeObserver = new ResizeObserver(() => this._resize());
@@ -331,6 +332,18 @@ export class TacticalBoard {
             ev.crit_dice > 0 ? "#ffd56b" : "#dce8f8"
           );
         }
+      } else if (k === "MentalRolled") {
+        const a = byId.get(ev.caster);
+        if (a) {
+          const txt =
+            ev.crit_dice > 0 ? `MENTAL ${ev.total} · CRIT×${ev.crit_dice}!` : `MENTAL ${ev.total}`;
+          this._enqueueFloat(
+            ev.caster,
+            this._unitPos(a),
+            txt,
+            ev.crit_dice > 0 ? "#ffd56b" : "#c9a6ff"
+          );
+        }
       } else if (k === "RangePenalized" && ev.penalty > 0) {
         const u = byId.get(ev.target);
         if (u) this._enqueueFloat(ev.target, this._unitPos(u), `RANGE -${ev.penalty}`, "#8cc8ff");
@@ -422,6 +435,30 @@ export class TacticalBoard {
             "#e4b8ff"
           );
         }
+      } else if (k === "SpellDeclared") {
+        const u = byId.get(ev.caster);
+        if (u) {
+          const spLabel = String(ev.spell || "spell").replace(/_/g, " ").toUpperCase();
+          this._enqueueFloat(ev.caster, this._unitPos(u), `✧ ${spLabel}`, "#c696ff");
+        }
+      } else if (k === "MentalResolved") {
+        const u = byId.get(ev.target);
+        if (u) {
+          const txt = ev.threshold > 0 ? `MIND ${ev.threshold}+` : "RESISTED";
+          this._enqueueFloat(ev.target, this._unitPos(u), txt, ev.threshold > 0 ? "#d28bff" : "#5ad47b");
+        }
+      } else if (k === "BarrierCreated" && ev.cells?.length) {
+        const mid = ev.cells[Math.floor(ev.cells.length / 2)];
+        this._enqueueFloat(ev.barrier_id, { x: mid[0], y: mid[1] }, `WALL ${ev.hp}HP`, "#79d8ff");
+      } else if (k === "BarrierDestroyed") {
+        const u = byId.get(ev.caster);
+        if (u) this._enqueueFloat(ev.caster, this._unitPos(u), "WALL SHATTERED!", "#ff8a65");
+      } else if (k === "UnshakenPreserved" && ev.kept > 0) {
+        const u = byId.get(ev.who);
+        if (u) this._enqueueFloat(ev.who, this._unitPos(u), `UNSHAKEN (${ev.kept}s)`, "#f5c35e");
+      } else if (k === "Collapsed") {
+        const u = byId.get(ev.who);
+        if (u) this._enqueueFloat(ev.who, this._unitPos(u), "INCAPACITATED", "#e85454");
       } else if (k === "ProneChanged") {
         const u = byId.get(ev.who);
         if (u) {
@@ -523,16 +560,20 @@ export class TacticalBoard {
       }
       const inCanvas = pos.x >= 0 && pos.y >= 0 && pos.x <= this.cssW && pos.y <= this.cssH;
       if (!inCanvas) {
-        this.hoverCell = null;
-        this.hoverUnitId = null;
-        if (this._lastHoverCellKey !== null) {
-          this._lastHoverCellKey = null;
-          this.cb.onHoverCell?.(null);
+        if (this._wasInCanvas) {
+          this._wasInCanvas = false;
+          this.hoverCell = null;
+          this.hoverUnitId = null;
+          if (this._lastHoverCellKey !== null) {
+            this._lastHoverCellKey = null;
+            this.cb.onHoverCell?.(null);
+          }
+          this.cb.onHoverPreview?.(null);
+          this._hideTooltip();
         }
-        this.cb.onHoverPreview?.(null);
-        this._hideTooltip();
         return;
       }
+      this._wasInCanvas = true;
       this.hoverCell = this._pxToCell(pos.x, pos.y);
       const cellKey = this.hoverCell ? keyOf(this.hoverCell[0], this.hoverCell[1]) : null;
       if (cellKey !== this._lastHoverCellKey) {
@@ -621,6 +662,70 @@ export class TacticalBoard {
       }
     }
 
+    // Spell targeting click interception when a spell draft is active on your turn
+    if (req && req.kind === "turn" && this.uiState?.draftSpell) {
+      const ds = this.uiState.draftSpell;
+      const opt = (req.fields?.spells || []).find((o) => o.spell === ds.spell);
+      const sp = req.hints?.spell_previews?.[ds.spell] || {};
+      if (opt) {
+        if (unit && (opt.targets || []).includes(unit.id)) {
+          this.cb.onClickSpellTarget?.(unit.id);
+          return;
+        }
+        if (cell) {
+          const ck = keyOf(cell[0], cell[1]);
+          if (sp.center_cells && ck in sp.center_cells) {
+            this.cb.onClickSpellCenter?.(cell);
+            return;
+          }
+          if (sp.pillar_cells && sp.pillar_cells.some((c) => c[0] === cell[0] && c[1] === cell[1])) {
+            this.cb.onClickSpellCenter?.(cell);
+            return;
+          }
+          if (sp.teleport_cells && sp.teleport_cells.some((c) => c[0] === cell[0] && c[1] === cell[1])) {
+            this.cb.onClickSpellCenter?.(cell);
+            return;
+          }
+          if (sp.line_cells && ck in sp.line_cells) {
+            this.cb.onClickSpellLine?.(cell);
+            return;
+          }
+          if (sp.cone_cells && (opt.directions || []).length) {
+            const meU = (this.snapshot?.combatants || []).find((u) => u.id === req.who);
+            const mp = meU?.pos;
+            if (mp) {
+              const dx = Math.sign(cell[0] - mp[0]);
+              const dy = Math.sign(cell[1] - mp[1]);
+              const dk = `${dx},${dy}`;
+              if (dk in sp.cone_cells) {
+                this.cb.onClickSpellCone?.([dx, dy]);
+                return;
+              }
+            }
+          }
+          if (opt.wall_valid && (sp.wall_eligible_cells || []).some((c) => c[0] === cell[0] && c[1] === cell[1])) {
+            this.cb.onClickSpellWallCell?.(cell);
+            return;
+          }
+        }
+      }
+    }
+
+    // Clicking a Force Wall barrier cell when it is melee- or ranged-targetable
+    if (req && req.kind === "turn" && cell && (this.snapshot?.barriers || []).length) {
+      const bar = (this.snapshot.barriers || []).find(
+        (b) => b.hp > 0 && (b.cells || []).some((c) => c[0] === cell[0] && c[1] === cell[1])
+      );
+      if (bar) {
+        const meleeOk = (req.fields?.barrier_targets || []).includes(bar.id);
+        const rangedOk = (req.fields?.ranged_barrier_targets || []).includes(bar.id);
+        if (meleeOk || rangedOk) {
+          this.cb.onClickBarrier?.(bar.id, meleeOk);
+          return;
+        }
+      }
+    }
+
     if (req && unit) {
       const f = req.fields || {};
       if (req.kind === "holds" && (f.targets || []).includes(unit.id)) {
@@ -697,11 +802,100 @@ export class TacticalBoard {
       lines.push("Drag chip onto an enemy token to set a Hold");
     }
 
-    if (req && this.hoverUnitId) {
+    if (req && req.kind === "turn" && ui.draftSpell) {
+      const ds = ui.draftSpell;
+      const opt = (req.fields?.spells || []).find((o) => o.spell === ds.spell);
+      const sp = req.hints?.spell_previews?.[ds.spell] || {};
+      if (opt) {
+        let baseCost = opt.quote?.total ?? 0;
+        if (sp.uses_aim && (sp.aim_quotes || []).length) {
+          const curAims = Math.max(0, Math.min(opt.max_aims || 0, ds.aims || 0));
+          const curQ = sp.aim_quotes.find((q) => q.aims === curAims) || sp.aim_quotes[0];
+          baseCost = curQ?.total ?? baseCost;
+        } else if (sp.variable_steps && (sp.step_quotes || []).length) {
+          const curSteps = Math.max(1, Math.min(opt.max_steps || 1, ds.steps || 1));
+          const curQ = sp.step_quotes.find((q) => q.steps === curSteps) || sp.step_quotes[0];
+          baseCost = curQ?.total ?? baseCost;
+        }
+        let spellCost = baseCost + (opt.sustain || 0);
+        let spellHoverMatch = false;
+        if (this.hoverUnitId && (opt.targets || []).includes(this.hoverUnitId)) {
+          spellHoverMatch = true;
+          if ((opt.max_targets || 1) > 1 && !sp.split_rays) {
+            const chosen = ds.multiTargets || [];
+            const on = chosen.includes(this.hoverUnitId);
+            const nextCount = on ? Math.max(0, chosen.length - 1) : Math.min(opt.max_targets, chosen.length + 1);
+            const extraPer = sp.sustain_extra_per_target || 0;
+            const nextSus = nextCount > 0 ? (opt.sustain || 0) + extraPer * Math.max(0, nextCount - 1) : 0;
+            spellCost = nextCount > 0 ? baseCost + nextSus : 0;
+          }
+          lines.push(`Cast ${opt.name} → ${this.hoverUnitId} (${spellCost} stam)`);
+        } else if (this.hoverCell) {
+          const ck = keyOf(this.hoverCell[0], this.hoverCell[1]);
+          if (sp.center_cells && ck in sp.center_cells) {
+            spellHoverMatch = true;
+            lines.push(`Cast ${opt.name} at (${this.hoverCell[0]},${this.hoverCell[1]}) · ${spellCost} stam`);
+          } else if (sp.line_cells && ck in sp.line_cells) {
+            spellHoverMatch = true;
+            lines.push(`Fire ${opt.name} toward (${this.hoverCell[0]},${this.hoverCell[1]}) · ${spellCost} stam`);
+          } else if (sp.cone_cells && (opt.directions || []).length) {
+            const meU = (this.snapshot?.combatants || []).find((u) => u.id === req.who);
+            const mp = meU?.pos;
+            if (mp) {
+              const dx = Math.sign(this.hoverCell[0] - mp[0]);
+              const dy = Math.sign(this.hoverCell[1] - mp[1]);
+              if (`${dx},${dy}` in sp.cone_cells) {
+                spellHoverMatch = true;
+                lines.push(`Cast ${opt.name} cone · ${spellCost} stam`);
+              }
+            }
+          } else if (
+            opt.wall_valid &&
+            (sp.wall_eligible_cells || []).some((c) => c[0] === this.hoverCell[0] && c[1] === this.hoverCell[1])
+          ) {
+            spellHoverMatch = true;
+            lines.push(`Place ${opt.name} square (${this.hoverCell[0]},${this.hoverCell[1]}) · ${spellCost} stam`);
+          }
+        }
+        if (spellHoverMatch) {
+          interactive = true;
+          moveHoverPreview = { who: req.who, stamCost: spellCost, heldCost: 0, hpLoss: 0 };
+        }
+      }
+    }
+
+    if (!moveHoverPreview && req && req.kind === "turn" && this.hoverCell && (this.snapshot?.barriers || []).length) {
+      const bar = (this.snapshot.barriers || []).find(
+        (b) => b.hp > 0 && (b.cells || []).some((c) => c[0] === this.hoverCell[0] && c[1] === this.hoverCell[1])
+      );
+      if (bar) {
+        const meleeOk = (req.fields?.barrier_targets || []).includes(bar.id);
+        const rangedOk = (req.fields?.ranged_barrier_targets || []).includes(bar.id);
+        if (meleeOk || rangedOk) {
+          const bq = req.hints?.barrier_quotes?.[bar.id];
+          const q0 = meleeOk ? bq?.melee?.[0] : bq?.ranged?.[0];
+          interactive = true;
+          lines.push(
+            `Attack Wall ${bar.id} (${bar.hp}/${bar.hp_max} HP${q0 ? ` · ${q0.total} stam` : ""})`
+          );
+          if (q0) {
+            moveHoverPreview = { who: req.who, stamCost: q0.total, heldCost: 0, hpLoss: 0 };
+          }
+        }
+      }
+    }
+
+    if (!moveHoverPreview && req && this.hoverUnitId) {
       const f = req.fields || {};
       if (req.kind === "holds" && (f.targets || []).includes(this.hoverUnitId)) {
         interactive = true;
+        const maxStam = f.stamina || 0;
+        const used = Object.values(ui.draftHolds || {}).reduce((a, b) => a + b, 0);
+        const nextUsed = Math.min(maxStam, used + 1);
         lines.push(`Click to Hold +1 on ${this.hoverUnitId} (right-click -1)`);
+        if (nextUsed > 0) {
+          moveHoverPreview = { who: req.who, stamCost: nextUsed, heldCost: 0, hpLoss: 0 };
+        }
       } else if ((f.targets || []).includes(this.hoverUnitId)) {
         interactive = true;
         const q = req.hints?.attack_quotes?.[this.hoverUnitId];
@@ -709,9 +903,17 @@ export class TacticalBoard {
           const d0 = q[0].damage;
           const dmgTxt = d0 ? ` · avg ${d0.avg} (${d0.min}–${d0.max})` : "";
           lines.push(`Attack ${this.hoverUnitId} (1 step: ${q[0].total} stam${dmgTxt})`);
-          moveHoverPreview = { who: req.who, stamCost: q[0].total, hpLoss: 0 };
+          moveHoverPreview = { who: req.who, stamCost: q[0].total, heldCost: 0, hpLoss: 0 };
         } else {
           lines.push(`Attack ${this.hoverUnitId}`);
+        }
+      } else if (req.kind === "off_turn" && req.hints?.opportunist_slip_by_target?.[this.hoverUnitId]?.length) {
+        interactive = true;
+        const q = req.hints?.attack_quotes?.[this.hoverUnitId];
+        const q0 = q?.[0];
+        lines.push(`Slip → Attack ${this.hoverUnitId}${q0 ? ` (1 step: ${q0.total} stam)` : ""}`);
+        if (q0) {
+          moveHoverPreview = { who: req.who, stamCost: q0.total, heldCost: 0, hpLoss: 0 };
         }
       } else if ((f.shots || []).includes(this.hoverUnitId)) {
         interactive = true;
@@ -724,10 +926,45 @@ export class TacticalBoard {
           if (q0) {
             const dmgTxt = q0.damage ? ` · avg ${q0.damage.avg} (${q0.damage.min}–${q0.damage.max})` : "";
             lines.push(`${q0.aims} aim: ${q0.total} stam${dmgTxt}`);
-            moveHoverPreview = { who: req.who, stamCost: q0.total, hpLoss: 0 };
+            moveHoverPreview = { who: req.who, stamCost: q0.total, heldCost: 0, hpLoss: 0 };
           }
         } else {
           lines.push(`Shoot ${this.hoverUnitId}`);
+        }
+      } else if ((f.help_targets || []).includes(this.hoverUnitId)) {
+        interactive = true;
+        const helpCost = req.hints?.help_cost ?? 2;
+        lines.push(`Help ${this.hoverUnitId} (${helpCost} stam)`);
+        moveHoverPreview = { who: req.who, stamCost: helpCost, heldCost: 0, hpLoss: 0 };
+      }
+    }
+
+    if (!moveHoverPreview && req && this.hoverCell && req.kind === "off_turn" && ui.draftSlipTarget) {
+      const slipAct = ui.draftSlipAction || "attack";
+      const slipMap =
+        slipAct === "shoot"
+          ? req.hints?.opportunist_shot_slip_by_target
+          : slipAct === "sand"
+          ? req.hints?.opportunist_sand_slip_by_target
+          : req.hints?.opportunist_slip_by_target;
+      const slipCells = slipMap?.[ui.draftSlipTarget] || [];
+      if (slipCells.some((d) => d[0] === this.hoverCell[0] && d[1] === this.hoverCell[1])) {
+        interactive = true;
+        let cost = 0;
+        if (slipAct === "attack") {
+          cost = req.hints?.attack_quotes?.[ui.draftSlipTarget]?.[0]?.total || 0;
+        } else if (slipAct === "shoot") {
+          const sp = req.hints?.shot_previews?.[ui.draftSlipTarget];
+          const q0 = sp?.quotes?.find((x) => x.aims >= (sp.required || 0)) || sp?.quotes?.[0];
+          cost = q0?.total || 0;
+        } else if (slipAct === "sand") {
+          cost = req.fields?.sand_cost ?? 1;
+        }
+        lines.push(
+          `Slip to (${this.hoverCell[0]},${this.hoverCell[1]}) & ${slipAct} ${ui.draftSlipTarget}${cost ? ` (${cost} stam)` : ""}`
+        );
+        if (cost > 0) {
+          moveHoverPreview = { who: req.who, stamCost: cost, heldCost: 0, hpLoss: 0 };
         }
       }
     }
@@ -740,7 +977,7 @@ export class TacticalBoard {
       }
     }
 
-    if (req && this.hoverCell && req.fields?.moves) {
+    if (!moveHoverPreview && req && this.hoverCell && req.fields?.moves) {
       const moves = req.fields.moves;
       const k = keyOf(this.hoverCell[0], this.hoverCell[1]);
       if (moves.destinations && k in moves.destinations) {
@@ -749,7 +986,7 @@ export class TacticalBoard {
         if (path && path.length) {
           const steps = path.length;
           const cost = moves.price_by_length?.[steps] ?? 0;
-          moveHoverPreview = { who: req.who, stamCost: cost, hpLoss: 0 };
+          moveHoverPreview = { who: req.who, stamCost: cost, heldCost: 0, hpLoss: 0 };
           const oas = tactical ? this._countPathOAs(moves.start, path, req.hints?.threat_map) : 0;
           const oaStr = oas > 0 ? ` · ⚠ ${oas} OA trigger${oas > 1 ? "s" : ""}` : "";
           lines.push(`Move (${this.hoverCell[0]},${this.hoverCell[1]}): ${steps} sq · ${cost} stam${oaStr}`);
@@ -911,7 +1148,9 @@ export class TacticalBoard {
       this._drawCoverOverlay(ctx, snap.map, ui);
       this._drawRangeBands(ctx, snap, req, ui);
       this._drawThreats(ctx, snap, req, ui, tactical);
+      this._drawBarriers(ctx, snap, req, now);
       this._drawMoveOverlay(ctx, req, ui, tactical);
+      this._drawSpellOverlay(ctx, snap, req, ui, now);
       this._drawDraftAndHoverPath(ctx, req, ui, tactical);
     } else {
       this._drawDuelRing(ctx);
@@ -1316,6 +1555,173 @@ export class TacticalBoard {
     ctx.strokeStyle = stroke;
     ctx.lineWidth = 1;
     ctx.strokeRect(px + 2.5, py + 2.5, t - 5, t - 5);
+  }
+
+  _drawBarriers(ctx, snap, req, now) {
+    const barriers = snap?.barriers || [];
+    if (!barriers.length) return;
+    const t = this.tile;
+    const ox = this.offsetX;
+    const oy = this.offsetY;
+    const pulse = 0.72 + 0.28 * Math.sin(now / 320);
+    const meleeSet = new Set(req?.fields?.barrier_targets || []);
+    const rangedSet = new Set(req?.fields?.ranged_barrier_targets || []);
+
+    ctx.save();
+    for (const b of barriers) {
+      if (b.hp <= 0 || !b.cells?.length) continue;
+      const targetable = meleeSet.has(b.id) || rangedSet.has(b.id);
+      for (const [x, y] of b.cells) {
+        const px = ox + x * t;
+        const py = oy + y * t;
+        ctx.fillStyle = targetable
+          ? `rgba(125, 210, 255, ${0.34 + 0.16 * pulse})`
+          : "rgba(116, 178, 255, 0.30)";
+        ctx.fillRect(px + 2, py + 2, t - 4, t - 4);
+        ctx.strokeStyle = targetable ? "#ffd56b" : "#7ad4ff";
+        ctx.lineWidth = targetable ? 2.2 : 1.8;
+        ctx.strokeRect(px + 2.5, py + 2.5, t - 5, t - 5);
+        ctx.beginPath();
+        ctx.moveTo(px + 5, py + t - 5);
+        ctx.lineTo(px + t - 5, py + 5);
+        ctx.strokeStyle = "rgba(214, 240, 255, 0.42)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+      const mid = b.cells[Math.floor(b.cells.length / 2)];
+      const c = this._cellCenterPx(mid[0], mid[1]);
+      if (t >= 24) {
+        const lbl = `${b.hp}/${b.hp_max || 24}`;
+        ctx.font = "700 9px monospace";
+        const bw = Math.max(28, ctx.measureText(lbl).width + 8);
+        ctx.fillStyle = "rgba(10, 20, 34, 0.9)";
+        ctx.strokeStyle = "#7ad4ff";
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.roundRect(c.x - bw / 2, c.y - 7, bw, 14, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#d8f3ff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(lbl, c.x, c.y + 0.5);
+      }
+    }
+    ctx.restore();
+  }
+
+  _drawSpellOverlay(ctx, snap, req, ui, now) {
+    if (!req || req.kind !== "turn" || !ui?.draftSpell) return;
+    const ds = ui.draftSpell;
+    const opt = (req.fields?.spells || []).find((o) => o.spell === ds.spell);
+    const sp = req.hints?.spell_previews?.[ds.spell];
+    if (!opt || !sp) return;
+    const t = this.tile;
+    const ox = this.offsetX;
+    const oy = this.offsetY;
+    const pulse = 0.65 + 0.35 * Math.sin(now / 220);
+
+    const fillCells = (cells, fill, stroke, lw = 1.6) => {
+      for (const [x, y] of cells || []) {
+        const px = ox + x * t;
+        const py = oy + y * t;
+        ctx.fillStyle = fill;
+        ctx.fillRect(px + 2, py + 2, t - 4, t - 4);
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = lw;
+          ctx.strokeRect(px + 2.5, py + 2.5, t - 5, t - 5);
+        }
+      }
+    };
+
+    ctx.save();
+    if (sp.center_cells) {
+      fillCells(opt.centers, "rgba(198, 150, 255, 0.08)", "rgba(198, 150, 255, 0.25)", 1);
+      if (this.hoverCell) {
+        const hk = keyOf(this.hoverCell[0], this.hoverCell[1]);
+        if (hk in sp.center_cells) {
+          fillCells(
+            sp.center_cells[hk],
+            `rgba(255, 118, 84, ${0.28 + 0.14 * pulse})`,
+            "#ff9f59",
+            2
+          );
+        }
+      }
+    } else if (sp.pillar_cells) {
+      fillCells(sp.pillar_cells, "rgba(120, 210, 255, 0.14)", "rgba(120, 210, 255, 0.45)", 1.2);
+      if (this.hoverCell && sp.pillar_cells.some((c) => c[0] === this.hoverCell[0] && c[1] === this.hoverCell[1])) {
+        fillCells([this.hoverCell], `rgba(120, 210, 255, ${0.36 + 0.16 * pulse})`, "#7dd3fc", 2.2);
+      }
+    } else if (sp.teleport_cells) {
+      fillCells(sp.teleport_cells, "rgba(96, 230, 198, 0.14)", "rgba(96, 230, 198, 0.45)", 1.2);
+      if (this.hoverCell && sp.teleport_cells.some((c) => c[0] === this.hoverCell[0] && c[1] === this.hoverCell[1])) {
+        fillCells([this.hoverCell], `rgba(96, 230, 198, ${0.36 + 0.16 * pulse})`, "#5eead4", 2.2);
+      }
+    } else if (sp.cone_cells) {
+      let dirKey = ds.hoverDir;
+      if (!dirKey && this.hoverCell) {
+        const meU = (snap.combatants || []).find((u) => u.id === req.who);
+        if (meU?.pos) {
+          const dx = Math.sign(this.hoverCell[0] - meU.pos[0]);
+          const dy = Math.sign(this.hoverCell[1] - meU.pos[1]);
+          const cand = `${dx},${dy}`;
+          if (cand in sp.cone_cells) dirKey = cand;
+        }
+      }
+      if (dirKey && sp.cone_cells[dirKey]) {
+        fillCells(
+          sp.cone_cells[dirKey],
+          `rgba(255, 130, 68, ${0.30 + 0.14 * pulse})`,
+          "#ffb36b",
+          2
+        );
+      }
+    } else if (sp.burst_cells) {
+      fillCells(sp.burst_cells, `rgba(176, 132, 255, ${0.26 + 0.14 * pulse})`, "#c696ff", 2);
+    } else if (sp.line_cells) {
+      fillCells(opt.line_targets, "rgba(116, 200, 255, 0.07)", "rgba(116, 200, 255, 0.22)", 1);
+      if (this.hoverCell) {
+        const hk = keyOf(this.hoverCell[0], this.hoverCell[1]);
+        if (hk in sp.line_cells) {
+          fillCells(
+            sp.line_cells[hk],
+            `rgba(104, 212, 255, ${0.32 + 0.15 * pulse})`,
+            "#7be3ff",
+            2
+          );
+        }
+      }
+    } else if (sp.aura_cells) {
+      fillCells(sp.aura_cells, `rgba(245, 205, 94, ${0.20 + 0.12 * pulse})`, "#f5cd5e", 1.8);
+    } else if (opt.wall_valid && sp.wall_eligible_cells) {
+      fillCells(sp.wall_eligible_cells, "rgba(110, 205, 255, 0.10)", "rgba(110, 205, 255, 0.32)", 1);
+      fillCells(ds.wallCells || [], "rgba(110, 215, 255, 0.48)", "#ffffff", 2.2);
+      (ds.wallCells || []).forEach(([x, y], idx) => {
+        const c = this._cellCenterPx(x, y);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "700 11px monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(idx + 1), c.x, c.y);
+      });
+    } else if ((opt.targets || []).length) {
+      const byId = new Map((snap.combatants || []).map((u) => [u.id, u]));
+      const r = Math.max(14, Math.min(26, t * 0.38));
+      for (const tid of opt.targets) {
+        const tu = byId.get(tid);
+        if (!tu) continue;
+        const p = this.visualPos.get(tid) || this._unitPos(tu);
+        const c = this._cellCenterPx(p.x, p.y);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(198, 150, 255, ${0.6 + 0.4 * pulse})`;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   _drawMoveOverlay(ctx, req, ui, tactical) {
@@ -2076,18 +2482,21 @@ export class TacticalBoard {
         ctx.fillText(badgeTxt, bx, by + 0.5);
       }
 
-      // Prone or Downed condition badge at top-left of token
-      if (this.tile >= 24 && ((active && u.prone) || u.status === "incapacitated")) {
+      // Prone, active Dying/Stabilized (Last Stand/Unbroken), or Downed badge at top-left
+      if (
+        this.tile >= 24 &&
+        ((active && (u.prone || u.dying || u.stabilized)) || u.status === "incapacitated")
+      ) {
         const px = c.x - r * 0.72;
         const py = c.y - r * 0.72;
-        const badgeText = active
-          ? "PRN"
-          : u.dying
+        const badgeText = u.dying
           ? "DYN"
+          : active && u.prone
+          ? "PRN"
           : u.hp < 0
           ? "STB"
           : "INC";
-        const badgeFill = active ? "#c77d1a" : u.dying ? "#c0392b" : "#2c7a7b";
+        const badgeFill = u.dying ? "#c0392b" : active && u.prone ? "#c77d1a" : "#2c7a7b";
         ctx.fillStyle = badgeFill;
         ctx.strokeStyle = "#0c1016";
         ctx.lineWidth = 1.4;
@@ -2195,12 +2604,14 @@ export class TacticalBoard {
       }
 
       // Miniature HP + 3-state Stamina bars directly below active or incapacitated tokens
-      if ((active || u.status === "incapacitated") && this.tile >= 24) {
-        const bw = Math.max(24, this.tile * 0.8);
+      if ((active || u.status === "incapacitated") && this.tile >= 16) {
+        const barH = this.tile >= 24 ? 4 : 3;
+        const bw = Math.max(22, this.tile * 0.84);
         const bx = c.x - bw / 2;
         const by = c.y + r + 3;
         const hpLoss = preview && preview.who === u.id ? preview.hpLoss || 0 : 0;
         const stamSpend = preview && preview.who === u.id ? preview.stamCost || 0 : 0;
+        const heldSpend = preview && preview.who === u.id ? preview.heldCost || 0 : 0;
         const pulse = 0.68 + 0.32 * Math.sin(now / 180);
 
         // HP bar with hover injury preview; below 0 HP climbs back up toward -Max HP (death)
@@ -2212,77 +2623,115 @@ export class TacticalBoard {
           const negLossW =
             hpLoss > 0 ? bw * Math.max(0, Math.min(1 - negNow / deathAbs, hpLoss / deathAbs)) : 0;
           ctx.fillStyle = "rgba(44, 10, 20, 0.9)";
-          ctx.fillRect(bx, by, bw, 4);
+          ctx.fillRect(bx, by, bw, barH);
           if (negW > 0) {
             ctx.fillStyle = u.dying
               ? `rgba(232, 42, 108, ${0.72 + 0.28 * pulse})`
               : "#c9854a";
-            ctx.fillRect(bx, by, negW, 4);
+            ctx.fillRect(bx, by, negW, barH);
           }
           if (negLossW > 0) {
-            ctx.fillStyle = `rgba(255, 177, 66, ${pulse})`;
-            ctx.fillRect(bx + negW, by, negLossW, 4);
+            ctx.fillStyle = `rgba(255, 185, 66, ${pulse})`;
+            ctx.fillRect(bx + negW, by, negLossW, barH);
           }
-          ctx.strokeStyle = u.dying ? "rgba(255, 82, 130, 0.7)" : "rgba(201, 133, 74, 0.55)";
-          ctx.lineWidth = 0.8;
-          ctx.strokeRect(bx, by, bw, 4);
+          ctx.strokeStyle =
+            hpLoss > 0
+              ? `rgba(255, 185, 66, ${0.68 + 0.32 * pulse})`
+              : u.dying
+              ? "rgba(255, 82, 130, 0.7)"
+              : "rgba(201, 133, 74, 0.55)";
+          ctx.lineWidth = hpLoss > 0 ? 1.2 : 0.8;
+          ctx.strokeRect(bx - (hpLoss > 0 ? 0.5 : 0), by - (hpLoss > 0 ? 0.5 : 0), bw + (hpLoss > 0 ? 1 : 0), barH + (hpLoss > 0 ? 1 : 0));
         } else {
           ctx.fillStyle = "rgba(0,0,0,0.8)";
-          ctx.fillRect(bx, by, bw, 4);
+          ctx.fillRect(bx, by, bw, barH);
           const hpRem = Math.max(0, u.hp - hpLoss);
           const hpRemW = bw * Math.max(0, Math.min(1, hpRem / hpMax));
           const hpLossW = bw * Math.max(0, Math.min(1 - hpRem / hpMax, Math.min(Math.max(0, u.hp), hpLoss) / hpMax));
           ctx.fillStyle = "#e85454";
-          ctx.fillRect(bx, by, hpRemW, 4);
+          ctx.fillRect(bx, by, hpRemW, barH);
           if (hpLossW > 0) {
-            ctx.fillStyle = `rgba(255, 177, 66, ${pulse})`;
-            ctx.fillRect(bx + hpRemW, by, hpLossW, 4);
+            ctx.fillStyle = `rgba(255, 185, 66, ${pulse})`;
+            ctx.fillRect(bx + hpRemW, by, hpLossW, barH);
+            ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+            ctx.fillRect(bx + hpRemW, by, 1, barH);
+          }
+          if (hpLoss > 0) {
+            ctx.strokeStyle = `rgba(255, 185, 66, ${0.68 + 0.32 * pulse})`;
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, barH + 1);
           }
         }
 
         // Stamina bar scaled to full-HP max stamina, with spend preview & injured-cap zone.
-        // At 0 HP or lower, mark the entire stamina bar as injured capacity.
-        const sy = by + 5;
+        // Active Last Stand / Unbroken combatants at <= 0 HP still show their remaining Max Stamina.
+        const sy = by + barH + 1;
         ctx.fillStyle = "rgba(0,0,0,0.8)";
-        ctx.fillRect(bx, sy, bw, 4);
+        ctx.fillRect(bx, sy, bw, barH);
         const sFull = Math.max(1, u.stamina_max_full || u.stamina_max);
         const sCurMax = Math.max(0, Math.min(sFull, u.stamina_max));
-        const downByHp = u.hp <= 0;
+        const downByHp = !active || sCurMax <= 0;
         if (downByHp) {
           ctx.fillStyle = "#7a1f2b";
-          ctx.fillRect(bx, sy, bw, 4);
+          ctx.fillRect(bx, sy, bw, barH);
           ctx.fillStyle = "rgba(255, 110, 110, 0.72)";
-          ctx.fillRect(bx, sy, 1, 4);
+          ctx.fillRect(bx, sy, 1, barH);
         } else {
+          const sustainTotal =
+            u.sustain_total || (u.sustained || []).reduce((a, s) => a + (s.sustain_cost || 0), 0);
           const heldTotal =
-            Object.values(u.holds || {}).reduce((a, b) => a + b, 0) + (u.reach_hold || 0);
+            Object.values(u.holds || {}).reduce((a, b) => a + b, 0) +
+            (u.reach_hold || 0) +
+            sustainTotal;
           const retTotal = u.returning || 0;
           const readyRem = Math.max(0, u.stamina - stamSpend);
-          const spendShown = Math.min(u.stamina, stamSpend);
+          const spendShown = Math.min(Math.max(0, u.stamina), stamSpend);
+          const heldRem = Math.max(0, heldTotal - heldSpend);
+          const heldSpendShown = Math.min(Math.max(0, heldTotal), heldSpend);
           const wReady = bw * Math.max(0, Math.min(1, readyRem / sFull));
           const wSpend = bw * Math.max(0, Math.min(1 - readyRem / sFull, spendShown / sFull));
-          const wHeld = bw * Math.max(0, Math.min(1 - u.stamina / sFull, heldTotal / sFull));
-          const wRet = bw * Math.max(0, Math.min(1 - (u.stamina + heldTotal) / sFull, retTotal / sFull));
+          const wHeldRem = bw * Math.max(0, Math.min(1 - (readyRem + spendShown) / sFull, heldRem / sFull));
+          const wHeldSpend =
+            bw * Math.max(0, Math.min(1 - (readyRem + spendShown + heldRem) / sFull, heldSpendShown / sFull));
+          const wRet = bw * Math.max(0, Math.min(1 - (readyRem + spendShown + heldTotal) / sFull, retTotal / sFull));
 
           ctx.fillStyle = "#38d9c0";
-          ctx.fillRect(bx, sy, wReady, 4);
+          ctx.fillRect(bx, sy, wReady, barH);
           if (wSpend > 0) {
-            ctx.fillStyle = `rgba(255, 159, 67, ${pulse})`;
-            ctx.fillRect(bx + wReady, sy, wSpend, 4);
+            ctx.fillStyle = `rgba(255, 177, 66, ${pulse})`;
+            ctx.fillRect(bx + wReady, sy, wSpend, barH);
+            ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+            ctx.fillRect(bx + wReady, sy, 1, barH);
           }
-          ctx.fillStyle = "#f0b443";
-          ctx.fillRect(bx + wReady + wSpend, sy, wHeld, 4);
-          ctx.fillStyle = "#9580e8";
-          ctx.fillRect(bx + wReady + wSpend + wHeld, sy, wRet, 4);
+          if (wHeldRem > 0) {
+            ctx.fillStyle = "#f0b443";
+            ctx.fillRect(bx + wReady + wSpend, sy, wHeldRem, barH);
+          }
+          if (wHeldSpend > 0) {
+            ctx.fillStyle = `rgba(255, 107, 107, ${pulse})`;
+            ctx.fillRect(bx + wReady + wSpend + wHeldRem, sy, wHeldSpend, barH);
+            ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+            ctx.fillRect(bx + wReady + wSpend + wHeldRem, sy, 1, barH);
+          }
+          if (wRet > 0) {
+            ctx.fillStyle = "#9580e8";
+            ctx.fillRect(bx + wReady + wSpend + wHeldRem + wHeldSpend, sy, wRet, barH);
+          }
 
           // Injured lost max-stamina capacity at the right end of the bar
           const lostCap = Math.max(0, sFull - sCurMax);
           if (lostCap > 0) {
             const wLost = bw * (lostCap / sFull);
             ctx.fillStyle = "#6c1f29";
-            ctx.fillRect(bx + bw - wLost, sy, wLost, 4);
+            ctx.fillRect(bx + bw - wLost, sy, wLost, barH);
             ctx.fillStyle = "rgba(255, 110, 110, 0.7)";
-            ctx.fillRect(bx + bw - wLost, sy, 1, 4);
+            ctx.fillRect(bx + bw - wLost, sy, 1, barH);
+          }
+
+          if (stamSpend > 0 || heldSpend > 0) {
+            ctx.strokeStyle = `rgba(255, 177, 66, ${0.68 + 0.32 * pulse})`;
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(bx - 0.5, sy - 0.5, bw + 1, barH + 1);
           }
         }
       }

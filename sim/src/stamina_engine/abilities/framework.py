@@ -53,6 +53,7 @@ WINDOWS = frozenset(
         "bind_the_blade",
         "resist_forced_move",
         "drive_through",
+        "stay_up",
     }
 )
 
@@ -86,6 +87,8 @@ IN_FIGHT_CORES: dict[str, tuple[str, ...]] = {
 
 TREE_ABILITY_VARIANTS: dict[str, tuple[str, ...]] = {
     "shield_wall": ("shield_wall_1", "shield_wall_2"),
+    "last_stand": ("last_stand", "fall_incapacitated"),
+    "unbroken": ("unbroken", "fall_incapacitated"),
 }
 
 
@@ -95,12 +98,14 @@ def effective_abilities(b: "Battle", c: "CombatantState") -> tuple[str, ...]:
         return c.profile.abilities
     out: list[str] = []
     for name in c.profile.abilities:
-        if name in IN_FIGHT_CORES:
-            out.extend(IN_FIGHT_CORES[name])
-        elif name in TREE_ABILITY_VARIANTS:
-            out.extend(TREE_ABILITY_VARIANTS[name])
-        else:
-            out.append(name)
+        items = (
+            IN_FIGHT_CORES[name]
+            if name in IN_FIGHT_CORES
+            else TREE_ABILITY_VARIANTS.get(name, (name,))
+        )
+        for item in items:
+            if item not in out:
+                out.append(item)
     return tuple(out)
 
 
@@ -137,9 +142,10 @@ def _quote(b: "Battle", c: "CombatantState", a: Ability, strain: int) -> Quote:
                 a.stamina
                 + b.rules.surcharge.surcharge(c.trackers.actions_this_turn)
                 + c.gear.armor_action_extra
+                + c.bind_action_extra
             )
             return Quote((cost,), Track.ON_TURN)
-        return Quote((a.stamina,), Track.ON_TURN)
+        return Quote((a.stamina + c.bind_action_extra,), Track.ON_TURN)
     if not b.rules.resources.uses_strain():
         return Quote((a.stamina,)) if a.stamina else Quote(())
     return b.pricing.strain_ability(a.stamina, strain, c.trackers, c.profile.strain_max)
@@ -152,7 +158,7 @@ def options(
     _load()
     facts = facts or {}
     out = []
-    if not c.active:
+    if not c.active or (c.is_paralyzed and window != "stay_up"):
         return ()
     for name in effective_abilities(b, c):
         a = REGISTRY.get(name)

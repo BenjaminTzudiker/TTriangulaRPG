@@ -5,8 +5,11 @@ import hashlib
 from stamina_engine.abilities import framework as abilities
 from stamina_engine.agents.decisions import (
     Attack,
+    AttackBarrier,
+    CastSpell,
     Draw,
     DropProne,
+    DropSustain,
     EndTurn,
     Flee,
     HelpDying,
@@ -16,6 +19,8 @@ from stamina_engine.agents.decisions import (
     Shoot,
     StandUp,
     Surrender,
+    SustainedView,
+    SustainKeepRequest,
     TurnCommand,
     UseAbility,
 )
@@ -140,28 +145,86 @@ def take_turn(b: Battle, c: CombatantState) -> None:
         b.ops.start_turn(c)
         dying_dice = b.rules.dying.roll_dice()
         if c.dying.in_shock and dying_dice is not None:
+            was_active = c.active
+            old_hp = c.hp
             attrs = c.gear.attributes
             bonus = b.rules.dying.roll_bonus(attrs.STR, attrs.WIL)
             total = sum(roll(dying_dice, b.dice.dice("dying"))) + bonus
             b.ops.dying_roll(c, total)
+            if was_active and c.active and c.hp < old_hp:
+                from stamina_engine.abilities.candidates_tree import offer_stay_up
+
+                offer_stay_up(b, c)
+            if was_active and not c.active:
+                b.check_end()
+                if b.outcome is not None:
+                    return
         if c.active:
-            command_loop(b, c)
-            if b.outcome is not None:
-                return  # the fight ended mid-turn
+            if b.rules.resources.allows_spells():
+                from stamina_engine.engine.procedures.magic import trigger_spirit_guardians
+
+                trigger_spirit_guardians(b, c)
+                if b.outcome is not None:
+                    return
+            if c.active:
+                command_loop(b, c)
+                if b.outcome is not None:
+                    return  # the fight ended mid-turn
         b.ops.end_turn(c)
         opp = b.rules.opportunity
         if opp.holds_on() and opp.holds_return_at_turn_end():
             b.ops.return_holds(c)  # last turn's tokens come back now, before recovering
+        if c.active and c.sustained and b.rules.resources.allows_spells():
+            _sustain_keep_step(b, c)
         before = opp.holds_set_before_recovery()
         if before:
             set_holds(b, c)
         if c.skip_next_recovery:
             b.ops.skip_recovery(c, "second_wind")
+        elif c.is_paralyzed:
+            b.ops.skip_recovery_paralyzed(c)
         elif c.active or b.rules.resources.recovers_while_incapacitated():
             b.ops.recover(c, c.profile.recovery)
         if not before:
             set_holds(b, c)
         off_turn_window(b, c)
+
+
+def _sustain_keep_step(b: Battle, c: CombatantState) -> None:
+    """End-of-turn Step 2 (Packet 0.14.0): expire Bind Person sustains at 0 Bind and let the
+    caster voluntarily drop sustained spells before recovery."""
+    for s in list(c.sustained):
+        if s.spell_id != "bind_person":
+            continue
+        still_bound = any(
+            b.state.get(tid).bind is not None
+            and b.state.get(tid).bind.sustain_id == s.id  # type: ignore[union-attr]
+            and b.state.get(tid).bind.score > 0  # type: ignore[union-attr]
+            for tid in s.targets
+        )
+        if not still_bound:
+            b.ops.end_sustain(c, s.id, "bind_expired", to_ready=True)
+    if not c.sustained:
+        return
+    views = tuple(
+        SustainedView(
+            id=s.id,
+            spell_id=s.spell_id,
+            caster_id=s.caster_id,
+            sustain_cost=s.sustain_cost,
+            targets=s.targets,
+            stat_value=s.stat_value,
+            barrier_id=s.barrier_id,
+            suppressed=s.suppressed,
+            held=s.held,
+        )
+        for s in c.sustained
+    )
+    ans = b.broker.sustain_keep(
+        SustainKeepRequest(c.id, b.observe(c.id), b.context.path(), views)
+    )
+    for sid in ans.drop:
+        b.ops.end_sustain(c, sid, "dropped_end_turn", to_ready=True)
 
 
 def set_holds(b: Battle, c: CombatantState) -> None:
@@ -173,7 +236,7 @@ def set_holds(b: Battle, c: CombatantState) -> None:
         return
     if b.field is None and b.rules.resources.core_abilities_mode() != "in_fight":
         return
-    if not c.active or c.stamina <= 0:
+    if not c.active or c.stamina <= 0 or c.is_paralyzed:
         return
     enemy_targets = [
         o.id
@@ -227,7 +290,9 @@ def help_dying_targets(b: Battle, c: CombatantState) -> tuple[str, ...]:
     """Creatures in System Shock within 1 square that c can afford to tend (packet 0.11.2)."""
     if not b.rules.dying.helps_dying() or not c.active:
         return ()
-    if b.pricing.help_dying(c.trackers, extra=c.gear.armor_action_extra).total > c.stamina:
+    if b.pricing.help_dying(
+        c.trackers, extra=c.gear.armor_action_extra + c.bind_action_extra
+    ).total > c.stamina:
         return ()
     out = []
     for o in b.state.combatants:
@@ -245,27 +310,49 @@ def help_dying_targets(b: Battle, c: CombatantState) -> tuple[str, ...]:
 def command_loop(b: Battle, c: CombatantState) -> None:
     """Move and act in any order until the agent ends the turn (Packet: Starting Combat and
     Turn Structure: movement can be split up around actions)."""
+    spells_on = b.rules.resources.allows_spells()
     while c.active:
-        can_drop = b.rules.movement.allows_prone() and not c.prone
-        stand_cost = stand_up_cost(b, c, on_turn=True)
-        sand_tgts, sand_cost = sand_in_the_eyes_targets(b, c)
+        paralyzed = c.is_paralyzed
+        can_drop = b.rules.movement.allows_prone() and not c.prone and not paralyzed
+        stand_cost = None if paralyzed else stand_up_cost(b, c, on_turn=True)
+        sand_tgts, sand_cost = ((), None) if paralyzed else sand_in_the_eyes_targets(b, c)
+        if spells_on:
+            from stamina_engine.engine.procedures.magic import (
+                attack_barrier,
+                barrier_targets,
+                cast_spell,
+                spell_options,
+            )
+
+            sp_opts = () if paralyzed else spell_options(b, c)
+            sust_ids = tuple(s.id for s in c.sustained)
+            melee_bars, ranged_bars = ((), ()) if paralyzed else barrier_targets(b, c)
+        else:
+            sp_opts, sust_ids, melee_bars, ranged_bars = (), (), (), ()
         answer = b.broker.turn_command(
             TurnCommand(
                 c.id,
                 b.observe(c.id),
                 b.context.path(),
-                targets(b, c),
-                move_options(b, c, on_turn=True),
-                shot_targets(b, c),
-                draw_options(b, c, on_turn=True),
-                b.field is not None and c.pos is not None and b.field.is_exit(c.pos),
+                () if paralyzed else targets(b, c),
+                None if paralyzed else move_options(b, c, on_turn=True),
+                () if paralyzed else shot_targets(b, c),
+                () if paralyzed else draw_options(b, c, on_turn=True),
+                (not paralyzed)
+                and b.field is not None
+                and c.pos is not None
+                and b.field.is_exit(c.pos),
                 b.field is not None,
-                abilities.options(b, c, "turn"),
-                help_dying_targets(b, c),
+                () if paralyzed else abilities.options(b, c, "turn"),
+                () if paralyzed else help_dying_targets(b, c),
                 can_drop,
                 stand_cost,
                 sand_tgts,
                 sand_cost,
+                spells=sp_opts,
+                sustained_ids=sust_ids,
+                barrier_targets=melee_bars,
+                ranged_barrier_targets=ranged_bars,
             )
         )
         if isinstance(answer, EndTurn):
@@ -284,12 +371,20 @@ def command_loop(b: Battle, c: CombatantState) -> None:
             sand_in_the_eyes(b, c, b.state.get(answer.target))
         elif isinstance(answer, Shoot):
             shoot(b, c, b.state.get(answer.target), hand=answer.hand)
+        elif isinstance(answer, CastSpell):
+            cast_spell(b, c, answer)
+        elif isinstance(answer, DropSustain):
+            b.ops.end_sustain(c, answer.sustain_id, "dropped_turn", to_ready=False)
+        elif isinstance(answer, AttackBarrier):
+            attack_barrier(b, c, answer)
         elif isinstance(answer, Draw):
             draw(b, c, answer.loadout, on_turn=True)
         elif isinstance(answer, UseAbility):
             abilities.use(b, c, answer.name, "turn")
         elif isinstance(answer, HelpDying):
-            quote = b.pricing.help_dying(c.trackers, extra=c.gear.armor_action_extra)
+            quote = b.pricing.help_dying(
+                c.trackers, extra=c.gear.armor_action_extra + c.bind_action_extra
+            )
             b.ops.spend(c, quote, "help_dying")
             total = sum(roll(b.rules.dying.help_dice(), b.dice.dice("dying"))) + (
                 c.gear.attributes.INT
@@ -320,7 +415,7 @@ def targets(b: Battle, c: CombatantState, max_spend: int | None = None) -> tuple
             1,
             c.trackers,
             light=weapon.light,
-            extra=c.gear.armor_action_extra + prone_extra,
+            extra=c.gear.armor_action_extra + c.bind_action_extra + prone_extra,
         ).total
         > limit
     ):
@@ -395,6 +490,10 @@ def run_battle(b: Battle) -> BattleResult:
         )
     )
     place_everyone(b)
+    if b.rules.resources.allows_spells():
+        from stamina_engine.engine.procedures.magic import apply_precast_spells
+
+        apply_precast_spells(b)
     order = roll_initiative(b)
     b.check_end()  # a side with no one able to fight has already lost
     round_ = 0

@@ -108,6 +108,10 @@ class AbilityPolicy:
             return self._heavy_swing(request, option, pending)
         if window == "declare_attack" and name == "cornered":
             return True  # free final step against a holder is almost always strong
+        if window == "stay_up" and name in ("last_stand", "unbroken"):
+            return True  # stay on your feet at <= 0 HP when eligible
+        if name == "fall_incapacitated":
+            return False
         if window == "ally_attacked" and name == "interpose":
             # Use Interpose when the ally faces meaningful damage and Fighter keeps >= 2 stam.
             me = request.observation.me
@@ -131,7 +135,10 @@ class AbilityPolicy:
         """Blocking the roll in the request: stamina + w x injury, plus a big penalty for
         going down (as the block solver ranks it)."""
         me, facts = request.observation.me, request.facts
-        block_extra = self.rules.movement.prone_stamina_extra() if me.prone else 0
+        block_extra = (
+            (self.rules.movement.prone_stamina_extra() if me.prone else 0)
+            + me.bind_action_extra
+        )
         limit_val = facts.get("limit")
         choice = best_block(
             int(facts.get("damage", 0)),
@@ -187,6 +194,7 @@ class AbilityPolicy:
             return None
         if me.prone:
             unit += self.rules.movement.prone_stamina_extra()
+        unit += me.bind_action_extra
         best_score = self._score(request, me.stamina)
         best_name: str | None = None
         for n, name in choices:
@@ -239,7 +247,10 @@ class AbilityPolicy:
             if weapon is None or weapon.ranged or me.trackers is None:
                 return None
             cap = min(me.stamina, budget)
-            prone_extra = self.rules.movement.prone_stamina_extra() if me.prone else 0
+            prone_extra = (
+                (self.rules.movement.prone_stamina_extra() if me.prone else 0)
+                + me.bind_action_extra
+            )
             steps = self.pricing.max_steps(
                 weapon.base,
                 cap,
@@ -255,7 +266,10 @@ class AbilityPolicy:
             weapon = primary_melee_weapon(me.gear)
             if weapon is not None and not weapon.ranged and me.trackers is not None:
                 cap = min(me.stamina, budget)
-                prone_extra = self.rules.movement.prone_stamina_extra() if me.prone else 0
+                prone_extra = (
+                (self.rules.movement.prone_stamina_extra() if me.prone else 0)
+                + me.bind_action_extra
+            )
                 steps = self.pricing.max_steps(
                     weapon.base,
                     cap,

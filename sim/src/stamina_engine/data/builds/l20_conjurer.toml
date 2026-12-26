@@ -1,0 +1,23 @@
+# Packet v0.14.0 L20 Conjuration Wizard (12/13 EP, 7/8 AP): Conjuration Specialist, Phase Steps (Flicker), Conjured Terrain (Stone Pillar), Dimensional Step (Misty Step), Basic Blasts, Sustained Wards.
+level = 20
+attributes = { INT = 4, AGI = 1, FIN = 1 }
+cores = ["wizard"]
+abilities = [
+  "conjuration_specialist",
+  "phase_steps",
+  "conjured_terrain",
+  "basic_blasts",
+  "sustained_wards",
+  "wizard_tier2_unlock",
+  "dimensional_step",
+]
+spells = [
+  "flicker",
+  "stone_pillar",
+  "fire_bolt",
+  "mage_ward",
+  "misty_step",
+]
+utility_spells = ["mage_hand", "light"]
+loadouts.main = { weapon = "dagger", grip = "one", armor = "none" }
+loadouts.hands = { armor = "none" }

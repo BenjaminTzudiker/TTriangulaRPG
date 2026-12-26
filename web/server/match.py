@@ -11,17 +11,18 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from stamina_engine.agents.broker import Broker
-from stamina_engine.agents.decisions import Agent, CombatantView
+from stamina_engine.agents.decisions import Agent, CombatantView, UnshakenRequest
 from stamina_engine.agents.scripted import make_agent
 from stamina_engine.agents.wire import to_wire
 from stamina_engine.core.errors import ConfigError, RulesError
 from stamina_engine.engine.battle import Battle, BattleResult
 from stamina_engine.engine.events import Event
+from stamina_engine.engine.procedures.magic import apply_precast_spells
 from stamina_engine.engine.timeline import place_everyone
 from stamina_engine.experiments.metrics import attack_rows, decision_rows
 from stamina_engine.experiments.runner import battle_for
@@ -33,6 +34,7 @@ from stamina_engine.model.state import Status
 from stamina_engine.provenance import collect
 from stamina_engine.rules.pricing import Pricing
 from stamina_engine.rules.ruleset import RuleSet
+from stamina_engine.spells.catalog import COMBAT_SPELLS, precast_mode_for
 
 from web.server.catalog import (
     _normalized_map_text,
@@ -64,6 +66,8 @@ _AGENT_METHODS = frozenset(
         "ability",
         "holds",
         "forced_move",
+        "sustain_keep",
+        "unshaken",
     }
 )
 
@@ -632,7 +636,12 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
     if kind == "TurnEnded":
         return f"{d['who']} ends turn."
     if kind == "Moved":
-        verb = {"free": "moves", "extra": "strides", "off_turn": "dashes"}
+        verb = {
+            "free": "moves",
+            "extra": "strides",
+            "off_turn": "dashes",
+            "teleport": "teleports",
+        }
         how = verb.get(str(d["how"]), "moves")
         return f"{d['who']} {how} {d['frm']} -> {d['to']}."
     if kind == "ForcedMoved":
@@ -761,6 +770,9 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
         hand_txt = "off-hand" if d.get("hand") == "off" else "main hand"
         return f"{d['who']} throws {d['weapon']} ({hand_txt} now empty)."
     if kind == "AbilityUsed":
+        if d.get("window") == "stay_up":
+            lbl = str(d["ability"]).replace("_", " ").title()
+            return f"{d['who']} stays active via {lbl}!"
         return f"{d['who']} uses {d['ability']} ({d['window']})."
     if kind == "ProneChanged":
         return f"{d['who']} drops prone." if d.get("prone") else f"{d['who']} stands up."
@@ -788,6 +800,80 @@ def _event_summary(kind: str, d: Mapping[str, Any], *, uses_shock: bool = True) 
         )
     if kind == "ObjectiveResolved":
         return f"Objective {d['objective']} {d['status']} for {d['team']}!"
+    if kind == "SpellDeclared":
+        sp_id = str(d.get("spell", ""))
+        sp_name = COMBAT_SPELLS[sp_id].name if sp_id in COMBAT_SPELLS else sp_id
+        tgts = d.get("targets") or ()
+        tgt_txt = f" -> {', '.join(tgts)}" if tgts else ""
+        if not tgt_txt and d.get("center") is not None:
+            tgt_txt = f" at {d['center']}"
+        sust = int(d.get("sustain", 0))
+        sust_txt = f", Sustain {sust}" if sust > 0 else ""
+        aims = int(d.get("aims", 0))
+        aim_txt = f" +{aims} aim" if aims > 0 else ""
+        return f"{d['caster']} casts {sp_name}{tgt_txt}{aim_txt} ({d['cost']} stam{sust_txt})."
+    if kind == "SpellCancelled":
+        sp_id = str(d.get("spell", ""))
+        sp_name = COMBAT_SPELLS[sp_id].name if sp_id in COMBAT_SPELLS else sp_id
+        return f"{d['caster']}'s {sp_name} cancelled ({d['reason']})."
+    if kind == "SpellSustained":
+        sp_id = str(d.get("spell", ""))
+        sp_name = COMBAT_SPELLS[sp_id].name if sp_id in COMBAT_SPELLS else sp_id
+        return (
+            f"{d['caster']} sustains {sp_name} ({d['cost']} held stam, "
+            f"ready -> {d['stamina_after']})."
+        )
+    if kind == "SpellSustainEnded":
+        sp_id = str(d.get("spell", ""))
+        sp_name = COMBAT_SPELLS[sp_id].name if sp_id in COMBAT_SPELLS else sp_id
+        ret = "returned to ready" if d.get("returned_to_ready") else "returning"
+        return f"{d['caster']}'s {sp_name} sustain ends ({d['reason']}, {ret})."
+    if kind == "SpellSustainSuppressed":
+        sp_id = str(d.get("spell", ""))
+        sp_name = COMBAT_SPELLS[sp_id].name if sp_id in COMBAT_SPELLS else sp_id
+        st = "suppressed (out of INT leash)" if d.get("suppressed") else "resumed"
+        return f"{d['caster']}'s {sp_name} {st}."
+    if kind == "SpellBuffApplied":
+        sp_id = str(d.get("spell", ""))
+        sp_name = COMBAT_SPELLS[sp_id].name if sp_id in COMBAT_SPELLS else sp_id
+        return f"{sp_name} ({d['caster']} -> {d['target']}): {d['detail']}."
+    if kind == "MentalRolled":
+        sp_id = str(d.get("spell", ""))
+        sp_name = COMBAT_SPELLS[sp_id].name if sp_id in COMBAT_SPELLS else sp_id
+        crit = f", {d['crit_dice']} crit!" if d.get("crit_dice") else ""
+        return (
+            f"{d['caster']} rolls {sp_name} vs {d['target']}: "
+            f"{d['faces']} -> {d['total']}{crit}."
+        )
+    if kind == "MentalResolved":
+        sp_id = str(d.get("spell", ""))
+        sp_name = COMBAT_SPELLS[sp_id].name if sp_id in COMBAT_SPELLS else sp_id
+        thr = int(d.get("threshold", 0))
+        if thr == 0:
+            return f"{d['target']} resists {d['caster']}'s {sp_name} (0 unblocked)."
+        return (
+            f"{d['target']} suffers {sp_name} ({d['unblocked']} unblocked, "
+            f"{thr}+: {d['effect']})."
+        )
+    if kind == "BarrierCreated":
+        return (
+            f"{d['caster']} raises barrier ({d['barrier_id']}, "
+            f"{d['hp']} HP, {len(d.get('cells', ()))} sq)."
+        )
+    if kind == "BarrierDamaged":
+        return (
+            f"{d['attacker']} strikes {d['barrier_id']} for {d['damage']} dmg "
+            f"({d['hp_after']} HP left)."
+        )
+    if kind == "BarrierDestroyed":
+        return f"Barrier {d['barrier_id']} ({d['caster']}) shatters!"
+    if kind == "UnshakenPreserved":
+        return (
+            f"{d['who']} stays Unshaken (keeps {d['kept']} held stam, "
+            f"drops {d['dropped']})."
+        )
+    if kind == "Collapsed":
+        return f"{d['who']} falls incapacitated at {d['hp']} HP."
     if kind == "BattleEnded":
         win = d["winner"] or "Draw"
         return f"Battle over ({d['reason']}): winner {win} in {d['round']} rounds."
@@ -988,6 +1074,7 @@ class Room:
     def _build_lobby_preview_locked(self) -> None:
         battle = battle_for(self.scenario, self.seed, check=True)
         place_everyone(battle)
+        apply_precast_spells(battle)
         self._battle = battle
         self._pending = None
         self._result = None
@@ -1047,6 +1134,8 @@ class Room:
             return not encoded.get("enemies")
         if kind == "take_oa":
             return int(encoded.get("steps", 0)) == 0
+        if kind == "sustain_keep":
+            return not encoded.get("drop")
         return False
 
     def _compute_ai_encoded_locked(self, pending: PendingDecision) -> dict[str, Any]:
@@ -1056,6 +1145,26 @@ class Room:
                 return {"tokens": {}}
             if pending.kind in ("react_draw", "force_move"):
                 return {"action": "pass"}
+            if pending.kind == "sustain_keep":
+                return {"drop": []}
+            if pending.kind == "unshaken" and isinstance(pending.request, UnshakenRequest):
+                rem = pending.request.budget
+                kept_sus: list[str] = []
+                for sus in pending.request.sustained:
+                    if sus.held <= rem:
+                        kept_sus.append(sus.id)
+                        rem -= sus.held
+                kept_reach = min(pending.request.reach_hold, rem)
+                rem -= kept_reach
+                kept_holds: dict[str, int] = {}
+                for tid, amt in pending.request.holds.items():
+                    if rem <= 0:
+                        break
+                    take = min(amt, rem)
+                    if take > 0:
+                        kept_holds[tid] = take
+                        rem -= take
+                return {"holds": kept_holds, "reach": kept_reach, "sustains": kept_sus}
             raise RulesError(f"AI agent lacks handler {pending.method!r}")
         try:
             raw = fn(pending.request)
@@ -1226,6 +1335,7 @@ class Room:
         clear_player: bool = False,
         ai_agent: str | Mapping[str, Any] | None = None,
         auto_pass_off_turn: bool | None = None,
+        precast_spells: Sequence[str] | None = None,
         requester_id: str | None = None,
     ) -> dict[str, Any]:
         with self.lock:
@@ -1254,6 +1364,58 @@ class Room:
                 seat.ai_agent = spec_val
             if auto_pass_off_turn is not None:
                 seat.auto_pass_off_turn = bool(auto_pass_off_turn)
+            if precast_spells is not None:
+                if self.phase != "lobby":
+                    raise RoomError("pre-cast spells can only be changed in the lobby", 409)
+                comb = next(c for c in self.scenario.combatants if c.id == combatant_id)
+                cat_ver = self.scenario.rules.resources.spell_catalog_version()
+                known = set(comb.build.spells)
+                teammates = {c.id for c in self.scenario.combatants if c.team == comb.team}
+                normalized: list[str] = []
+                for raw_item in precast_spells:
+                    item = str(raw_item).strip()
+                    if not item:
+                        continue
+                    sid, _, raw_tgt = item.partition(":")
+                    mode = precast_mode_for(sid, cat_ver)
+                    if mode == "none":
+                        raise RoomError(
+                            f"{sid!r} cannot be pre-cast under {self.scenario.rules.name}"
+                        )
+                    if sid not in known:
+                        raise RoomError(f"{combatant_id} does not know spell {sid!r}")
+                    if mode == "ally" and raw_tgt:
+                        if raw_tgt not in teammates:
+                            raise RoomError(
+                                f"pre-cast target {raw_tgt!r} is not on {combatant_id}'s team"
+                            )
+                        entry_str = sid if raw_tgt == combatant_id else f"{sid}:{raw_tgt}"
+                    else:
+                        entry_str = sid
+                    if entry_str not in normalized:
+                        normalized.append(entry_str)
+                new_combs = tuple(
+                    replace(c, precast_spells=tuple(normalized)) if c.id == combatant_id else c
+                    for c in self.scenario.combatants
+                )
+                self.scenario = replace(self.scenario, combatants=new_combs)
+                raw_ov = self.spec.get("precast_overrides")
+                ov_map: dict[str, list[str]] = (
+                    {str(k): list(v) for k, v in raw_ov.items() if isinstance(v, list | tuple)}
+                    if isinstance(raw_ov, Mapping)
+                    else {}
+                )
+                ov_map[combatant_id] = list(normalized)
+                self.spec["precast_overrides"] = ov_map
+                raw_sc_combs = self.spec.get("combatants")
+                if isinstance(raw_sc_combs, list):
+                    for raw_c in raw_sc_combs:
+                        if isinstance(raw_c, dict) and str(raw_c.get("id")) == combatant_id:
+                            if normalized:
+                                raw_c["precast_spells"] = list(normalized)
+                            else:
+                                raw_c.pop("precast_spells", None)
+                self._build_lobby_preview_locked()
 
             self._reset_dash_state_locked()
             self._dash_must_commit_who = None
@@ -1511,7 +1673,11 @@ class Room:
                     view,
                     shock=c.dying.shock if battle.rules.dying.uses_shock() else None,
                     dying=c.dying.in_shock,
-                    stabilized=not c.dying.dead and c.hp <= 0 and not c.dying.in_shock,
+                    stabilized=(
+                        not c.dying.dead
+                        and not c.dying.in_shock
+                        and (c.hp < 0 or (c.hp == 0 and not c.active))
+                    ),
                     rules=battle.rules,
                     table=eq_table,
                     skip_next_recovery=c.skip_next_recovery,
@@ -1520,6 +1686,7 @@ class Room:
                     measured_tempo_used=c.measured_tempo_used,
                     closing_charge_used=c.closing_charge_used,
                     circle_guard_used=(c.circle_guard_turn_used or c.circle_guard_opp_used),
+                    abj_free_esc_used=c.abj_free_esc_used,
                     main_thrown=c.main_thrown,
                     off_thrown=c.off_thrown,
                 )
@@ -1548,11 +1715,14 @@ class Room:
             and getattr(pending.request, "reason", "reaction") != "reaction"
         ):
             return None
-        if (
-            pending.kind == "ability"
-            and getattr(pending.request, "window", None) not in ("before_blocks", "bind_the_blade")
-        ):
-            return None
+        if pending.kind == "ability":
+            win = getattr(pending.request, "window", None)
+            if win not in ("before_blocks", "bind_the_blade", "arcane_shield"):
+                return None
+            if win == "arcane_shield":
+                facts = getattr(pending.request, "facts", {})
+                if facts.get("target") != pending.who:
+                    return None
         cached = self._defense_cache
         if (
             cached is not None
@@ -1566,7 +1736,7 @@ class Room:
         reactions: list[dict[str, Any]] = []
         pass_prefix: list[dict[str, Any]] = []
         found: dict[str, Any] | None = None
-        for _ in range(5):
+        for _ in range(6):
             if cur is None or cur.who != pending.who:
                 break
             if cur.kind == "react_draw":
@@ -1583,8 +1753,14 @@ class Room:
                 extra.append(RecordedAnswer(cur.who, "react_draw", {"action": "pass"}))
             elif (
                 cur.kind == "ability"
-                and getattr(cur.request, "window", None) in ("before_blocks", "bind_the_blade")
+                and getattr(cur.request, "window", None)
+                in ("before_blocks", "bind_the_blade", "arcane_shield")
             ):
+                if (
+                    getattr(cur.request, "window", None) == "arcane_shield"
+                    and getattr(cur.request, "facts", {}).get("target") != cur.who
+                ):
+                    break
                 reactions.append(
                     {
                         "kind": "ability",
@@ -2415,6 +2591,10 @@ class Room:
                     "ai_paused": self._ai_paused,
                     "players": dict(self.players),
                     "seats": {cid: s.to_dict() for cid, s in self.seats.items()},
+                    "precast_spells": {
+                        c.id: list(c.precast_spells) for c in self.scenario.combatants
+                    },
+                    "multi_sustain_step": self.scenario.rules.resources.sustain_escalation_step(),
                     "can_undo": bool(self.answers),
                     "answers_count": len(self.answers),
                     "undo_count": len(self.undos),
@@ -2425,6 +2605,18 @@ class Room:
                 "turn_of": battle.state.turn_of,
                 "next_turn_of": next_turn_of,
                 "objectives": objectives,
+                "barriers": [
+                    {
+                        "id": b.id,
+                        "caster_id": b.caster_id,
+                        "cells": [[x, y] for x, y in b.cells],
+                        "hp": b.hp,
+                        "hp_max": b.hp_max,
+                        "armor": b.armor,
+                    }
+                    for b in battle.state.barriers
+                    if b.hp > 0
+                ],
                 "combatants": self._combatants_view_locked(battle, player_id, gm=gm),
                 "all_threats": self._all_threats_locked(battle),
                 "events": format_event_log(
@@ -2450,15 +2642,19 @@ class Room:
                 raise RoomError(f"cell {origin} is not walkable", 400)
             if battle is not None:
                 creatures = [c.pos for c in battle.state.combatants if c.pos is not None]
+                barriers = battle.state.barrier_cells()
             else:
                 creatures = [c.pos for c in self.scenario.combatants if c.pos is not None]
+                barriers = frozenset()
             cells: dict[str, dict[str, int]] = {}
             for ty in range(field.height):
                 for tx in range(field.width):
                     target = (tx, ty)
-                    if target == origin or not field.walkable(target):
+                    if target == origin or not field.walkable(target) or target in barriers:
                         continue
-                    lvl = int(cover(field, rules.grid, origin, target, creatures))
+                    lvl = int(
+                        cover(field, rules.grid, origin, target, creatures, barriers=barriers)
+                    )
                     if lvl > 0:
                         terr = int(min(terrain_cover(field, origin, target)))
                         cells[f"{tx},{ty}"] = {"cover": lvl, "terrain": terr}
@@ -2543,6 +2739,11 @@ class Room:
                             seat.ai_agent
                             if seat is not None
                             else (c.agent if isinstance(c.agent, str) else dict(c.agent))
+                        ),
+                        **(
+                            {"precast_spells": list(c.precast_spells)}
+                            if c.precast_spells
+                            else {}
                         ),
                     }
                 )

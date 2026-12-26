@@ -593,6 +593,7 @@ Earlier form of the same goal:
 **PCs and humanoid NPCs share mechanics.**
 - *Source:* "It'd feel weird to not have them use the same mechanics, and having them function differently might make it hard to make abilities that interact with an opponent's stamina." [p.241]
 - **STATED**
+- *Clarification (shared combat mechanics, not PC levels or ability suites):* "I doubt it'll frequently be actual peer to peer engagements. IN that sense, I think that the 'players and NPCs use the same rules' quote from earlier was overinterpreted to mean that they get player levels and the same suite of abilities. I imagine that NPCs generally won't have things like second wind." On stat derivation: "Not sure exactly how I'll derive stats. I imagine humans can go below 'level 0' (and I've thought about PC-facing optional rules for that too). There'll probably be some kind of guidance for human NPCs but I'm not sure exactly what it is." [C:2026-12-19] **STATED**
 
 **High-level characters should dominate low-level ones.**
 - *Source:* [p.1388]

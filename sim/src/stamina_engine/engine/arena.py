@@ -72,8 +72,21 @@ class GridArena:
     ) -> bool:
         if weapon.ranged or attacker.pos is None or target.pos is None:
             return False
-        return target.pos in reach_cells(self._field, attacker.pos, weapon.reach, self.rules.grid)
+        return target.pos in reach_cells(
+            self._field,
+            attacker.pos,
+            weapon.reach,
+            self.rules.grid,
+            barriers=state.barrier_cells(),
+        )
 
     def threatening(self, state: BattleState, mover: CombatantState, cell: Cell) -> tuple[str, ...]:
         """Enemies of the mover that threaten cell, in initiative order."""
-        return threatening(self._field, self.rules.grid, bodies(state), mover.team, cell)
+        return threatening(
+            self._field,
+            self.rules.grid,
+            bodies(state),
+            mover.team,
+            cell,
+            barriers=state.barrier_cells(),
+        )

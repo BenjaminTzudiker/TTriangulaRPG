@@ -112,7 +112,14 @@ def cover_from(
     assert b.field is not None and shooter.pos is not None
     spot = at if at is not None else target.pos
     assert spot is not None
-    return cover(b.field, b.rules.grid, shooter.pos, spot, _others(b, shooter, target))
+    return cover(
+        b.field,
+        b.rules.grid,
+        shooter.pos,
+        spot,
+        _others(b, shooter, target),
+        barriers=b.state.barrier_cells(),
+    )
 
 
 def _affordable_ranged_options(
@@ -135,7 +142,7 @@ def _affordable_ranged_options(
                 candidates.append((off_t, "off"))
     limit = c.stamina if max_spend is None else min(c.stamina, max_spend)
     prone_extra = b.rules.movement.prone_stamina_extra() if c.prone else 0
-    extra = gear.armor_action_extra + prone_extra
+    extra = gear.armor_action_extra + c.bind_action_extra + prone_extra
     return [
         (w, hand)
         for w, hand in candidates
@@ -172,7 +179,9 @@ def point_blank(
     if b.field is None or spot is None or shooter.pos is None:
         return False
     me = body(target.id, target.team, spot, target.gear, target.active)
-    return shooter.pos in threatened_by(b.field, b.rules.grid, me)
+    return shooter.pos in threatened_by(
+        b.field, b.rules.grid, me, barriers=b.state.barrier_cells()
+    )
 
 
 def blocks_in_melee(
@@ -250,7 +259,7 @@ def shoot(
     if picked is not None and not hand:
         limit0 = shooter.stamina if max_spend is None else min(shooter.stamina, max_spend)
         prone0 = b.rules.movement.prone_stamina_extra() if shooter.prone else 0
-        extra0 = shooter.gear.armor_action_extra + prone0
+        extra0 = shooter.gear.armor_action_extra + shooter.bind_action_extra + prone0
         min_cost = b.pricing.ranged_attack(picked[0].base, 0, shooter.trackers, extra=extra0).total
         if min_cost > limit0:
             alt = ranged_weapon_for(shooter.gear, "off")
@@ -301,7 +310,7 @@ def shoot(
                     weapon.base,
                     0,
                     shooter.trackers,
-                    extra=shooter.gear.armor_action_extra + prone_extra,
+                    extra=shooter.gear.armor_action_extra + shooter.bind_action_extra + prone_extra,
                 ).total
                 > limit_now
             ):
@@ -309,7 +318,7 @@ def shoot(
                 return False
         limit = shooter.stamina if max_spend is None else min(shooter.stamina, max_spend)
         prone_extra = b.rules.movement.prone_stamina_extra() if shooter.prone else 0
-        shot_extra = shooter.gear.armor_action_extra + prone_extra
+        shot_extra = shooter.gear.armor_action_extra + shooter.bind_action_extra + prone_extra
         quotes: list[Quote] = []
         while True:
             q = b.pricing.ranged_attack(
@@ -469,6 +478,17 @@ def shoot(
                 melee = blocks_in_melee(
                     b, shooter, target, melee_at_declaration, _purchases(target, squares)
                 )
+                from stamina_engine.engine.procedures.magic import offer_arcane_shield
+                from stamina_engine.spells.effects import (
+                    aura_damage_reduction,
+                    bless_damage_bonus,
+                    effective_armor,
+                    effective_defense_bonuses,
+                )
+
+                bless_dmg = bless_damage_bonus(b.state, shooter)
+                if bless_dmg:
+                    attack = replace(attack, penalty=attack.penalty - bless_dmg)
                 interpose_bonus = offer_interpose_and_intercept(
                     b, shooter, target, attack, use_melee=melee
                 )
@@ -476,9 +496,25 @@ def shoot(
                 sw_attack = offer_shield_wall(
                     b, shooter, target, attack, use_melee=melee, cover_bonus=bonus
                 )
-                defense = (
-                    shot_defense(b, shooter, target, int(level), dived, melee) + interpose_bonus
+                arcane_bonus = offer_arcane_shield(
+                    b, shooter, target, sw_attack, use_melee=melee
                 )
+                aura_red = aura_damage_reduction(b.state, b.field, b.rules.grid, target)
+                if aura_red > 0 and sw_attack.total > 0:
+                    b.ops.mark_aura_prot_used(target)
+                    sw_attack = replace(sw_attack, penalty=sw_attack.penalty + aura_red)
+                md_sp, rd_sp, _ = effective_defense_bonuses(
+                    b.state, b.field, b.rules.grid, target
+                )
+                spell_def = md_sp if melee else rd_sp
+                defense = max(
+                    0,
+                    shot_defense(b, shooter, target, int(level), dived, melee)
+                    + interpose_bonus
+                    + arcane_bonus
+                    + spell_def,
+                )
+                faced = max(0, effective_armor(b.state, target) - weapon.piercing)
                 blocks = declare_blocks(
                     b,
                     shooter,
@@ -487,12 +523,16 @@ def shoot(
                     defense,
                     True,
                     bonus,
-                    faced_armor(target, weapon),
+                    faced,
                     sw_attack.limit,
+                    defense_kind="melee" if melee else "ranged",
                 )
                 outcome = armor_and_crits(
                     b, shooter, target, sw_attack, blocks, defense, pierce=weapon.piercing
                 )
+                b.ops.consume_guiding_ward(target)
+                b.ops.consume_guiding_bolt_mark(target)
+                b.ops.consume_dazzling_rebuke_next(target)
                 lose_hp(b, target, outcome)
     if b.outcome is None and shooter.active and not b.rules.opportunity.point_blank_first():
         point_blank_oas(b, shooter, declared)
@@ -539,7 +579,9 @@ def dive(
         and not target.prone
         and (cap is None or cap >= 1)
     ):
-        dash_extra = target.gear.armor_action_extra + target.gear.armor_dash_extra
+        dash_extra = (
+            target.gear.armor_action_extra + target.gear.armor_dash_extra + target.bind_action_extra
+        )
         try:
             dive_prone_cost = b.pricing.off_turn_purchase(
                 target.trackers, stamina=target.stamina, extra=dash_extra
@@ -594,7 +636,9 @@ def dive(
     )
     answer = b.broker.dive(request)
     if isinstance(answer, DropProne):
-        dash_extra = target.gear.armor_action_extra + target.gear.armor_dash_extra
+        dash_extra = (
+            target.gear.armor_action_extra + target.gear.armor_dash_extra + target.bind_action_extra
+        )
         with b.context.frame(f"dive {target.id}"):
             quote = b.pricing.off_turn_purchase(target.trackers, extra=dash_extra)
             b.ops.spend(target, quote, "off_turn_move")
@@ -656,12 +700,13 @@ def point_blank_oas(
 
 
 def draw_options(b: Battle, c: CombatantState, on_turn: bool) -> tuple[DrawOption, ...]:
-    if not c.active:
+    if not c.active or c.is_paralyzed:
         return ()
     out = []
     current = c.gear
     br = "battle_ready" in c.profile.abilities
     qh = "quick_hands" in c.profile.abilities
+    b_extra = c.bind_action_extra
     for lo in c.profile.loadouts:
         q = b.pricing.draw(
             current,
@@ -674,6 +719,8 @@ def draw_options(b: Battle, c: CombatantState, on_turn: bool) -> tuple[DrawOptio
             quick_hands=qh,
             duelist_locked=c.duelist_extra_used if on_turn else False,
         )
+        if q is not None and q.advances and b_extra:
+            q = Quote(tuple(p + b_extra for p in q.parts), q.track, q.free_parts)
         if q is not None and q.total <= c.stamina:
             out.append(DrawOption(lo.name, q))
     return tuple(out)
@@ -694,6 +741,10 @@ def draw(b: Battle, c: CombatantState, loadout: str, on_turn: bool) -> None:
         duelist_locked=c.duelist_extra_used if on_turn else False,
     )
     assert q is not None
+    if q.advances and c.bind_action_extra:
+        q = Quote(
+            tuple(p + c.bind_action_extra for p in q.parts), q.track, q.free_parts
+        )
     if q.total or q.advances:
         b.ops.spend(c, q, "draw")
     b.ops.draw(c, loadout, q.total)
@@ -707,7 +758,7 @@ def react_draw(
     ranged: bool,
 ) -> bool:
     """Step 4 (Reactions): draw a weapon after seeing the roll, before blocking (0.12.1)."""
-    if not b.rules.ranged.allows_reaction_draw() or not target.active:
+    if not b.rules.ranged.allows_reaction_draw() or not target.active or target.is_paralyzed:
         return False
     draws = draw_options(b, target, on_turn=False)
     if not draws:

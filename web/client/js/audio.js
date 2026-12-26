@@ -86,6 +86,12 @@ class SoundFX {
   clipClick() {
     this._tone(920, 0.022, "square", 0.022, 0);
   }
+
+  spellCast() {
+    this._tone(440, 0.10, "sine", 0.055, 0);
+    this._tone(660, 0.12, "triangle", 0.05, 0.05);
+    this._tone(880, 0.16, "sine", 0.045, 0.10);
+  }
 }
 
 export const sfx = new SoundFX();

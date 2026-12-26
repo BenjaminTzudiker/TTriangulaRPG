@@ -18,7 +18,9 @@ from stamina_engine.agents.decisions import (
     ForceMove,
     Move,
     MoveOptions,
+    SustainedView,
     SweepArc,
+    UnshakenRequest,
 )
 from stamina_engine.engine.arena import bodies
 from stamina_engine.engine.battle import Battle
@@ -46,6 +48,13 @@ from stamina_engine.model.state import CombatantState
 from stamina_engine.rules.block_solver import block_options
 from stamina_engine.rules.exchange import AttackRoll, Blocks, Outcome, resolve, roll_attack
 from stamina_engine.rules.pricing import Quote, Track
+from stamina_engine.spells.effects import (
+    aura_damage_reduction,
+    bless_damage_bonus,
+    effective_armor,
+    effective_defense_bonuses,
+    effective_hold_resilience,
+)
 
 cites = (
     "Packet: Attack Procedure",
@@ -229,7 +238,9 @@ def sand_in_the_eyes_targets(
         or not c.gear.has_free_hand
     ):
         return (), None
-    quote = b.pricing.sand_in_the_eyes(c.trackers, extra=c.gear.armor_action_extra)
+    quote = b.pricing.sand_in_the_eyes(
+        c.trackers, extra=c.gear.armor_action_extra + c.bind_action_extra
+    )
     limit = c.stamina if max_spend is None else min(c.stamina, max_spend)
     if quote.total > limit:
         return (), None
@@ -256,7 +267,9 @@ def sand_in_the_eyes(
 ) -> bool:
     """Resolve Sand in the Eyes (Rogue T1, Packet 0.13.5). Pays first, runs optional slip,
     then increases target's escalation by +1. Returns True if applied, False if slip failed."""
-    quote = b.pricing.sand_in_the_eyes(actor.trackers, extra=actor.gear.armor_action_extra)
+    quote = b.pricing.sand_in_the_eyes(
+        actor.trackers, extra=actor.gear.armor_action_extra + actor.bind_action_extra
+    )
     with b.context.frame(f"sand_in_the_eyes {actor.id}->{target.id}"):
         if on_commit is not None:
             on_commit(quote.total)
@@ -332,7 +345,10 @@ def melee_attack(
             attacker,
             target,
             weapon,
-            heavy_extra + attacker.gear.armor_action_extra + prone_extra,
+            heavy_extra
+            + attacker.gear.armor_action_extra
+            + attacker.bind_action_extra
+            + prone_extra,
             max_spend=max_spend,
             on_commit=on_commit,
             freeze_first_step=(
@@ -356,7 +372,10 @@ def melee_attack(
             b.ops.record_melee_target(attacker, target.id, used_many_hands=many_hands_active)
         hi_pierce = heavy_impact_pierce(attacker, weapon, steps, is_oa=False)
         attack = roll(b, attacker, weapon, steps)
-        step1_attack = AttackRoll((attack.steps[0],)) if sweep_cells else attack
+        bless_dmg = bless_damage_bonus(b.state, attacker)
+        if bless_dmg:
+            attack = replace(attack, penalty=attack.penalty - bless_dmg)
+        step1_attack = AttackRoll((attack.steps[0],), penalty=-bless_dmg) if sweep_cells else attack
         # Collect swept secondary targets before primary resolution mutates positions/status.
         swept_targets: list[CombatantState] = []
         if sweep_cells and b.field is not None:
@@ -375,13 +394,29 @@ def melee_attack(
             and target.active
             and not reactions(b, attacker, target, attack, weapon)
         ):
+            from stamina_engine.engine.procedures.magic import offer_arcane_shield
+
             interpose_bonus = offer_interpose_and_intercept(
                 b, attacker, target, attack, use_melee=True
             )
             bind_bonus = offer_bind_the_blade(b, attacker, target, attack)
             sw_attack = offer_shield_wall(b, attacker, target, attack, use_melee=True)
-            defense = target.gear.melee_defense + slip_bonus + interpose_bonus + bind_bonus
-            faced = max(0, faced_armor(target, weapon) - hi_pierce)
+            arcane_bonus = offer_arcane_shield(b, attacker, target, sw_attack, use_melee=True)
+            aura_red = aura_damage_reduction(b.state, b.field, b.rules.grid, target)
+            if aura_red > 0 and sw_attack.total > 0:
+                b.ops.mark_aura_prot_used(target)
+                sw_attack = replace(sw_attack, penalty=sw_attack.penalty + aura_red)
+            md_spell, _, _ = effective_defense_bonuses(b.state, b.field, b.rules.grid, target)
+            defense = max(
+                0,
+                target.gear.melee_defense
+                + slip_bonus
+                + interpose_bonus
+                + bind_bonus
+                + arcane_bonus
+                + md_spell,
+            )
+            faced = max(0, effective_armor(b.state, target) - weapon.piercing - hi_pierce)
             blocks = declare_blocks(
                 b, attacker, target, sw_attack, defense=defense, armor=faced
             )
@@ -395,6 +430,9 @@ def melee_attack(
                 defense=defense,
                 pierce=2 * heavy_extra + weapon.piercing + hi_pierce,
             )
+            b.ops.consume_guiding_ward(target)
+            b.ops.consume_guiding_bolt_mark(target)
+            b.ops.consume_dazzling_rebuke_next(target)
             lose_hp(b, target, outcome)
             apply_disrupting_strike(b, attacker, target, outcome.injury, "melee")
             if outcome.injury >= 1:
@@ -414,6 +452,8 @@ def melee_attack(
                     continue
                 if reactions(b, attacker, secondary, step1_attack, weapon):
                     continue
+                from stamina_engine.engine.procedures.magic import offer_arcane_shield
+
                 s_interpose = offer_interpose_and_intercept(
                     b, attacker, secondary, step1_attack, use_melee=True
                 )
@@ -421,8 +461,26 @@ def melee_attack(
                 s_sw_attack = offer_shield_wall(
                     b, attacker, secondary, step1_attack, use_melee=True
                 )
-                s_def = secondary.gear.melee_defense + s_slip + s_interpose + s_bind
-                s_faced = max(0, faced_armor(secondary, weapon) - hi_pierce)
+                s_arcane = offer_arcane_shield(
+                    b, attacker, secondary, s_sw_attack, use_melee=True
+                )
+                s_aura = aura_damage_reduction(b.state, b.field, b.rules.grid, secondary)
+                if s_aura > 0 and s_sw_attack.total > 0:
+                    b.ops.mark_aura_prot_used(secondary)
+                    s_sw_attack = replace(s_sw_attack, penalty=s_sw_attack.penalty + s_aura)
+                s_md_spell, _, _ = effective_defense_bonuses(
+                    b.state, b.field, b.rules.grid, secondary
+                )
+                s_def = max(
+                    0,
+                    secondary.gear.melee_defense
+                    + s_slip
+                    + s_interpose
+                    + s_bind
+                    + s_arcane
+                    + s_md_spell,
+                )
+                s_faced = max(0, effective_armor(b.state, secondary) - weapon.piercing - hi_pierce)
                 s_blocks = declare_blocks(
                     b,
                     attacker,
@@ -441,6 +499,9 @@ def melee_attack(
                     defense=s_def,
                     pierce=2 * heavy_extra + weapon.piercing + hi_pierce,
                 )
+                b.ops.consume_guiding_ward(secondary)
+                b.ops.consume_guiding_bolt_mark(secondary)
+                b.ops.consume_dazzling_rebuke_next(secondary)
                 lose_hp(b, secondary, s_out)
                 apply_disrupting_strike(b, attacker, secondary, s_out.injury, "melee")
                 if s_out.injury >= 1:
@@ -719,10 +780,13 @@ def offer_duelist_footwork(
     step_cost = b.rules.movement.prone_move_multiplier() if attacker.prone else 1
     if attacker.free_move_left < step_cost:
         return
-    passage = Passage.for_mover(b.rules.grid, attacker.id, attacker.team, bodies(b.state))
+    barriers = b.state.barrier_cells()
+    passage = Passage.for_mover(
+        b.rules.grid, attacker.id, attacker.team, bodies(b.state), barriers=barriers
+    )
     dests = tuple(
         cell
-        for cell in neighbours(b.field, attacker.pos, b.rules.grid)
+        for cell in neighbours(b.field, attacker.pos, b.rules.grid, barriers)
         if cell not in passage.no_entry and cell not in passage.no_stop
     )
     if not dests:
@@ -864,7 +928,12 @@ def offer_interpose_and_intercept(
         if b.outcome is not None or not target.active:
             return 0
         ally = b.state.get(aid)
-        if ally.id == target.id or ally.team != target.team or not ally.active:
+        if (
+            ally.id == target.id
+            or ally.team != target.team
+            or not ally.active
+            or ally.is_paralyzed
+        ):
             continue
         if ally.gear.shield is None:
             continue
@@ -970,14 +1039,17 @@ def offer_shove(
             continue
         if target.gear.attributes.STR > attacker.gear.attributes.STR:
             continue
+        barriers = b.state.barrier_cells()
         occupied = frozenset(
             o.pos
             for o in b.state.combatants
             if o.pos is not None
             and o is not target
             and (o.active or b.rules.grid.bodies_block_stop())
+        ) | barriers
+        dests = forced_move_squares(
+            b.field, b.rules.grid, attacker.pos, target.pos, occupied, barriers
         )
-        dests = forced_move_squares(b.field, b.rules.grid, attacker.pos, target.pos, occupied)
         if not dests:
             continue
         with b.context.frame(f"shove {attacker.id}->{target.id}"):
@@ -1020,7 +1092,13 @@ def offer_shove(
                 and attacker.pos is not None
                 and "drive_through" in attacker.profile.abilities
                 and distance(attacker.pos, old_pos, b.rules.grid) == 1
-                and step_allowed(b.field, attacker.pos, old_pos, b.rules.grid.corner_mode())
+                and step_allowed(
+                    b.field,
+                    attacker.pos,
+                    old_pos,
+                    b.rules.grid.corner_mode(),
+                    b.state.barrier_cells(),
+                )
                 and not any(
                     o.active or b.rules.grid.bodies_block_stop() for o in b.state.at(old_pos)
                 )
@@ -1108,37 +1186,51 @@ def declare_blocks(
     cover: int = 0,
     armor: int | None = None,
     limit: int | None = None,
+    *,
+    defense_kind: str = "melee",
+    mental_thresholds: tuple[tuple[int, str], ...] = (),
+    spell: str | None = None,
 ) -> Blocks:
     """Step 5: the defender sees the total and the critical dice, then declares blocks.
     An incapacitated defender can't block (Assumptions register). defense defaults to Melee
     Defense; a ranged attack passes Ranged (or Melee) Defense plus its cover bonus, the armor
-    it faces after Piercing, and its aim limit."""
+    it faces after Piercing, and its aim limit. Mental spells pass defense_kind='mental'."""
     if not target.active:
+        return Blocks()
+    if target.is_paralyzed and defense_kind != "mental":
         return Blocks()
     gear = target.gear
     defense = gear.melee_defense if defense is None else defense
-    armor = gear.armor if armor is None else armor
-    facts: dict[str, int | str] = {
-        "attacker": attacker.id,
-        "damage": attack.total,
-        "crit_dice": attack.crit_dice,
-        "defense": defense,
-        "armor": armor,
-        "ranged": int(ranged),
-    }
-    if limit is not None:
-        facts["limit"] = limit
-    used = abilities.window(b, target, "before_blocks", facts)
-    flat = used == "monk_core"
-    free_perfect = (
-        3
-        if used == "poised_guard_3"
-        else (2 if used == "poised_guard_2" else (1 if used == "poised_guard_1" else 0))
-    )
+    armor = effective_armor(b.state, target) if armor is None else armor
+    flat = False
+    free_perfect = 0
+    if defense_kind != "mental":
+        facts: dict[str, int | str] = {
+            "attacker": attacker.id,
+            "damage": attack.total,
+            "crit_dice": attack.crit_dice,
+            "defense": defense,
+            "armor": armor,
+            "ranged": int(ranged),
+        }
+        if limit is not None:
+            facts["limit"] = limit
+        used = abilities.window(b, target, "before_blocks", facts)
+        flat = used == "monk_core"
+        free_perfect = (
+            3
+            if used == "poised_guard_3"
+            else (2 if used == "poised_guard_2" else (1 if used == "poised_guard_1" else 0))
+        )
     if not target.active:
         return Blocks()
+    if target.is_paralyzed and defense_kind != "mental":
+        return Blocks()
     prior = prior_perfect(b, target, attacker)
-    block_extra = b.rules.movement.prone_stamina_extra() if target.prone else 0
+    block_extra = (
+        (b.rules.movement.prone_stamina_extra() if target.prone else 0)
+        + (target.bind_action_extra if defense_kind != "mental" else 0)
+    )
     options = block_options(
         attack.total,
         attack.crit_dice,
@@ -1172,6 +1264,9 @@ def declare_blocks(
         limit,
         free_perfect,
         block_extra,
+        defense_kind=defense_kind,
+        mental_thresholds=mental_thresholds,
+        spell=spell,
     )
     blocks = b.broker.blocks(request)
     b.ops.emit(BlocksDeclared(target.id, blocks.perfect, blocks.grazing, prior))
@@ -1201,12 +1296,20 @@ def armor_and_crits(
     defense: int | None = None,
     pierce: int = 0,
 ) -> Outcome:
-    """Steps 6-8: armor (less 1 per critical die, less pierce: Heavy Swing or a weapon's
-    Piercing), a shot's aim limit, then the crit effect."""
+    """Steps 6-8: armor (including Mage Ward, less 1 per critical die, less pierce), a shot's
+    aim limit, then the crit effect."""
     gear = target.gear
     defense = gear.melee_defense if defense is None else defense
-    armor = max(0, gear.armor - pierce)
-    outcome = resolve(attack.total, attack.crit_dice, defense, armor, blocks, b.rules, attack.limit)
+    armor = max(0, effective_armor(b.state, target) - pierce)
+    outcome = resolve(
+        attack.total,
+        attack.crit_dice,
+        defense,
+        armor,
+        blocks,
+        b.rules,
+        attack.limit,
+    )
     b.ops.emit(
         AttackResolved(
             attacker.id,
@@ -1229,6 +1332,65 @@ def faced_armor(target: CombatantState, weapon: WeaponProfile) -> int:
 
 
 def lose_hp(b: Battle, target: CombatantState, outcome: Outcome) -> None:
-    """Step 8: the defender loses that much HP; the fight may end here."""
-    b.ops.injure(target, outcome.injury)
+    """Step 8: the defender loses that much HP (polling reworked Unshaken when attack HP loss
+    breaks holds, and Last Stand / Unbroken if active at <= 0 HP); the fight may end here."""
+    from stamina_engine.abilities.candidates_tree import offer_stay_up
+    from stamina_engine.model.state import min_active_hp
+
+    min_hp = min_active_hp(
+        target.profile.abilities,
+        target.gear.attributes.WIL,
+        target.profile.level,
+        target.profile.hp_max,
+        b.rules,
+    )
+    unshaken_keep: tuple[dict[str, int], int, tuple[str, ...]] | None = None
+    if (
+        outcome.injury > 0
+        and target.hp - outcome.injury >= min_hp
+        and b.rules.opportunity.holds_break_on_injury()
+        and b.rules.resources.unshaken_behavior() == "keep_will"
+        and "unshaken" in target.profile.abilities
+        and target.gear.attributes.WIL > 0
+    ):
+        resilience = effective_hold_resilience(b.state, b.field, b.rules.grid, target)
+        active_held = sum(target.holds.values()) + target.reach_hold + target.sustained_stamina
+        wil = target.gear.attributes.WIL
+        if outcome.injury > resilience and active_held > 0:
+            if active_held <= wil:
+                unshaken_keep = (
+                    dict(target.holds),
+                    target.reach_hold,
+                    tuple(s.id for s in target.sustained),
+                )
+            else:
+                s_views = tuple(
+                    SustainedView(
+                        id=s.id,
+                        spell_id=s.spell_id,
+                        caster_id=s.caster_id,
+                        sustain_cost=s.sustain_cost,
+                        targets=s.targets,
+                        stat_value=s.stat_value,
+                        barrier_id=s.barrier_id,
+                        suppressed=s.suppressed,
+                        held=s.held,
+                    )
+                    for s in target.sustained
+                )
+                ans = b.broker.unshaken(
+                    UnshakenRequest(
+                        target.id,
+                        b.observe(target.id),
+                        b.context.path(),
+                        wil,
+                        dict(target.holds),
+                        target.reach_hold,
+                        s_views,
+                    )
+                )
+                unshaken_keep = (dict(ans.holds), ans.reach, ans.sustains)
+    b.ops.injure(target, outcome.injury, unshaken_keep=unshaken_keep)
+    if outcome.injury > 0:
+        offer_stay_up(b, target)
     b.check_end()

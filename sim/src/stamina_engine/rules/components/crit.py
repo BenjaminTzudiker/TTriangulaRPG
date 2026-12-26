@@ -26,8 +26,10 @@ class CritRule(Component):
     aim_dice_can_crit: bool = True  # packet TODO; Assumptions register
     aim_dice_widen: bool = True  # aim dice crit on the weapon's widened range, or only a 6
     per_shot_cap: int = 0  # the most critical dice one shot counts (0: no cap); not melee
+    mental_can_crit: bool = False  # Packet 0.14.0: mental attacks crit, widened by odd CUN
+    aoe_damage_widens: bool = True  # Packet 0.14.0: False = AoE dmg spells crit on nat max only
 
-    cites = ("Packet: Critical Hits", "Ledger CB-6")
+    cites = ("Packet: Critical Hits", "Packet: Finesse", "Packet: Cunning", "Ledger CB-6")
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -46,8 +48,20 @@ class CritRule(Component):
         return min(crit_dice, self.per_shot_cap) if self.per_shot_cap else crit_dice
 
     def widen(self, finesse: int) -> int:
-        """Critical range widening: +1 per odd Finesse value, up to max_widen."""
+        """Critical range widening for physical/damage attacks: +1 per odd Finesse."""
         return min(self.max_widen, odd_count(finesse))
+
+    def mental_widen(self, cunning: int) -> int:
+        """Critical range widening for mental attacks: +1 per odd Cunning, up to max_widen."""
+        return min(self.max_widen, odd_count(cunning))
+
+    def allows_mental_crits(self) -> bool:
+        """Whether mental attacks (Mental Defense) can roll critical dice (Packet 0.14.0+)."""
+        return self.mental_can_crit
+
+    def allows_aoe_damage_widen(self) -> bool:
+        """Whether odd Finesse widens AoE damage spell crit range (False in v0.14.0+)."""
+        return self.aoe_damage_widens
 
     def is_crit(self, face: int, size: int, widen: int) -> bool:
         """A die is critical on its maximum, or within widen of it."""

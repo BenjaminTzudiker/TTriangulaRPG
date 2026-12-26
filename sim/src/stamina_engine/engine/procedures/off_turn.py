@@ -15,6 +15,7 @@ register):
 from stamina_engine.abilities import framework as abilities
 from stamina_engine.agents.decisions import (
     Attack,
+    CastSpell,
     DiveRequest,
     Draw,
     DropProne,
@@ -25,6 +26,7 @@ from stamina_engine.agents.decisions import (
     SandInTheEyes,
     ShiftHold,
     Shoot,
+    SpellOption,
     StandUp,
     UseAbility,
 )
@@ -132,7 +134,7 @@ def _opportunist_slip_options(
             1,
             c.trackers,
             light=weapon.light,
-            extra=c.gear.armor_action_extra + prone_extra,
+            extra=c.gear.armor_action_extra + c.bind_action_extra + prone_extra,
         ).total
         if min_step <= limit:
             for dest in slip.destinations:
@@ -144,7 +146,9 @@ def _opportunist_slip_options(
     # 2. Sand in the Eyes slip targets (eligible for Opportunist's melee slip)
     sand_targets: dict[Cell, tuple[str, ...]] = {}
     if "sand_in_the_eyes" in c.profile.abilities and c.gear.has_free_hand:
-        sand_q = b.pricing.sand_in_the_eyes(c.trackers, extra=c.gear.armor_action_extra)
+        sand_q = b.pricing.sand_in_the_eyes(
+            c.trackers, extra=c.gear.armor_action_extra + c.bind_action_extra
+        )
         if sand_q.total <= limit:
             for dest in slip.destinations:
                 cells = reach_cells(b.field, dest, 1, b.rules.grid)
@@ -229,7 +233,9 @@ def _opportunist_options(
     ):
         return (), (), (), None, None, None, {}, {}, {}
     if sand_cost is None and sand_slip_targets:
-        sand_cost = b.pricing.sand_in_the_eyes(c.trackers, extra=c.gear.armor_action_extra).total
+        sand_cost = b.pricing.sand_in_the_eyes(
+            c.trackers, extra=c.gear.armor_action_extra + c.bind_action_extra
+        ).total
     return (
         melee,
         ranged,
@@ -341,7 +347,7 @@ def _dash_hold_options(
     Patient Opportunist (Rogue T2, any dash phase, shared 1 + CUN pool).
     Returns (targets, total_limit, ready_poise_rem, patient_opp_rem, allow_reach_hold)."""
     rule = b.rules.opportunity
-    if not rule.holds_on() or not c.active or c.stamina <= 0:
+    if not rule.holds_on() or not c.active or c.stamina <= 0 or c.is_paralyzed:
         return (), 0, 0, 0, False
     rp_rem = 0
     if opening and "ready_poise" in c.profile.abilities:
@@ -376,9 +382,16 @@ def _offer_off_turn(
     b: Battle, c: CombatantState, *, bundled: bool = False, opening: bool = False
 ) -> bool:
     """Offer `c` one off-turn decision; return True if `c` took an action (not Pass/withdrew)."""
+    if c.is_paralyzed:
+        return False
     options = move_options(b, c, on_turn=False)
     draws = draw_options(b, c, on_turn=False) if b.field is not None else ()
     usable = abilities.options(b, c, "off_turn")
+    conj_spells: tuple[SpellOption, ...] = ()
+    if b.rules.resources.allows_spells():
+        from stamina_engine.engine.procedures.magic import dash_conjuration_options
+
+        conj_spells = dash_conjuration_options(b, c)
     (
         opp_targets,
         opp_shots,
@@ -396,7 +409,7 @@ def _offer_off_turn(
     fluid_sources, fluid_targets = _fluid_reserve_options(b, c)
     drop_cost: int | None = None
     if b.rules.movement.allows_prone() and not c.prone and b.field is not None:
-        dash_extra = c.gear.armor_action_extra + c.gear.armor_dash_extra
+        dash_extra = c.gear.armor_action_extra + c.gear.armor_dash_extra + c.bind_action_extra
         try:
             drop_cost = b.pricing.off_turn_purchase(
                 c.trackers, stamina=c.stamina, extra=dash_extra
@@ -409,6 +422,7 @@ def _offer_off_turn(
         options is None
         and not draws
         and not usable
+        and not conj_spells
         and not opp_targets
         and not opp_shots
         and not opp_sand
@@ -447,13 +461,21 @@ def _offer_off_turn(
             opportunist_shot_slip_targets=opp_shot_slip_targets,
             fluid_sources=fluid_sources,
             fluid_targets=fluid_targets,
+            spells=conj_spells,
         )
     )
     if isinstance(answer, Move):
         move(b, c, answer.path, on_turn=False, drop_prone=answer.drop_prone)
         return True
+    if isinstance(answer, CastSpell):
+        from stamina_engine.engine.procedures.magic import cast_spell
+
+        b.ops.mark_conjuration_opp(c)
+        b.ops.ability_used(c, "conjuration_specialist", "off_turn", 0)
+        cast_spell(b, c, answer, on_turn=False)
+        return True
     if isinstance(answer, DropProne):
-        dash_extra = c.gear.armor_action_extra + c.gear.armor_dash_extra
+        dash_extra = c.gear.armor_action_extra + c.gear.armor_dash_extra + c.bind_action_extra
         quote = b.pricing.off_turn_purchase(c.trackers, extra=dash_extra)
         b.ops.spend(c, quote, "off_turn_move")
         b.ops.set_prone(c, True)

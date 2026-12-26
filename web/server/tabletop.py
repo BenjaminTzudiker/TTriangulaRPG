@@ -18,7 +18,7 @@ import random
 import secrets
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -660,9 +660,10 @@ class TabletopRoom:
         clear_player: bool = False,
         ai_agent: Any = None,
         auto_pass_off_turn: bool | None = None,
+        precast_spells: Sequence[str] | None = None,
         requester_id: str | None = None,
     ) -> dict[str, Any]:
-        del controller, ai_agent, auto_pass_off_turn  # Tabletop seats are always human/GM
+        del controller, ai_agent, auto_pass_off_turn, precast_spells  # Tabletop seats are human/GM
         with self.lock:
             if combatant_id not in self.seats:
                 raise TabletopError(f"unknown combatant {combatant_id!r}", 404)

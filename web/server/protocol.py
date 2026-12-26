@@ -16,21 +16,25 @@ from stamina_engine.abilities.tree import (
     TREE_ABILITIES,
     core_ability_spec,
     heavy_impact_min_steps,
+    resolve_spec,
 )
 from stamina_engine.agents.decisions import (
     AbilityRequest,
     AimChoice,
     AimRequest,
     Attack,
+    AttackBarrier,
     Avoid,
     AvoidOA,
     BlocksRequest,
+    CastSpell,
     CombatantView,
     CommitChoice,
     Commitment,
     DiveRequest,
     Draw,
     DropProne,
+    DropSustain,
     EndTurn,
     Flee,
     ForcedMoveRequest,
@@ -48,10 +52,15 @@ from stamina_engine.agents.decisions import (
     SandInTheEyes,
     ShiftHold,
     Shoot,
+    SpellOption,
     StandUp,
     Surrender,
+    SustainKeep,
+    SustainKeepRequest,
     TakeOA,
     TurnCommand,
+    UnshakenKeep,
+    UnshakenRequest,
     UseAbility,
 )
 from stamina_engine.agents.grid_view import Board, bodies_from
@@ -63,13 +72,22 @@ from stamina_engine.analysis.dist import attack as dist_attack
 from stamina_engine.analysis.dist import mean as dist_mean
 from stamina_engine.analysis.ranged import shot as ranged_shot_dist
 from stamina_engine.analysis.ranged import totals as ranged_totals
+from stamina_engine.core.dice import Dice
 from stamina_engine.core.errors import RulesError, Unaffordable
 from stamina_engine.core.mathx import even_count, odd_count, round_half_up
 from stamina_engine.grid.battlefield import Battlefield, Cell
 from stamina_engine.grid.geometry import distance
+from stamina_engine.grid.los import Cover, cover
 from stamina_engine.grid.threat import primary_melee_weapon, ranged_weapon_for, threatened_by
-from stamina_engine.model.derive import CombatProfile, LoadoutProfile, WeaponProfile, equipment_for
+from stamina_engine.model.derive import (
+    CombatProfile,
+    LoadoutProfile,
+    WeaponProfile,
+    aimed_spell_weapon_profile,
+    equipment_for,
+)
 from stamina_engine.model.equipment import EquipmentTable, load_table
+from stamina_engine.model.state import incap_hp_threshold, min_active_hp
 from stamina_engine.rules.components.defenses import V09Defenses
 from stamina_engine.rules.components.dying import DirectHPDying
 from stamina_engine.rules.components.movement import V09Movement
@@ -77,6 +95,8 @@ from stamina_engine.rules.components.resources import V09Resources
 from stamina_engine.rules.exchange import Blocks, resolve
 from stamina_engine.rules.pricing import FRESH, Pricing
 from stamina_engine.rules.ruleset import RuleSet
+from stamina_engine.spells.catalog import COMBAT_SPELLS, UTILITY_SPELLS, precast_mode_for
+from stamina_engine.spells.geometry import area_3x3, aura_cells, burst_1, cone_3, line_6
 
 cites = ("Packet: Starting Combat and Turn Structure", "Review F11")
 
@@ -107,18 +127,22 @@ def _fmt_signed(n: int) -> str:
     return f"+{n}" if n >= 0 else str(n)
 
 
-def _crit_text(weapon: WeaponProfile, rules: RuleSet) -> str:
+def _dice_crit_text(dice: tuple[Dice, ...], widen: int, rules: RuleSet) -> str:
     parts = []
-    for dice in weapon.damage.dice:
+    for d in dice:
         faces = [
             f
-            for f in range(1, dice.size + 1)
-            if rules.crit.is_crit(f, dice.size, weapon.crit_widen)
+            for f in range(1, d.size + 1)
+            if rules.crit.is_crit(f, d.size, widen)
         ]
         if faces:
             span = str(faces[0]) if len(faces) == 1 else f"{faces[0]}–{faces[-1]}"
-            parts.append(f"{span} on d{dice.size}")
+            parts.append(f"{span} on d{d.size}")
     return ", ".join(parts) if parts else "none"
+
+
+def _crit_text(weapon: WeaponProfile, rules: RuleSet) -> str:
+    return _dice_crit_text(weapon.damage.dice, weapon.crit_widen, rules)
 
 
 def _ability_details(
@@ -131,6 +155,7 @@ def _ability_details(
     measured_tempo_used: bool = False,
     closing_charge_used: bool = False,
     circle_guard_used: bool = False,
+    abj_free_esc_used: int = 0,
 ) -> list[dict[str, Any]]:
     """Structured character abilities and rule-accurate explanations for the active RuleSet."""
     g = v.gear
@@ -144,6 +169,8 @@ def _ability_details(
         "rogue_core": "rogue",
         "barbarian_core": "barbarian",
         "monk_core": "monk",
+        "wizard_core": "wizard",
+        "cleric_core": "cleric",
     }
 
     for raw in v.profile.abilities:
@@ -243,9 +270,33 @@ def _ability_details(
                         "lines": lines,
                     }
                 )
+            elif tree in ("wizard", "cleric"):
+                stat_name = "INT" if tree == "wizard" else "WIL"
+                stat_val = attrs.INT if tree == "wizard" else attrs.WIL
+                lines = [
+                    *cspec.details,
+                    f"Casting STAT: {stat_name} ({stat_val}) · "
+                    f"Free casting hands: {g.casting_free_hands} · "
+                    f"Armor spell tax: +{g.spell_armor_tax}/action",
+                    f"Known combat spells: {len(v.profile.spells)}",
+                ]
+                out.append(
+                    {
+                        "id": raw,
+                        "name": cspec.short,
+                        "kind": "core",
+                        "active": True,
+                        "spent": False,
+                        "status_note": f"{stat_name} {stat_val}",
+                        "title": cspec.title,
+                        "summary": cspec.summary,
+                        "lines": lines,
+                    }
+                )
             else:  # monk
                 unit = rules.resources.poised_guard_block_cost(g.armor, g.shield is not None)
                 prone_extra = rules.movement.prone_stamina_extra() if v.prone else 0
+                bind_extra = v.bind_action_extra
                 if unit is None:
                     lines = [
                         "Requirement: unarmored (0 armor) and carrying no shield — "
@@ -255,7 +306,7 @@ def _ability_details(
                     status_note: str | None = "needs unarmored"
                     spent_flag = True
                 else:
-                    eff_unit = unit + prone_extra
+                    eff_unit = unit + prone_extra + bind_extra
                     cost_parts = ["1 base"]
                     if g.armor > 0:
                         cost_parts.append(f"+{g.armor} {g.armor_name} armor")
@@ -263,6 +314,8 @@ def _ability_details(
                         cost_parts.append("+2 shield")
                     if prone_extra:
                         cost_parts.append(f"+{prone_extra} prone")
+                    if bind_extra:
+                        cost_parts.append(f"+{bind_extra} restrained")
                     max_blks = 3 if "trained_guard" in v.profile.abilities else 2
                     lines = [
                         f"Current cost: {eff_unit} held stamina per perfect block "
@@ -286,12 +339,19 @@ def _ability_details(
                     }
                 )
         elif raw in TREE_ABILITIES and (raw != "riposte" or mode == "in_fight"):
-            spec = TREE_ABILITIES[raw]
-            tree_tags = ", ".join(
-                f"{t.capitalize()} T{r}"
-                + (" unlock" if spec.unlocks_tier is not None else "")
-                for t, r in spec.trees
+            spec = resolve_spec(
+                TREE_ABILITIES[raw],
+                rules.resources.ability_catalog_version(),
+                spell_catalog=rules.resources.spell_catalog_version(),
             )
+            if spec.classless:
+                tree_tags = "Classless"
+            else:
+                tree_tags = ", ".join(
+                    f"{t.capitalize()} T{r}"
+                    + (" unlock" if spec.unlocks_tier is not None else "")
+                    for t, r in spec.trees
+                )
             lines = list(spec.details)
             spent = False
             status_note = None
@@ -329,6 +389,43 @@ def _ability_details(
             ):
                 spent = True
                 status_note = "used"
+            elif raw == "abjuration_specialist":
+                cap = odd_count(attrs.INT)
+                used = max(abj_free_esc_used, v.abj_free_esc_used)
+                rem = max(0, cap - used)
+                if cap <= 0:
+                    spent = True
+                    status_note = "INT 0"
+                    lines.append(
+                        "Current cycle budget at INT 0: 0 waived Abjuration actions "
+                        "(gains 1/2/3 at INT 1/3/5)."
+                    )
+                else:
+                    spent = rem <= 0
+                    status_note = f"{rem}/{cap} free esc" if rem > 0 else "used"
+                    lines.append(
+                        f"Current cycle budget at INT {attrs.INT}: {rem} of {cap} "
+                        "non-escalating Abjuration actions left (resets at end of your turn)."
+                    )
+            elif raw in ("last_stand", "unbroken"):
+                wil = attrs.WIL
+                thresh = incap_hp_threshold(v.profile.abilities, wil)
+                stacked = (
+                    "last_stand" in v.profile.abilities and "unbroken" in v.profile.abilities
+                )
+                if wil <= 0:
+                    status_note = "WIL 0"
+                    lines.append(
+                        "Current threshold at WIL 0: 0 HP (no lowering until WIL >= 1)."
+                    )
+                else:
+                    other = "Unbroken" if raw == "last_stand" else "Last Stand"
+                    stack_tag = f", stacked with {other}" if stacked else ""
+                    status_note = f"down <= {thresh} HP"
+                    lines.append(
+                        f"Current incapacitation threshold: {thresh} HP "
+                        f"(WIL {wil}{stack_tag}) or 0 Max Stamina."
+                    )
             out.append(
                 {
                     "id": raw,
@@ -427,6 +524,7 @@ def combatant_explanations(
     measured_tempo_used: bool = False,
     closing_charge_used: bool = False,
     circle_guard_used: bool = False,
+    abj_free_esc_used: int = 0,
 ) -> dict[str, dict[str, Any]]:
     """Rule-accurate mouseover breakdown for every number and item on a character sheet."""
     eq = table or load_table(equipment_for(rules))
@@ -617,8 +715,33 @@ def combatant_explanations(
     elif armor_spec.strength_requirement > 0:
         arm_lines.append("Strength requirement met: no action penalty")
     arm_lines.append(f"Dash base cost in {g.armor_name} armor: {dash_base} stamina")
+    if rules.defenses.has_armor_spell_tax():
+        raw_tax = rules.defenses.armor_spell_tax_amount(g.armor_name)
+        if g.spell_armor_tax > 0:
+            red_note = (
+                f" (reduced from +{raw_tax})"
+                if g.spell_armor_tax < raw_tax
+                else ""
+            )
+            arm_lines.append(
+                f"Spellcasting tax: +{g.spell_armor_tax} stamina per spell action{red_note}"
+            )
+        elif raw_tax > 0:
+            arm_lines.append(
+                f"Spellcasting tax: +0 (fully negated from +{raw_tax} by casting training)"
+            )
+    if rules.crit.variant == "double_once":
+        crit_note = (
+            "Critical hits: each crit die ignores 1 armor (and doubles remaining HP damage once)"
+        )
+    elif rules.crit.variant == "per_die_if_through":
+        crit_note = (
+            "Critical hits: each crit die ignores 1 armor (and adds +1 if any damage gets through)"
+        )
+    else:
+        crit_note = "Critical hits: each crit die ignores 1 armor"
     arm_potential = [
-        "Critical hits: each crit die ignores 1 armor (and doubles HP damage after armor)",
+        crit_note,
         "Piercing weapons reduce effective armor by their Piercing value",
     ]
 
@@ -673,12 +796,30 @@ def combatant_explanations(
     else:
         hp_lines.append(f"Max HP: {v.profile.hp_max}")
     dying_rule = rules.dying
+    incap_thr = incap_hp_threshold(v.profile.abilities, attrs.WIL)
     if isinstance(dying_rule, DirectHPDying):
+        if incap_thr < 0:
+            has_ls = "last_stand" in v.profile.abilities
+            has_ub = "unbroken" in v.profile.abilities
+            src = (
+                "Last Stand + Unbroken"
+                if (has_ls and has_ub)
+                else ("Last Stand" if has_ls else "Unbroken")
+            )
+            hp_lines.append(
+                f"At {incap_thr} HP or below (or 0 Max Stamina): Incapacitated "
+                f"({src}, WIL {attrs.WIL}; optional to stay active at 0 to {incap_thr + 1} HP)"
+            )
+            hp_lines.append(
+                f"Below 0 HP: Dying; at −{v.profile.hp_max} HP (−Max HP): Dead"
+            )
+        else:
+            hp_lines.append(
+                f"At 0 HP or below: Incapacitated & Dying; at −{v.profile.hp_max} HP "
+                "(−Max HP): Dead"
+            )
         hp_lines.append(
-            f"At 0 HP or below: Incapacitated & Dying; at −{v.profile.hp_max} HP (−Max HP): Dead"
-        )
-        hp_lines.append(
-            f"Dying roll (end of turn): {dying_rule.roll_count}d{dying_rule.roll_size} + STR "
+            f"Dying roll (start of turn): {dying_rule.roll_count}d{dying_rule.roll_size} + STR "
             f"(lose 1 HP below {dying_rule.bleed_below} + (−HP); stabilize at "
             f"{dying_rule.stabilize_at} + (−HP)+)"
         )
@@ -691,17 +832,28 @@ def combatant_explanations(
         hp_lines.append("At 0 HP: Incapacitated (System Shock); at −10 HP or 10 Shock: Dead")
     else:
         hp_lines.append("At 0 HP or below: out of the fight")
-    hp_lines.append("Each HP lost reduces Max Stamina by 1 (floored at 0 HP)")
+    if res_rule.floors_hp_term():
+        hp_lines.append("Each HP lost reduces Max Stamina by 1 (floored at 0 HP)")
+    else:
+        hp_lines.append(
+            "Each HP lost reduces Max Stamina by 1 (even below 0 HP, floored at 0)"
+        )
 
     stam_lines: list[str] = []
     lost_cap = max(0, v.profile.stamina_max - v.max_stamina)
     if isinstance(res_rule, V09Resources):
         lvl_bonus = round_half_up(Fraction(v.profile.level, res_rule.stamina_level_div))
-        hp_term = max(v.hp, 0) if res_rule.floor_hp_term else v.hp
-        stam_lines.append(
-            f"Max Stamina: {res_rule.stamina_base} base + {hp_term} current HP + "
-            f"{lvl_bonus} (L{v.profile.level}) = {v.max_stamina}"
-        )
+        if res_rule.floor_hp_term:
+            hp_term = max(v.hp, 0)
+            stam_lines.append(
+                f"Max Stamina: {res_rule.stamina_base} base + {hp_term} current HP + "
+                f"{lvl_bonus} (L{v.profile.level}) = {v.max_stamina}"
+            )
+        else:
+            stam_lines.append(
+                f"Max Stamina: max(0, {res_rule.stamina_base} base + {v.hp} current HP + "
+                f"{lvl_bonus} (L{v.profile.level})) = {v.max_stamina}"
+            )
     else:
         stam_lines.append(f"Current Max Stamina: {v.max_stamina}")
     if lost_cap:
@@ -713,13 +865,32 @@ def combatant_explanations(
             f"Prone penalty: +{mv_rule.prone_stamina_extra()} stamina on melee attacks, OAs, "
             "shots, aims, and paid blocks"
         )
-    held_total = sum(v.holds.values()) + v.reach_hold
+    sustain_total = sum(s.held for s in v.sustained) + (
+        v.sustain_surcharge if v.sustained else 0
+    )
+    held_total = sum(v.holds.values()) + v.reach_hold + sustain_total
+    sustain_tag = f" ({sustain_total} Sustain)" if sustain_total > 0 else ""
     stam_lines.append(
-        f"Ready: {v.stamina} · Held: {held_total} · Returning: {v.parked}"
+        f"Ready: {v.stamina} · Held: {held_total}{sustain_tag} · Returning: {v.parked}"
         + ("" if v.stamina_exact else " (estimated)")
     )
     if v.reach_hold > 0:
         stam_lines.append(f"Hold the Line (entire reach): {v.reach_hold} stam")
+    for sus in v.sustained:
+        sp_def = COMBAT_SPELLS.get(sus.spell_id)
+        sp_name = sp_def.name if sp_def is not None else sus.spell_id
+        sup = " [SUPPRESSED]" if sus.suppressed else ""
+        pip_txt = (
+            f"{sus.held}/{sus.sustain_cost} held stam"
+            if sus.held != sus.sustain_cost
+            else f"{sus.held} held stam"
+        )
+        stam_lines.append(f"Sustaining {sp_name}: {pip_txt}{sup}")
+    if v.sustain_surcharge > 0 and v.sustained:
+        stam_lines.append(
+            f"Multi-sustain surcharge: +{v.sustain_surcharge} held stam "
+            f"({len(v.sustained)} active spells)"
+        )
 
     rec_lines = [
         f"Regains +{v.profile.recovery} stamina at the end of turn (capped at Max Stamina)."
@@ -885,6 +1056,7 @@ def combatant_explanations(
         measured_tempo_used=measured_tempo_used,
         closing_charge_used=closing_charge_used,
         circle_guard_used=circle_guard_used,
+        abj_free_esc_used=abj_free_esc_used,
     )
     if rules.off_turn.unified():
         esc_summary = (
@@ -905,6 +1077,40 @@ def combatant_explanations(
             "Both tracks reset at the start of your turn.",
         ]
 
+    # --- Mental Defense & Spellcasting (v0.14.0+) ---
+    mental_lines: list[str] = []
+    if rules.defenses.mental_defense_base() > 0 or g.mental_defense > 0:
+        mental_lines.append(
+            f"Base Mental Defense: {rules.defenses.mental_defense_base()} + "
+            f"{even_count(attrs.WIL)} (even WIL {attrs.WIL}) = {g.mental_defense}"
+        )
+        if g.mental_armor > 0:
+            m_sources = [
+                TREE_ABILITIES[a].name
+                for a in ("iron_mind", "clear_mind", "guarded_mind")
+                if a in v.profile.abilities
+            ]
+            mental_lines.append(
+                f"Mental Armor: {g.mental_armor}"
+                + (f" ({', '.join(m_sources)})" if m_sources else "")
+            )
+        else:
+            mental_lines.append("Mental Armor: 0 (subtracted from unblocked mental force)")
+        if g.hold_resilience > 0:
+            mental_lines.append(
+                f"Hold resilience (odd WIL): up to {g.hold_resilience} HP lost from one attack "
+                "does not break holds or sustained spells"
+            )
+        mental_lines.append(
+            "Blocks vs Mental spells use Mental Defense (no HP damage; unblocked force "
+            "triggers threshold effects)."
+        )
+        if rules.crit.allows_mental_crits():
+            mental_lines.append(
+                "Mental crits (widened by odd CUN, not FIN): each crit die ignores 1 Mental "
+                "Armor and adds +1 unblocked force if any gets through."
+            )
+
     explanations: dict[str, dict[str, Any]] = {
         "build": {
             "title": f"{v.id} — {v.profile.build} (Level {v.profile.level})",
@@ -914,7 +1120,35 @@ def combatant_explanations(
                 f"INT {attrs.INT} · WIL {attrs.WIL} · CUN {attrs.CUN}",
                 f"Initiative bonus: {_fmt_signed(g.initiative_bonus)}",
                 f"OA base cap: {'none' if g.oa_cap is None else f'{g.oa_cap} stam'}",
+                *(
+                    [
+                        f"Mental Defense: {g.mental_defense}"
+                        + (f" · Mental Armor: {g.mental_armor}" if g.mental_armor else "")
+                    ]
+                    if g.mental_defense > 0
+                    else []
+                ),
+                *(
+                    [
+                        f"Casting hands: {g.casting_free_hands} · "
+                        f"Armor spell tax: +{g.spell_armor_tax}/act"
+                    ]
+                    if v.profile.spells
+                    else []
+                ),
                 "Abilities: " + (", ".join(a["name"] for a in abilities_info) or "none"),
+                *(
+                    [
+                        "Spells: "
+                        + ", ".join(
+                            COMBAT_SPELLS[sp.id].name
+                            for sp in v.profile.spells
+                            if sp.id in COMBAT_SPELLS
+                        )
+                    ]
+                    if v.profile.spells
+                    else []
+                ),
             ],
         },
         "hp": {
@@ -924,7 +1158,7 @@ def combatant_explanations(
         },
         "stamina": {
             "title": f"Stamina — {v.stamina} / {v.max_stamina}",
-            "summary": "Shared pool for attacks, dashes, blocks, holds, and OA avoidance.",
+            "summary": "Shared pool for attacks, dashes, blocks, holds, spells, and OA avoidance.",
             "lines": stam_lines,
         },
         "melee_defense": {
@@ -944,6 +1178,20 @@ def combatant_explanations(
             "lines": rd_lines,
             "potential": rd_potential,
         },
+        **(
+            {
+                "mental_defense": {
+                    "title": (
+                        f"Mental Defense — {g.mental_defense}"
+                        + (f" · Mental Armor {g.mental_armor}" if g.mental_armor else "")
+                    ),
+                    "summary": "Defense per block against Mental spells (Compel Step, etc.).",
+                    "lines": mental_lines,
+                }
+            }
+            if mental_lines
+            else {}
+        ),
         "armor": {
             "title": f"Armor — {g.armor} ({g.armor_name})",
             "summary": "Subtracted after blocks on hits that deal damage.",
@@ -968,7 +1216,7 @@ def combatant_explanations(
         },
         "holds": {
             "title": "Held Stamina",
-            "summary": "Stamina committed onto enemies (or your reach) to punish movement and OAs.",
+            "summary": "Stamina held on enemies, reach, allies, or active sustained spells.",
             "lines": [
                 *(
                     [
@@ -976,6 +1224,34 @@ def combatant_explanations(
                         "(applies to every enemy in reach; does not end when an enemy leaves)."
                     ]
                     if v.reach_hold > 0
+                    else []
+                ),
+                *(
+                    [
+                        f"Hold resilience (odd WIL): up to {g.hold_resilience} HP lost from one "
+                        "attack does not break your holds or sustained spells."
+                    ]
+                    if g.hold_resilience > 0
+                    else []
+                ),
+                *(
+                    [
+                        f"Sustained spells ({sustain_total} held stam): "
+                        + ", ".join(
+                            f"{COMBAT_SPELLS[s.spell_id].name} "
+                            f"({s.held}/{s.sustain_cost}s)"
+                            if s.held != s.sustain_cost
+                            else f"{COMBAT_SPELLS[s.spell_id].name} ({s.held}s)"
+                            for s in v.sustained
+                            if s.spell_id in COMBAT_SPELLS
+                        )
+                        + (
+                            f" (+{v.sustain_surcharge}s multi-sustain)"
+                            if v.sustain_surcharge > 0
+                            else ""
+                        )
+                    ]
+                    if v.sustained
                     else []
                 ),
                 "Adds +N to the target's cost to avoid your OA on the first square it leaves.",
@@ -1038,12 +1314,133 @@ def combatant_explanations(
                 "Cannot be affected by Sand in the Eyes again until after your next turn ends.",
             ],
         },
+        "rebuke_no_free_move": {
+            "title": "Rebuked (No Free Move)",
+            "summary": "Cannot use free movement until the end of the next turn.",
+            "lines": ["Inflicted by a Mental Defense spell threshold."],
+        },
+        "bind": {
+            "title": (
+                f"Bind ({v.bind_score}/12 · "
+                + (
+                    "Paralyzed"
+                    if v.bind_score >= 10
+                    else "Restrained"
+                    if v.bind_score >= 5
+                    else "Slowed"
+                )
+                + ")"
+            ),
+            "summary": f"Progressive Bind from {v.bind_caster or 'enemy'} (decays −3/round).",
+            "lines": [
+                "1–4 Slowed: halve Free Movement (round half up); OAs & holds unaffected.",
+                "5–9 Restrained: no Free Movement; +1 stam per action, Melee/Ranged block "
+                "(Mental blocks unaffected), and OA step (counts toward OA cap); holds intact.",
+                "10–12 Paralyzed: no moves/actions/OAs/holds (active holds end), "
+                "auto 0 Melee/Ranged blocks, skips Step-3 recovery (still blocks Mental).",
+            ],
+        },
     }
     for ab in abilities_info:
         explanations[f"ability:{ab['id']}"] = {
             "title": ab["title"],
             "summary": ab["summary"],
             "lines": ab["lines"],
+        }
+    for sp_prof in v.profile.spells:
+        sp = COMBAT_SPELLS.get(sp_prof.id)
+        if sp is None:
+            continue
+        if sp.uses_aim:
+            act_txt = f"{sp.actions} act + Aim"
+        elif sp.variable_steps:
+            act_txt = "1+ steps"
+        else:
+            act_txt = f"{sp.actions} act"
+        sust_txt = f" · Sustain {sp.sustain}" if sp.sustain else ""
+        tax_txt = f" (+{g.spell_armor_tax} armor tax/act)" if g.spell_armor_tax else ""
+        crit_lines: list[str] = []
+        is_aoe_dmg = (
+            sp.aoe_kind in ("3x3", "cone3", "burst1", "line6", "aura2")
+            and sp.defense != "mental"
+        )
+        if sp.dice and (sp.defense != "mental" or rules.crit.allows_mental_crits()):
+            if is_aoe_dmg and not rules.crit.allows_aoe_damage_widen():
+                crit_lines.append("Crit range (AoE): natural max only (FIN does not widen)")
+            else:
+                widen_stat = "odd CUN" if sp.defense == "mental" else "odd FIN"
+                crit_lines.append(
+                    f"Crit range ({widen_stat}): "
+                    f"{_dice_crit_text(sp.dice, sp_prof.crit_widen, rules)}"
+                )
+        extra_lines: list[str] = []
+        if sp.teleport_range > 0:
+            extra_lines.append(
+                f"Teleport up to {sp.teleport_range} visible empty sq "
+                "(ignores standard OAs; respects Holds)."
+            )
+        if sp.free_escalation_once_turn:
+            extra_lines.append("+0 escalation once on your turn.")
+        if sp.range_wil_full:
+            extra_lines.append(
+                f"Range: {sp.range_value} + WIL ({g.attributes.WIL}) "
+                f"= {sp.range_value + g.attributes.WIL} sq."
+            )
+        elif sp.range_wil_rider:
+            extra_lines.append(
+                f"Range: {sp.range_value} + odd WIL ({odd_count(g.attributes.WIL)}) "
+                f"= {sp.range_value + odd_count(g.attributes.WIL)} sq."
+            )
+        if sp.uses_aim:
+            dice_expr = " + ".join(f"{d.count}d{d.size}" for d in sp.dice)
+            flat_tot = sp.flat + (sp_prof.stat_value if sp.adds_stat else 0)
+            lim_txt = f"{dice_expr} + {flat_tot}" if flat_tot else dice_expr
+            extra_lines.append(
+                f"Uses Aim: {rules.ranged.free_aims()} free 1d{rules.ranged.aim_dice()} aim die, "
+                f"optional {rules.ranged.aim_base()}-base aim steps (spell actions), "
+                f"aim limit {lim_txt} before crits."
+            )
+            if "pinpoint_aim" in v.profile.abilities and sp.aoe_kind is None:
+                extra_lines.append(
+                    "Pinpoint Aim: up to 1 aim die per attack can also crit (d6 crit table)."
+                )
+        if sp.barrier_hp > 0:
+            extra_lines.append(
+                f"Barrier: {sp.barrier_hp} HP, Armor {sp.barrier_armor} (crit-immune, full cover)."
+            )
+        explanations[f"spell:{sp.id}"] = {
+            "title": f"{sp.name} ({sp.school.capitalize()})",
+            "summary": sp.summary,
+            "lines": [
+                f"Cost: {act_txt}, {sp.base_per_action} base/act{tax_txt}{sust_txt}",
+                f"Hands: {sp.hands}H (have {g.casting_free_hands}) · "
+                f"Casting STAT: {sp_prof.stat_name} ({sp_prof.stat_value})",
+                f"Defense: {sp.defense.capitalize()} · "
+                + ("Provokes OA in melee" if sp.provokes_oa else "Does not provoke OA"),
+                *extra_lines,
+                *crit_lines,
+            ],
+        }
+    for sus in v.sustained:
+        sp = COMBAT_SPELLS.get(sus.spell_id)
+        sp_name = sp.name if sp is not None else sus.spell_id
+        tgt_txt = ", ".join(sus.targets) if sus.targets else "self / area"
+        pip_txt = (
+            f"{sus.held}/{sus.sustain_cost} (drained)"
+            if sus.held != sus.sustain_cost
+            else f"{sus.held}"
+        )
+        explanations[f"sustain:{sus.id}"] = {
+            "title": f"Sustained: {sp_name} ({pip_txt}s)",
+            "summary": sp.summary if sp is not None else "Active sustained spell.",
+            "lines": [
+                f"Held stamina: {pip_txt} · Target(s): {tgt_txt}",
+                *(
+                    ["Status: SUPPRESSED (ally moved beyond INT-square leash)."]
+                    if sus.suppressed
+                    else ["Status: Active (may drop for free on your turn or at end of turn)."]
+                ),
+            ],
         }
     if weapon is not None:
         explanations["weapon"] = _weapon_tip(weapon)
@@ -1089,6 +1486,7 @@ def combatant_card(
     measured_tempo_used: bool = False,
     closing_charge_used: bool = False,
     circle_guard_used: bool = False,
+    abj_free_esc_used: int = 0,
     main_thrown: bool = False,
     off_thrown: bool = False,
 ) -> dict[str, Any]:
@@ -1123,6 +1521,7 @@ def combatant_card(
                 if (rules is not None and isinstance(rules.dying, DirectHPDying))
                 else -10
             ),
+            "incap_threshold": incap_hp_threshold(v.profile.abilities, g.attributes.WIL),
             "loadout": g.name,
             "loadouts": [lo.name for lo in v.profile.loadouts],
             "armor_name": g.armor_name,
@@ -1145,6 +1544,49 @@ def combatant_card(
             "oa_cap": g.oa_cap,
             "off_hand": g.off_hand_weapon.name if g.off_hand_weapon is not None else None,
             "has_unarmed": g.unarmed is not None,
+            "sustain_total": sum(s.held for s in v.sustained)
+            + (v.sustain_surcharge if v.sustained else 0),
+            "sustain_surcharge": v.sustain_surcharge,
+            "bind_score": v.bind_score,
+            "bind_tier": (
+                "paralyzed"
+                if v.bind_score >= 10
+                else "restrained"
+                if v.bind_score >= 5
+                else "slowed"
+                if v.bind_score >= 1
+                else None
+            ),
+            "bind_caster": v.bind_caster,
+            "spell_armor_tax": g.spell_armor_tax,
+            "casting_free_hands": g.casting_free_hands,
+            "spells": [
+                {
+                    "id": sp.id,
+                    "name": sp.name,
+                    "school": sp.school,
+                    "stat_name": sp.stat_name,
+                    "stat_value": sp.stat_value,
+                    "band_width": sp.band_width,
+                    "hands": COMBAT_SPELLS[sp.id].hands if sp.id in COMBAT_SPELLS else 1,
+                    "sustain": COMBAT_SPELLS[sp.id].sustain if sp.id in COMBAT_SPELLS else 0,
+                    "timing": COMBAT_SPELLS[sp.id].timing if sp.id in COMBAT_SPELLS else "turn",
+                    "precast_mode": precast_mode_for(
+                        sp.id,
+                        rules.resources.spell_catalog_version() if rules is not None else "v0_14_0",
+                    ),
+                    "summary": COMBAT_SPELLS[sp.id].summary if sp.id in COMBAT_SPELLS else "",
+                }
+                for sp in v.profile.spells
+            ],
+            "utility_spells": [
+                {
+                    "id": u,
+                    "name": UTILITY_SPELLS[u].name if u in UTILITY_SPELLS else u,
+                }
+                for u in v.profile.utility_spells
+            ],
+            "sp_attributes": v.profile.sp_attributes.as_dict(),
             "abilities": list(v.profile.abilities),
             "attributes": {
                 "STR": g.attributes.STR,
@@ -1168,6 +1610,7 @@ def combatant_card(
             measured_tempo_used=measured_tempo_used,
             closing_charge_used=closing_charge_used,
             circle_guard_used=circle_guard_used,
+            abj_free_esc_used=abj_free_esc_used,
         )
         out["ability_cards"] = [
             {
@@ -1190,6 +1633,7 @@ def combatant_card(
             measured_tempo_used=measured_tempo_used,
             closing_charge_used=closing_charge_used,
             circle_guard_used=circle_guard_used,
+            abj_free_esc_used=abj_free_esc_used,
         )
     return out
 
@@ -1277,11 +1721,45 @@ def block_frontier(req: BlocksRequest, rules: RuleSet) -> list[dict[str, Any]]:
             g += 1
         p += 1
     hp = req.observation.me.hp
+    is_mental = req.defense_kind == "mental"
     frontier = [
         (b, c, i)
         for b, c, i in points
         if not any(c2 <= c and i2 <= i and (c2, i2) != (c, i) for _, c2, i2 in points)
     ]
+    if is_mental:
+        rows: list[dict[str, Any]] = []
+        for b, cost, unblocked in frontier:
+            thr_hit = 0
+            eff_text = "Resisted"
+            for thr, desc in req.mental_thresholds:
+                if unblocked >= thr:
+                    thr_hit = thr
+                    eff_text = desc
+            rows.append(
+                {
+                    "perfect": b.perfect,
+                    "grazing": b.grazing,
+                    "cost": cost,
+                    "injury": unblocked,
+                    "unblocked": unblocked,
+                    "threshold": thr_hit,
+                    "effect": eff_text,
+                    "mental": True,
+                    "stamina_after": req.stamina - cost,
+                    "hp_after": hp,
+                    "down": False,
+                }
+            )
+        return rows
+    me = req.observation.me
+    min_hp = min_active_hp(
+        me.profile.abilities,
+        me.gear.attributes.WIL,
+        me.profile.level,
+        me.profile.hp_max,
+        rules,
+    )
     return [
         {
             "perfect": b.perfect,
@@ -1290,7 +1768,7 @@ def block_frontier(req: BlocksRequest, rules: RuleSet) -> list[dict[str, Any]]:
             "injury": injury,
             "stamina_after": req.stamina - cost,
             "hp_after": hp - injury,
-            "down": injury >= hp,
+            "down": (hp - injury) < min_hp,
         }
         for b, cost, injury in frontier
     ]
@@ -1350,7 +1828,7 @@ def _attack_quotes_hint(
         rules.movement.prone_stamina_extra()
         if (obs.me.prone and rules.movement.allows_prone())
         else 0
-    )
+    ) + obs.me.bind_action_extra
     limit = obs.me.stamina if max_spend is None else min(obs.me.stamina, max_spend)
     quotes: list[dict[str, Any]] = []
     while True:
@@ -1398,7 +1876,7 @@ def _shot_previews_hint(
         rules.movement.prone_stamina_extra()
         if (obs.me.prone and rules.movement.allows_prone())
         else 0
-    )
+    ) + obs.me.bind_action_extra
     limit = obs.me.stamina if max_spend is None else min(obs.me.stamina, max_spend)
     weapon, hand_used = picked
     if (
@@ -1494,6 +1972,289 @@ def _avoid_costs_hint(req: AvoidOA, rules: RuleSet) -> dict[str, Any]:
     }
 
 
+def _spell_previews_hint(
+    obs: Observation,
+    spells: tuple[SpellOption, ...],
+    rules: RuleSet,
+) -> dict[str, dict[str, Any]]:
+    """Precomputed 0ms spell metadata, step quotes, and exact AoE geometry from `sim/`."""
+    if not spells:
+        return {}
+    pricing = Pricing(rules)
+    trackers = obs.me.trackers or FRESH
+    gear = obs.me.gear
+    barriers = obs.barrier_cells()
+    occupied = frozenset(
+        v.pos for v in (obs.me, *obs.others) if v.status == "active" and v.pos is not None
+    )
+    evoker_spec = "evocation_specialist" in obs.me.profile.abilities
+    evoker_int = gear.attributes.INT
+    out: dict[str, dict[str, Any]] = {}
+    for opt in spells:
+        sp = COMBAT_SPELLS.get(opt.spell)
+        if sp is None:
+            continue
+        sprof = obs.me.profile.spell(opt.spell)
+        stat_val = sprof.stat_value if sprof is not None else 0
+        stat_name = sprof.stat_name if sprof is not None else "INT"
+        band_w = sprof.band_width if sprof is not None else sp.range_value
+
+        entry: dict[str, Any] = {
+            "spell": sp.id,
+            "name": sp.name,
+            "school": sp.school,
+            "hands": sp.hands,
+            "actions": sp.actions,
+            "base_per_action": sp.base_per_action,
+            "sustain": opt.sustain,
+            "sustain_extra_per_target": sp.sustain_extra_per_target,
+            "range_kind": sp.range_kind,
+            "range_value": band_w if sp.range_kind == "band" else sp.range_value,
+            "aoe_kind": sp.aoe_kind,
+            "defense": sp.defense,
+            "piercing": sp.piercing,
+            "variable_steps": sp.variable_steps,
+            "uses_aim": sp.uses_aim,
+            "max_aims": opt.max_aims,
+            "split_rays": sp.split_rays,
+            "hits_allies": sp.hits_allies,
+            "provokes_oa": sp.provokes_oa,
+            "stat_name": stat_name,
+            "stat_value": stat_val,
+            "summary": sp.summary,
+            "evoker_specialist": evoker_spec and sp.hits_allies and sp.aoe_kind is not None,
+            "evoker_int": evoker_int,
+            "max_steps": opt.max_steps,
+            "max_targets": opt.max_targets,
+            "teleport_range": sp.teleport_range,
+            "free_escalation_once_turn": sp.free_escalation_once_turn,
+            "barrier_hp": sp.barrier_hp,
+            "barrier_armor": sp.barrier_armor,
+            "can_echo": opt.can_echo,
+            "echo_cost": 2 if opt.can_echo else 0,
+            "echo_range": opt.echo_range,
+            "echo_sustain_extra": opt.echo_sustain_extra,
+            "echo_targets": list(opt.targets) if opt.can_echo else [],
+            "centers": [[cx, cy] for cx, cy in opt.centers] if opt.centers else [],
+        }
+
+        abj_waived = (
+            max(0, odd_count(gear.attributes.INT) - obs.me.abj_free_esc_used)
+            if (sp.school == "abjuration" and "abjuration_specialist" in obs.me.profile.abilities)
+            else 0
+        )
+        # Aim quotes for Aim-based spells (Fire Bolt)
+        if sp.uses_aim and sprof is not None:
+            free_aims = rules.ranged.free_aims()
+            aim_size = rules.ranged.aim_dice()
+            dice_expr = " + ".join(f"{d.count}d{d.size}" for d in sp.dice)
+            flat_tot = sp.flat + (stat_val if sp.adds_stat else 0)
+            base_formula = f"{dice_expr} + {flat_tot}" if flat_tot else dice_expr
+            wp = aimed_spell_weapon_profile(sp, sprof)
+            aim_quotes: list[dict[str, Any]] = []
+            for k in range(0, opt.max_aims + 1):
+                try:
+                    q = pricing.spell_cast(
+                        sp.actions,
+                        sp.base_per_action,
+                        trackers,
+                        obs.me.stamina,
+                        armor_shortfall=gear.armor_action_extra + obs.me.bind_action_extra,
+                        armor_spell_tax=gear.spell_armor_tax,
+                        sustain=opt.sustain,
+                        waived_escalation=abj_waived,
+                        aims=k,
+                    )
+                except Unaffordable:
+                    break
+                pinpoint_sp = (
+                    "pinpoint_aim" in obs.me.profile.abilities and sp.aoe_kind is None
+                )
+                dmg_summary = _damage_summary(
+                    ranged_totals(
+                        ranged_shot_dist(
+                            wp,
+                            k,
+                            gear.attributes.FIN,
+                            "band 1",
+                            rules,
+                            0,
+                            pinpoint_aim=pinpoint_sp,
+                        )
+                    )
+                )
+                aim_quotes.append(
+                    {
+                        "aims": k,
+                        "total": q.total,
+                        "parts": list(q.parts),
+                        "formula": f"{base_formula} + {free_aims + k}d{aim_size} aim",
+                        "aim_limit": base_formula,
+                        "damage": dmg_summary,
+                    }
+                )
+            entry["formula"] = f"{base_formula} (+{free_aims}d{aim_size} aim)"
+            entry["aim_quotes"] = aim_quotes
+        # Step quotes for variable-step spells (Acid Bolt)
+        elif sp.variable_steps:
+            step_quotes: list[dict[str, Any]] = []
+            for k in range(1, opt.max_steps + 1):
+                try:
+                    q = pricing.spell_cast(
+                        k,
+                        sp.base_per_action,
+                        trackers,
+                        obs.me.stamina,
+                        armor_shortfall=gear.armor_action_extra + obs.me.bind_action_extra,
+                        armor_spell_tax=gear.spell_armor_tax,
+                        sustain=opt.sustain,
+                        waived_escalation=abj_waived,
+                    )
+                except Unaffordable:
+                    break
+                dice_expr = (
+                    " + ".join(f"{d.count * k}d{d.size}" for d in sp.dice)
+                    if sp.dice
+                    else ""
+                )
+                flat_tot = sp.flat * k + (stat_val if sp.adds_stat else 0)
+                formula = f"{dice_expr} + {flat_tot}" if flat_tot else dice_expr
+                step_quotes.append(
+                    {"steps": k, "total": q.total, "parts": list(q.parts), "formula": formula}
+                )
+            entry["step_quotes"] = step_quotes
+        elif sp.dice:
+            dice_expr = " + ".join(f"{d.count}d{d.size}" for d in sp.dice)
+            flat_tot = sp.flat + (stat_val if sp.adds_stat else 0)
+            entry["formula"] = f"{dice_expr} + {flat_tot}" if flat_tot else dice_expr
+            if sp.split_rays:
+                entry["split_formula"] = (
+                    f"{sp.split_rays} rays: 1d6+1 each (+{stat_val} on 1 ray)"
+                )
+
+        # Exact sim/ AoE geometry for 0ms canvas hover previews
+        if obs.field is not None and obs.me.pos is not None:
+            if sp.aoe_kind == "3x3" and opt.centers:
+                entry["center_cells"] = {
+                    f"{cx},{cy}": [
+                        [x, y] for x, y in area_3x3(obs.field, (cx, cy), barriers=barriers)
+                    ]
+                    for cx, cy in opt.centers
+                }
+            elif sp.aoe_kind == "cone3" and opt.directions:
+                entry["cone_cells"] = {
+                    f"{dx},{dy}": [
+                        [x, y]
+                        for x, y in cone_3(
+                            obs.field, obs.me.pos, (dx, dy), rules.grid, barriers=barriers
+                        )
+                    ]
+                    for dx, dy in opt.directions
+                }
+            elif sp.aoe_kind == "burst1":
+                entry["burst_cells"] = [
+                    [x, y] for x, y in burst_1(obs.field, obs.me.pos, barriers=barriers)
+                ]
+            elif sp.aoe_kind == "line6" and opt.line_targets:
+                entry["line_cells"] = {
+                    f"{tx},{ty}": [
+                        [x, y]
+                        for x, y in line_6(
+                            obs.field, obs.me.pos, (tx, ty), rules.grid, barriers=barriers
+                        )
+                    ]
+                    for tx, ty in opt.line_targets
+                }
+            elif sp.aoe_kind == "aura2":
+                entry["aura_cells"] = [
+                    [x, y] for x, y in aura_cells(obs.field, obs.me.pos, 2, rules.grid)
+                ]
+            elif sp.aoe_kind == "pillar1" and opt.centers:
+                entry["pillar_cells"] = [[cx, cy] for cx, cy in opt.centers]
+            elif sp.teleport_range > 0 and opt.centers:
+                entry["teleport_cells"] = [[cx, cy] for cx, cy in opt.centers]
+            elif sp.aoe_kind == "wall3" and opt.wall_valid:
+                ox, oy = obs.me.pos
+                rv = sp.range_value
+                eligible: list[list[int]] = []
+                for y in range(max(0, oy - rv), min(obs.field.height, oy + rv + 1)):
+                    for x in range(max(0, ox - rv), min(obs.field.width, ox + rv + 1)):
+                        c = (x, y)
+                        if (
+                            obs.field.walkable(c)
+                            and c not in occupied
+                            and c not in barriers
+                            and distance(obs.me.pos, c, rules.grid) <= sp.range_value
+                            and cover(obs.field, rules.grid, obs.me.pos, c, barriers=barriers)
+                            < Cover.TOTAL
+                        ):
+                            eligible.append([x, y])
+                entry["wall_eligible_cells"] = eligible
+        out[sp.id] = entry
+    return out
+
+
+def _barrier_quotes_hint(
+    obs: Observation,
+    melee_ids: tuple[str, ...],
+    ranged_ids: tuple[str, ...],
+    rules: RuleSet,
+) -> dict[str, dict[str, Any]]:
+    """Melee & ranged quotes for Force Wall barriers targetable on this turn."""
+    if not melee_ids and not ranged_ids:
+        return {}
+    trackers = obs.me.trackers
+    if trackers is None:
+        return {}
+    pricing = Pricing(rules)
+    bar_by_id = {b.id: b for b in obs.barriers}
+    out: dict[str, dict[str, Any]] = {}
+    mw = primary_melee_weapon(obs.me.gear)
+    rw_info = ranged_weapon_for(obs.me.gear)
+
+    melee_quotes: list[dict[str, Any]] = []
+    if melee_ids and mw is not None and not mw.ranged:
+        while True:
+            steps = len(melee_quotes) + 1
+            q = pricing.melee_attack(
+                mw.base,
+                steps,
+                trackers,
+                light=mw.light,
+                extra=obs.me.gear.armor_action_extra,
+            )
+            if q.total > obs.me.stamina:
+                break
+            melee_quotes.append({"steps": steps, "total": q.total, "parts": list(q.parts)})
+
+    ranged_quotes: list[dict[str, Any]] = []
+    ranged_hand = ""
+    if ranged_ids and rw_info is not None:
+        rw, ranged_hand = rw_info
+        while True:
+            aims = len(ranged_quotes)
+            q = pricing.ranged_attack(
+                rw.base, aims, trackers, extra=obs.me.gear.armor_action_extra
+            )
+            if q.total > obs.me.stamina:
+                break
+            ranged_quotes.append({"aims": aims, "total": q.total, "parts": list(q.parts)})
+
+    for bid in dict.fromkeys([*melee_ids, *ranged_ids]):
+        b = bar_by_id.get(bid)
+        out[bid] = {
+            "id": bid,
+            "hp": b.hp if b is not None else 0,
+            "hp_max": b.hp_max if b is not None else 24,
+            "armor": b.armor if b is not None else 3,
+            "caster_id": b.caster_id if b is not None else "",
+            "melee": list(melee_quotes) if bid in melee_ids else [],
+            "ranged": list(ranged_quotes) if bid in ranged_ids else [],
+            "ranged_hand": ranged_hand if bid in ranged_ids else "",
+        }
+    return out
+
+
 def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
     """Precomputed 0ms client-side hover and UI hints derived strictly from `req` and `rules`."""
     obs = getattr(req, "observation", None)
@@ -1511,6 +2272,30 @@ def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
             hints["attack_quotes"] = _attack_quotes_hint(obs, req.targets, rules)
         if req.shots:
             hints["shot_previews"] = _shot_previews_hint(obs, req.shots, rules)
+        if req.spells:
+            hints["spell_previews"] = _spell_previews_hint(obs, req.spells, rules)
+        if req.sustained_ids:
+            hints["sustained_info"] = {
+                s.id: {
+                    "id": s.id,
+                    "spell_id": s.spell_id,
+                    "name": (
+                        COMBAT_SPELLS[s.spell_id].name
+                        if s.spell_id in COMBAT_SPELLS
+                        else s.spell_id
+                    ),
+                    "cost": s.held,
+                    "sustain_cost": s.sustain_cost,
+                    "targets": list(s.targets),
+                    "suppressed": s.suppressed,
+                }
+                for s in obs.me.sustained
+                if s.id in req.sustained_ids
+            }
+        if req.barrier_targets or req.ranged_barrier_targets:
+            hints["barrier_quotes"] = _barrier_quotes_hint(
+                obs, req.barrier_targets, req.ranged_barrier_targets, rules
+            )
         if req.help_targets and obs.me.trackers is not None:
             hints["help_cost"] = Pricing(rules).help_dying(
                 obs.me.trackers, extra=obs.me.gear.armor_action_extra
@@ -1535,20 +2320,26 @@ def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
                 for tid in tgts:
                     sand_by_target.setdefault(tid, []).append([cell[0], cell[1]])
             hints["opportunist_sand_slip_by_target"] = sand_by_target
+        shot_slip_targets_all: list[str] = []
         if req.opportunist_shot_slip_targets:
             shot_by_target: dict[str, list[list[int]]] = {}
             for cell, tgts in sorted(req.opportunist_shot_slip_targets.items()):
                 for tid in tgts:
                     shot_by_target.setdefault(tid, []).append([cell[0], cell[1]])
+                    if tid not in shot_slip_targets_all:
+                        shot_slip_targets_all.append(tid)
             hints["opportunist_shot_slip_by_target"] = shot_by_target
         all_melee_targets = tuple(dict.fromkeys([*req.targets, *slip_targets_all]))
         if all_melee_targets:
             hints["attack_quotes"] = _attack_quotes_hint(
                 obs, all_melee_targets, rules, max_spend=req.opportunist_budget
             )
-        if req.shots:
+        if req.spells:
+            hints["spell_previews"] = _spell_previews_hint(obs, req.spells, rules)
+        all_shot_targets = tuple(dict.fromkeys([*req.shots, *shot_slip_targets_all]))
+        if all_shot_targets:
             hints["shot_previews"] = _shot_previews_hint(
-                obs, req.shots, rules, max_spend=req.opportunist_budget
+                obs, all_shot_targets, rules, max_spend=req.opportunist_budget
             )
     elif isinstance(req, HoldRequest):
         hints["ally_targets"] = [t for t in req.targets if obs.view(t).team == obs.me.team]
@@ -1612,8 +2403,48 @@ def decision_hints(req: object, rules: RuleSet) -> dict[str, Any]:
         hints["oa_damage"] = oa_dmg
     elif isinstance(req, BlocksRequest):
         hints["block_frontier"] = block_frontier(req, rules)
+        if req.defense_kind == "mental":
+            hints["mental"] = True
+            hints["spell_name"] = (
+                COMBAT_SPELLS[req.spell].name
+                if req.spell and req.spell in COMBAT_SPELLS
+                else (req.spell or "Mental Spell")
+            )
     elif isinstance(req, AvoidOA):
         hints["avoid_costs"] = _avoid_costs_hint(req, rules)
+        if req.hold_only:
+            hints["hold_only"] = True
+    elif isinstance(req, SustainKeepRequest):
+        hints["sustained_info"] = [
+            {
+                "id": s.id,
+                "spell_id": s.spell_id,
+                "name": (
+                    COMBAT_SPELLS[s.spell_id].name if s.spell_id in COMBAT_SPELLS else s.spell_id
+                ),
+                "cost": s.sustain_cost,
+                "targets": list(s.targets),
+                "suppressed": s.suppressed,
+            }
+            for s in req.sustained
+        ]
+    elif isinstance(req, UnshakenRequest):
+        hints["sustained_info"] = {
+            s.id: {
+                "id": s.id,
+                "spell_id": s.spell_id,
+                "name": (
+                    COMBAT_SPELLS[s.spell_id].name if s.spell_id in COMBAT_SPELLS else s.spell_id
+                ),
+                "cost": s.sustain_cost,
+                "targets": list(s.targets),
+            }
+            for s in req.sustained
+        }
+    elif isinstance(req, AbilityRequest):
+        sp_id = req.facts.get("spell")
+        if isinstance(sp_id, str) and sp_id in COMBAT_SPELLS:
+            hints["spell_name"] = COMBAT_SPELLS[sp_id].name
     return hints
 
 
@@ -1645,6 +2476,44 @@ def encode_answer(kind: str, answer: object) -> dict[str, Any]:
             if answer.slip_path:
                 out_sand["slip_path"] = [[x, y] for x, y in answer.slip_path]
             return out_sand
+        if isinstance(answer, CastSpell):
+            out_sp: dict[str, Any] = {"action": "cast_spell", "spell": answer.spell}
+            if answer.targets:
+                out_sp["targets"] = list(answer.targets)
+            if answer.center is not None:
+                out_sp["center"] = [answer.center[0], answer.center[1]]
+            if answer.direction is not None:
+                out_sp["direction"] = [answer.direction[0], answer.direction[1]]
+            if answer.line_target is not None:
+                out_sp["line_target"] = [answer.line_target[0], answer.line_target[1]]
+            if answer.wall_cells:
+                out_sp["wall_cells"] = [[x, y] for x, y in answer.wall_cells]
+            if answer.steps != 1:
+                out_sp["steps"] = answer.steps
+            if answer.aims != 0:
+                out_sp["aims"] = answer.aims
+            if answer.split_targets:
+                out_sp["split_targets"] = list(answer.split_targets)
+            if answer.stat_ray != 0:
+                out_sp["stat_ray"] = answer.stat_ray
+            if answer.evoker_protect:
+                out_sp["evoker_protect"] = list(answer.evoker_protect)
+            if answer.echo_target is not None:
+                out_sp["echo_target"] = answer.echo_target
+            return out_sp
+        if isinstance(answer, DropSustain):
+            return {"action": "drop_sustain", "sustain_id": answer.sustain_id}
+        if isinstance(answer, AttackBarrier):
+            out_ab: dict[str, Any] = {
+                "action": "attack_barrier",
+                "barrier_id": answer.barrier_id,
+                "steps": answer.steps,
+                "ranged": answer.ranged,
+                "aims": answer.aims,
+            }
+            if answer.hand:
+                out_ab["hand"] = answer.hand
+            return out_ab
         if isinstance(answer, ShiftHold):
             return {
                 "action": "shift_hold",
@@ -1732,6 +2601,15 @@ def encode_answer(kind: str, answer: object) -> dict[str, Any]:
             return {"action": "force_move", "dest": [answer.dest[0], answer.dest[1]]}
         if isinstance(answer, Pass):
             return {"action": "pass"}
+    elif kind == "sustain_keep" and isinstance(answer, SustainKeep):
+        return {"drop": list(answer.drop)}
+    elif kind == "unshaken" and isinstance(answer, UnshakenKeep):
+        out_u: dict[str, Any] = {
+            "holds": {str(k): int(v) for k, v in answer.holds.items() if v},
+            "reach": answer.reach,
+            "sustains": list(answer.sustains),
+        }
+        return out_u
     raise RulesError(f"cannot encode {answer!r} for decision kind {kind!r}")
 
 
@@ -1813,6 +2691,71 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
             return Shoot(_str(payload.get("target"), "target"), hand=str(payload.get("hand") or ""))
         if action == "sand":
             return SandInTheEyes(_str(payload.get("target"), "target"))
+        if action == "cast_spell":
+            spell_id = _str(payload.get("spell"), "spell")
+            raw_tgts = payload.get("targets") or []
+            if not isinstance(raw_tgts, list):
+                raise RulesError("cast_spell 'targets' must be a list")
+            targets = tuple(str(t) for t in raw_tgts)
+            center = (
+                _cell(payload["center"], "center")
+                if payload.get("center") is not None
+                else None
+            )
+            direction = (
+                _cell(payload["direction"], "direction")
+                if payload.get("direction") is not None
+                else None
+            )
+            line_target = (
+                _cell(payload["line_target"], "line_target")
+                if payload.get("line_target") is not None
+                else None
+            )
+            raw_wall = payload.get("wall_cells") or []
+            if not isinstance(raw_wall, list):
+                raise RulesError("cast_spell 'wall_cells' must be a list of [x, y] squares")
+            wall_cells = tuple(_cell(c, "wall_cells") for c in raw_wall)
+            steps = _int(payload.get("steps", 1), "steps")
+            aims = _int(payload.get("aims", 0), "aims")
+            raw_split = payload.get("split_targets") or []
+            if not isinstance(raw_split, list):
+                raise RulesError("cast_spell 'split_targets' must be a list")
+            split_targets = tuple(str(t) for t in raw_split)
+            stat_ray = _int(payload.get("stat_ray", 0), "stat_ray")
+            raw_prot = payload.get("evoker_protect") or []
+            if not isinstance(raw_prot, list):
+                raise RulesError("cast_spell 'evoker_protect' must be a list")
+            evoker_protect = tuple(str(t) for t in raw_prot)
+            echo_target = (
+                _str(payload["echo_target"], "echo_target")
+                if payload.get("echo_target") is not None
+                else None
+            )
+            return CastSpell(
+                spell=spell_id,
+                targets=targets,
+                center=center,
+                direction=direction,
+                line_target=line_target,
+                wall_cells=wall_cells,
+                steps=steps,
+                aims=aims,
+                split_targets=split_targets,
+                stat_ray=stat_ray,
+                evoker_protect=evoker_protect,
+                echo_target=echo_target,
+            )
+        if action == "drop_sustain":
+            return DropSustain(_str(payload.get("sustain_id"), "sustain_id"))
+        if action == "attack_barrier":
+            return AttackBarrier(
+                barrier_id=_str(payload.get("barrier_id"), "barrier_id"),
+                steps=_int(payload.get("steps", 1), "steps"),
+                ranged=bool(payload.get("ranged", False)),
+                aims=_int(payload.get("aims", 0), "aims"),
+                hand=str(payload.get("hand") or ""),
+            )
         if action == "move":
             return _decode_move(req.observation, req.moves, payload, rules)
         if action == "drop_prone":
@@ -1879,6 +2822,18 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
         if action == "sand":
             target_id = _str(payload.get("target"), "target")
             return SandInTheEyes(target_id, slip_path=_decode_slip_path(req, payload, rules))
+        if action == "cast_spell":
+            spell_id = _str(payload.get("spell"), "spell")
+            raw_tgts = payload.get("targets") or []
+            if not isinstance(raw_tgts, list):
+                raise RulesError("cast_spell 'targets' must be a list")
+            targets = tuple(str(t) for t in raw_tgts)
+            center = (
+                _cell(payload["center"], "center")
+                if payload.get("center") is not None
+                else None
+            )
+            return CastSpell(spell=spell_id, targets=targets, center=center)
         if action == "shift_hold":
             source = _str(payload.get("source"), "source")
             raw_tr = payload.get("transfers", {})
@@ -1961,6 +2916,27 @@ def decode_answer(req: object, payload: Mapping[str, Any], rules: RuleSet) -> An
         if action == "pass":
             return Pass()
         raise RulesError(f"unknown force_move action {action!r}")
+
+    if isinstance(req, SustainKeepRequest):
+        raw_drop = payload.get("drop", [])
+        if not isinstance(raw_drop, list):
+            raise RulesError("sustain_keep 'drop' must be a list of sustain ids")
+        return SustainKeep(tuple(str(s) for s in raw_drop))
+
+    if isinstance(req, UnshakenRequest):
+        raw_holds = payload.get("holds", {})
+        if not isinstance(raw_holds, Mapping):
+            raise RulesError("unshaken 'holds' must be a map of target id -> integer")
+        holds = {str(k): _int(v, f"holds[{k!r}]") for k, v in raw_holds.items()}
+        reach = _int(payload.get("reach", 0), "reach")
+        raw_sus = payload.get("sustains", [])
+        if not isinstance(raw_sus, list):
+            raise RulesError("unshaken 'sustains' must be a list of sustain ids")
+        return UnshakenKeep(
+            holds={k: v for k, v in holds.items() if v > 0},
+            reach=reach,
+            sustains=tuple(str(s) for s in raw_sus),
+        )
 
     raise RulesError(f"unsupported request type {type(req).__name__}")
 
@@ -2185,6 +3161,7 @@ def tabletop_sheet(
                     "prone_total_cost": q_prone.total,
                     "melee_blocked": n * lo.melee_defense,
                     "ranged_blocked": n * lo.ranged_defense,
+                    "mental_blocked": n * lo.mental_defense,
                 }
             )
         poised_cost = (
@@ -2255,6 +3232,11 @@ def tabletop_sheet(
             ),
             "melee_defense": lo.melee_defense,
             "ranged_defense": lo.ranged_defense,
+            "mental_defense": lo.mental_defense,
+            "mental_armor": lo.mental_armor,
+            "hold_resilience": lo.hold_resilience,
+            "spell_armor_tax": lo.spell_armor_tax,
+            "casting_free_hands": lo.casting_free_hands,
             "movement_free": lo.movement,
             "dash_squares": lo.extra_squares_per_purchase,
             "dash_cost": dash_cost,
@@ -2262,6 +3244,8 @@ def tabletop_sheet(
             "blocks": {
                 "melee_defense": lo.melee_defense,
                 "ranged_defense": lo.ranged_defense,
+                "mental_defense": lo.mental_defense,
+                "mental_armor": lo.mental_armor,
                 "armor_dr": lo.armor,
                 "prone_extra": prone_extra,
                 "perfect": perfect_rows,
@@ -2270,6 +3254,7 @@ def tabletop_sheet(
                     "prone_cost": 1 + prone_extra,
                     "melee_blocked": lo.melee_defense,
                     "ranged_blocked": lo.ranged_defense,
+                    "mental_blocked": lo.mental_defense,
                     "leak": 1,
                     "armor_soak": lo.armor,
                 },
@@ -2287,6 +3272,53 @@ def tabletop_sheet(
                 "avoid_oa_base": rules.opportunity.avoid_part(None),
             },
         }
+
+    spells_sheet: list[dict[str, Any]] = []
+    for sp_prof in profile.spells:
+        sp = COMBAT_SPELLS.get(sp_prof.id)
+        if sp is None:
+            continue
+        acts = 1 if sp.variable_steps else sp.actions
+        q0 = pricing.spell_cast(
+            acts,
+            sp.base_per_action,
+            FRESH,
+            armor_shortfall=main.armor_action_extra,
+            armor_spell_tax=main.spell_armor_tax,
+            sustain=sp.sustain,
+            waived_escalation=(
+                odd_count(main.attributes.INT)
+                if (sp.school == "abjuration" and "abjuration_specialist" in profile.abilities)
+                else 0
+            ),
+        )
+        dice_expr = " + ".join(f"{d.count}d{d.size}" for d in sp.dice) if sp.dice else ""
+        flat_tot = sp.flat + (sp_prof.stat_value if sp.adds_stat else 0)
+        formula = f"{dice_expr} + {flat_tot}" if (dice_expr and flat_tot) else (dice_expr or "—")
+        dice_sides = [d.size for d in sp.dice for _ in range(d.count)]
+        if sp.uses_aim:
+            free_aims = rules.ranged.free_aims()
+            aim_size = rules.ranged.aim_dice()
+            if free_aims:
+                formula = f"{formula} (+{free_aims}d{aim_size} aim)"
+                dice_sides.extend([aim_size] * free_aims)
+        spells_sheet.append(
+            {
+                "id": sp.id,
+                "name": sp.name,
+                "school": sp.school,
+                "hands": sp.hands,
+                "actions": sp.actions,
+                "variable_steps": sp.variable_steps,
+                "uses_aim": sp.uses_aim,
+                "cost_esc0": q0.total,
+                "sustain": sp.sustain,
+                "defense": sp.defense,
+                "formula": formula,
+                "dice_sides": dice_sides,
+                "summary": sp.summary,
+            }
+        )
 
     return {
         "build": profile.build,
@@ -2310,8 +3342,12 @@ def tabletop_sheet(
         "initiative_tiebreak": attrs.AGI + attrs.CUN,
         "dying_roll": f"2d12 + {attrs.STR}",
         "help_dying_roll": f"2d12 + {attrs.INT}",
+        "mental_defense": main.mental_defense,
+        "mental_armor": main.mental_armor,
+        "hold_resilience": main.hold_resilience,
         "default_loadout": main.name,
         "loadout_names": [lo.name for lo in profile.loadouts],
         "loadouts": loadouts_out,
         "abilities": abilities,
+        "spells": spells_sheet,
     }

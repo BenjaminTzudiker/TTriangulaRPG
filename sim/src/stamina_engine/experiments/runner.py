@@ -56,7 +56,9 @@ def battle_for(
         )
         if agents and c.id in agents:
             agent = agents[c.id]
-        entrants.append(Entrant(c.id, c.team, profiles[c.build], agent, c.loadout, c.pos))
+        entrants.append(
+            Entrant(c.id, c.team, profiles[c.build], agent, c.loadout, c.pos, c.precast_spells)
+        )
     return Battle(
         scenario.rules,
         entrants,

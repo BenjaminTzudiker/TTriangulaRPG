@@ -30,6 +30,8 @@ cites = (
     "Packet: Drawing Weapons",
     "Packet: Not in This Version",
     "Packet: Stamina Costs",
+    "Packet: Magic",
+    "Packet: Spells",
     "Ledger CB-2",
     "Ledger CB-3",
     "Ledger CB-4",
@@ -127,6 +129,14 @@ def _ensure(quote: Quote, stamina: int | None) -> Quote:
     return quote
 
 
+def sustain_surcharge_for_count(count: int, step: int) -> int:
+    """Cumulative held stamina surcharge for `count` simultaneous sustained spells
+    (`step * count * (count - 1) // 2`: +0 / +0 / +2 / +6 / +12 for step = 2)."""
+    if count <= 1 or step <= 0:
+        return 0
+    return step * count * (count - 1) // 2
+
+
 class Pricing:
     def __init__(self, rules: RuleSet) -> None:
         self.rules = rules
@@ -213,6 +223,125 @@ class Pricing:
             + self.rules.surcharge.surcharge(trackers.actions_this_turn)
         )
         return _ensure(Quote((cost,), Track.ON_TURN), stamina)
+
+    def spell_cast(
+        self,
+        actions: int,
+        base_per_action: int,
+        trackers: Trackers = FRESH,
+        stamina: int | None = None,
+        *,
+        armor_shortfall: int = 0,
+        armor_spell_tax: int = 0,
+        sustain: int = 0,
+        advance_escalation: bool = True,
+        waived_escalation: int = 0,
+        aims: int = 0,
+    ) -> Quote:
+        """Spell casting cost (Packet 0.14.0: Magic, Spells, Aim): `actions` actions each paying
+        base_per_action + current escalation + armor_shortfall + armor_spell_tax, followed by
+        `aims` spell aim steps (each paying aim_base + escalation + armor_shortfall +
+        armor_spell_tax). When `advance_escalation=False` (Misty Step once on your turn),
+        escalation is paid but does not increment. `waived_escalation` (Abjuration Specialist)
+        waives escalation increments on the first `waived_escalation` actions of the cast (each
+        still pays current escalation and armor surcharges, leaving escalation unchanged for
+        subsequent actions). When `stamina` is given, ensures `quote.total + sustain <= stamina`."""
+        prior = trackers.actions_this_turn
+        extra = armor_shortfall + armor_spell_tax
+        total_parts = actions + aims
+        waived = (
+            total_parts
+            if not advance_escalation
+            else min(max(0, waived_escalation), total_parts)
+        )
+        cast_parts = tuple(
+            base_per_action
+            + extra
+            + self.rules.surcharge.surcharge(prior + max(0, i - waived))
+            for i in range(actions)
+        )
+        aim_parts = tuple(
+            self.aim_step(prior + max(0, actions + j - waived), extra) for j in range(aims)
+        )
+        parts = (*cast_parts, *aim_parts)
+        quote = Quote(parts, Track.ON_TURN, free_parts=waived)
+        if stamina is not None and quote.total + sustain > stamina:
+            raise Unaffordable(
+                f"spell costs {quote.total} spent + {sustain} sustain = "
+                f"{quote.total + sustain}, {stamina} stamina available"
+            )
+        return quote
+
+    def max_spell_aims(
+        self,
+        actions: int,
+        base_per_action: int,
+        stamina: int,
+        trackers: Trackers = FRESH,
+        *,
+        armor_shortfall: int = 0,
+        armor_spell_tax: int = 0,
+        sustain: int = 0,
+        waived_escalation: int = 0,
+    ) -> int:
+        """Largest `k >= 0` affordable aim steps for an Aim-based spell, or -1 if base cast
+        itself is unaffordable."""
+        if (
+            self.spell_cast(
+                actions,
+                base_per_action,
+                trackers,
+                armor_shortfall=armor_shortfall,
+                armor_spell_tax=armor_spell_tax,
+                waived_escalation=waived_escalation,
+                aims=0,
+            ).total
+            + sustain
+            > stamina
+        ):
+            return -1
+        k = 0
+        while (
+            self.spell_cast(
+                actions,
+                base_per_action,
+                trackers,
+                armor_shortfall=armor_shortfall,
+                armor_spell_tax=armor_spell_tax,
+                waived_escalation=waived_escalation,
+                aims=k + 1,
+            ).total
+            + sustain
+            <= stamina
+        ):
+            k += 1
+        return k
+
+    def max_spell_steps(
+        self,
+        base_per_step: int,
+        stamina: int,
+        trackers: Trackers = FRESH,
+        *,
+        armor_shortfall: int = 0,
+        armor_spell_tax: int = 0,
+        waived_escalation: int = 0,
+    ) -> int:
+        """Maximum affordable steps for a 1+ step spell (Acid Bolt, etc.)."""
+        k = 0
+        while (
+            self.spell_cast(
+                k + 1,
+                base_per_step,
+                trackers,
+                armor_shortfall=armor_shortfall,
+                armor_spell_tax=armor_spell_tax,
+                waived_escalation=waived_escalation,
+            ).total
+            <= stamina
+        ):
+            k += 1
+        return k
 
     def aim_step(self, prior_actions: int, extra: int = 0) -> int:
         return self.rules.ranged.aim_base() + extra + self.rules.surcharge.surcharge(prior_actions)

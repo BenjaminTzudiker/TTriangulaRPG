@@ -1,0 +1,22 @@
+# Packet v0.14.0 L20 Abjuration Wizard (12/13 EP, 7/8 AP): Abjuration Specialist (odd-INT escalation waiver), Reactive/Sustained Wards, Aegis (Projected Shield), Basic Blasts, Clear Mind.
+level = 20
+attributes = { INT = 4, WIL = 1, AGI = 1 }
+cores = ["wizard"]
+abilities = [
+  "abjuration_specialist",
+  "reactive_wards",
+  "sustained_wards",
+  "basic_blasts",
+  "wizard_tier2_unlock",
+  "aegis",
+  "clear_mind",
+]
+spells = [
+  "arcane_shield",
+  "mage_ward",
+  "projected_shield",
+  "fire_bolt",
+]
+utility_spells = ["detect_magic", "alarm", "arcane_lock"]
+loadouts.main = { weapon = "dagger", grip = "one", armor = "none" }
+loadouts.hands = { armor = "none" }

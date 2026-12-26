@@ -716,7 +716,56 @@ def v0_13_5() -> RuleSet:
     )
 
 
-BASELINE = "v0.13.5"
+def v0_14_0() -> RuleSet:
+    """Packet 0.14.0: 0.13.5 with 6-tier class trees, Keystones, Wizard T1-T2 spellcasting
+    (12 active combat spells + 9 utility spells across Evocation, Conjuration, Abjuration, and
+    Enchantment under resources.spell_catalog = "v0_14_0"; Cleric and sidegrades retained under
+    "all"), Sustain +2 escalating multi-sustain (+0/+2/+6/+12), Teleportation, Bind Person
+    progressive track, Abjuration Specialist escalation waiver, AoE natural-max damage crits,
+    Mental Defense 3 + even WIL, Mental Crits widened by odd CUN, Mental Armor classless trio,
+    War Caster / Armored Casting, Will odd hold resilience, reworked Unshaken, Intelligence
+    odd non-core Keystone exemption, 1/2/4/8 SP attributes, AP 1/4/7 & EP 0/2/6/9, unfloored
+    negative-HP Max Stamina, Last Stand & Unbroken (T4, Cornered T5), and Martial Artist /
+    Brawler T2 shifts."""
+    base = v0_13_5()
+    assert isinstance(base.defenses, V09Defenses)
+    assert isinstance(base.opportunity, V09Opportunity)
+    assert isinstance(base.resources, V09Resources)
+    return base.with_(
+        name="v0.14.0",
+        crit=dataclasses.replace(
+            base.crit,
+            mental_can_crit=True,
+            aoe_damage_widens=False,
+        ),
+        defenses=dataclasses.replace(
+            base.defenses,
+            mental_base=3,
+            armor_spell_tax=True,
+            martial_artist_mode="v0_14_0",
+        ),
+        opportunity=dataclasses.replace(
+            base.opportunity,
+            will_hold_resilience=True,
+        ),
+        resources=dataclasses.replace(
+            base.resources,
+            floor_hp_term=False,
+            expertise_digits="0269",
+            ability_digits="147",
+            bonus_ap="even_intelligence_v0_14",
+            core_discount="odd_int_non_core_keystones",
+            abilities_version="v0_14_0",
+            spells_enabled=True,
+            spell_catalog="v0_14_0",
+            unshaken_mode="keep_will",
+            sp_attr_curve="doubling_1_2_4_8",
+            multi_sustain_step=2,
+        ),
+    )
+
+
+BASELINE = "v0.14.0"
 """The preset the engine's scenarios, suites and defaults use: the current packet. Moving the
 baseline to a new packet version is this one line (and the pinned hashes it moves)."""
 
@@ -748,6 +797,7 @@ PRESETS: dict[str, Callable[[], RuleSet]] = {
     "v0.13.3": v0_13_3,
     "v0.13.4": v0_13_4,
     "v0.13.5": v0_13_5,
+    "v0.14.0": v0_14_0,
     "review-candidate": review_candidate,
     "review-sim": review_sim,
     "exp-0.11.0": exp_0_11_0,

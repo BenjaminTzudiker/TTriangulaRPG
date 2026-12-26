@@ -53,12 +53,12 @@ cites = (
 def _price_args(c: CombatantState, on_turn: bool) -> dict[str, int]:
     gear = c.gear
     return {
-        "free_left": c.free_move_left if on_turn else 0,
+        "free_left": c.free_move_left if (on_turn and not c.is_restrained) else 0,
         "banked": c.banked if on_turn else 0,
         "movement": gear.movement,
         "extra_squares": gear.extra_squares_per_purchase,
         "off_turn_squares": gear.squares_per_purchase,
-        "dash_extra": gear.armor_action_extra + gear.armor_dash_extra,
+        "dash_extra": gear.armor_action_extra + gear.armor_dash_extra + c.bind_action_extra,
     }
 
 
@@ -111,7 +111,7 @@ def move_options(
     caps the movement squares (a reaction to a shot under ranged.reaction_purchases). While
     prone (Packet 0.13.0), each grid square moved costs 2 movement squares."""
     field = b.field
-    if field is None or c.pos is None or not c.active:
+    if field is None or c.pos is None or not c.active or c.is_paralyzed:
         return None
     args = _price_args(c, on_turn)
     step_cost = b.rules.movement.prone_move_multiplier() if c.prone else 1
@@ -129,7 +129,9 @@ def move_options(
     most = len(prices) - 1
     if most == 0:
         return None
-    passage = Passage.for_mover(b.rules.grid, c.id, c.team, bodies(b.state))
+    passage = Passage.for_mover(
+        b.rules.grid, c.id, c.team, bodies(b.state), barriers=b.state.barrier_cells()
+    )
     reach = reachable(field, b.rules.grid, c.pos, passage, most)
     destinations = reach.destinations()
     if not destinations:
@@ -141,13 +143,15 @@ def move_options(
 
 def free_move_options(b: Battle, c: CombatantState, limit: int) -> MoveOptions | None:
     """Up to `limit` movement squares already paid for (Tactical Withdrawal)."""
-    if b.field is None or c.pos is None or not c.active or limit <= 0:
+    if b.field is None or c.pos is None or not c.active or c.is_paralyzed or limit <= 0:
         return None
     step_cost = b.rules.movement.prone_move_multiplier() if c.prone else 1
     most = limit // step_cost
     if most <= 0:
         return None
-    passage = Passage.for_mover(b.rules.grid, c.id, c.team, bodies(b.state))
+    passage = Passage.for_mover(
+        b.rules.grid, c.id, c.team, bodies(b.state), barriers=b.state.barrier_cells()
+    )
     reach = reachable(b.field, b.rules.grid, c.pos, passage, most)
     destinations = reach.destinations()
     if not destinations:
@@ -238,7 +242,9 @@ def move(
                 b.ops.bank(mover, sum(quote.bought))
                 if b.rules.movement.extra_is_action():
                     paid_on_turn_dash = True
-        dash_extra = mover.gear.armor_action_extra + mover.gear.armor_dash_extra
+        dash_extra = (
+            mover.gear.armor_action_extra + mover.gear.armor_dash_extra + mover.bind_action_extra
+        )
         oa = OAContext()  # per-square cap accrual, for this move only
         stopped = False
         locked_down = False
@@ -312,6 +318,13 @@ def move(
                 left_near |= _near_enemies(b, mover, mover.pos)
             b.ops.move_to(mover, nxt, how, squares=step_cost)
             moved_steps += 1
+            if on_turn and b.rules.resources.allows_spells() and mover.active and b.outcome is None:
+                from stamina_engine.engine.procedures.magic import trigger_spirit_guardians
+
+                trigger_spirit_guardians(b, mover)
+                if b.outcome is not None or not mover.active:
+                    stopped = True
+                    break
             if per_dash_pay and not on_turn:
                 off_turn_rem -= step_cost
             if not any(
@@ -460,18 +473,35 @@ def avoid(
     enemies: tuple[str, ...],
     caps: tuple[int | None, ...],
     on_turn: bool,
-    extras: tuple[int, ...] = (),
+        extras: tuple[int, ...] = (),
+    hold_only: bool = False,
 ) -> tuple[str, ...]:
     """Ask the mover which enemies to pay off; charge it. Not asked if it can pay no one."""
-    debt = b.rules.opportunity.allows_debt()
+    debt = b.rules.opportunity.allows_debt() and not hold_only
+    from stamina_engine.model.state import min_active_hp
+
+    min_hp = min_active_hp(
+        mover.profile.abilities,
+        mover.gear.attributes.WIL,
+        mover.profile.level,
+        mover.profile.hp_max,
+        b.rules,
+    )
     tf_str = (
         mover.gear.attributes.STR
-        if "tear_free" in mover.profile.abilities and mover.gear.attributes.STR > 0 and mover.hp > 1
+        if (not hold_only)
+        and "tear_free" in mover.profile.abilities
+        and mover.gear.attributes.STR > 0
+        and mover.hp > min_hp
         else 0
     )
-    max_hp_pay = (mover.hp - 1) if tf_str > 0 else 0
+    max_hp_pay = (mover.hp - min_hp) if tf_str > 0 else 0
     capacity = mover.stamina + max_hp_pay * tf_str
-    affordable = _affordable_subsets(b, mover, caps, on_turn, extras, capacity=capacity)
+    affordable = (
+        _affordable_hold_only_subsets(mover.stamina, extras)
+        if hold_only
+        else _affordable_subsets(b, mover, caps, on_turn, extras, capacity=capacity)
+    )
     if affordable <= 1 and not debt:
         return ()
     request = AvoidOA(
@@ -488,19 +518,27 @@ def avoid(
         extras if any(extras) else (),
         tear_free_str=tf_str,
         max_hp_pay=max_hp_pay,
+        hold_only=hold_only,
     )
     answer = b.broker.avoid(request)
     if not answer.enemies:
         return ()
-    paid_caps = [caps[enemies.index(e)] for e in answer.enemies]
-    paid_extras = [extras[enemies.index(e)] for e in answer.enemies] if any(extras) else None
-    quote = b.pricing.avoid_opportunity(
-        len(paid_caps),
-        caps=paid_caps,
-        trackers=mover.trackers,
-        on_turn=on_turn,
-        extras=paid_extras,
-    )
+    if hold_only:
+        total_held = sum(extras[enemies.index(e)] for e in answer.enemies)
+        base_q = b.pricing.avoid_opportunity(
+            0, caps=[], trackers=mover.trackers, on_turn=on_turn
+        )
+        quote = Quote((total_held,), base_q.track)
+    else:
+        paid_caps = [caps[enemies.index(e)] for e in answer.enemies]
+        paid_extras = [extras[enemies.index(e)] for e in answer.enemies] if any(extras) else None
+        quote = b.pricing.avoid_opportunity(
+            len(paid_caps),
+            caps=paid_caps,
+            trackers=mover.trackers,
+            on_turn=on_turn,
+            extras=paid_extras,
+        )
     b.ops.emit(OpportunityAvoided(mover.id, square, answer.enemies))
     if answer.hp_pay > 0:
         stamina_due = max(0, quote.total - answer.hp_pay * tf_str)
@@ -516,6 +554,15 @@ def avoid(
     else:
         b.ops.spend(mover, quote, "avoid", allow_debt=debt)
     return answer.enemies
+
+
+def _affordable_hold_only_subsets(stamina: int, extras: tuple[int, ...]) -> int:
+    n = len(extras)
+    return sum(
+        1
+        for mask in range(2**n)
+        if sum(extras[i] for i in range(n) if mask >> i & 1) <= stamina
+    )
 
 
 def _affordable_subsets(

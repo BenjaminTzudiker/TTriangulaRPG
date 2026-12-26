@@ -5,12 +5,12 @@ up: "[[Ranged Attacks]]"
 
 *Status: Exploratory (cost); Numbers placeholder (amount added)*
 
-- **Free aim die:** every shot comes with **one aim die** (1d6, the same as an aim step), paid for by the shot cost. It isn't an action and doesn't add to your escalation.
-- **Aim steps:** each adds **1d6** to the shot's total. Finesse doesn't add to aim.
-- **Cost:** each aim step is an **action**, so it costs **1 + your escalation** (see [[Actions and Escalation]]). Shots are actions too, and the count carries across shots; it doesn't restart.
-- **Aim limit:** aim makes a shot harder to block, but it never adds to the wound. The HP a shot takes can't exceed the weapon's damage roll: its die plus any Strength it adds. Other bonuses to the total, such as the Finesse on a Precise weapon (shortbows and thrown daggers), count like aim (see [[Weapons#Weapon Properties|Weapon Properties]]). Apply the limit after armor and before the critical bonus, so each critical die still adds +1 on top of it.
-  - Blocks and armor save HP only once they bring the shot below the limit. Stopping part of a shot that's still over its limit changes nothing.
-  - The range penalty comes off the shot's total, never off the limit (see [[Range Bands]]).
+- **Free aim die:** every attack that uses Aim (bows, thrown weapons, and spells that say they use Aim) comes with **one aim die** (1d6, the same as an aim step), paid for by the shot or spell cost. It isn't an action and doesn't add to your escalation.
+- **Aim steps:** each adds **1d6** to the attack's total. Finesse doesn't add to aim.
+- **Cost:** each aim step is an **action**, so it costs **1 + your escalation** (plus any [[Armor]] penalties—including the armor casting surcharge on a spell; see [[Actions and Escalation]] and [[Magic]]). Shots and spell actions count toward escalation too, and the count carries across attacks; it doesn't restart.
+- **Aim limit:** aim makes an attack harder to block, but it never adds to the wound. The HP an attack using Aim takes can't exceed its damage roll: its die plus any Strength (for weapons) or STAT (for spells) it adds, unless stated otherwise. Other bonuses to the total, such as the Finesse on a Precise weapon (shortbows and thrown daggers), count like aim (see [[Weapons#Weapon Properties|Weapon Properties]]). Apply the limit after armor and before the critical bonus, so each critical die still adds +1 on top of it.
+  - Blocks and armor save HP only once they bring the attack below the limit. Stopping part of an attack that's still over its limit changes nothing.
+  - The range penalty comes off the attack's total, never off the limit (see [[Range Bands]]).
 - **Aim dice are never critical** (see [[Critical Hits]]).
 
 > [!example] Example: Two Aimed Longbow Shots

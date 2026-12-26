@@ -34,7 +34,18 @@ CHARACTER_FORMAT = "ttriangularpg.character.v1"
 SCENARIO_FORMAT = "ttriangularpg.scenario.v1"
 
 ALLOWED_BUILD_KEYS = frozenset(
-    {"level", "attributes", "cores", "abilities", "proficiencies", "budget", "loadouts"}
+    {
+        "level",
+        "attributes",
+        "cores",
+        "abilities",
+        "spells",
+        "utility_spells",
+        "sp_attributes",
+        "proficiencies",
+        "budget",
+        "loadouts",
+    }
 )
 ALLOWED_LOADOUT_KEYS = frozenset({"armor", "weapon", "grip", "off_hand"})
 ALLOWED_ATTR_KEYS = frozenset({"STR", "AGI", "FIN", "INT", "WIL", "CUN"})
@@ -117,6 +128,29 @@ def sanitize_build_dict(raw: Mapping[str, Any], name: str = "build") -> dict[str
         raise ConfigError(f"{name}: abilities must be a list")
     abilities = [str(a) for a in raw_abils if str(a)]
 
+    raw_spells = raw.get("spells", [])
+    if not isinstance(raw_spells, list | tuple):
+        raise ConfigError(f"{name}: spells must be a list")
+    spells = [str(s) for s in raw_spells if str(s)]
+
+    raw_utility = raw.get("utility_spells", [])
+    if not isinstance(raw_utility, list | tuple):
+        raise ConfigError(f"{name}: utility_spells must be a list")
+    utility_spells = [str(u) for u in raw_utility if str(u)]
+
+    raw_sp_attrs = raw.get("sp_attributes", {})
+    if not isinstance(raw_sp_attrs, Mapping):
+        raise ConfigError(f"{name}: sp_attributes must be an object")
+    bad_sp_attrs = set(raw_sp_attrs.keys()) - ALLOWED_ATTR_KEYS
+    if bad_sp_attrs:
+        raise ConfigError(f"{name}: unknown sp_attributes {sorted(bad_sp_attrs)}")
+    sp_attrs: dict[str, int] = {}
+    for k in ("STR", "AGI", "FIN", "INT", "WIL", "CUN"):
+        v = raw_sp_attrs.get(k, 0)
+        if isinstance(v, bool) or not isinstance(v, int):
+            raise ConfigError(f"{name}: SP attribute {k} must be an integer")
+        sp_attrs[k] = int(v)
+
     raw_profs = raw.get("proficiencies", [])
     if not isinstance(raw_profs, list | tuple):
         raise ConfigError(f"{name}: proficiencies must be a list")
@@ -134,6 +168,12 @@ def sanitize_build_dict(raw: Mapping[str, Any], name: str = "build") -> dict[str
         "loadouts": loadouts,
         "budget": budget,
     }
+    if spells:
+        out["spells"] = spells
+    if utility_spells:
+        out["utility_spells"] = utility_spells
+    if any(v != 0 for v in sp_attrs.values()):
+        out["sp_attributes"] = sp_attrs
     if profs:
         out["proficiencies"] = profs
     return out

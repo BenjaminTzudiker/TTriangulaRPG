@@ -285,9 +285,17 @@ def _dummy_view(cid: str, prof: Any, *, reach_hold: int = 0) -> Any:
 
 def test_candidate_abilities_wire_and_preview_cards() -> None:
     # All 27 Packet candidate abilities render cleanly in preview_combatant_card().
+    from stamina_engine.abilities.tree import is_ability_in_version
+    from stamina_engine.spells.catalog import SHELVED_CATEGORIES_V0_14_0
+
     rules = preset(BASELINE)
     table = load_table(equipment_for(rules))
-    all_ids = tuple(TREE_ABILITIES.keys())
+    ver = rules.resources.ability_catalog_version()
+    all_ids = tuple(
+        aid
+        for aid, spec in TREE_ABILITIES.items()
+        if is_ability_in_version(spec, ver) and aid not in SHELVED_CATEGORIES_V0_14_0
+    )
     build = Build(
         name="all_candidates",
         level=20,
@@ -927,4 +935,368 @@ def test_v0_13_5_protocol_decisions_hints_and_events() -> None:
     assert "locks down" in evs[2]["summary"]
 
 
+def test_v0_14_0_magic_protocol_roundtrips_hints_mental_blocks_and_events() -> None:
+    """Protocol round-trip, AoE spell hints, Mental Defense block frontier, Tabletop Spell sheet,
+    and event log formatting for Packet v0.14.0."""
+    from dataclasses import replace
 
+    from stamina_engine.agents.decisions import (
+        AttackBarrier,
+        BarrierView,
+        BlocksRequest,
+        CastSpell,
+        CombatantView,
+        DropSustain,
+        Observation,
+        SpellOption,
+        SustainedView,
+        SustainKeep,
+        SustainKeepRequest,
+        TurnCommand,
+        UnshakenKeep,
+        UnshakenRequest,
+    )
+    from stamina_engine.engine.events import (
+        BarrierCreated,
+        BarrierDamaged,
+        BarrierDestroyed,
+        MentalResolved,
+        MentalRolled,
+        SpellDeclared,
+        SpellSustained,
+        SpellSustainEnded,
+        UnshakenPreserved,
+    )
+    from stamina_engine.grid.battlefield import parse_map
+    from stamina_engine.model.build import Attributes, Build, Loadout
+    from stamina_engine.model.derive import derive
+    from stamina_engine.rules.pricing import FRESH, Quote
+    from stamina_engine.rules.ruleset import preset
+
+    from web.server.match import format_event_log
+    from web.server.protocol import (
+        block_frontier,
+        combatant_card,
+        decision_hints,
+        tabletop_sheet,
+    )
+
+    rules_14 = preset("v0.14.0")
+    rules = rules_14.with_(resources=replace(rules_14.resources, spell_catalog="all"))
+    field = parse_map("..........\n..........\n..........\n..........\n..........")
+    wiz_b = Build(
+        "wiz",
+        30,
+        Attributes(STR=0, AGI=1, FIN=1, INT=4, WIL=2, CUN=1),
+        (("main", Loadout(armor="none")),),
+        cores=("wizard",),
+        abilities=(
+            "basic_blasts",
+            "close_aoe",
+            "wizard_tier2_unlock",
+            "focused_rays",
+            "wizard_tier3_unlock",
+            "area_blasts",
+            "barriers",
+            "evocation_specialist",
+            "clear_mind",
+        ),
+        spells=(
+            "fire_bolt",
+            "burning_hands",
+            "thunderwave",
+            "scorching_ray",
+            "lightning_line",
+            "fireball",
+            "force_wall",
+        ),
+        budget="ignore",
+    )
+    foe_b = Build(
+        "foe",
+        10,
+        Attributes(STR=2, AGI=1, FIN=1, WIL=2),
+        (("main", Loadout(armor="light", weapon="longsword", grip="one")),),
+    )
+    w_prof = derive(wiz_b, rules)
+    f_prof = derive(foe_b, rules)
+
+    sus_mw = SustainedView("sus-1", "mage_ward", "W", 3, ("W",), 4)
+    bar_1 = BarrierView("bar-1", "W", ((3, 2), (3, 3), (3, 4)), 24, 24, 3)
+    w_view = CombatantView(
+        id="W",
+        team="A",
+        profile=w_prof,
+        gear=w_prof.main,
+        hp=w_prof.hp_max,
+        max_stamina=w_prof.stamina_max,
+        stamina=w_prof.start_stamina,
+        stamina_exact=True,
+        status="active",
+        trackers=FRESH,
+        pos=(1, 2),
+        sustained=(sus_mw,),
+    )
+    f_view = CombatantView(
+        id="F",
+        team="B",
+        profile=f_prof,
+        gear=f_prof.main,
+        hp=f_prof.hp_max,
+        max_stamina=f_prof.stamina_max,
+        stamina=f_prof.start_stamina,
+        stamina_exact=True,
+        status="active",
+        trackers=FRESH,
+        pos=(5, 2),
+    )
+    obs = Observation(me=w_view, others=(f_view,), round=1, field=field, barriers=(bar_1,))
+
+    # Card + explanations + tabletop sheet
+    w_card = combatant_card(w_view, rules=rules)
+    assert w_card["mental_defense"] == 4  # 3 + even WIL(2)
+    assert w_card["mental_armor"] == 1  # Clear Mind
+    assert w_card["sustain_total"] == 3
+    assert "mental_defense" in w_card["explanations"]
+    assert "spell:fire_bolt" in w_card["explanations"]
+    assert "sustain:sus-1" in w_card["explanations"]
+    sheet = tabletop_sheet(w_prof, rules)
+    assert sheet["mental_defense"] == 4
+    assert len(sheet["spells"]) == 7
+    assert sheet["loadouts"]["main"]["blocks"]["perfect"][0]["mental_blocked"] == 4
+
+    # TurnCommand spell & barrier hints + CastSpell / DropSustain / AttackBarrier round-trips
+    q2 = Quote(2, (2,))
+    q12 = Quote(12, (3, 4, 5))
+    tc = TurnCommand(
+        who="W",
+        observation=obs,
+        context=("turn W",),
+        targets=(),
+        spells=(
+            SpellOption(
+                "fire_bolt",
+                "Fire Bolt",
+                "evocation",
+                Quote(3, (1, 2)),
+                max_aims=2,
+                targets=("F",),
+            ),
+            SpellOption("acid_bolt", "Acid Bolt", "evocation", q2, max_steps=3, targets=("F",)),
+            SpellOption(
+                "fireball", "Fireball", "evocation", q12, centers=((5, 2),)
+            ),
+            SpellOption(
+                "burning_hands", "Burning Hands", "evocation", Quote(5, (2, 3)),
+                directions=((1, 0),),
+            ),
+            SpellOption("thunderwave", "Thunderwave", "evocation", Quote(5, (2, 3))),
+            SpellOption(
+                "lightning_line", "Lightning Line", "evocation", Quote(7, (3, 4)),
+                line_targets=((5, 2),),
+            ),
+            SpellOption(
+                "force_wall", "Force Wall", "abjuration", Quote(3, (1, 2)),
+                sustain=4, wall_valid=True,
+            ),
+        ),
+        sustained_ids=("sus-1",),
+        barrier_targets=("bar-1",),
+        ranged_barrier_targets=(),
+    )
+    th = decision_hints(tc, rules)
+    sp_prev = th["spell_previews"]
+    assert len(sp_prev["acid_bolt"]["step_quotes"]) == 3
+    assert sp_prev["fire_bolt"]["uses_aim"] is True
+    assert len(sp_prev["fire_bolt"]["aim_quotes"]) == 3
+    assert sp_prev["fire_bolt"]["aim_quotes"][0]["total"] == 3
+    assert sp_prev["fire_bolt"]["aim_quotes"][1]["total"] == 6
+    assert sp_prev["fire_bolt"]["aim_quotes"][2]["total"] == 10
+    cast_fbolt = CastSpell("fire_bolt", targets=("F",), aims=2)
+    assert decode_answer(tc, encode_answer("turn", cast_fbolt), rules) == cast_fbolt
+    assert "5,2" in sp_prev["fireball"]["center_cells"]
+    assert "1,0" in sp_prev["burning_hands"]["cone_cells"]
+    assert sp_prev["thunderwave"]["burst_cells"]
+    assert "5,2" in sp_prev["lightning_line"]["line_cells"]
+    assert sp_prev["force_wall"]["wall_eligible_cells"]
+    assert sp_prev["fireball"]["evoker_specialist"] is True
+    assert "sus-1" in th["sustained_info"]
+    assert "bar-1" in th["barrier_quotes"]
+
+    cast_fb = CastSpell("fireball", center=(5, 2), evoker_protect=("W",))
+    assert decode_answer(tc, encode_answer("turn", cast_fb), rules) == cast_fb
+    cast_fw = CastSpell("force_wall", wall_cells=((2, 1), (2, 2), (2, 3)))
+    assert decode_answer(tc, encode_answer("turn", cast_fw), rules) == cast_fw
+    cast_sr = CastSpell("scorching_ray", split_targets=("F", "F", "F"), stat_ray=1)
+    assert decode_answer(tc, encode_answer("turn", cast_sr), rules) == cast_sr
+    cast_echo = CastSpell("bind_person", targets=("F",), echo_target="W")
+    assert decode_answer(tc, encode_answer("turn", cast_echo), rules) == cast_echo
+    drop_s = DropSustain("sus-1")
+    assert decode_answer(tc, encode_answer("turn", drop_s), rules) == drop_s
+    atk_b = AttackBarrier("bar-1", steps=2, ranged=False)
+    assert decode_answer(tc, encode_answer("turn", atk_b), rules) == atk_b
+
+    # New v0.14.0 Wizard T1-T2 hints: pillar/teleport cells, echo flags, bind badge, OffTurn spell
+    from stamina_engine.agents.decisions import OffTurnMove
+
+    tc_new = TurnCommand(
+        who="W",
+        observation=obs,
+        context=("turn W",),
+        targets=(),
+        spells=(
+            SpellOption("stone_pillar", "Stone Pillar", "conjuration", Quote((3,)),
+                        sustain=3, centers=((3, 2),)),
+            SpellOption("flicker", "Flicker", "conjuration", Quote((2,)), centers=((2, 2),)),
+            SpellOption("bind_person", "Bind Person", "enchantment", Quote((3, 3)),
+                        sustain=3, targets=("F",), can_echo=True, echo_range=4,
+                        echo_sustain_extra=3),
+        ),
+    )
+    new_sp = decision_hints(tc_new, rules_14)["spell_previews"]
+    assert new_sp["stone_pillar"]["pillar_cells"] == [[3, 2]]
+    assert new_sp["flicker"]["teleport_cells"] == [[2, 2]]
+    assert new_sp["bind_person"]["can_echo"] is True
+    assert new_sp["bind_person"]["echo_cost"] == 2
+    ot_req = OffTurnMove(
+        "W", obs, ("dash",), None,
+        spells=(SpellOption("flicker", "Flicker", "conjuration", Quote((2,)),
+                            centers=((2, 2),)),),
+    )
+    assert "flicker" in decision_hints(ot_req, rules_14)["spell_previews"]
+    assert decode_answer(
+        ot_req, {"action": "cast_spell", "spell": "flicker", "center": [2, 2]}, rules_14
+    ) == CastSpell("flicker", center=(2, 2))
+    abj_b = Build(
+        "abj",
+        20,
+        Attributes(INT=4, WIL=1),
+        (("main", Loadout(armor="none", weapon="dagger", grip="one")),),
+        cores=("wizard",),
+        abilities=(
+            "abjuration_specialist",
+            "reactive_wards",
+            "sustained_wards",
+            "wizard_tier2_unlock",
+            "aegis",
+        ),
+        spells=("arcane_shield", "mage_ward", "projected_shield"),
+    )
+    abj_prof = derive(abj_b, rules_14)
+    abj_view = CombatantView(
+        id="A",
+        team="A",
+        profile=abj_prof,
+        gear=abj_prof.main,
+        hp=abj_prof.hp_max,
+        max_stamina=abj_prof.stamina_max,
+        stamina=abj_prof.start_stamina,
+        stamina_exact=True,
+        status="active",
+        trackers=FRESH,
+        pos=(1, 2),
+    )
+    abj_c0 = combatant_card(abj_view, rules=rules_14, abj_free_esc_used=0)
+    abj_entry0 = next(a for a in abj_c0["ability_cards"] if a["id"] == "abjuration_specialist")
+    assert abj_entry0["status_note"] == "2/2 free esc" and abj_entry0["spent"] is False
+    proj_lines = abj_c0["explanations"]["spell:projected_shield"]["lines"]
+    assert any("Range: 2 + WIL (1) = 3 sq." in ln for ln in proj_lines)
+    from stamina_engine.agents.decisions import AbilityOption, AbilityRequest
+
+    ps_req = AbilityRequest(
+        "A",
+        obs,
+        ("rx",),
+        "arcane_shield",
+        (AbilityOption("projected_shield:F", Quote((2, 2)), 0),),
+        {"spell": "projected_shield", "target": "F", "attacker": "E", "damage": 15},
+    )
+    assert decision_hints(ps_req, rules_14)["spell_name"] == "Projected Shield"
+    rest_view = CombatantView(
+        id="A",
+        team="A",
+        profile=abj_prof,
+        gear=abj_prof.main,
+        hp=abj_prof.hp_max,
+        max_stamina=abj_prof.stamina_max,
+        stamina=abj_prof.start_stamina,
+        stamina_exact=True,
+        status="active",
+        trackers=FRESH,
+        pos=(1, 2),
+        bind_score=6,
+        bind_caster="F",
+    )
+    rest_card = combatant_card(rest_view, rules=rules_14)
+    bind_lines = rest_card["explanations"]["bind"]["lines"]
+    assert any("halve Free Movement" in ln for ln in bind_lines)
+    assert any("Mental blocks unaffected" in ln for ln in bind_lines)
+    abj_c1 = combatant_card(abj_view, rules=rules_14, abj_free_esc_used=1)
+    abj_entry1 = next(a for a in abj_c1["ability_cards"] if a["id"] == "abjuration_specialist")
+    assert abj_entry1["status_note"] == "1/2 free esc" and abj_entry1["spent"] is False
+    abj_c2 = combatant_card(abj_view, rules=rules_14, abj_free_esc_used=2)
+    abj_entry2 = next(a for a in abj_c2["ability_cards"] if a["id"] == "abjuration_specialist")
+    assert abj_entry2["status_note"] == "used" and abj_entry2["spent"] is True
+
+    # SustainKeep & Unshaken round-trips
+    sk_req = SustainKeepRequest("W", obs, ("end W",), (sus_mw,))
+    sk_ans = SustainKeep(("sus-1",))
+    assert decode_answer(sk_req, encode_answer("sustain_keep", sk_ans), rules) == sk_ans
+    assert decision_hints(sk_req, rules)["sustained_info"][0]["name"] == "Mage Ward"
+
+    un_req = UnshakenRequest("W", obs, ("unshaken",), 3, {"F": 2}, 0, (sus_mw,))
+    un_ans = UnshakenKeep({"F": 1}, 0, ("sus-1",))
+    assert decode_answer(un_req, encode_answer("unshaken", un_ans), rules) == un_ans
+
+    # Mental Defense block frontier (no HP loss, threshold outcome labels)
+    m_req = BlocksRequest(
+        who="W",
+        observation=obs,
+        context=("spell compel_step",),
+        attacker="F",
+        damage=9,
+        crit_dice=0,
+        defense=4,
+        armor=1,
+        stamina=10,
+        prior_perfect=0,
+        affordable=6,
+        nondominated=3,
+        defense_kind="mental",
+        mental_thresholds=(
+            (1, "Step 1 sq (no OA)"),
+            (3, "Step 1 sq + 1 stam"),
+            (5, "Step 1 sq (provokes OAs)"),
+        ),
+        spell="compel_step",
+    )
+    mf = block_frontier(m_req, rules)
+    assert all(row["mental"] is True and row["down"] is False for row in mf)
+    assert any(row["threshold"] == 0 and row["effect"] == "Resisted" for row in mf)
+    assert any(row["threshold"] == 5 for row in mf)
+
+    # Event formatting for v0.14.0 events
+    evs = format_event_log(
+        [
+            SpellDeclared("W", "fireball", ("F",), 3, 12, 0, (5, 2)),
+            SpellSustained("W", "sus-1", "mage_ward", 3, ("W",), 11),
+            SpellSustainEnded("W", "sus-1", "mage_ward", "dropped", True, 14),
+            MentalRolled("F", "compel_step", "W", (8,), 12, 1),
+            MentalResolved("F", "compel_step", "W", 4, 3, "Step 1 sq"),
+            BarrierCreated("W", "bar-1", "sus-2", ((3, 2), (3, 3), (3, 4)), 24),
+            BarrierDamaged("F", "bar-1", 6, 18),
+            BarrierDestroyed("bar-1", "W"),
+            UnshakenPreserved("W", 2, 1),
+        ],
+        uses_shock=False,
+    )
+    assert "Fireball" in evs[0]["summary"]
+    assert "sustains Mage Ward" in evs[1]["summary"]
+    assert "returned to ready" in evs[2]["summary"]
+    assert "Compel Step" in evs[3]["summary"]
+    assert "1 crit!" in evs[3]["summary"]
+    assert "3+:" in evs[4]["summary"]
+    assert "barrier" in evs[5]["summary"]
+    assert "18 HP left" in evs[6]["summary"]
+    assert "shatters" in evs[7]["summary"]
+    assert "Unshaken" in evs[8]["summary"]

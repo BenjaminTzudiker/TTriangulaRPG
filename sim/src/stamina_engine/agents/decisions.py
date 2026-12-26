@@ -24,8 +24,42 @@ cites = (
     "Packet: Ranged Attacks",
     "Packet: Cover",
     "Packet: Drawing Weapons",
+    "Packet: Magic",
+    "Packet: Spells",
+    "Packet: Mental Defense",
     "Review F11",
 )
+
+
+@dataclass(frozen=True)
+class SustainedView:
+    """Public view of an active sustained spell."""
+
+    id: str
+    spell_id: str
+    caster_id: str
+    sustain_cost: int
+    targets: tuple[str, ...] = ()
+    stat_value: int = 0
+    barrier_id: str | None = None
+    suppressed: bool = False
+    held: int = -1  # Held Sustain stamina (equals sustain_cost)
+
+    def __post_init__(self) -> None:
+        if self.held < 0:
+            object.__setattr__(self, "held", self.sustain_cost)
+
+
+@dataclass(frozen=True)
+class BarrierView:
+    """Public view of an active Force Wall barrier on the grid."""
+
+    id: str
+    caster_id: str
+    cells: tuple[Cell, ...]
+    hp: int
+    hp_max: int = 24
+    armor: int = 3
 
 
 @dataclass(frozen=True)
@@ -49,6 +83,29 @@ class CombatantView:
     prone: bool = False  # public condition (Packet 0.13.0)
     off_balance: bool = False  # public status: ready-stamina OAs disabled (Packet 0.13.4)
     sand_in_the_eyes_hit: bool = False  # public status: already hit by Sand in the Eyes (0.13.5)
+    sustained: tuple[SustainedView, ...] = ()  # public active sustained spells (0.14.0)
+    guiding_ward: bool = False
+    bolster_resolve: bool = False
+    guiding_bolt_marked: bool = False
+    dazzling_rebuke: bool = False
+    rebuke_no_free_move: bool = False
+    sustain_surcharge: int = 0
+    bind_score: int = 0
+    bind_caster: str | None = None
+    abj_free_esc_used: int = 0
+
+    @property
+    def is_restrained(self) -> bool:
+        return self.bind_score >= 5
+
+    @property
+    def is_paralyzed(self) -> bool:
+        return self.bind_score >= 10
+
+    @property
+    def bind_action_extra(self) -> int:
+        """Restrained (Bind 5-9): +1 stamina on every action, Melee/Ranged block, and OA step."""
+        return 1 if 5 <= self.bind_score <= 9 else 0
 
 
 @dataclass(frozen=True)
@@ -79,6 +136,12 @@ class Observation:
     field: Battlefield | None = None  # the map; None in the all-adjacent arena
     order: tuple[str, ...] = ()  # initiative order
     objectives: tuple[ObjectiveView, ...] = ()  # the scenario's objectives, if any
+    barriers: tuple[BarrierView, ...] = ()  # active Force Wall barriers (Packet 0.14.0)
+
+    def barrier_cells(self) -> frozenset[Cell]:
+        if not self.barriers:
+            return frozenset()
+        return frozenset(cell for b in self.barriers if b.hp > 0 for cell in b.cells)
 
     def view(self, cid: str) -> CombatantView:
         if cid == self.me.id:
@@ -134,9 +197,67 @@ class UseAbility:
 
 
 @dataclass(frozen=True)
+class SpellOption:
+    """One legal on-turn combat spell available right now (Packet 0.14.0)."""
+
+    spell: str
+    name: str
+    school: str
+    quote: Quote  # spent stamina quote for 1 step (variable_steps) or fixed actions
+    sustain: int = 0  # minimum Sustain held stamina required (0 for instant)
+    max_steps: int = 1  # max affordable steps for variable-step spells (Fire Bolt / Acid Bolt)
+    targets: tuple[str, ...] = ()  # legal single/multi creature targets
+    centers: tuple[Cell, ...] = ()  # legal 3x3 center squares (Fireball, Shatterburst, Flashfire)
+    directions: tuple[Cell, ...] = ()  # legal Cone 3 directions (Burning Hands)
+    line_targets: tuple[Cell, ...] = ()  # legal Line 6 aim squares (Lightning Line)
+    wall_valid: bool = False  # Force Wall can be placed on 3 contiguous empty squares within 5
+    max_targets: int = 1  # >1 for Bless (1 + odd STAT) or Scorching Ray (up to 3 rays)
+    can_echo: bool = False  # Enchantment Specialist: +2 stamina for a 2nd target within INT sq
+    echo_range: int = 0  # INT squares from first target
+    echo_sustain_extra: int = 0  # Extra held stamina required to echo a sustained spell
+    max_aims: int = 0  # Max affordable aim steps for Aim-based spells (Fire Bolt)
+
+
+@dataclass(frozen=True)
+class CastSpell:
+    """Cast a known combat spell on your turn (Packet 0.14.0)."""
+
+    spell: str
+    targets: tuple[str, ...] = ()
+    center: Cell | None = None
+    direction: Cell | None = None
+    line_target: Cell | None = None
+    wall_cells: tuple[Cell, ...] = ()
+    steps: int = 1
+    split_targets: tuple[str, ...] = ()  # Scorching Ray: 3 ray targets (may repeat)
+    stat_ray: int = 0  # Scorching Ray split: index 0..2 receiving +STAT
+    evoker_protect: tuple[str, ...] = ()  # Evocation Specialist: creatures given +INT RD
+    echo_target: str | None = None  # Enchantment Specialist: optional 2nd target (+2 stam)
+    aims: int = 0  # Standard Aim steps bought on an Aim-based spell (Fire Bolt)
+
+
+@dataclass(frozen=True)
+class DropSustain:
+    """End one of your active sustained spells voluntarily during your turn (becomes returning)."""
+
+    sustain_id: str
+
+
+@dataclass(frozen=True)
+class AttackBarrier:
+    """Attack a Force Wall barrier with a melee or ranged weapon (12 HP, Armor 1, 0 Def)."""
+
+    barrier_id: str
+    steps: int = 1
+    ranged: bool = False
+    aims: int = 0
+    hand: str = ""
+
+
+@dataclass(frozen=True)
 class TurnCommand:
-    """Each loop of a creature's own turn: move, attack a target in reach, shoot, draw,
-    help a dying creature, or end the turn."""
+    """Each loop of a creature's own turn: move, attack a target in reach, shoot, cast a spell,
+    draw, help a dying creature, or end the turn."""
 
     who: str
     observation: Observation
@@ -153,6 +274,10 @@ class TurnCommand:
     stand_up_cost: int | None = None  # stamina to spend 2 movement squares to stand up (0.13.0)
     sand_targets: tuple[str, ...] = ()  # Sand in the Eyes (Rogue T1, 0.13.5): adjacent enemies
     sand_cost: int | None = None  # stamina cost of Sand in the Eyes action
+    spells: tuple[SpellOption, ...] = ()  # Packet 0.14.0: castable combat spells
+    sustained_ids: tuple[str, ...] = ()  # Packet 0.14.0: active sustains droppable for free
+    barrier_targets: tuple[str, ...] = ()  # Force Wall barriers in melee reach
+    ranged_barrier_targets: tuple[str, ...] = ()  # Force Wall barriers shootable at range
 
     @property
     def option_count(self) -> int:
@@ -165,6 +290,10 @@ class TurnCommand:
             + int(self.can_drop_prone)
             + int(self.stand_up_cost is not None)
             + len(self.sand_targets)
+            + len(self.spells)
+            + len(self.sustained_ids)
+            + len(self.barrier_targets)
+            + len(self.ranged_barrier_targets)
         )
         return len(self.targets) + 1 + moves + len(self.shots) + len(self.draws) + extra
 
@@ -257,6 +386,9 @@ TurnAnswer = (
     | Move
     | Shoot
     | SandInTheEyes
+    | CastSpell
+    | DropSustain
+    | AttackBarrier
     | Draw
     | Flee
     | Surrender
@@ -273,6 +405,7 @@ MoveAnswer = (
     | Attack
     | Shoot
     | SandInTheEyes
+    | CastSpell
     | ShiftHold
     | DropProne
     | StandUp
@@ -311,6 +444,7 @@ class OffTurnMove:
     opportunist_shot_slip_targets: Mapping[Cell, tuple[str, ...]] = field(default_factory=dict)
     fluid_sources: Mapping[str, int] = field(default_factory=dict)  # Fluid Reserve enemy holds >=2
     fluid_targets: tuple[str, ...] = ()  # Fluid Reserve visible active enemies
+    spells: tuple[SpellOption, ...] = ()  # Conjuration Specialist (0.14.0): dash-phase spells
 
     @property
     def option_count(self) -> int:
@@ -331,6 +465,7 @@ class OffTurnMove:
             + len(self.targets)
             + len(self.shots)
             + len(self.sand_targets)
+            + len(self.spells)
             + hold_opts
             + fluid_opts
             + int(self.can_drop_prone)
@@ -484,8 +619,9 @@ class AvoidOA:
     stamina: int
     affordable: int  # how many subsets of enemies it can pay for (F11)
     extras: tuple[int, ...] = ()  # the hold rule: tokens each enemy holds on the mover
-    tear_free_str: int = 0  # Tear Free (Barbarian T2): each 1 HP covers up to STR stamina
-    max_hp_pay: int = 0  # max HP spendable (hp - 1, cannot go below 1 HP)
+    tear_free_str: int = 0  # Tear Free (Barbarian T3): each 1 HP covers up to STR stamina
+    max_hp_pay: int = 0  # max HP spendable without incapacitating yourself
+    hold_only: bool = False  # Teleport (0.14.0): pay held stamina only, no +1 base cost
 
     @property
     def option_count(self) -> int:
@@ -609,7 +745,8 @@ ForcedMoveAnswer = ForceMove | Pass
 
 @dataclass(frozen=True)
 class ForcedMoveRequest:
-    """A forced-movement trigger (Shove): pick one legal destination square, or Pass."""
+    """A forced-movement trigger (Shove, Thunderwave, Shatterburst, Compel Step): pick one legal
+    destination square, or Pass (when allowed)."""
 
     who: str
     observation: Observation
@@ -618,10 +755,61 @@ class ForcedMoveRequest:
     origin: Cell
     destinations: tuple[Cell, ...]
     ability: str = "shove"
+    allow_pass: bool = True
+    provokes_oa: bool = False  # Compel Step 5+: forced step provokes OAs
 
     @property
     def option_count(self) -> int:
-        return len(self.destinations) + 1
+        return len(self.destinations) + int(self.allow_pass)
+
+
+@dataclass(frozen=True)
+class SustainKeepRequest:
+    """End-of-turn Step 1 (Packet 0.14.0): choose sustained spells to drop (returning held
+    stamina directly to ready before recovery). Unchosen sustained spells stay active."""
+
+    who: str
+    observation: Observation
+    context: tuple[str, ...]
+    sustained: tuple[SustainedView, ...]
+
+    @property
+    def option_count(self) -> int:
+        return 1 << len(self.sustained)
+
+
+@dataclass(frozen=True)
+class SustainKeep:
+    """IDs of sustained spells to drop at End of Turn Step 1 (empty = keep all)."""
+
+    drop: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class UnshakenRequest:
+    """Reworked Unshaken (Fighter T3, Packet 0.14.0): when attack HP loss exceeds hold resilience,
+    choose up to `budget` (Will) held stamina to preserve across active holds & sustained spells."""
+
+    who: str
+    observation: Observation
+    context: tuple[str, ...]
+    budget: int
+    holds: Mapping[str, int]
+    reach_hold: int
+    sustained: tuple[SustainedView, ...]
+
+    @property
+    def option_count(self) -> int:
+        return 1 + len(self.holds) + int(self.reach_hold > 0) + len(self.sustained)
+
+
+@dataclass(frozen=True)
+class UnshakenKeep:
+    """Held stamina preserved via Unshaken (total <= budget; sustained spells kept whole)."""
+
+    holds: Mapping[str, int] = field(default_factory=dict)
+    reach: int = 0
+    sustains: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -646,6 +834,9 @@ class BlocksRequest:
     limit: int | None = None  # a shot's aim limit: the most HP it can take before crits
     free_perfect: int = 0  # perfect blocks already paid by held stamina (0.12.0 Poised Guard)
     block_extra: int = 0  # extra stamina per paid block (0.13.0 Prone +1)
+    defense_kind: str = "melee"  # "melee", "ranged", or "mental" (Packet 0.14.0)
+    mental_thresholds: tuple[tuple[int, str], ...] = ()  # Mental spell thresholds (1, 3, 5)
+    spell: str | None = None  # spell ID if defending against a spell
 
     @property
     def option_count(self) -> int:

@@ -1,7 +1,7 @@
 ---
 up: "[[Playtest Packet]]"
 prev: "[[Core Abilities]]"
-next: "[[Skill Checks]]"
+next: "[[Spells]]"
 ---
 # Abilities
 
@@ -10,58 +10,83 @@ next: "[[Skill Checks]]"
 > [!note] Status and tuning
 > Each ability below carries its own status and intent notes—ranging from locked ideas to exploratory fillers and placeholders. Don't micro-tune their numbers or add new supporting subsystems for them until playtesting tests the core combat loop.
 
-Abilities purchasable through class trees. Where each one sits is part of the design. A Tier 1 feature needs the tree's core ability, and a Tier N feature needs the tree's Tier N ability (see [[Class Trees]] and [[Core Abilities]]). An ability listed in two trees can be bought through either. Earlier and shelved abilities are kept in [[Not in This Version#Earlier and Shelved Abilities|Earlier and Shelved Abilities]].
+Abilities purchasable through class trees (organized into up to 6 tiers; see [[Class Trees]] and [[Core Abilities]]), plus general **classless abilities** that belong to no tree (costing 1 AP; see [[Costs]]). Where each one sits is part of the design. A Tier 1 feature needs the tree's core ability, and a Tier N feature (Tiers 2–6) needs the tree's Tier N ability. An ability listed in two trees can be bought through either. Earlier and shelved abilities are kept in [[Not in This Version#Earlier and Shelved Abilities|Earlier and Shelved Abilities]].
 
-| Ability | Fighter | Rogue | Barbarian | Monk |
-|---|---|---|---|---|
-| [[#Great Weapon Training]] | Tier 1 | | | |
-| [[#Interpose]] | Tier 1 | | | |
-| [[#Quick Throw]] | Tier 1 | Tier 1 | | |
-| [[#Duelist]] | Tier 1 | Tier 1 | | |
-| [[#Battle-Ready]] | Tier 2 ability | | | |
-| [[#Sweep]] | Tier 2 | | Tier 1 | |
-| [[#Hard to Shake]] | Tier 2 | | | |
-| [[#Intercept]] | Tier 2 | | | |
-| [[#Steady Aim]] | Tier 2 | Tier 1 | | |
-| [[#Heavy Impact]] | Tier 2 | | Tier 2 | |
-| [[#Stand Your Ground]] | Tier 3 ability | | | |
-| [[#Hold the Line]] | Tier 3 | | | |
-| [[#Unshaken]] | Tier 3 | | | |
-| [[#Lock Down]] | Tier 3 | | | |
-| [[#Shield Wall]] | Tier 3 | | | |
-| [[#Bind the Blade]] | Tier 3 | | | |
-| [[#Measured Tempo]] | Tier 3 | | | |
-| [[#Riposte]] | | Tier 1 | | Tier 2 |
-| [[#Tumble]] | | Tier 1 | | Tier 1 |
-| [[#Sand in the Eyes]] | | Tier 1 | | |
-| [[#Quick Hands]] | | Tier 2 ability | | |
-| [[#Off-Balance]] | | Tier 2 | | |
-| [[#Slip Away]] | | Tier 2 | | |
-| [[#Duck and Roll]] | | Tier 3 ability | | |
-| [[#Clean Escape]] | | Tier 3 | | |
-| [[#Hit and Run]] | | Tier 3 | | |
-| [[#Pinpoint Aim]] | | Tier 3 | | |
-| [[#Merciless]] | | Tier 3 | Tier 3 | |
-| [[#Circle the Guard]] | | Tier 3 | | |
-| [[#Martial Artist]] | | | | Tier 1 |
-| [[#Many Hands]] | | | | Tier 1 |
-| [[#Long Stride]] | | | Tier 2 | Tier 1 |
-| [[#Ready Poise]] | | | | Tier 2 ability |
-| [[#Deflect Missiles]] | | | | Tier 2 |
-| [[#Swift Step]] | | | | Tier 2 |
-| [[#Release the Breath]] | | | | Tier 3 ability |
-| [[#Trained Guard]] | | | | Tier 3 |
-| [[#Fluid Reserve]] | | | | Tier 3 |
-| [[#Disrupting Strike]] | | | | Tier 3 |
-| [[#Brawler]] | | | Tier 1 | |
-| [[#Shove]] | | | Tier 1 | Tier 2 |
-| [[#Tear Free]] | | | Tier 2 ability | |
-| [[#Closing Charge]] | | | Tier 2 | |
-| [[#Cornered]] | | | Tier 3 ability | |
-| [[#Drive Through]] | | | Tier 3 | |
-| [[#Relentless Fury]] | | | Tier 3 | |
+| Ability | Fighter | Rogue | Barbarian | Monk | Wizard |
+|---|---|---|---|---|---|
+| [[#Great Weapon Training]] | Tier 1 | | | | |
+| [[#Interpose]] | Tier 1 | | | | |
+| [[#Quick Throw]] | Tier 1 | Tier 1 | | | |
+| [[#Duelist]] | Tier 1 | Tier 1 | | | |
+| [[#Battle-Ready]] | Tier 2 ability | | | | |
+| [[#Sweep]] | Tier 2 | | Tier 1 | | |
+| [[#Hard to Shake]] | Tier 2 | | | | |
+| [[#Intercept]] | Tier 2 | | | | |
+| [[#Steady Aim]] | Tier 2 | Tier 1 | | | |
+| [[#Heavy Impact]] | Tier 2 | | Tier 2 | | |
+| [[#War Caster]] | Tier 2 | Tier 2 | | Tier 2 | |
+| [[#Armored Casting]] | Tier 2 | | | | |
+| [[#Stand Your Ground]] | Tier 3 ability | | | | |
+| [[#Unshaken]] | Tier 3 | | | | |
+| [[#Bind the Blade]] | Tier 3 | | | | |
+| [[#Last Stand]] | Tier 4 ability | | | | |
+| [[#Hold the Line]] | Tier 4 | | | | |
+| [[#Lock Down]] | Tier 4 | | | | |
+| [[#Shield Wall]] | Tier 4 | | | | |
+| [[#Measured Tempo]] | Tier 4 | | | | |
+| [[#Riposte]] | | Tier 1 | | Tier 2 | |
+| [[#Tumble]] | | Tier 1 | | Tier 1 | |
+| [[#Sand in the Eyes]] | | Tier 1 | | | |
+| [[#Quick Hands]] | | Tier 2 ability | | | |
+| [[#Off-Balance]] | | Tier 2 | | | |
+| [[#Slip Away]] | | Tier 2 | | | |
+| [[#Duck and Roll]] | | Tier 3 ability | | | |
+| [[#Hit and Run]] | | Tier 3 | | | |
+| [[#Pinpoint Aim]] | | Tier 3 | | | |
+| [[#Merciless]] | | Tier 3 | Tier 3 | | |
+| [[#Clean Escape]] | | Tier 4 | | | |
+| [[#Circle the Guard]] | | Tier 4 | | | |
+| [[#Many Hands]] | | | | Tier 1 | |
+| [[#Long Stride]] | | | Tier 2 | Tier 1 | |
+| [[#Martial Artist]] | | | | Tier 2 ability | |
+| [[#Deflect Missiles]] | | | | Tier 2 | |
+| [[#Swift Step]] | | | | Tier 2 | |
+| [[#Ready Poise]] | | | | Tier 3 ability | |
+| [[#Trained Guard]] | | | | Tier 3 | |
+| [[#Fluid Reserve]] | | | | Tier 3 | |
+| [[#Release the Breath]] | | | | Tier 4 ability | |
+| [[#Disrupting Strike]] | | | | Tier 4 | |
+| [[#Shove]] | | | Tier 1 | Tier 2 | |
+| [[#Brawler]] | | | Tier 2 ability | | |
+| [[#Closing Charge]] | | | Tier 2 | | |
+| [[#Tear Free]] | | | Tier 3 ability | | |
+| [[#Drive Through]] | | | Tier 3 | | |
+| [[#Unbroken]] | | | Tier 4 ability | | |
+| [[#Relentless Fury]] | | | Tier 4 | | |
+| [[#Cornered]] | | | Tier 5 ability | | |
+| [[#Evocation Specialist]] | | | | | Tier 1 (Keystone) |
+| [[#Conjuration Specialist]] | | | | | Tier 1 (Keystone) |
+| [[#Abjuration Specialist]] | | | | | Tier 1 (Keystone) |
+| [[#Enchantment Specialist]] | | | | | Tier 1 (Keystone) |
+| [[#Basic Blasts]] | | | | | Tier 1 |
+| [[#Close AoE]] | | | | | Tier 1 |
+| [[#Phase Steps]] | | | | | Tier 1 |
+| [[#Conjured Terrain]] | | | | | Tier 1 |
+| [[#Reactive Wards]] | | | | | Tier 1 |
+| [[#Sustained Wards]] | | | | | Tier 1 |
+| [[#Words of Command]] | | | | | Tier 1 |
+| [[#Phantasms]] | | | | | Tier 1 |
+| [[#Area Blasts]] | | | | | Tier 2 |
+| [[#Dimensional Step]] | | | | | Tier 2 |
+| [[#Aegis]] | | | | | Tier 2 |
+| [[#Bindings]] | | | | | Tier 2 |
 
-Each class's **Tier 2 ability** ([[#Battle-Ready]], [[#Quick Hands]], [[#Tear Free]], [[#Ready Poise]]) and **Tier 3 ability** ([[#Stand Your Ground]], [[#Duck and Roll]], [[#Cornered]], [[#Release the Breath]]) are the pieces you buy to reach those tiers, not standalone tier features.
+Each class's **Tier 2 ability** ([[#Battle-Ready]], [[#Quick Hands]], [[#Brawler]], [[#Martial Artist]], Wizard **TBD**), **Tier 3 ability** ([[#Stand Your Ground]], [[#Duck and Roll]], [[#Tear Free]], [[#Ready Poise]], Wizard **TBD**), **Tier 4 ability** ([[#Last Stand]], Rogue **TBD**, [[#Unbroken]], [[#Release the Breath]], Wizard **TBD**), and **Tier 5 ability** (Barbarian [[#Cornered]]; Fighter, Rogue, Monk, Wizard **TBD**) are the 1-AP unlock abilities you buy to reach those tiers, not standalone tier features. **Tier 6** unlock abilities and Tier 5–6 features are **TBD** across all classes (Wizard Tier 2–6 unlock abilities are empty **TBD** placeholders for now and do not grant free spell categories; see [[Magic]]). `Cleric` is currently shelved in [[Not in This Version]]. Spell cards for the caster categories below live in [[Spells]].
+
+**Classless abilities** (no class tree required; 1 AP each):
+- [[#Iron Mind]] (prerequisite: [[Will]] 3)
+- [[#Clear Mind]] (prerequisite: [[Intelligence]] 3)
+- [[#Guarded Mind]] (prerequisite: [[Cunning]] 3)
 
 ## Great Weapon Training
 
@@ -226,6 +251,35 @@ When you make a melee attack with a heavy melee weapon (base cost 3) that commit
 >
 > **Open:** Watch `Piercing 2` stacking once hammer-type weapons (planned with innate `Piercing 1`) are added to [[Weapons]].
 
+## War Caster
+
+*Status: Exploratory (name, idea, mechanism, FIN 3 two-handed rider, and placement at Fighter, Rogue, and Monk Tier 2); Numbers placeholder (Finesse 2 prerequisite, Finesse 3 rider)*
+
+**Where:** Fighter Tier 2, Rogue Tier 2, and Monk Tier 2. **Prerequisite:** [[Finesse]] 2.
+
+**One** hand you use to wield a **melee weapon** counts as a **free hand** for casting spells (see [[Magic]]).
+- While wielding a one-handed melee weapon and a shield, you count as having **1 free hand** (allowing one-handed spells, but not two-handed spells).
+- While wielding a one-handed melee weapon with your other hand empty, you count as having **2 free hands** (allowing both one-handed and two-handed spells).
+- While wielding a two-handed melee weapon in both hands, you count as having **1 free hand** (allowing one-handed spells without changing grip)—or **2 free hands** if your **[[Finesse]] is 3 or more** (allowing two-handed spells without changing grip).
+- Shields and ranged weapons do not count as melee weapons for War Caster.
+
+> [!note] Intent
+> Hybrid gish bridge inside Fighter, Rogue, and Monk so martial-caster multiclasses (sword-and-shield, spellswords, shadow-mages, weapon-monk casters, and two-handed battlemages) can weave spells alongside melee weapons without dropping weapons or letting single-class casters grab free melee-weapon defense via a classless feat. Requiring `Finesse 2` asks for real weapon dexterity, adding `Finesse 3` for two-handed melee weapons rewards nimble glaive/greatsword spellswords without breaking defense (they carry no shield), and keeping two-handed spells incompatible with shields preserves the shield-vs.-two-handed hand economy.
+>
+> **Open:** Whether future divine/spiritual caster trees should carry a parallel weapon-hand ability later.
+
+## Armored Casting
+
+*Status: Exploratory (name, idea, stacking armor-surcharge reduction, and placement at Fighter Tier 2)*
+
+**Where:** Fighter Tier 2.
+
+Reduce the **armor casting surcharge** on spells you cast by **1 stamina per spell action** (minimum 0: Light armor +0, Medium armor +1, Heavy armor +2; see [[Magic]] and [[Armor]]).
+- Does not reduce armor Strength-shortfall penalties if you are below your armor's Strength requirement.
+
+> [!note] Intent
+> Gives Fighter/Caster multiclasses a dedicated armor-casting bridge inside Fighter's tree—requiring real Fighter investment (`2+` AP Keystone + Tier 2 unlock + `1` AP) rather than letting single-class Wizards grab zero-downside Light Armor for 1 AP classlessly. *(Previously stacked with Cleric's `Frontline Casting`, currently shelved in [[Not in This Version]].)*
+
 ## Stand Your Ground
 
 *Status: Mechanism open (idea: spend stamina to resist Forced Movement; Fighter's Tier 3 unlock); Numbers placeholder (2 stamina per square)*
@@ -238,39 +292,54 @@ When an effect would move you with [[Forced Movement]], you may spend **2 stamin
 > [!note] Intent
 > Thematic Fighter Tier 3 unlock mini-ability giving frontline defenders a stamina-based answer to [[Forced Movement]]. Priced at 2 stamina per square rather than 1 for now so resisting [[#Shove]] and denying [[#Drive Through]] stays a meaningful cost instead of an automatic negation.
 
+## Last Stand
+
+*Status: Exploratory (name, idea, stacking Will-based incapacitation threshold, and placement as Fighter's Tier 4 unlock)*
+
+**Where:** the Fighter's Tier 4 ability.
+
+Lower the HP threshold at which you become **[[Conditions and Control Effects#Incapacitated|incapacitated]]** by your **[[Will]]** (normally `0` HP; for example, with Will `3` you may remain active down to `−2` HP and become incapacitated at `−3` HP).
+- **Optional:** while your HP is `0` or below and above your lowered incapacitation threshold (and your maximum stamina is above `0`), you *may* remain active rather than falling incapacitated, and you may choose to fall incapacitated at any time.
+- **Maximum stamina:** your maximum stamina continues dropping by `1` per HP lost even below `0` HP (`max(0, 4 + current HP + round(Level / 5))`; see [[Stamina]]). If your maximum stamina reaches `0`, you become incapacitated immediately.
+- **Dying and stabilization:** below `0` HP, normal [[Dying and Death]] rules still apply while you remain active—you gain **[[Conditions and Control Effects#Dying|dying]]**, roll `2d12 + STR` at the start of each turn, stabilize normally on `17 + (−HP)` or with an ally's help (remaining active if you choose), and die immediately at `−your maximum HP`.
+- **Stacks** with Barbarian's [[#Unbroken]] (each lowers your incapacitation threshold by your Will; owning one does not refund the other's Tier 4 unlock). With Will `0`, this lowers the threshold by `0`.
+
+> [!note] Intent
+> Fills Fighter's Tier 4 unlock slot with a stubborn "refuse to fall" veteran grit perk that stays optional (avoiding forcing a drained character to invite lethal follow-ups) and scales linearly with [[Will]] alongside Fighter Tier 3 [[#Unshaken]] without altering the baseline `0 HP = incapacitated` rule for everyone else. Parallels and stacks with Barbarian's [[#Unbroken]].
+
 ## Hold the Line
 
-*Status: Exploratory (idea and mechanism — adopted as proposed without further comment); Mechanism open (placement as an upgrade requiring Hard to Shake)*
+*Status: Exploratory (idea and mechanism — adopted as proposed without further comment); Mechanism open (placement at Fighter Tier 4 as an upgrade requiring Hard to Shake)*
 
-**Where:** Fighter Tier 3. **Prerequisite:** [[#Hard to Shake]].
+**Where:** Fighter Tier 4. **Prerequisite:** [[#Hard to Shake]].
 
 At the end of your turn, instead of holding individual creatures, you may hold your entire reach. That one hold applies to every enemy while it's within your reach.
 - An enemy that leaves a square in your reach pays 1 + the stamina you hold to avoid your opportunity attack, and an opportunity attack against it can spend that held stamina.
 - Any held stamina spent on an opportunity attack is gone; whatever remains keeps applying to every enemy in your reach.
-- As with [[#Hard to Shake]], the hold doesn't end when an enemy leaves a square in your reach. It ends when you lose HP (any unspent held stamina becomes returning stamina).
+- As with [[#Hard to Shake]], the hold doesn't end when an enemy leaves a square in your reach. It ends when HP loss breaks your holds (any unspent held stamina becomes returning stamina; see [[Holds#When a Hold Ends|When a Hold Ends]]).
 
 > [!note] Intent
-> Capstone Fighter hold ability extending a single hold across your entire reach rather than individual targets; placed behind [[#Hard to Shake]] so the Tier 2 feature serves as a stepping stone rather than becoming obsolete.
+> Capstone Fighter hold ability extending a single hold across your entire reach rather than individual targets; placed at Tier 4 behind [[#Hard to Shake]] so the Tier 2 feature serves as a stepping stone and the whole-reach hold carries deeper tree investment.
 
 ## Unshaken
 
-*Status: Exploratory (idea, mechanism, and placement)*
+*Status: Exploratory (idea, partial-preservation rework, and placement at Fighter Tier 3); Numbers placeholder (up to Will held stamina kept)*
 
 **Where:** Fighter Tier 3.
 
-When a single attack costs you HP no greater than your Will, your active holds don't end.
-- With Will 0, any HP loss still ends your holds as usual.
-- If a single attack costs you more HP than your Will, all your holds end as usual.
+When HP loss from an attack exceeds your odd-Will hold resilience and would end your active holds (see [[Will]] and [[Holds#When a Hold Ends|When a Hold Ends]]), instead of ending all of your holds, you may **keep up to your Will** in held stamina total across your active holds; any remaining held stamina becomes returning stamina as usual.
+- With Will 0, all your holds still end as usual.
+- You choose which active hold(s) keep the preserved stamina (for a sustained spell, you must keep its full Sustain amount or that spell still ends; see [[Magic]]).
 - Held stamina still counts toward your maximum stamina (see [[Stamina]]). If the wound lowers your maximum stamina below your total ready, held and returning stamina, you still drop the excess as usual—choosing which stamina to lose—regardless of your Will.
 
 > [!note] Intent
-> Exploratory placeholder giving [[Will]] a martial role for hold-focused Fighters: softening all-or-nothing hold loss on small wounds with a single `HP ≤ Will` check (dropping the earlier per-hold subtraction) while preserving wound counterplay on larger hits and keeping maximum-stamina clamping intact.
+> Reworked once odd [[Will]] (`1/2/3` HP) became baseline hold resilience for all characters: rather than duplicating the same threshold with `+1`–`+3` HP (which did nothing at `Will 1` and risked an unbreakable `5–6` HP wall at high Will), Unshaken lets a stubborn Fighter hang onto up to `Will` held stamina even through a heavy wound while still letting enemies meaningfully degrade large holds.
 
 ## Lock Down
 
-*Status: Exploratory (idea and placement at Fighter Tier 3 for now, candidate for Tier 4+ once deeper tiers exist); Mechanism open (single-dash cancel and optional cancellation of unstarted bundled dashes)*
+*Status: Exploratory (idea and placement at Fighter Tier 4); Mechanism open (single-dash cancel and optional cancellation of unstarted bundled dashes)*
 
-**Where:** Fighter Tier 3. **Prerequisite:** [[#Hard to Shake]].
+**Where:** Fighter Tier 4. **Prerequisite:** [[#Hard to Shake]].
 
 When a creature you **hold** provokes a melee opportunity attack from you by leaving a threatened square, and that opportunity attack deals at least **1 HP damage** (after blocks and armor; see [[Opportunity Attacks]] and [[Holds]]):
 - **Free movement:** if the creature was using its on-turn [[Free Movement]], it fails to leave that square (staying in the square it tried to leave) and **loses the rest of its free movement** for this turn. It may still buy dashes afterward if it wants to try leaving again.
@@ -278,22 +347,22 @@ When a creature you **hold** provokes a melee opportunity attack from you by lea
 - Lock Down still triggers if spending held stamina on that opportunity attack empties the hold: what matters is that you held the creature when it provoked the attack.
 
 > [!note] Intent
-> Gives hold-focused Fighters a late-tier pinning payoff behind [[#Hard to Shake]] (covering both [[#Hard to Shake]] and [[#Hold the Line]] builds) without reopening the reach-2 standoff risk of enter-reach triggers such as shelved `Brace` (see [[Not in This Version]]). Ending the current free move or single dash prevents a target from simply spending remaining free movement to walk away after the Fighter burns its hold on the opportunity attack, while capping interruption at one dash and letting the target cancel unstarted declared dashes keeps escape possible and avoids trapping creatures in stale bundled declarations. Placed at Fighter Tier 3 while trees only extend to Tier 3; likely candidate to move to Tier 4+ once deeper tiers exist.
+> Gives hold-focused Fighters a Tier 4 pinning payoff behind [[#Hard to Shake]] (covering both [[#Hard to Shake]] and [[#Hold the Line]] builds) without reopening the reach-2 standoff risk of enter-reach triggers such as shelved `Brace` (see [[Not in This Version]]). Ending the current free move or single dash prevents a target from simply spending remaining free movement to walk away after the Fighter burns its hold on the opportunity attack, while capping interruption at one dash and letting the target cancel unstarted declared dashes keeps escape possible and avoids trapping creatures in stale bundled declarations.
 
 ## Shield Wall
 
-*Status: Exploratory (idea, ally-hold pattern, and placement at Fighter Tier 3 for now, candidate for Tier 4+ once deeper tiers exist); Numbers placeholder (up to 2 perfect blocks; 1, 2 held stamina; Strength 3)*
+*Status: Exploratory (idea, ally-hold pattern, and placement at Fighter Tier 4); Numbers placeholder (up to 2 perfect blocks; 1, 2 held stamina; Strength 3)*
 
-**Where:** Fighter Tier 3. **Prerequisite:** [[#Interpose]] and [[Strength]] 3.
+**Where:** Fighter Tier 4. **Prerequisite:** [[#Interpose]] and [[Strength]] 3.
 
-At the end of your turn, you may place **held stamina** on **allies** as well as enemies, following the normal [[Holds]] rules (set before recovery, returning at the end of your next turn, and ending into returning stamina if you lose HP or the ally goes down). Holding stamina on an ally does nothing on its own beyond what abilities allow, and [[#Hold the Line]] still applies only to enemies in your reach.
+At the end of your turn, you may place **held stamina** on **allies** as well as enemies, following the normal [[Holds]] rules (set before recovery, returning at the end of your next turn, and ending into returning stamina if HP loss breaks your holds or the ally goes down). Holding stamina on an ally does nothing on its own beyond what abilities allow, and [[#Hold the Line]] still applies only to enemies in your reach.
 - While you're using a shield, when an enemy targets an ally you **hold** who is **next to you** (one of the 8 squares around you)—or whom you move next to using [[#Intercept]]—with a melee or ranged attack, in step 4 (Reactions) after the attack is rolled (and, for a ranged attack, after your ally resolves any dash reaction) and before your ally declares blocks, you may **spend** stamina you hold on that ally to buy up to **2 perfect blocks** against that attack on your ally's behalf.
 - Those blocks pay the normal escalating perfect-block cost from the stamina you hold on that ally (**1** held stamina for the first block, **2** held stamina for the second—**3** in total), use **your** [[Defenses#Melee Defense|Melee Defense]] (against melee and point-blank ranged attacks) or **your** [[Ranged Defense]] (against other ranged attacks, plus any cover your ally has), and do not raise your ally's perfect-block escalation.
 - Buying these blocks is **not** an action (doesn't add to your escalation), and unlike [[#Interpose]] it can still be used for an ally who carries a shield of its own. You may also combine it with [[#Interpose]] (or [[#Intercept]]) on the same attack.
 - At most one creature may use Shield Wall against a given attack. Spending held stamina shrinks your hold on that ally as usual (ending it if it reaches 0).
 
 > [!note] Intent
-> Higher-tier bodyguard upgrade above [[#Interpose]] using stamina held on allies as a visible, pre-committed tanking gamble: enemies see the held stamina on your adjacent ally and must choose whether to swing into your shield, switch onto you (trying to break your hold with HP damage—which means you succeeded at tanking), or target an unguarded ally. Paying from pre-committed held stamina avoids adding extra action-escalation taxes on blocks while requiring adjacency so the holding risk stays real; placed at Fighter Tier 3 while trees only extend to Tier 3, and a candidate to move to Tier 4+ once deeper tiers exist.
+> Tier 4 bodyguard upgrade above [[#Interpose]] using stamina held on allies as a visible, pre-committed tanking gamble: enemies see the held stamina on your adjacent ally and must choose whether to swing into your shield, switch onto you (trying to break your hold with HP damage—which means you succeeded at tanking), or target an unguarded ally. Paying from pre-committed held stamina avoids adding extra action-escalation taxes on blocks while requiring adjacency so the holding risk stays real.
 
 ## Bind the Blade
 
@@ -310,15 +379,15 @@ While meeting [[#Duelist]]'s empty-off-hand requirement (wielding a light or med
 
 ## Measured Tempo
 
-*Status: Exploratory (idea, mechanism, and placement at Fighter Tier 3 for now, candidate for Tier 4+ once deeper tiers exist); Numbers placeholder (Finesse 3)*
+*Status: Exploratory (idea, mechanism, and placement at Fighter Tier 4); Numbers placeholder (Finesse 3)*
 
-**Where:** Fighter Tier 3. **Prerequisite:** [[#Duelist]] and [[Finesse]] 3.
+**Where:** Fighter Tier 4. **Prerequisite:** [[#Duelist]] and [[Finesse]] 3.
 
 While meeting [[#Duelist]]'s empty-off-hand requirement (wielding a light or medium melee weapon in one hand with the other hand free), once on your turn, the **first melee attack step** you make does not increase your **escalation** (see [[Actions and Escalation]]).
 - That step still pays your current escalation (and any armor Strength-shortfall penalty) as usual; it simply leaves your escalation unchanged for whatever actions follow on that turn.
 
 > [!note] Intent
-> Master-fencer follow-up to [[#Duelist]] that smooths multi-step melee combinations and hit-and-run turns using a single escalation counter (saving `0` on a 1-step poke, `1` on a 2-step attack or 1-step + dash, and `2–3` on larger high-level commitments, leaning slightly toward light blades). Placed at Fighter Tier 3 while trees only extend to Tier 3; likely candidate to move to Tier 4+ once deeper tiers exist.
+> Tier 4 master-fencer follow-up to [[#Duelist]] that smooths multi-step melee combinations and hit-and-run turns using a single escalation counter (saving `0` on a 1-step poke, `1` on a 2-step attack or 1-step + dash, and `2–3` on larger high-level commitments, leaning slightly toward light blades).
 
 ## Riposte
 
@@ -415,16 +484,16 @@ When you react to a ranged attack with a dash (dive) and end in **no cover**, yo
 
 ## Clean Escape
 
-*Status: Mechanism open (idea and prerequisite upgrade to Slip Away; Cunning 4 prerequisite; Rogue Tier 3 for now, candidate for a higher tier once deeper tiers exist); Numbers placeholder (+2 Melee Defense, +2 Ranged Defense; Cunning 4)*
+*Status: Mechanism open (idea and prerequisite upgrade to Slip Away; Cunning 4 prerequisite; Rogue Tier 4); Numbers placeholder (+2 Melee Defense, +2 Ranged Defense; Cunning 4)*
 
-**Where:** Rogue Tier 3. **Prerequisite:** [[#Slip Away]] and [[Cunning]] 4.
+**Where:** Rogue Tier 4. **Prerequisite:** [[#Slip Away]] and [[Cunning]] 4.
 
 Your reactive dives grant a stronger defense bonus:
 - When you react to a melee attack with [[#Slip Away]], treat your **Melee Defense** as **+2** higher against that attack (instead of +1).
 - When you react to a ranged attack with a dash (**dive**; see [[Cover]] and [[Ranged Defense]]), you gain **+2 Ranged Defense** against that shot (instead of +1). Cover (including [[#Duck and Roll]]) still stacks as usual.
 
 > [!note] Intent
-> Higher-tier evasive upgrade requiring [[#Slip Away]] so the Tier 2 ability remains a stepping stone rather than becoming obsolete, and extending the stronger evasion to ranged dives as well. Placed at Rogue Tier 3 while trees only extend to Tier 3; likely candidate to move to Tier 4+ once deeper tiers are added. The designer expects the `+2` to be powerful even with Slip Away's limits (the dash's escalating cost, working against only one attack, and holds as counterplay), which is why it needs Cunning 4.
+> Tier 4 evasive upgrade requiring [[#Slip Away]] so the Tier 2 ability remains a stepping stone rather than becoming obsolete, and extending the stronger evasion to ranged dives as well. The designer expects the `+2` to be powerful even with Slip Away's limits (the dash's escalating cost, working against only one attack, and holds as counterplay), which is why it sits at Tier 4 and needs Cunning 4.
 
 ## Hit and Run
 
@@ -445,8 +514,8 @@ When you use [[Core Abilities#Opportunist|Opportunist]] to take **any** Opportun
 
 **Where:** Rogue Tier 3.
 
-When you make a ranged attack, your **aim dice** (including the free aim die and any bought aim steps; see [[Aim]]) can be **critical dice** using the **d6** row of the [[Critical Hits|Critical Range Table]]—an exception to the rule that aim dice are never critical.
-- At most **one** aim die can count as a critical die per shot (even if multiple aim dice roll within your critical range). This is in addition to any critical die rolled on the weapon's own damage die.
+When you make a targeted ranged attack that uses [[Aim]] (a ranged or thrown weapon shot, or a targeted spell that uses Aim—not an area-of-effect attack), your **aim dice** (including the free aim die and any bought aim steps; see [[Aim]]) can be **critical dice** using the **d6** row of the [[Critical Hits|Critical Range Table]]—an exception to the rule that aim dice are never critical.
+- At most **one** aim die can count as a critical die per attack (even if multiple aim dice roll within your critical range). This is in addition to any critical die rolled on the attack's own damage die.
 - As usual, each critical die ignores 1 armor and adds +1 to HP lost if any damage gets past blocks and armor (on top of the aim limit; see [[Aim]]).
 
 > [!note] Intent
@@ -469,33 +538,30 @@ Once on your turn, immediately after a melee attack you make (other than an oppo
 
 ## Circle the Guard
 
-*Status: Exploratory (idea, mechanism, and placement at Rogue Tier 3 for now, candidate for Tier 4+ once deeper tiers exist); Numbers placeholder (Cunning 3)*
+*Status: Exploratory (idea, mechanism, and placement at Rogue Tier 4); Numbers placeholder (Cunning 3)*
 
-**Where:** Rogue Tier 3. **Prerequisite:** [[Cunning]] 3.
+**Where:** Rogue Tier 4. **Prerequisite:** [[Cunning]] 3.
 
 On your turn, or during [[Core Abilities#Opportunist|Opportunist]], when you leave a square adjacent to an enemy (or a square it threatens; see [[Opportunity Attacks]]) and end your movement within your melee reach of that enemy, the **first melee attack step** you make against that enemy during that turn (or that Opportunist activation) does not increase your **escalation** (see [[Actions and Escalation]]).
 - That step still pays your current escalation (and any armor Strength-shortfall penalty) as usual; it simply leaves your escalation unchanged for whatever actions follow.
 - Applies at most once on your turn and at most once during an Opportunist activation, even if you circle several enemies.
 
 > [!note] Intent
-> High-Cunning melee footwork payoff paralleling Fighter's [[#Measured Tempo]] (Tier 3, `Finesse 3`): instead of working standing still empty-handed, it rewards circling an enemy's guard—paying normal OA avoidance against armed opponents while rewarding flanking vulnerable, low-Finesse, or [[#Off-Balance]] foes, and pairing naturally with [[#Tumble]] and [[#Hit and Run]]. Placed at Rogue Tier 3 while trees only extend to Tier 3; likely candidate to move to Tier 4+ once deeper tiers exist.
+> Tier 4 high-Cunning melee footwork payoff paralleling Fighter's [[#Measured Tempo]] (Tier 4, `Finesse 3`): instead of working standing still empty-handed, it rewards circling an enemy's guard—paying normal OA avoidance against armed opponents while rewarding flanking vulnerable, low-Finesse, or [[#Off-Balance]] foes, and pairing naturally with [[#Tumble]] and [[#Hit and Run]].
 
 ## Martial Artist
 
-*Status: Exploratory (overall shape, placement, and 1 + FIN unarmed OA cap placeholder — may instead merge into the Monk core or move to a tier unlock); TODO (future Monk synergies)*
+*Status: Exploratory (overall shape and placement as Monk's Tier 2 unlock); TODO (future unarmed synergies)*
 
-**Where:** Monk Tier 1.
+**Where:** the Monk's Tier 2 ability.
 
 While **both of your hands are free**:
-- your unarmed strikes (see [[Weapons#Unarmed Strikes|Unarmed Strikes]]) deal **1d4 + 1 + (STR, AGI or FIN)** damage per step (choose Strength, Agility or Finesse) instead of 1 + STR;
+- your unarmed strikes (see [[Weapons#Unarmed Strikes|Unarmed Strikes]]) deal **1d4 + 1 + (STR or FIN)** damage per step (choose Strength or Finesse) instead of 1 + STR;
 - you count as wielding a melee weapon for [[Defenses#Melee Defense|Melee Defense]] (+1 for wielding a melee weapon, plus +1 per even Finesse value);
-- your unarmed opportunity attacks don't need held stamina: you pay for them like a weapon's, choosing how to split the cost between held stamina and your ready stamina up to your base cap (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]);
-- *(placeholder)* for unarmed opportunity attacks, **every point of Finesse** adds +1 to your opportunity attack cap (**1 + FIN**, plus any stamina you hold on the target) instead of only odd Finesse values.
+- your unarmed opportunity attacks don't need held stamina: you pay for them like a weapon's, choosing how to split the cost between held stamina and your ready stamina up to your base cap (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]).
 
 > [!note] Intent
-> Unlocks bare-handed fighting as an optional Monk fantasy—Monks aren't expected or required to fight unarmed—with the `1 + FIN` unarmed opportunity attack cap serving as a placeholder early edge over carrying a dagger until further Monk synergies exist. Unarmed strikes and unarmed abilities are still exploratory placeholders overall (not settled benchmarks to constrain weapon design around; see [[Not in This Version]]).
->
-> **Open / TODO:** Whether unarmed support stays a standalone Tier 1 feature, merges into the Monk core, or moves to a tier unlock in some form; future synergies with Monk abilities as the tree fills out; and whether it currently gives enough of a real power boost over carrying a dagger to justify an Ability Point on its own (see [[Class Trees]]).
+> Moved into Monk's Tier 2 unlock slot so bare-handed fighting starts as a clean flavor-and-utility perk for every advancing Monk without charging a standalone Tier 1 AP (dropping Agility damage and the earlier placeholder `1 + FIN` unarmed OA cap now that it sits in a tier-unlock slot; choosing Strength or Finesse gives it a slight edge alongside its `1d4 + 1` base, while deeper unarmed builds are meant to grow through dedicated higher-tier abilities). Unarmed strikes and unarmed abilities remain exploratory placeholders overall (not settled benchmarks constraining weapon design; see [[Not in This Version]]).
 
 ## Many Hands
 
@@ -522,16 +588,16 @@ Your Movement is 1 square more (see [[Free Movement]]).
 
 ## Ready Poise
 
-*Status: Mechanism open (idea: opening-dash-phase hold for Poised Guard; initiative-ordered opening dash phase, non-action, satisfies commitment and bundles; Monk's Tier 2 unlock); Numbers placeholder (1 + Will); Exploratory (Will vs. Intelligence/Cunning stat choice)*
+*Status: Mechanism open (idea: opening-dash-phase hold for Poised Guard; initiative-ordered opening dash phase, non-action, satisfies commitment and bundles; Monk's Tier 3 unlock); Numbers placeholder (1 + Will); Exploratory (Will vs. Intelligence/Cunning stat choice)*
 
-**Where:** the Monk's Tier 2 ability.
+**Where:** the Monk's Tier 3 ability.
 
 During the **opening dash phase** before the first turn of a fight (and only in that dash phase), you may act in the same initiative order as dashing (like the Rogue's **Opportunist**; see [[Dash#The Dash Phase]] and [[Core Abilities]]) to **hold** up to **1 + your Will** of your starting ready stamina on enemies.
 - Setting these holds isn't an action (doesn't add to your escalation), follows the normal [[Holds]] rules, and returns to your ready stamina at the end of your next turn (or becomes returning stamina if a hold ends earlier).
 - Using Ready Poise satisfies a dash-phase priority commitment (as long as you hold at least 1 stamina) and may be combined with dashes, weapon draws, or other dash-phase actions in the same uninterrupted activation.
 
 > [!note] Intent
-> Lets a Monk establish a [[Core Abilities#Poised Guard|Poised Guard]] hold before the first turn starts by reusing [[Dash#The Dash Phase|The Dash Phase]]'s opening initiative order rather than introducing a separate pre-fight window.
+> Lets a Monk establish a [[Core Abilities#Poised Guard|Poised Guard]] hold before the first turn starts by reusing [[Dash#The Dash Phase|The Dash Phase]]'s opening initiative order rather than introducing a separate pre-fight window; shifted to Monk's Tier 3 unlock to make room for [[#Martial Artist]] at Tier 2.
 >
 > **Open:** Which mental attribute it should key off ([[Will]] for disciplined guard vs. [[Intelligence]] for reading opponents) while Monk's broader mental-stat identity remains undecided.
 
@@ -564,14 +630,14 @@ Each **dash** you take moves you **+1 additional square** (2 squares, +1 per odd
 
 ## Release the Breath
 
-*Status: Mechanism open (idea and mechanism: held stamina on a downed enemy returns to ready immediately); Exploratory (placement as Monk's Tier 3 unlock — adopted "for now")*
+*Status: Mechanism open (idea and mechanism: held stamina on a downed enemy returns to ready immediately); Exploratory (placement as Monk's Tier 4 unlock — shifted up from Tier 3)*
 
-**Where:** the Monk's Tier 3 ability.
+**Where:** the Monk's Tier 4 ability.
 
 When an enemy you hold goes down (is incapacitated or dead), any stamina you still held on it returns to your **ready stamina** immediately instead of becoming returning stamina (see [[Holds]]).
 
 > [!note] Intent
-> Tier-unlock mini-ability giving hold-heavy Monks smoother stamina flow when a held opponent goes down, adopted provisionally as Monk's Tier 3 unlock.
+> Tier-unlock mini-ability giving hold-heavy Monks smoother stamina flow when a held opponent goes down; shifted to Monk's Tier 4 unlock to make room for [[#Martial Artist]] at Tier 2 and [[#Ready Poise]] at Tier 3.
 
 ## Trained Guard
 
@@ -586,7 +652,7 @@ Your Monk core ability (**Poised Guard**; see [[Core Abilities]]) can buy up to 
 >
 > Not meant to be an automatic pick: it's a generic defensive option, which the designer sees as one of the riskier kinds of automatic pick to add by accident. Attacks that need more than 3 perfect blocks are expected to be common for Monks facing large commitments, even at lower levels.
 >
-> **Open:** Until [[Will]] gains base combat benefits and odd [[Intelligence]] receives its replacement bonus, `Intelligence 3` is currently a stronger unlock path than `Will 3` (since `Intelligence 2` refunds AP at levels 10 and 40, while [[#Ready Poise]] already hits 3 opening held stamina at `Will 2`).
+> **Open:** Revisit how `Intelligence 3` and `Will 3` compare as unlock paths now that both [[Will]] (Mental Defense and hold resilience) and odd [[Intelligence]] (non-core Keystone exemptions, alongside even Intelligence's `0/30/60/90` AP schedule) have live mechanics.
 
 ## Fluid Reserve
 
@@ -606,29 +672,29 @@ During any **dash phase** (in normal dash-phase initiative order, satisfying das
 
 ## Disrupting Strike
 
-*Status: Exploratory (name, idea, mechanism, and placement at Monk Tier 3 for now, candidate for Tier 4+ once deeper tiers exist)*
+*Status: Exploratory (name, idea, mechanism, and placement at Monk Tier 4)*
 
-**Where:** Monk Tier 3.
+**Where:** Monk Tier 4.
 
 Whenever a **melee attack** you make deals at least **1 HP damage** (after blocks and armor) to an enemy, increase that enemy's **escalation** by **+1** (see [[Actions and Escalation]]).
 - As usual, the target's escalation resets when its turn ends (so an opportunity attack during its turn taxes the rest of that turn, while an attack on your turn or during a dash phase taxes its upcoming turn).
 - There is no per-turn or per-target limit: wounding an enemy with separate attacks increases its escalation each time, and wounding several enemies (such as with [[#Many Hands]]) affects each one.
 
 > [!note] Intent
-> Clean, zero-tracking disruption payoff for armed and unarmed Monks alike that punishes foes who let melee damage through blocks and armor—taxing their counter-offense through the existing escalation counter without restricting their blocks or adding custom debuffs. Restricted to melee attacks to avoid handing ranged builds a kiting tax. Placed at Monk Tier 3 while trees only extend to Tier 3; likely candidate to move to Tier 4+ once deeper tiers exist.
+> Clean, zero-tracking Tier 4 disruption payoff for armed and unarmed Monks alike that punishes foes who let melee damage through blocks and armor—taxing their counter-offense through the existing escalation counter without restricting their blocks or adding custom debuffs. Restricted to melee attacks to avoid handing ranged builds a kiting tax.
 
 ## Brawler
 
-*Status: Exploratory (overall shape and placement — may instead merge into the Barbarian core or move to a tier unlock); TODO (grappling tie-in)*
+*Status: Exploratory (overall shape and placement as Barbarian's Tier 2 unlock); TODO (grappling tie-in)*
 
-**Where:** Barbarian Tier 1.
+**Where:** the Barbarian's Tier 2 ability.
 
 While **both of your hands are free**, your unarmed strikes (see [[Weapons#Unarmed Strikes|Unarmed Strikes]]) deal **1d6 + 1 + STR** damage per step (instead of 1 + STR), and you count as wielding a melee weapon for [[Defenses#Melee Defense|Melee Defense]] (+1 for wielding a melee weapon, plus +1 per even Finesse value). Your unarmed opportunity attacks don't need held stamina: you pay for them like a weapon's, choosing how to split the cost between held stamina and your ready stamina up to your base cap (see [[Opportunity Attacks#Making Opportunity Attacks|Making Opportunity Attacks]]).
 
 > [!note] Intent
-> Unlocks bare-handed fighting as an optional Barbarian playstyle whose full value is expected to arrive alongside grappling and free-hand rules. Unarmed strikes and unarmed abilities are still exploratory placeholders overall (not settled benchmarks to constrain weapon design around; see [[Not in This Version]]).
+> Moved into Barbarian's Tier 2 unlock slot so bare-handed fighting starts as a clean flavor-and-utility perk for every advancing Barbarian without charging a standalone Tier 1 AP, while full bare-handed builds are meant to grow through grappling and higher-tier abilities. Unarmed strikes and unarmed abilities remain exploratory placeholders overall (not settled benchmarks constraining weapon design; see [[Not in This Version]]).
 >
-> **Open / TODO:** Whether unarmed support stays a standalone Tier 1 feature, merges into the Barbarian core, or moves to a tier unlock in some form; how it ties into grappling once grappling rules are written—either through a direct bonus here or through grappling's own free-hand rules (see [[Conditions and Control Effects]]); and its low 1-stamina payoff with [[Core Abilities#Press the Wound|Press the Wound]] (since unarmed strikes have base cost 1).
+> **Open / TODO:** How it ties into grappling once grappling rules are written—either through a direct bonus here or through grappling's own free-hand rules (see [[Conditions and Control Effects]]); and its low 1-stamina payoff with [[Core Abilities#Press the Wound|Press the Wound]] (since unarmed strikes have base cost 1).
 
 ## Shove
 
@@ -647,19 +713,19 @@ Once per attack, when your melee attack deals HP damage to a creature whose **St
 
 *Status: Locked (tier-unlock slot rather than a full feature; "up to your Strength" remainder rule); Mechanism open (paying OA avoidance in HP); Numbers placeholder (Strength stamina per HP)*
 
-**Where:** the Barbarian's Tier 2 ability.
+**Where:** the Barbarian's Tier 3 ability.
 
 When you pay to avoid opportunity attacks, you may pay some or all of it in HP. Each HP pays for **up to** your Strength in stamina.
 - That includes the extra stamina a hold adds.
-- It's losing HP, so it ends your holds (turning their held stamina into returning stamina) and lowers your maximum stamina (see [[Holds]] and [[Stamina]]). Blocks and armor don't apply to it.
-- It can't take you below 1 HP.
+- It's losing HP from a non-attack source, so it ends your holds (turning their held stamina into returning stamina) and lowers your maximum stamina (see [[Holds]] and [[Stamina]]). Blocks and armor don't apply to it.
+- It can't reduce your HP to a value that would **[[Conditions and Control Effects#Incapacitated|incapacitate]]** you (normally `0` HP or below, or your lowered incapacitation threshold / `0` maximum stamina with [[#Last Stand]] or [[#Unbroken]]). Spending HP below `0` HP still gives you the [[Conditions and Control Effects#Dying|dying]] condition as normal.
 - With Strength 0 it does nothing.
 
 > [!example] Example: Tear Free
 > Your Strength is 2, and an orc holds you with 3. Stepping out of its reach costs 1 + 3 = 4. You can pay 2 HP, or 1 HP and 2 stamina, or 4 stamina. If you owed only 1 stamina instead, 1 HP still covers it.
 
 > [!note] Intent
-> Deliberately placed in a tier-unlock slot rather than sold as a standalone feature because spending HP (a between-fights resource) for in-fight stamina efficiency is treated warily; fits the tier-unlock role of carrying thematic, niche mechanics players wouldn't necessarily buy on their own.
+> Deliberately placed in a tier-unlock slot rather than sold as a standalone feature because spending HP (a between-fights resource) for in-fight stamina efficiency is treated warily; fits the tier-unlock role of carrying thematic, niche mechanics players wouldn't necessarily buy on their own. Shifted to Barbarian's Tier 3 unlock to make room for [[#Brawler]] at Tier 2.
 
 ## Closing Charge
 
@@ -673,18 +739,31 @@ On your turn, your first **dash** that ends within your melee reach of an enemy 
 > [!note] Intent
 > Clean, single-sentence Tier 2 gap-closing payoff for Barbarians that eases the escalation tax of chasing down kiters on your turn without lowering armor dash costs or tracking off-turn dash state.
 
+## Unbroken
+
+*Status: Exploratory (name, idea, stacking Will-based incapacitation threshold, and placement as Barbarian's Tier 4 unlock)*
+
+**Where:** the Barbarian's Tier 4 ability.
+
+Lower the HP threshold at which you become **[[Conditions and Control Effects#Incapacitated|incapacitated]]** by your **[[Will]]** (normally `0` HP; for example, with Will `3` you may remain active down to `−2` HP and become incapacitated at `−3` HP).
+- Works identically to Fighter's [[#Last Stand]] (optional to remain active, voluntary collapse at any time, unfloored maximum stamina dropping to `0` still incapacitates you, and normal [[Dying and Death]] rolls/stabilization continue while active below `0` HP).
+- **Stacks** with Fighter's [[#Last Stand]] (each lowers your incapacitation threshold by your Will; owning one does not refund the other's Tier 4 unlock). With Will `0`, this lowers the threshold by `0`.
+
+> [!note] Intent
+> Barbarian Tier 4 unlock counterpart to Fighter's [[#Last Stand]], shifting [[#Cornered]] up to Barbarian's Tier 5 unlock and rewarding Barbarian's primary mental-stat lean toward [[Will]] (while also opening negative-HP [[#Tear Free]] plays for unbroken Barbarians).
+
 ## Cornered
 
-*Status: Locked (requires a paid step and still adds to escalation); Mechanism open (idea: free extra step against a holder; placement as Barbarian's Tier 3 unlock)*
+*Status: Locked (requires a paid step and still adds to escalation); Mechanism open (idea: free extra step against a holder; placement as Barbarian's Tier 5 unlock)*
 
-**Where:** the Barbarian's Tier 3 ability.
+**Where:** the Barbarian's Tier 5 ability.
 
 Once per turn, when you attack a creature that holds you, add one more step to the end of the attack for free. It rolls and adds like any other step, but costs no stamina.
 - You must pay for at least one other step of that attack.
 - It's still an action, so it adds to your escalation for whatever you do after the attack.
 
 > [!note] Intent
-> Thematic anti-pinning perk moved from a standalone Tier 2 feature into Barbarian's Tier 3 unlock slot because it is narrow and situational—an example of giving fitting, niche mechanics a home in tier-unlock slots.
+> Thematic anti-pinning perk placed in a tier-unlock slot because it is narrow and situational—an example of giving fitting, niche mechanics a home in tier-unlock slots. Shifted to Barbarian's Tier 5 unlock to make room for [[#Brawler]] at Tier 2, [[#Tear Free]] at Tier 3, and [[#Unbroken]] at Tier 4.
 
 ## Drive Through
 
@@ -699,13 +778,205 @@ When you move a creature with [[#Shove]], if the square it left is next to you, 
 
 ## Relentless Fury
 
-*Status: Mechanism open (idea and mechanism: upgrade Press the Wound to refund the attack's most expensive step); Exploratory (placement at Barbarian Tier 3)*
+*Status: Mechanism open (idea and mechanism: upgrade Press the Wound to refund the attack's most expensive step); Exploratory (placement at Barbarian Tier 4)*
 
-**Where:** Barbarian Tier 3.
+**Where:** Barbarian Tier 4.
 
 Your Barbarian core ability (**Press the Wound**; see [[Core Abilities]]) recovers stamina equal to the stamina cost of the **most expensive step** of that attack (including escalation) instead of the weapon's base cost.
 
 > [!note] Intent
-> Scales [[Core Abilities#Press the Wound|Press the Wound]] for higher commitment and later levels without overpowering Tier 0 or erasing the core's heavy-weapon lean at level 1.
+> Scales [[Core Abilities#Press the Wound|Press the Wound]] for higher commitment and later levels without overpowering Tier 0 or erasing the core's heavy-weapon lean at level 1; moved to Tier 4 now that deeper tiers exist.
 >
 > **Open:** In duel testing it gained more with a medium weapon (longsword) than a heavy one (greatsword), because multi-step escalation makes the final step large either way—worth checking whether it still leans toward heavy weapons as intended.
+
+## Evocation Specialist
+
+*Status: Exploratory (name, idea, mechanism, and Tier 1 vs. Tier 2 Keystone placement)*
+
+**Where:** Wizard Tier 1 (**[[Class Trees|Keystone]]**). **Prerequisite:** any Tier 1 Evocation category ([[#Basic Blasts]] or [[#Close AoE]]).
+
+Whenever you cast an area-of-effect **Evocation** spell (such as [[Spells#Burning Hands|Burning Hands]] or [[Spells#Fireball|Fireball]]), choose any number of creatures in the area: each chosen creature adds **your [[Intelligence]]** to its **[[Ranged Defense]]** against that spell **and ignores its critical dice**.
+
+> [!note] Intent
+> First school-specialization Keystone acting as a subclass foundation without binary auto-exemption: fresh frontline allies block an Evoker's AoE cheaply and cleanly (`+INT` Ranged Defense, zero natural-max crit spikes), while drained `0`-stamina or downed allies remain genuinely at risk—preserving tactical friendly-fire tension while rewarding [[Intelligence]] investment and serving as a future prerequisite for deeper Evocation specialist abilities.
+>
+> **Open:** Whether school specialization Keystones settle at Tier 1 or Tier 2 once playtesting tests early progression alongside odd [[Intelligence]]'s non-core Keystone exemption.
+
+## Conjuration Specialist
+
+*Status: Exploratory (name, idea, mechanism, and Tier 1 vs. Tier 2 Keystone placement); Numbers placeholder (2 + Intelligence cap)*
+
+**Where:** Wizard Tier 1 (**[[Class Trees|Keystone]]**). **Prerequisite:** any Tier 1 Conjuration category ([[#Phase Steps]] or [[#Conjured Terrain]]).
+
+Once between each of your turns—including in the **opening dash phase** before the first turn of a fight—during a **dash phase** (in normal dash-phase initiative order, combinable with dashes, weapon draws, or other dash-phase actions in the same uninterrupted activation; see [[Dash#The Dash Phase|The Dash Phase]]), you may cast a **Conjuration** spell, spending at most **2 + your [[Intelligence]]** stamina in total on its spell actions (including escalation and any armor surcharge, **excluding Sustain held stamina**). Every action you take counts toward your escalation as usual until your next turn ends.
+
+> [!note] Intent
+> Subclass-foundation Keystone paralleling Rogue's [[Core Abilities#Opportunist|Opportunist]] (`2 + INT` cap, once between turns, carrying escalation) for Conjuration spells—letting a Conjurer blink with [[Spells#Flicker|Flicker]] or drop a sudden [[Spells#Stone Pillar|Stone Pillar]] in a dash phase, and creating a strong future hook for multi-turn split-action casting.
+>
+> **Open:** Watch interaction with Sustain holds when Conjuration drops sustained terrain in dash phases (and whether Tier 1 or Tier 2 is the right slot).
+
+## Abjuration Specialist
+
+*Status: Exploratory (odd-Intelligence escalation waiver); Numbers placeholder (odd Intelligence actions per escalation cycle)*
+
+**Where:** Wizard Tier 1 (**[[Class Trees|Keystone]]**). **Prerequisite:** any Tier 1 Abjuration category ([[#Reactive Wards]] or [[#Sustained Wards]]).
+
+Since your last turn ended (or since the fight began, before your first turn), the first **odd [[Intelligence]]** (`0` at `INT 0`, `1` at `INT 1–2`, `2` at `INT 3–4`, `3` at `INT 5–6`) **Abjuration spell actions** you take do **not** increase your [[Actions and Escalation|escalation]].
+- This count resets when your turn ends, alongside your escalation.
+- Each waived Abjuration spell action still pays your current escalation and any [[Armor]] casting surcharge as usual—it simply leaves your escalation unchanged afterward (on a multi-action Abjuration spell, each waived action leaves escalation unchanged for the next action too).
+- Works both on your turn and on reactive off-turn Abjuration spells (such as [[Spells#Arcane Shield|Arcane Shield]]).
+
+> [!note] Intent
+> Gives Abjurers a clean, zero-extra-prompt tempo advantage across both reactive and sustained wards: casting [[Spells#Arcane Shield|Arcane Shield]] or [[Spells#Projected Shield|Projected Shield]] off-turn no longer taxes your upcoming turn as heavily (waiving both actions of `Projected Shield` at `INT 3+`), and re-casting [[Spells#Mage Ward|Mage Ward]] mid-fight after holds break doesn't inflate your turn's escalation—scaling naturally with odd [[Intelligence]] (`1 / 2 / 3` waived actions per escalation cycle) without adding post-roll calculations or turning Sustain into a free defense pool.
+>
+> **Open:** Watch whether `1 / 2 / 3` non-escalating Abjuration actions per escalation cycle feels strong enough on its own at `INT 1–2` or too generous once higher-tier multi-action Abjuration spells arrive, and whether Tier 1 or Tier 2 is the right slot.
+
+## Enchantment Specialist
+
+*Status: Exploratory (placeholder Keystone mechanism — Phantasmal Echo; more tentative than the other school Keystones); Numbers placeholder (+2 stamina, Intelligence range)*
+
+**Where:** Wizard Tier 1 (**[[Class Trees|Keystone]]**). **Prerequisite:** any Tier 1 Enchantment category ([[#Words of Command]] or [[#Phantasms]]).
+
+When you cast a **single-target Enchantment spell** (whether a compulsion/phantasm against an enemy, or a future illusory glamour/decoy on yourself or an ally), if your **[[Intelligence]] is 1 or higher**, you may spend **+2 stamina** (not an action; once per cast) to project a mirrored echo onto a **second valid target** that is both within the spell's range of you (with line of sight) and within **your [[Intelligence]] in squares of the first target**.
+- Roll once; each target blocks and resolves separately.
+- If the spell is sustained (such as [[Spells#Bind Person|Bind Person]]), sustaining it on both targets creates **two sustained spell instances** (each holding its own Sustain and counting toward multi-sustain escalation; see [[Magic#Stamina Costs and Sustain|Magic]]).
+
+> [!note] Intent
+> Gives Enchantment—framed around compulsions, mental disruption, and illusions/glamours—a clean, thematic twin-echo Keystone that fits both mind-control spells and future illusion spells without changing core action economy.
+>
+> **Open:** This Keystone is a more tentative placeholder than the other three school specializations while Enchantment's balance between compulsions/mind-control and illusions/glamours settles; the whole mechanism may be reshaped or replaced once more Enchantment and illusion spells are added.
+
+## Basic Blasts
+
+*Status: Exploratory (Wizard Evocation Tier 1 category)*
+
+**Where:** Wizard Tier 1. **School:** Evocation.
+
+Unlocks [[Spells#Fire Bolt|Fire Bolt]] (`1 SP` combat sidegrades are temporarily shelved in [[Not in This Version#Shelved 0.14.0 Spells|Not in This Version]]). Owning any Tier 1 Evocation category lets you buy Evocation-gated utility spells for **1 SP** each ([[Spells#Utility Spells|Utility Spells]]).
+
+## Close AoE
+
+*Status: Exploratory (Wizard Evocation Tier 1 category)*
+
+**Where:** Wizard Tier 1. **School:** Evocation.
+
+Unlocks [[Spells#Burning Hands|Burning Hands]] (`1 SP` combat sidegrades are temporarily shelved in [[Not in This Version#Shelved 0.14.0 Spells|Not in This Version]]).
+
+## Phase Steps
+
+*Status: Exploratory (Wizard Conjuration Tier 1 category)*
+
+**Where:** Wizard Tier 1. **School:** Conjuration.
+
+Unlocks [[Spells#Flicker|Flicker]]. Owning any Tier 1 Conjuration category lets you buy Conjuration-gated utility spells for **1 SP** each ([[Spells#Utility Spells|Utility Spells]]).
+
+## Conjured Terrain
+
+*Status: Exploratory (Wizard Conjuration Tier 1 category)*
+
+**Where:** Wizard Tier 1. **School:** Conjuration.
+
+Unlocks [[Spells#Stone Pillar|Stone Pillar]].
+
+## Reactive Wards
+
+*Status: Exploratory (Wizard Abjuration Tier 1 category)*
+
+**Where:** Wizard Tier 1. **School:** Abjuration.
+
+Unlocks [[Spells#Arcane Shield|Arcane Shield]]. Owning any Tier 1 Abjuration category lets you buy Abjuration-gated utility spells for **1 SP** each ([[Spells#Utility Spells|Utility Spells]]).
+
+## Sustained Wards
+
+*Status: Exploratory (Wizard Abjuration Tier 1 category)*
+
+**Where:** Wizard Tier 1. **School:** Abjuration.
+
+Unlocks [[Spells#Mage Ward|Mage Ward]].
+
+## Words of Command
+
+*Status: Exploratory (Wizard Enchantment Tier 1 category)*
+
+**Where:** Wizard Tier 1. **School:** Enchantment.
+
+Unlocks [[Spells#Compel Step|Compel Step]]. Owning any Tier 1 Enchantment category lets you buy Enchantment-gated utility spells for **1 SP** each ([[Spells#Utility Spells|Utility Spells]]).
+
+## Phantasms
+
+*Status: Exploratory (Wizard Enchantment Tier 1 category)*
+
+**Where:** Wizard Tier 1. **School:** Enchantment.
+
+Unlocks [[Spells#Rebuke|Rebuke]].
+
+## Area Blasts
+
+*Status: Exploratory (Wizard Evocation Tier 2 category)*
+
+**Where:** Wizard Tier 2. **School:** Evocation. **Prerequisite:** any Tier 1 Evocation category ([[#Basic Blasts]] or [[#Close AoE]]).
+
+Unlocks [[Spells#Fireball|Fireball]] (`1 SP` combat sidegrades are temporarily shelved in [[Not in This Version#Shelved 0.14.0 Spells|Not in This Version]]).
+
+## Dimensional Step
+
+*Status: Exploratory (Wizard Conjuration Tier 2 category)*
+
+**Where:** Wizard Tier 2. **School:** Conjuration. **Prerequisite:** any Tier 1 Conjuration category ([[#Phase Steps]] or [[#Conjured Terrain]]).
+
+Unlocks [[Spells#Misty Step|Misty Step]].
+
+## Aegis
+
+*Status: Exploratory (Wizard Abjuration Tier 2 category)*
+
+**Where:** Wizard Tier 2. **School:** Abjuration. **Prerequisite:** any Tier 1 Abjuration category ([[#Reactive Wards]] or [[#Sustained Wards]]).
+
+Unlocks [[Spells#Projected Shield|Projected Shield]].
+
+## Bindings
+
+*Status: Exploratory (Wizard Enchantment Tier 2 category)*
+
+**Where:** Wizard Tier 2. **School:** Enchantment. **Prerequisite:** any Tier 1 Enchantment category ([[#Words of Command]] or [[#Phantasms]]).
+
+Unlocks [[Spells#Bind Person|Bind Person]].
+
+## Iron Mind
+
+*Status: Exploratory (name, idea, classless placement, and stacking mental armor); Numbers placeholder (+1 mental armor; Will 3)*
+
+**Where:** Classless (1 AP; requires no class tree; see [[Class Trees]]). **Prerequisite:** [[Will]] 3.
+
+Through sheer resolve and fortitude, you gain **+1 armor against mental attacks and effects** (see [[Defenses#Mental Defense|Mental Defense]] and [[Armor]]).
+- After you declare blocks against an attack or effect that uses your Mental Defense, reduce the remaining unblocked total (including any grazing leaks) by your mental armor (minimum 0).
+- Stacks with [[#Clear Mind]] and [[#Guarded Mind]] (up to 3 total mental armor if you meet multiple mental-stat prerequisites and buy each ability). Applies only to Mental Defense (not Melee or Ranged Defense).
+
+> [!note] Intent
+> Part of a three-ability classless mental-armor trio ([[#Iron Mind]], [[#Clear Mind]], [[#Guarded Mind]]) showing that parallel, flavor-distinct abilities with overlapping mechanical payoffs are allowed across different attribute investments (and letting heavy multi-mental-stat builds reach up to `3` mental armor at steep Expertise and AP cost: `12 EP + 2 AP` for `2`, `18 EP + 3 AP` for `3`).
+>
+> **Open:** Watch both encounter frequency and `2–3` stacked mental armor in playtesting—cut stacking or adjust if mental attacks become too easy to shut down at higher levels.
+
+## Clear Mind
+
+*Status: Exploratory (name, idea, classless placement, and stacking mental armor); Numbers placeholder (+1 mental armor; Intelligence 3)*
+
+**Where:** Classless (1 AP; requires no class tree; see [[Class Trees]]). **Prerequisite:** [[Intelligence]] 3.
+
+Through analytical detachment—recognizing magical compulsion or psychic distortion as foreign noise and reasoning past it—you gain **+1 armor against mental attacks and effects** (see [[Defenses#Mental Defense|Mental Defense]] and [[Armor]]).
+- Works identically to [[#Iron Mind]] and stacks with [[#Iron Mind]] and [[#Guarded Mind]] (up to 3 total mental armor).
+
+> [!note] Intent
+> The [[Intelligence]] counterpart to [[#Iron Mind]] and [[#Guarded Mind]], letting analytical high-Intelligence builds defend their minds through detachment without dipping [[Will]].
+
+## Guarded Mind
+
+*Status: Exploratory (name, idea, classless placement, and stacking mental armor); Numbers placeholder (+1 mental armor; Cunning 3)*
+
+**Where:** Classless (1 AP; requires no class tree; see [[Class Trees]]). **Prerequisite:** [[Cunning]] 3.
+
+Through instinctive distrust and mental footwork—never letting manipulation or feints find a clean grip—you gain **+1 armor against mental attacks and effects** (see [[Defenses#Mental Defense|Mental Defense]] and [[Armor]]).
+- Works identically to [[#Iron Mind]] and stacks with [[#Iron Mind]] and [[#Clear Mind]] (up to 3 total mental armor).
+
+> [!note] Intent
+> The [[Cunning]] counterpart to [[#Iron Mind]] and [[#Clear Mind]], letting sharp-minded, streetwise builds deflect mental pressure through skepticism without dipping [[Will]].

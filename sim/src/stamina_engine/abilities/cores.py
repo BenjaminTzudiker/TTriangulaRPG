@@ -202,6 +202,7 @@ def _poised_guard_usable(
             return False
         if c.prone:
             unit += b.rules.movement.prone_stamina_extra()
+        unit += c.bind_action_extra
         attacker_id = str(facts.get("attacker", ""))
         from stamina_engine.abilities.candidates_tree import effective_hold_on
 
@@ -223,6 +224,7 @@ def _poised_guard_apply(
         assert unit is not None
         if c.prone:
             unit += b.rules.movement.prone_stamina_extra()
+        unit += c.bind_action_extra
         from stamina_engine.abilities.candidates_tree import spend_effective_hold
 
         spend_effective_hold(b, c, str(facts["attacker"]), n * unit)

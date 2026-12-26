@@ -20,7 +20,7 @@ Moving into reach doesn't provoke; only leaving a threatened square does. Being 
 
 **What threatens:** a creature threatens every square within the reach of its melee weapons. Anyone with at least one **free hand** also threatens the 8 adjacent squares (reach 1) with [[Weapons#Unarmed Strikes|Unarmed Strikes]], though an unarmed opportunity attack can only be paid with stamina held on the creature that provoked it. A creature whose hands are both occupied by non-melee items (such as a two-handed bow) has no melee reach and doesn't threaten squares.
 
-**Shooting in melee:** declaring the target of a ranged attack while within an enemy's reach provokes from **every** enemy threatening you at that moment, whether or not it's the target. The opportunity attacks happen right away, before you pay for the shot, and you can then cancel it (see [[Ranged Attacks#Procedure|Procedure]]). An enemy that comes within your reach later in the shot, such as a target that closes in on you, doesn't get one.
+**Shooting or casting in melee:** declaring a ranged attack (a bow shot, thrown weapon, or ranged spell) or a two-handed spell while within an enemy's reach provokes from **every** enemy threatening you at that moment, whether or not it's the target. The opportunity attacks happen right away, before you pay, and you can then cancel (see [[Ranged Attacks#Procedure|Procedure]] and [[Magic]]). An enemy that comes within your reach later, such as a target that closes in on you, doesn't get one.
 
 ## Avoiding Opportunity Attacks
 

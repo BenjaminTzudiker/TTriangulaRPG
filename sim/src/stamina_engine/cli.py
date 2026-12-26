@@ -36,7 +36,7 @@ from stamina_engine.provenance import collect
 from stamina_engine.rules.plugins import PluginInfo, load_plugin
 from stamina_engine.rules.ruleset import BASELINE, RuleSet, load_ruleset, preset
 
-SUITES = ("parity", "positioning", "ranged", "phase", "cores", "objectives")
+SUITES = ("parity", "positioning", "ranged", "phase", "cores", "objectives", "magic")
 
 
 class UsageError(Exception):
@@ -189,6 +189,11 @@ def suite(args: argparse.Namespace) -> int:
         from stamina_engine.experiments import objectives_suite
 
         report = objectives_suite.render(objectives_suite.run(trials, workers), stamp, trials)
+    elif args.name == "magic":
+        from stamina_engine.experiments import magic_suite
+
+        m_stamp = collect(preset("v0.14.0")).text()
+        report = magic_suite.render(magic_suite.run(trials, workers), m_stamp, trials)
     else:
         from stamina_engine.experiments import cores_suite
 
@@ -375,7 +380,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--ruleset",
         default=BASELINE,
-        help="A preset name (v0.9 through v0.13.5, review-candidate, review-sim, exp-0.11.*) "
+        help="A preset name (v0.9 through v0.14.0, review-candidate, review-sim, exp-0.11.*) "
         "or a .toml file.",
     )
     p.add_argument(

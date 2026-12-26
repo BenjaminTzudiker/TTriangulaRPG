@@ -165,7 +165,7 @@ DRIVE_THROUGH = register(
 
 
 def _shield_wall_cost(b: Battle, c: CombatantState, n: int) -> int:
-    extra = b.rules.movement.prone_stamina_extra() if c.prone else 0
+    extra = (b.rules.movement.prone_stamina_extra() if c.prone else 0) + c.bind_action_extra
     return b.pricing.shield_wall_blocks(n, extra=extra).total
 
 

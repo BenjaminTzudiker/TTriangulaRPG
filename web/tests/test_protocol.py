@@ -1212,6 +1212,25 @@ def test_v0_14_0_magic_protocol_roundtrips_hints_mental_blocks_and_events() -> N
         {"spell": "projected_shield", "target": "F", "attacker": "E", "damage": 15},
     )
     assert decision_hints(ps_req, rules_14)["spell_name"] == "Projected Shield"
+    rest_view = CombatantView(
+        id="A",
+        team="A",
+        profile=abj_prof,
+        gear=abj_prof.main,
+        hp=abj_prof.hp_max,
+        max_stamina=abj_prof.stamina_max,
+        stamina=abj_prof.start_stamina,
+        stamina_exact=True,
+        status="active",
+        trackers=FRESH,
+        pos=(1, 2),
+        bind_score=6,
+        bind_caster="F",
+    )
+    rest_card = combatant_card(rest_view, rules=rules_14)
+    bind_lines = rest_card["explanations"]["bind"]["lines"]
+    assert any("halve Free Movement" in ln for ln in bind_lines)
+    assert any("Mental blocks unaffected" in ln for ln in bind_lines)
     abj_c1 = combatant_card(abj_view, rules=rules_14, abj_free_esc_used=1)
     abj_entry1 = next(a for a in abj_c1["ability_cards"] if a["id"] == "abjuration_specialist")
     assert abj_entry1["status_note"] == "1/2 free esc" and abj_entry1["spent"] is False

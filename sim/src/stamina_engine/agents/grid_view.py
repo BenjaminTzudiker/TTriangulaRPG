@@ -144,7 +144,7 @@ class Board:
 
     def oa_options(self, enemy: CombatantView, square: Cell) -> list[tuple[WeaponProfile, int]]:
         """The enemy's weapons that reach square and the most steps each could take."""
-        if enemy.pos is None or enemy.status != "active":
+        if enemy.pos is None or enemy.status != "active" or enemy.is_paralyzed:
             return []
         out = []
         fin = enemy.gear.attributes.FIN
@@ -153,7 +153,10 @@ class Board:
             if self.rules.opportunity.holds_on()
             else 0
         )
-        prone_extra = self.rules.movement.prone_stamina_extra() if enemy.prone else 0
+        prone_extra = (
+            (self.rules.movement.prone_stamina_extra() if enemy.prone else 0)
+            + enemy.bind_action_extra
+        )
         for w in melee_weapons(enemy.gear):
             if square not in reach_cells(self.field, enemy.pos, w.reach, self.rules.grid):
                 continue
@@ -237,7 +240,7 @@ class Board:
     def _can_oa_on(self, enemy: CombatantView, square: Cell) -> bool:
         """True if `enemy` can afford at least 1 step of an OA on `square` (respecting holds,
         public vs hidden stamina, and Packet 0.12.4's held-only unarmed OA rule)."""
-        if enemy.pos is None or enemy.status != "active":
+        if enemy.pos is None or enemy.status != "active" or enemy.is_paralyzed:
             return False
         fin = enemy.gear.attributes.FIN
         tokens = (
@@ -245,7 +248,10 @@ class Board:
             if self.rules.opportunity.holds_on()
             else 0
         )
-        prone_extra = self.rules.movement.prone_stamina_extra() if enemy.prone else 0
+        prone_extra = (
+            (self.rules.movement.prone_stamina_extra() if enemy.prone else 0)
+            + enemy.bind_action_extra
+        )
         unarmed_held_only = self.rules.defenses.unarmed_oa_needs_hold()
         public = self.rules.information.stamina_visibility() == "public"
         stam = enemy.stamina if public else None

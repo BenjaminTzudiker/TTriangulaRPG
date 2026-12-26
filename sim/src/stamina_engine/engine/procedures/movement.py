@@ -52,13 +52,12 @@ cites = (
 
 def _price_args(c: CombatantState, on_turn: bool) -> dict[str, int]:
     gear = c.gear
-    restrained = c.is_restrained
     return {
-        "free_left": c.free_move_left if (on_turn and not c.is_slowed) else 0,
+        "free_left": c.free_move_left if (on_turn and not c.is_restrained) else 0,
         "banked": c.banked if on_turn else 0,
         "movement": gear.movement,
-        "extra_squares": 1 if restrained else gear.extra_squares_per_purchase,
-        "off_turn_squares": 1 if restrained else gear.squares_per_purchase,
+        "extra_squares": gear.extra_squares_per_purchase,
+        "off_turn_squares": gear.squares_per_purchase,
         "dash_extra": gear.armor_action_extra + gear.armor_dash_extra + c.bind_action_extra,
     }
 

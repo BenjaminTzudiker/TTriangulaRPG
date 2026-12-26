@@ -27,6 +27,9 @@ next: "[[Open Questions]]"
 | Dash | Movement you buy: on your turn, in a dash phase, or when targeted by a ranged attack. It's an action. | [[Dash]] |
 | Dash phase | The moment before each turn starts, when anyone may take dash-phase actions (dashing, drawing a weapon, or dash-phase abilities). | [[Dash]] |
 | Cover | Half +1, three-quarters +2, to the defense used against a ranged attack. | [[Cover]] |
+| Slowed | Condition: halve your Free Movement (round half up). | [[Conditions and Control Effects]] |
+| Restrained | Condition: no Free Movement; every action, Melee or Ranged block (Mental blocks unaffected), and opportunity attack step (counting toward OA cap) costs +1 stamina; does not ban OAs or end holds. | [[Conditions and Control Effects]] |
+| Paralyzed | Condition: cannot move, act, make OAs, set holds (active holds and sustained spells end into returning stamina), block Melee or Ranged attacks, or recover stamina at turn end (Mental Defense blocks still work). | [[Conditions and Control Effects]] |
 | Incapacitated | Condition normally entered at 0 HP or below (or when maximum stamina reaches 0): can't move, act, block, spend or recover stamina, hold, or make opportunity attacks; active holds end; doesn't threaten or block squares. | [[Conditions and Control Effects]] |
 | Dying | Condition entered below 0 HP (normally includes Incapacitated unless an ability lowers the threshold): roll 2d12 + STR each turn (lose 1 HP below 10 + (−HP); stabilize at 17 + (−HP)); die at −Max HP. | [[Dying and Death]] |
 | Keystone ability | An ability sharing the escalating AP cost (`1, 2, 3…`): includes every class's Core ability plus any other ability marked Keystone (such as lower-tier specializations). | [[Class Trees]] |

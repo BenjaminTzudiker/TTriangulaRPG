@@ -236,7 +236,7 @@ def set_holds(b: Battle, c: CombatantState) -> None:
         return
     if b.field is None and b.rules.resources.core_abilities_mode() != "in_fight":
         return
-    if not c.active or c.stamina <= 0 or c.is_slowed:
+    if not c.active or c.stamina <= 0 or c.is_paralyzed:
         return
     enemy_targets = [
         o.id

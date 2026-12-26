@@ -189,10 +189,10 @@ Roll **2d6 + 2 + STAT** mental force (odd [[Cunning]] widens critical range). Th
 - If cast fresh on an unbound target and the unblocked total is **`0`**, `Bind` does not apply and the spell takes **no Sustain hold**.
 - Separate casters' `Bind` scores on the same creature **do not stack**: a strictly higher `Bind` replaces a lower `Bind`, ending the replaced caster's `Bind Person` sustain into returning stamina (a lower or equal `Bind` has no effect and takes no Sustain hold).
 
-**Ongoing `Bind` effects:**
-- **`Bind 1–4` (*Slowed*):** cannot use [[Free Movement]]; active holds and sustained spells end into returning stamina, and cannot set holds.
-- **`Bind 5–9` (*Restrained*):** as *Slowed*, plus **cannot make [[Opportunity Attacks]]**, each **[[Dash]] moves at most 1 square**, and **every action costs +1 stamina** (blocks work normally).
-- **`Bind 10–12` (*Paralyzed*):** cannot move, take actions, make Opportunity Attacks, set holds, **block Melee or Ranged attacks**, **or recover stamina at the end of its turn** (returning stamina still returns at Step 1 of end-of-turn, and ready stamina can still be spent on **Mental Defense** blocks against subsequent mental attacks).
+**Ongoing `Bind` effects** *(see [[Conditions and Control Effects]] for full condition definitions)*:
+- **`Bind 1–4` ([[Conditions and Control Effects#Slowed|Slowed]]):** halve [[Free Movement]] (round half up); actions, dashes, blocks, OAs, and holds work normally.
+- **`Bind 5–9` ([[Conditions and Control Effects#Restrained|Restrained]]):** no [[Free Movement]]; every **action**, **Melee or Ranged block** *(including ability-paid physical blocks; Mental blocks are unaffected)*, and **opportunity attack step** *(counting toward your OA cap)* costs **+1 stamina**. Opportunity attacks and holds are not automatically ended.
+- **`Bind 10–12` ([[Conditions and Control Effects#Paralyzed|Paralyzed]]):** cannot move, take actions, make Opportunity Attacks, set holds (active holds and sustained spells end into returning stamina), **block Melee or Ranged attacks**, or **recover stamina at the end of its turn** *(returning stamina still returns at Step 1 of end-of-turn, and ready stamina can still pay for Mental Defense blocks)*.
 
 **Tether, decay, and recasting:**
 - Moving beyond `Range 4 + odd Will` or out of line of sight after `Bind` is applied **does not end the spell** (`Range 4 + odd Will` and line of sight are required only when casting).
@@ -201,7 +201,7 @@ Roll **2d6 + 2 + STAT** mental force (odd [[Cunning]] widens critical range). Th
 - If your `Bind Person` sustain ends mid-round for any reason (holds broken, replaced, or going down), `Bind` from it immediately clears to `0`.
 
 > [!note] Intent
-> First exploratory progressive, stamina-resistible control spell answering [[Conditions and Control Effects]]: instead of a binary 5e *Hold Person* save, paralyzing someone takes a sustained back-and-forth (usually two casts) or overwhelming a drained target. Adding `+odd Will` to range gives Will a thematic tether rider without shrinking baseline `Range 4` at `Will 0`. Reusing the existing `Sustain 3` when recasting avoids punishing double-sustain bookkeeping during the caster's turn.
+> First exploratory progressive, stamina-resistible control spell answering [[Conditions and Control Effects]] using the universal [[Conditions and Control Effects#Slowed|Slowed]] → [[Conditions and Control Effects#Restrained|Restrained]] → [[Conditions and Control Effects#Paralyzed|Paralyzed]] ladder: `Bind 1–4` is a clean movement slow rather than an automatic hold-breaker or turn-ender, `Bind 5–9` taxes physical exertion (`+1` on actions, Melee/Ranged blocks, and OA steps) without making Mental Defense blocks harder to resist, and paralyzing a fresh target still takes a sustained back-and-forth (usually two casts) or overwhelming a drained target. Adding `+odd Will` to range gives Will a thematic tether rider without shrinking baseline `Range 4` at `Will 0`, and reusing `Sustain 3` on recasts avoids double-sustain bookkeeping during the caster's turn.
 >
 > **Open:** Watch whether permanent paralysis lockdowns on `0`-stamina targets feel tense or frustrating, and whether `−3` decay / `Bind 1–4 / 5–9 / 10–12` thresholds need tuning after playtesting.
 

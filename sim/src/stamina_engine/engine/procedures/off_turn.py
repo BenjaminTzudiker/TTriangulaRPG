@@ -347,7 +347,7 @@ def _dash_hold_options(
     Patient Opportunist (Rogue T2, any dash phase, shared 1 + CUN pool).
     Returns (targets, total_limit, ready_poise_rem, patient_opp_rem, allow_reach_hold)."""
     rule = b.rules.opportunity
-    if not rule.holds_on() or not c.active or c.stamina <= 0 or c.is_slowed:
+    if not rule.holds_on() or not c.active or c.stamina <= 0 or c.is_paralyzed:
         return (), 0, 0, 0, False
     rp_rem = 0
     if opening and "ready_poise" in c.profile.abilities:

@@ -296,6 +296,7 @@ def _ability_details(
             else:  # monk
                 unit = rules.resources.poised_guard_block_cost(g.armor, g.shield is not None)
                 prone_extra = rules.movement.prone_stamina_extra() if v.prone else 0
+                bind_extra = v.bind_action_extra
                 if unit is None:
                     lines = [
                         "Requirement: unarmored (0 armor) and carrying no shield — "
@@ -305,7 +306,7 @@ def _ability_details(
                     status_note: str | None = "needs unarmored"
                     spent_flag = True
                 else:
-                    eff_unit = unit + prone_extra
+                    eff_unit = unit + prone_extra + bind_extra
                     cost_parts = ["1 base"]
                     if g.armor > 0:
                         cost_parts.append(f"+{g.armor} {g.armor_name} armor")
@@ -313,6 +314,8 @@ def _ability_details(
                         cost_parts.append("+2 shield")
                     if prone_extra:
                         cost_parts.append(f"+{prone_extra} prone")
+                    if bind_extra:
+                        cost_parts.append(f"+{bind_extra} restrained")
                     max_blks = 3 if "trained_guard" in v.profile.abilities else 2
                     lines = [
                         f"Current cost: {eff_unit} held stamina per perfect block "
@@ -1330,10 +1333,11 @@ def combatant_explanations(
             ),
             "summary": f"Progressive Bind from {v.bind_caster or 'enemy'} (decays −3/round).",
             "lines": [
-                "1–4 Slowed: cannot take free movement or set Holds.",
-                "5–9 Restrained: also +1 stam/action, 1-sq Dash, cannot make OAs.",
-                "10–12 Paralyzed: no moves/actions, auto 0 Melee/Ranged blocks, "
-                "skips Step-3 recovery (still blocks Mental).",
+                "1–4 Slowed: halve Free Movement (round half up); OAs & holds unaffected.",
+                "5–9 Restrained: no Free Movement; +1 stam per action, Melee/Ranged block "
+                "(Mental blocks unaffected), and OA step (counts toward OA cap); holds intact.",
+                "10–12 Paralyzed: no moves/actions/OAs/holds (active holds end), "
+                "auto 0 Melee/Ranged blocks, skips Step-3 recovery (still blocks Mental).",
             ],
         },
     }
@@ -1824,7 +1828,7 @@ def _attack_quotes_hint(
         rules.movement.prone_stamina_extra()
         if (obs.me.prone and rules.movement.allows_prone())
         else 0
-    )
+    ) + obs.me.bind_action_extra
     limit = obs.me.stamina if max_spend is None else min(obs.me.stamina, max_spend)
     quotes: list[dict[str, Any]] = []
     while True:
@@ -1872,7 +1876,7 @@ def _shot_previews_hint(
         rules.movement.prone_stamina_extra()
         if (obs.me.prone and rules.movement.allows_prone())
         else 0
-    )
+    ) + obs.me.bind_action_extra
     limit = obs.me.stamina if max_spend is None else min(obs.me.stamina, max_spend)
     weapon, hand_used = picked
     if (
@@ -2055,7 +2059,7 @@ def _spell_previews_hint(
                         sp.base_per_action,
                         trackers,
                         obs.me.stamina,
-                        armor_shortfall=gear.armor_action_extra,
+                        armor_shortfall=gear.armor_action_extra + obs.me.bind_action_extra,
                         armor_spell_tax=gear.spell_armor_tax,
                         sustain=opt.sustain,
                         waived_escalation=abj_waived,
@@ -2101,7 +2105,7 @@ def _spell_previews_hint(
                         sp.base_per_action,
                         trackers,
                         obs.me.stamina,
-                        armor_shortfall=gear.armor_action_extra,
+                        armor_shortfall=gear.armor_action_extra + obs.me.bind_action_extra,
                         armor_spell_tax=gear.spell_armor_tax,
                         sustain=opt.sustain,
                         waived_escalation=abj_waived,

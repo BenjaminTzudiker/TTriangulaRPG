@@ -142,7 +142,10 @@ def _max_steps(pricing: Pricing, view: CombatantView, stamina: int) -> int:
     if weapon is None or weapon.ranged:
         return 0
     trackers = view.trackers if view.trackers is not None else Trackers()
-    prone_extra = pricing.rules.movement.prone_stamina_extra() if view.prone else 0
+    prone_extra = (
+        (pricing.rules.movement.prone_stamina_extra() if view.prone else 0)
+        + view.bind_action_extra
+    )
     return pricing.max_steps(
         weapon.base,
         max(stamina, 0),

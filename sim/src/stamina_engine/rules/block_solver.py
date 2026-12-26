@@ -101,13 +101,24 @@ def best_mental_block(
     has_holds: bool = False,
     prior_perfect: int = 0,
     block_extra: int = 0,
+    existing_bind: int = 0,
+    same_bind_caster: bool = False,
 ) -> BlockChoice:
     """Optimal Mental Defense block choice minimizing `tier_penalty(unblocked) + cost`
-    (Packet 0.14.0: Mental Defense progressive thresholds 1-2, 3-4, 5+)."""
+    (Packet 0.14.0: Mental Defense progressive thresholds and Bind Person recasts)."""
     pricing = Pricing(rules)
     graze = rules.blocks.graze_cost + block_extra
     needed = _needed(total, defense)
     hold_tax = Fraction(3) if has_holds else Fraction(0)
+
+    def _bind_score_pen(score: int) -> Fraction:
+        if score <= 0:
+            return Fraction(0)
+        if score <= 4:
+            return Fraction(score)
+        if score <= 9:
+            return Fraction(6 + score)
+        return Fraction(24) + hold_tax
 
     def _mental_penalty(unblocked: int) -> Fraction:
         if unblocked <= 0:
@@ -119,11 +130,18 @@ def best_mental_block(
                 return Fraction(5) + hold_tax
             return Fraction(8) + hold_tax
         if spell == "bind_person":
-            if unblocked <= 4:
-                return Fraction(2 * unblocked) + hold_tax
-            if unblocked <= 9:
-                return Fraction(9 + unblocked) + hold_tax
-            return Fraction(24) + hold_tax
+            if existing_bind > 0:
+                if same_bind_caster:
+                    new_score = min(12, existing_bind + unblocked)
+                    delta = _bind_score_pen(new_score) - _bind_score_pen(existing_bind)
+                    return max(Fraction(0), delta) + Fraction(unblocked, 2)
+                if unblocked <= existing_bind:
+                    return Fraction(0)
+                return max(
+                    Fraction(0),
+                    _bind_score_pen(min(12, unblocked)) - _bind_score_pen(existing_bind),
+                )
+            return _bind_score_pen(min(12, unblocked))
         if spell == "compel_step":
             if rules.resources.spell_catalog_version() == "v0_14_0":
                 if unblocked == 1:

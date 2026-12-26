@@ -94,6 +94,19 @@ class CombatantView:
     bind_caster: str | None = None
     abj_free_esc_used: int = 0
 
+    @property
+    def is_restrained(self) -> bool:
+        return self.bind_score >= 5
+
+    @property
+    def is_paralyzed(self) -> bool:
+        return self.bind_score >= 10
+
+    @property
+    def bind_action_extra(self) -> int:
+        """Restrained (Bind 5-9): +1 stamina on every action, Melee/Ranged block, and OA step."""
+        return 1 if 5 <= self.bind_score <= 9 else 0
+
 
 @dataclass(frozen=True)
 class ObjectiveView:

@@ -364,9 +364,11 @@ class StateOps:
             c.trackers = Trackers(0, 0, c.trackers.strain)
         if not self.rules.opportunity.holds_return_at_turn_end():
             self.return_holds(c)  # the hold rule: tokens come back at the start of your turn
-        if c.rebuke_no_free_move or c.is_slowed:
+        if c.rebuke_no_free_move or c.is_restrained:
             c.free_move_left = 0
             c.rebuke_no_free_move = False
+        elif c.is_slowed:
+            c.free_move_left = (c.gear.movement + 1) // 2
         else:
             c.free_move_left = c.gear.movement
         c.misty_step_free_used = False
@@ -635,8 +637,13 @@ class StateOps:
         """Set Bind Person score (0..12) on `target`."""
         clamped = max(0, min(12, score))
         target.bind = BindEffect(caster_id, sustain_id, clamped)
-        if clamped >= 1 and self.state.turn_of == target.id:
-            target.free_move_left = 0
+        if self.state.turn_of == target.id:
+            if clamped >= 5:
+                target.free_move_left = 0
+            elif clamped >= 1:
+                target.free_move_left = min(
+                    target.free_move_left, (target.gear.movement + 1) // 2
+                )
         self._emit(ControlChanged(target.id, "bind_person", clamped, caster_id))
 
     def skip_recovery_paralyzed(self, c: CombatantState) -> None:
@@ -778,7 +785,7 @@ class StateOps:
         """Hold the Line (Fighter T3): hold ready stamina across your entire melee reach."""
         if tokens <= 0:
             return
-        if not c.active or c.is_slowed:
+        if not c.active or c.is_paralyzed:
             raise RulesError(f"{c.id} can't set holds right now")
         if tokens > c.stamina:
             raise Unaffordable(f"{c.id}: reach hold of {tokens}, has {c.stamina}")
@@ -811,7 +818,7 @@ class StateOps:
         """Set ready stamina aside as tokens on an enemy."""
         if tokens <= 0:
             return
-        if not c.active or c.is_slowed:
+        if not c.active or c.is_paralyzed:
             raise RulesError(f"{c.id} can't set holds right now")
         if tokens > c.stamina:
             raise Unaffordable(f"{c.id}: a hold of {tokens}, has {c.stamina}")

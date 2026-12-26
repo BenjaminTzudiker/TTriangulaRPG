@@ -1689,9 +1689,12 @@ class TacticalAgent:
 
         assert me.pos is not None
         prone_extra_now = (
-            self.rules.movement.prone_stamina_extra()
-            if (me.prone and self.rules.movement.allows_prone())
-            else 0
+            (
+                self.rules.movement.prone_stamina_extra()
+                if (me.prone and self.rules.movement.allows_prone())
+                else 0
+            )
+            + me.bind_action_extra
         )
         stay_defense = (
             request.defense if request.defense is not None else defense_at(me.pos, request.cover)
@@ -1759,7 +1762,7 @@ class TacticalAgent:
             # Dropping prone in place grants +1 RD (not stacking with dive +1), but adds
             # Prone's +1 stamina/block penalty immediately on this shot plus a stance cost.
             prone_def = stay_defense + self.rules.movement.prone_ranged_defense()
-            prone_blk_extra = self.rules.movement.prone_stamina_extra()
+            prone_blk_extra = self.rules.movement.prone_stamina_extra() + me.bind_action_extra
             there_p = score(
                 request.damage,
                 prone_def,

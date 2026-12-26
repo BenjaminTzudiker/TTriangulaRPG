@@ -8,9 +8,31 @@ next: "[[Attributes]]"
 *Status: Locked (principle); Exploratory (conditions); TODO (control effects and grappling)*
 
 Anything that takes away a character's agency (grapples, holds, charms, paralysis) must be **progressive and resistible with stamina**. It should never be an instant, all-or-nothing save.
-- **Control effects and grappling:** **TODO** ([[Spells#Bind Person|Bind Person]] is the first exploratory progressive, stamina-resistible control effect in 0.14.0, self-described on its spell card while playtested).
+- **Control effects and grappling:** **TODO** ([[Spells#Bind Person|Bind Person]] is the first exploratory progressive, stamina-resistible control effect in 0.14.0, applying the universal [[#Slowed]], [[#Restrained]], and [[#Paralyzed]] conditions below).
 
 ## Conditions
+
+### Slowed
+
+*Status: Exploratory*
+
+- Halve your **[[Free Movement]]** (round half up: for example, Movement 5 → 3, 6 → 3, 7 → 4, 8 → 4). If you become slowed during your turn, your remaining free movement cannot exceed that halved maximum.
+- Does not affect [[Dash|dashes]], actions, blocks, [[Opportunity Attacks]], or [[Holds]].
+
+### Restrained
+
+*Status: Exploratory*
+
+- You cannot use **[[Free Movement]]**.
+- Every **[[Actions and Escalation|action]]**, **Melee or Ranged [[Blocking|block]]** *(including blocks paid through abilities such as [[Core Abilities#Poised Guard|Poised Guard]] and [[Abilities#Shield Wall|Shield Wall]]; **Mental Defense** blocks are unaffected)*, and **[[Opportunity Attacks|opportunity attack]] step** *(counting toward your opportunity attack cap)* costs **+1 stamina**.
+- Does **not** ban opportunity attacks or automatically end active [[Holds]] or sustained spells (though opportunity attacks and ability-paid physical blocks cost `+1` stamina as above). Future grappling or tethering effects may layer source-specific movement limits on top of Restrained.
+
+### Paralyzed
+
+*Status: Exploratory*
+
+- You cannot move, take actions, make [[Opportunity Attacks]], set [[Holds]], **block Melee or Ranged attacks**, or **recover stamina** at the end of your turn *(returning stamina still returns at Step 1 of end-of-turn, and ready stamina can still be spent on **Mental Defense** blocks)*.
+- Any active holds and sustained spells you had end immediately into returning stamina.
 
 ### Incapacitated
 

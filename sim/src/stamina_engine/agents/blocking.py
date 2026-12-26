@@ -71,6 +71,8 @@ def solver_blocks(request: BlocksRequest, rules: RuleSet, w: Fraction = DEFAULT_
             has_holds=has_holds,
             prior_perfect=request.prior_perfect,
             block_extra=request.block_extra,
+            existing_bind=me.bind_score,
+            same_bind_caster=(me.bind_caster == request.attacker),
         ).blocks
     me = request.observation.me
     incap_hp = (

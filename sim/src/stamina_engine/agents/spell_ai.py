@@ -400,6 +400,8 @@ def _score_best_cast(
                     rules,
                     sp.id,
                     has_holds=has_holds,
+                    existing_bind=tv.bind_score,
+                    same_bind_caster=(tv.bind_caster == me.id),
                 )
                 # Value = defender's block stamina + residual mental penalty (armor bypass).
                 val = Fraction(5, 4) * blk.score - cost_tax

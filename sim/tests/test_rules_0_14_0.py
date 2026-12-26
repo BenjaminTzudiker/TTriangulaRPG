@@ -2511,3 +2511,211 @@ def test_projected_shield_range_waiver_and_no_stack() -> None:
     assert b_xs.state.get("W4").trackers.actions_this_turn == 0
 
 
+def test_universal_slowed_restrained_paralyzed_and_bind_recast_solver() -> None:
+    """Universal conditions (Slowed, Restrained, Paralyzed) via Bind Person:
+    - Slowed (1-4): halves Free Movement (round half up); keeps holds/OAs/blocks normal.
+    - Restrained (5-9): 0 Free Move, full Dash distance at +1 stam, +1 on actions/Melee+Ranged
+      blocks/Poised Guard/OA steps (counting toward OA cap), NO Mental block penalty, holds intact.
+    - Paralyzed (10-12): breaks active holds/sustains and disables actions/OAs/physical blocks.
+    - best_mental_block accounts for existing_bind on recasts (same vs different caster)."""
+    from stamina_engine.engine.events import HoldEnded, OpportunityDeclared, Spent
+    from stamina_engine.engine.procedures.movement import move_options
+    from stamina_engine.engine.procedures.opportunity import OAContext, can_make_oa
+    from stamina_engine.engine.timeline import place_everyone, take_turn
+    from stamina_engine.rules.block_solver import best_mental_block
+
+    # 1) Slowed (Bind 3): Movement 7 (AGI 3) halves half-up -> 4; Movement 5 (AGI 0) -> 3;
+    #    holds are NOT broken and setting holds remains legal.
+    monk_p = _profile(
+        "m_agi3",
+        level=20,
+        attrs=Attributes(AGI=3, FIN=2, WIL=0),
+        cores=("monk",),
+        loadout=Loadout(weapon="dagger", grip="one", armor="none"),
+        rules=RULES,
+    )
+    slow_p = _profile(
+        "f_agi0",
+        level=20,
+        attrs=Attributes(STR=2, AGI=0, FIN=0, WIL=0),
+        cores=("fighter",),
+        loadout=Loadout(weapon="dagger", grip="one", armor="none"),
+        rules=RULES,
+    )
+    foe_p = _profile(
+        "foe",
+        level=20,
+        attrs=Attributes(STR=2, AGI=1),
+        cores=("fighter",),
+        loadout=Loadout(weapon="longsword", grip="one", armor="none"),
+        rules=RULES,
+    )
+    b = Battle(
+        RULES,
+        [
+            Entrant(
+                "M",
+                "A",
+                monk_p,
+                ListedAgent(turns=[EndTurn(), EndTurn()], block_answers=[Blocks(1, 0)]),
+                pos=(4, 4),
+            ),
+            Entrant("S", "A", slow_p, ListedAgent(turns=[EndTurn()]), pos=(2, 4)),
+            Entrant(
+                "E",
+                "B",
+                foe_p,
+                ListedAgent(
+                    turns=[Move(((5, 3),)), Attack("M"), EndTurn()],
+                    commit=[1],
+                    avoids=[Avoid()],
+                ),
+                pos=(5, 4),
+            ),
+        ],
+        Streams(7),
+        seed=7,
+        field=OPEN_MAP,
+    )
+    place_everyone(b)
+    m = b.state.get("M")
+    s = b.state.get("S")
+    e = b.state.get("E")
+    b.ops.set_hold(m, "E", 2)
+    b.ops.apply_bind("E", "E:bind_person:1", m, 3)
+    b.ops.apply_bind("E", "E:bind_person:2", s, 3)
+    assert m.holds.get("E") == 2  # Slowed does NOT break holds!
+    b.ops.start_turn(m)
+    assert m.free_move_left == 4  # Movement 7 -> round_half_up(7/2) = 4
+    b.ops.end_turn(m)
+    b.ops.start_turn(s)
+    assert s.free_move_left == 3  # Movement 5 -> round_half_up(5/2) = 3
+    b.ops.end_turn(s)
+
+    # 2) Restrained (Bind 6): 0 Free Move, full 3-sq Dash (AGI 3) at +1 stam, OAs allowed at
+    #    +1/step counting toward OA cap (FIN 0 dagger needs hold; FIN 2 dagger works at cost 2!),
+    #    Melee/Ranged blocks cost +1 (1P = 2 stam), Mental blocks stay +0!
+    b.ops.apply_bind("E", "E:bind_person:1", m, 6)
+    b.ops.apply_bind("E", "E:bind_person:2", s, 6)
+    assert m.holds.get("E") == 2  # Restrained does NOT break holds!
+    b.ops.start_turn(m)
+    assert m.free_move_left == 0
+    mv_m = move_options(b, m, on_turn=True)
+    assert mv_m is not None
+    # AGI 3 dashes 3 squares (no 1-sq cap!), costing 1 base + 1 restrained = 2 stam.
+    assert mv_m.price_by_length[3] == 2
+    b.ops.end_turn(m)
+
+    # OA cap test: S (FIN 0, cap 1, dagger base 1, no hold) cannot OA while Restrained (1+1=2 > 1);
+    # M (FIN 2, cap 2, dagger base 1) CAN OA while Restrained (1+1=2 <= 2)!
+    assert can_make_oa(b, s, e, (3, 4), OAContext()) is False
+    assert can_make_oa(b, m, e, (5, 4), OAContext()) is True
+
+    # Melee block while Restrained pays +1 (1P costs 2 instead of 1); Poised Guard costs +1 held!
+    from stamina_engine.abilities.cores import POISED_GUARD_1
+
+    # Unarmored Monk normally pays 1 held/block; Restrained pays 1 + 1 = 2 held/block.
+    assert POISED_GUARD_1.usable(b, m, "before_blocks", {"attacker": "E", "damage": 8}) is True
+    b.ops.spend_hold(m, "E", 1)  # down to 1 held -> not enough for Restrained Poised Guard (2)!
+    assert POISED_GUARD_1.usable(b, m, "before_blocks", {"attacker": "E", "damage": 8}) is False
+
+    # Verify actual Melee block spend = 2 for Blocks(1, 0) while Restrained, and Mental block = 1.
+    from stamina_engine.engine.procedures.melee import declare_blocks
+    from stamina_engine.rules.exchange import AttackRoll, StepRoll
+
+    b_blk = Battle(
+        RULES,
+        [
+            Entrant(
+                "M",
+                "A",
+                monk_p,
+                ListedAgent(
+                    turns=[EndTurn()],
+                    block_answers=[Blocks(1, 0), Blocks(1, 0)],
+                    oas=[OATake("main", 1)],
+                ),
+                pos=(4, 4),
+            ),
+            Entrant("E", "B", foe_p, ListedAgent(turns=[EndTurn()]), pos=(5, 4)),
+        ],
+        Streams(7),
+        seed=7,
+        field=OPEN_MAP,
+    )
+    place_everyone(b_blk)
+    bm = b_blk.state.get("M")
+    be = b_blk.state.get("E")
+    b_blk.ops.apply_bind("E", "E:bind_person:1", bm, 6)
+    roll8 = AttackRoll((StepRoll((6,), 8, 0),))
+    declare_blocks(b_blk, be, bm, roll8, defense=3, ranged=False, armor=0, defense_kind="melee")
+    declare_blocks(b_blk, be, bm, roll8, defense=3, ranged=False, armor=0, defense_kind="mental")
+    blk_spends = [ev.amount for ev in b_blk.log if isinstance(ev, Spent) and ev.category == "block"]
+    assert blk_spends == [2, 1]  # Melee 1P = 2 (+1 Restrained), Mental 1P = 1 (+0!)
+
+    # Verify actual OA step spend while Restrained = base 1 + 1 = 2 stam (not banned!).
+    from stamina_engine.engine.procedures.opportunity import opportunity_attack
+
+    opportunity_attack(b_blk, bm, be, (5, 4), OAContext())
+    assert any(isinstance(ev, OpportunityDeclared) and ev.attacker == "M" for ev in b_blk.log)
+    oa_spends = [
+        ev.amount for ev in b_blk.log if isinstance(ev, Spent) and ev.category == "opportunity"
+    ]
+    assert oa_spends == [2]
+
+    # 3) Paralyzed (Bind 10) via Bind Person DOES break active holds into returning stamina.
+    from stamina_engine.core.dice import ScriptedDice
+
+    enc_p = _profile(
+        "enc",
+        level=20,
+        attrs=Attributes(INT=2, WIL=1),
+        cores=("wizard",),
+        abilities=("bindings",),
+        spells=("bind_person",),
+        rules=RULES,
+    )
+
+    class _RollStreams:
+        def __init__(self, faces: list[int]) -> None:
+            self._src = ScriptedDice(faces)
+
+        def dice(self, name: str) -> ScriptedDice:
+            return self._src
+
+    b_par = Battle(
+        RULES,
+        [
+            Entrant("W", "A", enc_p, ListedAgent(turns=[CastSpell("bind_person", targets=("T",)),
+                    EndTurn()], sustain_keeps=[SustainKeep()]), pos=(2, 4)),
+            Entrant("T", "B", monk_p, ListedAgent(turns=[EndTurn()],
+                    block_answers=[Blocks(0, 0)]), pos=(4, 4)),
+        ],
+        _RollStreams([6, 6]),  # type: ignore[arg-type]
+        seed=1,
+        field=OPEN_MAP,
+    )
+    place_everyone(b_par)
+    bt = b_par.state.get("T")
+    b_par.ops.set_hold(bt, "W", 2)
+    take_turn(b_par, b_par.state.get("W"))
+    assert bt.is_paralyzed and not bt.holds
+    assert any(isinstance(ev, HoldEnded) and ev.who == "T" for ev in b_par.log)
+
+    # 4) best_mental_block recast fix: at existing_bind=6 (same caster), against total=10 (MDef 3,
+    #    10 stam), 2 blocks leaves unblocked=4 -> 6+4=10 (Paralyzed!); solver must block >=3 steps
+    #    to stay under 10, whereas against a DIFFERENT caster unblocked<=6 has 0 effect -> 0 blocks!
+    same_c = best_mental_block(
+        10, 3, 0, 10, RULES, "bind_person", existing_bind=6, same_bind_caster=True
+    )
+    assert same_c.injury < 4  # blocks enough to avoid 6 + 4 = 10 Paralyzed!
+    other_c = best_mental_block(
+        10, 3, 0, 10, RULES, "bind_person", existing_bind=6, same_bind_caster=False
+    )
+    assert other_c.injury < 10 and other_c.cost < same_c.cost  # only needs 1 blk vs non-stacking!
+    other_lo = best_mental_block(
+        6, 3, 0, 10, RULES, "bind_person", existing_bind=6, same_bind_caster=False
+    )
+    assert other_lo.blocks == Blocks(0, 0)  # unblocked 6 <= existing 6 -> 0 effect, don't block!
+
+

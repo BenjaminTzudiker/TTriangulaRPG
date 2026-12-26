@@ -1350,7 +1350,8 @@ def _resolve_mental_spell(
             if existing_sid is not None:
                 new_score = min(12, target.bind_score + unblocked)
                 b.ops.apply_bind(caster.id, existing_sid, target, new_score)
-                b.ops.break_holds_by_spell(target, "bind_person")
+                if new_score >= 10:
+                    b.ops.break_holds_by_spell(target, "bind_person")
                 b.ops.emit(
                     MentalResolved(
                         caster.id,
@@ -1384,7 +1385,8 @@ def _resolve_mental_spell(
                     )
                     new_score = min(12, unblocked)
                     b.ops.apply_bind(caster.id, entry.id, target, new_score)
-                    b.ops.break_holds_by_spell(target, "bind_person")
+                    if new_score >= 10:
+                        b.ops.break_holds_by_spell(target, "bind_person")
                     b.ops.emit(
                         MentalResolved(
                             caster.id,

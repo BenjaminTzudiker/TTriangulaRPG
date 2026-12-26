@@ -156,7 +156,7 @@ def can_make_oa(
     """Can attacker make at least 1 step of an OA on square? Under public stamina, checks
     both cap and stamina; under hidden stamina, checks cap only (so avoidance never leaks
     hidden stamina)."""
-    if not attacker.active or attacker.no_oa_until_phase_end or attacker.is_restrained:
+    if not attacker.active or attacker.no_oa_until_phase_end or attacker.is_paralyzed:
         return False
     per_square = b.rules.opportunity.per_square()
     fin = attacker.gear.attributes.FIN
@@ -165,7 +165,10 @@ def can_make_oa(
         if b.rules.opportunity.holds_on()
         else 0
     )
-    prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
+    oa_extra = (
+        (b.rules.movement.prone_stamina_extra() if attacker.prone else 0)
+        + attacker.bind_action_extra
+    )
     public = b.rules.information.stamina_visibility() == "public"
     stam = attacker.stamina if public else None
     for slot, w in _reaching(b, attacker, square):
@@ -183,7 +186,7 @@ def can_make_oa(
                 cap,
                 stamina=0 if held_only else stam,
                 tokens=tokens,
-                extra=prone_extra,
+                extra=oa_extra,
             )
             return True
         except Unaffordable:
@@ -205,7 +208,10 @@ def _unable_reason(
         if b.rules.opportunity.holds_on()
         else 0
     )
-    prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
+    oa_extra = (
+        (b.rules.movement.prone_stamina_extra() if attacker.prone else 0)
+        + attacker.bind_action_extra
+    )
     if tokens == 0 and attacker.off_balance_turns > 0:
         return "off_balance"
     if tokens == 0 and all(_held_only(b, attacker, slot) for slot, _w in reaching):
@@ -225,7 +231,7 @@ def _unable_reason(
                 cap,
                 stamina=0 if held_only else None,
                 tokens=tokens,
-                extra=prone_extra,
+                extra=oa_extra,
             )
             public = b.rules.information.stamina_visibility() == "public"
             return "no_stamina" if public else "unavailable"
@@ -245,8 +251,8 @@ def opportunity_attack(
 ) -> OAResult:
     if not attacker.active:
         return OAResult()
-    if attacker.is_restrained:
-        b.ops.emit(OpportunityUnavailable(attacker.id, target.id, square, "bound"))
+    if attacker.is_paralyzed:
+        b.ops.emit(OpportunityUnavailable(attacker.id, target.id, square, "paralyzed"))
         return OAResult()
     if attacker.no_oa_until_phase_end:
         b.ops.emit(
@@ -262,7 +268,10 @@ def opportunity_attack(
         else 0
     )
     was_held = tokens > 0
-    prone_extra = b.rules.movement.prone_stamina_extra() if attacker.prone else 0
+    oa_extra = (
+        (b.rules.movement.prone_stamina_extra() if attacker.prone else 0)
+        + attacker.bind_action_extra
+    )
     options = []
     caps = {}
     for slot, w in _reaching(b, attacker, square):
@@ -283,7 +292,7 @@ def opportunity_attack(
                     cap,
                     stamina=0 if held_only else attacker.stamina,
                     tokens=tokens,
-                    extra=prone_extra,
+                    extra=oa_extra,
                 )
             except Unaffordable:
                 break

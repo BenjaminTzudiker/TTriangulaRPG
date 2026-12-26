@@ -1227,7 +1227,10 @@ def declare_blocks(
     if target.is_paralyzed and defense_kind != "mental":
         return Blocks()
     prior = prior_perfect(b, target, attacker)
-    block_extra = b.rules.movement.prone_stamina_extra() if target.prone else 0
+    block_extra = (
+        (b.rules.movement.prone_stamina_extra() if target.prone else 0)
+        + (target.bind_action_extra if defense_kind != "mental" else 0)
+    )
     options = block_options(
         attack.total,
         attack.crit_dice,
